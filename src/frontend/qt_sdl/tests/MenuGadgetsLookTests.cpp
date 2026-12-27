@@ -23,8 +23,10 @@
 #include "MenuMedalsLook.h"
 #include "MenuPalPadLook.h"
 #include "MenuPictures.h"
+#include "PhoneGlasses.h"
 #include "MenuXtransceiverLook.h"
 #include "TouchControls.h"
+#include "UiText.h"
 
 bool TouchControls::PhoneLayout() { return false; }
 
@@ -52,7 +54,6 @@ UiPrompts prompts(const std::vector<UiPrompt>& list)
 }
 
 struct Drawn { QImage picture; UiTargets targets; };
-struct Glass { QSize pixels; qreal density; QRectF room; };
 using Paints = std::function<void(UiPage&)>;
 
 Drawn paint(const Paints& what, const Glass& on)
@@ -65,7 +66,7 @@ Drawn paint(const Paints& what, const Glass& on)
     what(page);
     return d;
 }
-Drawn paint(const Paints& what, QSize size = {1920, 1080}) { return paint(what, Glass{size, 1, QRectF(QPointF(), size)}); }
+Drawn paint(const Paints& what, QSize size = {1920, 1080}) { return paint(what, WindowGlass(size)); }
 
 QRect changed(const QImage& a, const QImage& b)
 {
@@ -76,17 +77,19 @@ QRect changed(const QImage& a, const QImage& b)
     return r;
 }
 
-// Every one of `names` has its place at every size, and a finger is sure of each
-void taps(const std::string& what, const Paints& paints, const QStringList& names)
+std::vector<Glass> windows() { return {WindowGlass({1920, 1080}), WindowGlass({1280, 720}), WindowGlass({1024, 768}), WindowGlass({2560, 1080}), WindowGlass({869, 400})}; }
+
+// Every one of `names` has its place on each of these, and a finger is sure of each
+void taps(const std::string& what, const Paints& paints, const QStringList& names, const std::vector<Glass>& glasses = windows())
 {
-    for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
+    for (const Glass& glass : glasses)
     {
-        const UiTargets at = paint(paints, size).targets;
-        const std::string where = what + ", " + std::to_string(size.width()) + " x " + std::to_string(size.height()) + ": ";
+        const UiTargets at = paint(paints, glass).targets;
+        const std::string where = what + ", " + glass.name + ": ";
         for (const QString& name : names)
         {
             const QRectF r = at.rect(name);
-            check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
+            check(!r.isEmpty() && glass.room.at.contains(r) && at.at(r.center()) == name, where + name.toStdString());
         }
         check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
         check(at.at(QPointF(2, 2)).isEmpty(), where + "beside the page is nothing");
@@ -103,12 +106,21 @@ void kept(const std::string& what, const Paints& paints)
     printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
 }
 
-void save(const char* name, const Paints& paints)
+void save(const char* name, const Paints& paints, const Paints& hand, int low)
 {
     if (!qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) return;   // to look at beside the approved ones
     const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
     check(paint(paints).picture.save(QString("%1/%2.png").arg(dir, name)), std::string(name) + ": the picture is saved");
-    check(paint(paints, Glass{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)}).picture.save(QString("%1/%2-phone.png").arg(dir, name)), std::string(name) + ": a phone's is saved");
+    check(paint(hand, PhoneGlasses(low).front()).picture.save(QString("%1/%2-phone.png").arg(dir, name)), std::string(name) + ": a phone's is saved");
+}
+void save(const char* name, const Paints& paints) { save(name, paints, paints, UiPage::Low + 8); }
+
+// A list as its page shows it: from the row it is moved to, as many as its height has room for
+struct Listed { int seen, from; };
+Listed listed(UiScroll::Length& length, int all, int seen, double at)
+{
+    length = {qreal(all), qreal(seen), std::clamp(at, 0.0, double(std::max(0, all - seen)))};
+    return {seen, int(length.at)};
 }
 
 // ---- the Pal Pad ---------------------------------------------------------------------------------
@@ -156,6 +168,17 @@ View nobody()
     v.warns = true;
     return v;
 }
+// ... of a phone: 24 partners, from the one the list is moved to
+Paints scrolled(double at)
+{
+    return [at](UiPage& page) {
+        View v = full();
+        const Listed l = listed(v.list, 24, SeenOn(page.high()), at);
+        v.partners.assign(l.seen, {"Partner", "59 days ago", "1,204", "999"});
+        Paint(page, v, prompts({{{UiButton::A}, "OPEN"}, {{UiButton::B}, "BACK"}}));
+        UiScroll().paint(page, ListAt(page.high()), v.list, 0, true);
+    };
+}
 Paints of(const View& v)
 {
     return [v](UiPage& page) { Paint(page, v, prompts({{{UiButton::A}, "OPEN"}, {{UiButton::L, UiButton::R}, "PAGE"}, {{UiButton::B}, "BACK"}})); };
@@ -166,6 +189,9 @@ void all()
     const QStringList always{"palpad.coop", "palpad.game", "palpad.close", "palpad.back"};
     taps("pal pad", of(some()), always);
     taps("pal pad, four pages", of(full()), always + QStringList{"palpad.key.1", "palpad.key.2", "palpad.key.3", "palpad.key.4"});
+    for (const double at : {0.0, 10.0, 20.0}) taps("pal pad, scrolled", scrolled(at), always, PhoneGlasses(PhoneRows));
+    check(paint(scrolled(0), PhoneGlasses(PhoneRows).front()).targets.rect("palpad.key.1").isEmpty(), "pal pad: a phone's list scrolls, it has no pages to tap");
+    check(SeenOn(PixelCanvas::High) == Seen && SeenOn(PhoneRows) == 4, "pal pad: six partners, on the widest phone four");
     check(paint(of(some())).targets.rect("palpad.key.1").isEmpty(), "pal pad: one page has no keys to tap");
     View two = full();
     two.pages = 2;
@@ -193,6 +219,7 @@ void all()
     paint(of(nobody()));
     save("palpad", of(some()));
     save("palpad-coop", of(full()));
+    save("palpad-list", scrolled(10));
     save("palpad-none", of(nobody()));
 }
 }
@@ -240,9 +267,15 @@ View incoming()
     v.incoming = true;
     return v;
 }
-Paints of(const View& v)
+Paints of(const View& all, double at = 0)
 {
-    return [v](UiPage& page) { Paint(page, art(), v, prompts({{{UiButton::A}, "CALL"}, {{UiButton::Y}, "THE GAME’S LIST"}, {{UiButton::B}, "BACK"}})); };
+    return [all, at](UiPage& page) {
+        View v = all;
+        const int seen = SeenOn(page.high());
+        listed(v.list, seen == Rows ? Rows : int(v.contacts.size()) + 1, seen, at);
+        Paint(page, art(), v, prompts({{{UiButton::A}, "CALL"}, {{UiButton::Y}, "THE GAME’S LIST"}, {{UiButton::B}, "BACK"}}));
+        if (!v.incoming) UiScroll().paint(page, ListAt(page.high()), v.list, 0, true);
+    };
 }
 
 void all()
@@ -251,8 +284,14 @@ void all()
     QStringList contacts;
     for (int i = 0; i < 6; i++) contacts << QString("xtr.contact.%1").arg(i);
     taps("xtransceiver", of(some()), always + contacts);
-    taps("xtransceiver, nobody", of(nobody()), always);
-    taps("xtransceiver, a call comes in", of(incoming()), {"xtr.answer"});
+    taps("xtransceiver, nobody", of(nobody()), always, AllGlasses(PhoneRows));
+    const QStringList foot{"xtr.call", "xtr.game", "xtr.back"};
+    taps("xtransceiver, its start", of(some()), foot + contacts.mid(0, 5), PhoneGlasses(PhoneRows));
+    taps("xtransceiver, its end", of(some(), 9), foot + contacts.mid(2) + QStringList{"xtr.video"}, PhoneGlasses(PhoneRows));
+    View two = some();
+    two.contacts.resize(2);
+    taps("xtransceiver, two people", of(two), foot + contacts.mid(0, 2) + QStringList{"xtr.video"}, AllGlasses(PhoneRows));
+    taps("xtransceiver, a call comes in", of(incoming()), {"xtr.answer"}, AllGlasses(PhoneRows));
     check(paint(of(incoming())).targets.rect("xtr.call").isEmpty(), "xtransceiver: an incoming call can only be answered");
     check(paint(of(nobody())).targets.rect("xtr.contact.0").isEmpty(), "xtransceiver: nobody is nobody to tap");
     kept("xtransceiver", of(some()));
@@ -273,6 +312,7 @@ void all()
     odd.contacts[1] = odd.name = QString("a very long name ").repeated(4);
     paint(of(odd));
     save("xtrans", of(some()));
+    save("xtrans-end", of(bianca(), 9));
     save("xtrans-bianca", of(bianca()));
     save("xtrans-none", of(nobody()));
     save("xtrans-incoming", of(incoming()));
@@ -287,7 +327,7 @@ View some()
 {
     static constexpr int Pictures[] = {20, 21, 22, 0, 1, 6, 7, 11, 12, 10, 17, 26};
     View v;
-    for (int i = 0; i < Columns * Seen; i++)
+    for (int i = 0; i < Columns(false) * Seen; i++)
     {
         const bool got = i < 12 || i % 3 == 0, hint = !got && i % 3 == 1;
         v.cells.push_back({i, got || hint, got ? Pictures[i % 12] : hint ? HintPicture : -1, false, i == 2 || i == 9, i == 5});
@@ -319,7 +359,6 @@ View hint()
     v.status = "Not earned yet";
     v.dated = "Date received";
     v.says = "Hint Medals show how to earn them.";
-    v.at = 0.5;
     return v;
 }
 View waits()
@@ -335,7 +374,6 @@ View waits()
     v.status = "At Mr. Medal";
     v.date.clear();
     v.says = "Medals you earn by playing. Collect them from Mr. Medal in any Pokémon Center.";
-    v.at = 1;
     return v;
 }
 View nothing()
@@ -348,6 +386,17 @@ View nothing()
     v.says = "Mr. Medal gives you the Medal Box in Aspertia City's Pokémon Center.";
     return v;
 }
+// (as the page does it: on a phone fewer in a row, fewer rows, and one prompt)
+Paints phoned(const View& all, double at)
+{
+    return [all, at](UiPage& page) {
+        View v = all;
+        const Listed l = listed(v.list, 37, SeenOn(page.high()), at);
+        v.cells.resize(std::min(int(v.cells.size()), Columns(true) * l.seen));
+        Paint(page, art(), v, prompts({{{UiButton::B}, "BACK"}}), prompts({{{UiButton::Y}, ""}}), prompts({{{UiButton::Select}, ""}}));
+        UiScroll().paint(page, ListAt(page.high()), v.list, 0, true);
+    };
+}
 Paints of(const View& v)
 {
     return [v](UiPage& page) { Paint(page, art(), v, prompts({{{UiButton::L, UiButton::R}, "KIND"}, {{UiButton::B}, "BACK"}}), prompts({{{UiButton::Y}, ""}}), prompts({{{UiButton::Select}, ""}})); };
@@ -357,9 +406,14 @@ void all()
 {
     QStringList always{"medals.mine", "medals.game", "medals.prev", "medals.next", "medals.slider", "medals.close", "medals.back"}, cells;
     for (int i = 0; i < Kinds; i++) always << QString("medals.kind.%1").arg(i);
-    for (int i = 0; i < Columns * Seen; i++) cells << QString("medals.cell.%1").arg(i);
+    for (int i = 0; i < Columns(false) * Seen; i++) cells << QString("medals.cell.%1").arg(i);
     taps("medal box", of(some()), always + cells);
     taps("medal box, empty", of(nothing()), always);
+    QStringList hand{"medals.mine", "medals.game", "medals.close", "medals.back"};
+    for (int i = 0; i < Kinds; i++) hand << QString("medals.kind.%1").arg(i);
+    for (const double at : {0.0, 15.0, 34.0}) taps("medal box, scrolled", phoned(some(), at), hand + cells.mid(0, Columns(true) * 3), PhoneGlasses(PhoneRows));
+    check(paint(phoned(some(), 0), PhoneGlasses(PhoneRows).front()).targets.rect("medals.slider").isEmpty(), "medal box: a phone has the sign for the slider");
+    check(SeenOn(PixelCanvas::High) == Seen && SeenOn(PhoneRows) == 3, "medal box: four rows, on the widest phone three");
     kept("medal box", of(waits()));
 
     const Drawn a = paint(of(some()));
@@ -373,14 +427,17 @@ void all()
     check(moved.isNull() ? !art().whole() : QRect(56, 240, 312, 224).contains(moved), "medal box: a move changes the two cells alone");
     next = some();
     next.first = 60;
-    for (int i = 0; i < Columns; i++) next.cells.push_back({Columns * Seen + i, true, i, false, false, false});
+    for (int i = 0; i < Columns(false); i++) next.cells.push_back({Columns(false) * Seen + i, true, i, false, false, false});
     const Drawn between = paint(of(next));   // (between two rows)
     check(between.targets.rect("medals.cell.0").isEmpty() && !between.targets.rect("medals.cell.8").isEmpty(), "medal box: a cell half out of sight is nothing to tap");
     for (int i = 0; i < Pictures; i++) { next.picture = i; paint(of(next)); }
-    save("medals", of(some()));
-    save("medals-hint", of(hint()));
-    save("medals-waits", of(waits()));
-    save("medals-none", of(nothing()));
+    save("medals", of(some()), phoned(some(), 15), PhoneRows);
+    save("medals-hint", of(hint()), phoned(hint(), 15), PhoneRows);
+    View brief = waits();
+    brief.says = "Mr. Medal has your Medal Box, in Aspertia's Pokémon Center.";   // (the longest that a phone's says)
+    check(!art().whole() || UiText::Width(art(), brief.says, UiType::Note) <= 166 * 4, "medal box: what a phone says fits its line");
+    save("medals-waits", of(waits()), phoned(brief, 15), PhoneRows);
+    save("medals-none", of(nothing()), phoned(nothing(), 15), PhoneRows);
 }
 }
 }

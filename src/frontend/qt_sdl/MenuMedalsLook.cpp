@@ -27,8 +27,10 @@ namespace
 constexpr int FieldTop = 49, FieldWide = 286, FootTop = 226;
 constexpr QRect List = At(0, FieldTop, FieldWide, FootTop - FieldTop), Glass = At(290, 51, 168, 124), Mine = At(290, 178, 168, 22), Game = At(290, 201, 168, 22);
 constexpr QRect Previous = At(6, 226, 20, 24), Next = At(128, 226, 20, 24), Slider = At(30, 228, 96, 20), Says = At(156, 228, 160, 20);
+// ... of a page of fewer rows: the bars at the foot, what is said under the glass
+constexpr QRect MineLow = At(4, 227, 168, 22), GameLow = At(174, 227, 168, 22), SaysLow = At(291, 218, 166, 7);
 constexpr int KnobWay = 89, KnobWide = 7;
-constexpr int CellWide = 44, CellHigh = 37, Across = 34, Down = Step / Dot, Medal = 32;
+constexpr int CellWide = 44, CellHigh = 37, Across = 34, Down = Step / Dot;
 
 struct Kind { const char* name; int x, wide; };
 constexpr Kind KindOf[Kinds] = {{"ALL", 6, 34}, {"SPECIAL", 44, 66}, {"ADVENTURE", 114, 80}, {"BATTLE", 198, 58}, {"ENTERTAINMENT", 260, 108}, {"CHALLENGE", 372, 80}};
@@ -41,12 +43,19 @@ constexpr QRect Upper(Window.x(), Window.y(), Window.width(), List.y() - Window.
                 Right(Left.x() + Left.width(), List.y(), Window.width() - Left.width(), List.height()),
                 Lower(Window.x(), List.y() + List.height(), Window.width(), Window.y() + Window.height() - List.y() - List.height());
 
-QPoint cellAt(const View& v, int i)
+// The honeycomb of a computer's page or a phone's, the medals from the first row in sight on
+struct Comb
 {
-    const int column = i % Columns;
-    return QPoint(P(4 + Across * column), P(50 + (column % 2 ? Down / 2 : 0)) - v.first + i / Columns * Step);
-}
-QRect medalAt(const View& v, int i) { return QRect(cellAt(v, i) + QPoint(8, 5) * Dot, QSize(29, 29) * Dot); }   // what a finger taps: they don't lie over each other
+    Comb(const View& v, bool phone) : v(v), columns(Columns(phone)), left(phone ? 14 : 4) {}
+    QPoint at(int i) const
+    {
+        const int column = i % columns;
+        return QPoint(P(left + Across * column), P(50 + (column % 2 ? Down / 2 : 0)) - v.first + i / columns * Step);
+    }
+    QRect medal(int i) const { return QRect(at(i) + QPoint(8, 5) * Dot, QSize(29, 29) * Dot); }   // what a finger taps: they don't lie over each other
+    const View& v;
+    const int columns, left;
+};
 
 // `r` with its corners cut: how far in each row from the top begins (the same from the foot)
 void cut(UiPainter& ui, const QRect& r, std::initializer_list<int> in, QRgb colour)
@@ -77,10 +86,10 @@ void drawGlass(UiPainter& ui, const QRect& r, bool large)
     }
 }
 
-void drawGround(UiPainter& ui)
+void drawGround(UiPainter& ui, int high)
 {
     using namespace MedalsColours;
-    Frame(ui, Ground);
+    Frame(ui, high, Ground);
     const auto row = [&](int y, int high, QRgb colour) { ui.fill(At(0, y, 460, high), colour); };
     row(0, 1, Top[0]);
     row(1, 1, Top[1]);
@@ -91,10 +100,10 @@ void drawGround(UiPainter& ui)
     row(26, 21, Band);
     row(47, 1, BandFoot[0]);
     row(48, 1, BandFoot[1]);
-    ui.fill(List, Field);
-    for (int i = 0; i < 5; i++) ui.fill(At(0, FieldTop + 37 * i, FieldWide, 9), FieldLine);
-    ui.fill(At(FieldWide, FieldTop, 1, FootTop - FieldTop), Side[0]);
-    ui.fill(At(FieldWide + 1, FieldTop, 1, FootTop - FieldTop), Side[1]);
+    const QRect field = ListAt(high);
+    ui.fill(field, Field);
+    for (int i = 0; i < 5; i++) ui.fill(At(0, FieldTop + 37 * i, FieldWide, 9) & field, FieldLine);
+    for (int i = 0; i < 2; i++) ui.fill(QRect(P(FieldWide + i), field.y(), Dot, field.height()), Side[i]);
 }
 
 void drawUpper(UiPainter& ui, const View& v)
@@ -144,15 +153,16 @@ QImage cell(const RomArt& art, QRgb line, QRgb soft, QRgb glow, QRgb face, bool 
 
 QImage medal(const RomArt& art, int picture) { return art.part(QByteArray("med.medal." + QByteArray::number(std::clamp(picture, 0, Pictures - 1))).constData()); }
 
-void drawField(UiPainter& ui, const RomArt& art, const View& v)
+void drawField(UiPainter& ui, const RomArt& art, const Comb& comb)
 {
+    const View& v = comb.v;
     using namespace MedalsColours;
     const QImage picked = cell(art, BoxOn, PillOn, PickedGlow, CellFace, true),
                  plain = cell(art, CellLine, CellLine, CellGlow, CellFace, false),
                  none = cell(art, NoneLine, NoneLine, NoneFace, NoneFace, false);
     const auto draw = [&](int i) {
         const Cell& c = v.cells[i];
-        const QPoint at = cellAt(v, i);
+        const QPoint at = comb.at(i);
         ui.picture(at, Dot, i == v.picked ? picked : c.known ? plain : none);
         if (c.picture >= 0) ui.picture(at + QPoint(6, 3) * Dot, Dot, medal(art, c.picture));
         else if (c.waits) ui.text(QRect(at, QSize(CellWide, CellHigh) * Dot), "!", UiInks::Gold, UiType::Large, UiPainter::Centre);
@@ -184,7 +194,16 @@ void drawBar(UiPainter& ui, const QRect& r, const QString& words, const bool* on
     Write(ui, r.topLeft() + QPoint(16, 4) * Dot, 116 * Dot, words, Words, UiType::Body, false);
 }
 
-void drawRight(UiPainter& ui, const RomArt& art, const View& v, const UiPrompts& mine, const UiPrompts& game)
+// The two bars, each with its key
+void drawBars(UiPainter& ui, const View& v, const QRect& mineAt, const QRect& gameAt, const UiPrompts& mine, const UiPrompts& game)
+{
+    drawBar(ui, mineAt, "Only my box", &v.mine);
+    drawBar(ui, gameAt, "The game’s Medal Box", nullptr);
+    for (const auto& [tips, r] : {std::pair(&mine, mineAt), std::pair(&game, gameAt)})
+        if (!tips->empty()) tips->draw(ui, QRect(r.x() + 100 * Dot, r.y() + (r.height() - UiPrompts::High) / 2, 46 * Dot, UiPrompts::High), UiPainter::Right);
+}
+
+void drawGlassSide(UiPainter& ui, const RomArt& art, const View& v)
 {
     using namespace MedalsColours;
     drawGlass(ui, Glass, true);
@@ -205,59 +224,81 @@ void drawRight(UiPainter& ui, const RomArt& art, const View& v, const UiPrompts&
         row(141, "Status", v.status);
         if (!v.date.isEmpty()) row(156, v.dated, v.date);
     }
-    drawBar(ui, Mine, "Only my box", &v.mine);
-    drawBar(ui, Game, "The game’s Medal Box", nullptr);
-    for (const auto& [tips, r] : {std::pair(&mine, Mine), std::pair(&game, Game)})
-        if (!tips->empty()) tips->draw(ui, QRect(r.x() + 100 * Dot, r.y() + (r.height() - UiPrompts::High) / 2, 46 * Dot, UiPrompts::High), UiPainter::Right);
 }
 
-void drawLower(UiPainter& ui, const View& v)
+int knobAt(const View& v) { return v.list.all > v.list.shown ? qRound(std::clamp(v.list.at / (v.list.all - v.list.shown), 0.0, 1.0) * KnobWay) : 0; }
+
+void drawSlider(UiPainter& ui, const View& v)
 {
     using namespace MedalsColours;
     ui.part(Previous.topLeft() + QPoint(1, 4) * Dot, Dot, "sign.left");
     ui.part(Next.topLeft() + QPoint(1, 4) * Dot, Dot, "sign.right");
     ui.fill(At(30, 236, 96, 4), Slot);
     ui.fill(QRect(P(30) + 2, P(236) + 2, 96 * Dot - 4, 2 * Dot), SlotIn);
-    const QRect knob(P(30) + qRound(std::clamp(v.at, 0.0, 1.0) * KnobWay) * Dot, P(232), KnobWide * Dot, 12 * Dot);
+    const QRect knob(P(30) + knobAt(v) * Dot, P(232), KnobWide * Dot, 12 * Dot);
     ui.fill(knob, KnobEdge);
     ui.fill(knob.adjusted(Dot, Dot, -Dot, -Dot), Slot);
+}
+
+void drawSays(UiPainter& ui, const View& v)
+{
+    using MedalsColours::Words;
     if (v.says.isEmpty()) return;
     if (ui.width(v.says, UiType::Body) <= Says.width()) Write(ui, QPoint(Says.x(), P(231)), Says.width(), v.says, Words, UiType::Body);
     else ui.paragraph(Says, v.says, Words, UiType::Note);
 }
 }
 
-QRect ListAt() { return List; }
+int SeenOn(int high) { return std::clamp((ListAt(high).height() - 21 * Dot) / Step, 1, Seen); }   // (the lower half of every second column, and the last ones' glow)
+QRect ListAt(int high) { return UiLower::Body(List, high); }
 QRect SliderAt() { return Slider; }
 
 void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips, const UiPrompts& mine, const UiPrompts& game)
 {
+    const int high = page.high();
+    const bool phone = page.onPhone(), low = UiLower::Less(high) > 0;
+    const Comb comb(v, phone);
+    const QRect list = ListAt(high), mineAt = low ? UiLower::Foot(MineLow, high) : Mine, gameAt = low ? UiLower::Foot(GameLow, high) : Game;
     page.back(UiColours::Shade);
-    page.touch("medals.page", Window);
+    page.touch("medals.page", UiLower::Body(Window, high));
     const auto piece = [&](const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw) {
-        page.piece(r, key, [&](UiPainter& ui) { drawGround(ui); draw(ui); });
+        page.piece(r, key, [&](UiPainter& ui) { drawGround(ui, high); draw(ui); });
     };
     piece(Upper, PictureKey("medals.upper") << v.collected << v.rank << v.hints << v.kind, [&](UiPainter& ui) { drawUpper(ui, v); });
     PictureKey cells("medals.cells");
-    cells << v.first << v.picked << v.none;
+    cells << v.first << v.picked << v.none << phone;
     for (const Cell& c : v.cells) cells << c.medal << c.known << c.picture << c.waits << c.fresh << c.favourite;
-    piece(Left, cells, [&](UiPainter& ui) { drawField(ui, art, v); });
-    PictureKey right("medals.right");
-    right << v.chosen << v.picture << v.name << v.number << v.status << v.dated << v.date << v.mine << mine.key() << game.key();
+    piece(UiLower::Body(Left, high), cells, [&](UiPainter& ui) { drawField(ui, art, comb); });
+    PictureKey right("medals.right"), foot("medals.lower");
+    right << v.chosen << v.picture << v.name << v.number << v.status << v.dated << v.date;
     for (const QString& line : v.about) right << line;
-    piece(Right, right, [&](UiPainter& ui) { drawRight(ui, art, v, mine, game); });
-    piece(Lower, PictureKey("medals.lower") << qRound(v.at * KnobWay) << v.says, [&](UiPainter& ui) { drawLower(ui, v); });
+    (low ? foot : right) << v.mine << mine.key() << game.key();
+    (low ? right : foot) << v.says;
+    if (!phone) foot << knobAt(v);
+    piece(UiLower::Body(Right, high), right, [&](UiPainter& ui) {
+        drawGlassSide(ui, art, v);
+        if (!low) drawBars(ui, v, mineAt, gameAt, mine, game);
+        else ui.text(UiLower::Foot(SaysLow, high), UiLine{{v.says, MedalsColours::Words, true}}, UiType::Note);
+    });
+    piece(UiLower::Foot(Lower, high), foot, [&](UiPainter& ui) {
+        if (low) { drawBars(ui, v, mineAt, gameAt, mine, game); return; }
+        if (!phone) drawSlider(ui, v);
+        drawSays(ui, v);
+    });
 
     for (int i = 0; i < Kinds; i++) page.touch(QString("medals.kind.%1").arg(i), Pill(i));
     for (int i = 0; i < int(v.cells.size()); i++)
-        if (List.contains(medalAt(v, i))) page.touch(QString("medals.cell.%1").arg(v.cells[i].medal), medalAt(v, i));
-    page.touch("medals.mine", Mine);
-    page.touch("medals.game", Game);
-    page.touch("medals.prev", Previous);
-    page.touch("medals.slider", Slider);
-    page.touch("medals.next", Next);
-    page.touch("medals.close", Close);
-    page.touch("medals.back", Back);
-    Prompts(page, "medals.tips", P(318), P(404), tips);
+        if (list.contains(comb.medal(i))) page.touch(QString("medals.cell.%1").arg(v.cells[i].medal), comb.medal(i));
+    page.touch("medals.mine", mineAt);
+    page.touch("medals.game", gameAt);
+    if (!phone)
+    {
+        page.touch("medals.prev", Previous);
+        page.touch("medals.slider", Slider);
+        page.touch("medals.next", Next);
+    }
+    page.touch("medals.close", UiLower::Foot(Close, high));
+    page.touch("medals.back", UiLower::Foot(Back, high));
+    Prompts(page, "medals.tips", low ? P(346) : P(318), P(404), tips);
 }
 }

@@ -42,7 +42,7 @@ class MenuPalPad : public Menu
 public:
     bool read(const MenuReader& r) override;
     void tick(MenuHost& host) override;
-    void opened() override { focus = 0; sc.reset(); padShown = false; message.clear(); }
+    void opened() override { focus = 0; sc.reset(); more.opened(); padShown = false; message.clear(); }
     void pad(MenuHost& host, const MenuPad& pd) override;
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override;
 
@@ -51,6 +51,7 @@ public:
     void drag(MenuHost& host, QPointF from, QPointF to) override;
     void lost(MenuHost& host) override;
     void wheel(MenuHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
+    bool scrollStick(MenuHost& host, float y) override;   // the new look's
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override;
     bool key(MenuHost& host, int qtKey, const QString&) override;
@@ -72,8 +73,13 @@ private:
     static const RomArt* look(MenuHost& host);
     void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep);
     PalPadLook::View view() const;
+    int listed() const;               // the partners it can show
+    int places() const;               // the list's rows: empty ones too
     int pages() const;
     int page() const;                 // from 0
+    int seen = PalPadLook::Seen;      // partners in sight, as last painted
+    bool keys = true;                 // it is turned by its keys, not scrolled: no phone
+    UiScroll more;
     void turn(int to);
     bool duo = false;                 // the new look is on, asked once a frame
     UiTargets targets;                // as last painted; empty with today's look

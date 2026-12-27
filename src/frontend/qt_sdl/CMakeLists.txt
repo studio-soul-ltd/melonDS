@@ -802,7 +802,7 @@ if (NOT ANDROID)
     target_compile_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread)
     # the Credits page in the new look (tests/MenuCreditsLookTests.cpp; Duotone: make emulator-look-test)
-    add_executable(duotone-creditslook-tests EXCLUDE_FROM_ALL tests/MenuCreditsLookTests.cpp MenuCreditsLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+    add_executable(duotone-creditslook-tests EXCLUDE_FROM_ALL tests/MenuCreditsLookTests.cpp MenuCreditsLook.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-creditslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-creditslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
@@ -822,7 +822,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-reportlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-reportlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the gadgets: the Pal Pad, the Xtransceiver, the Medal Box (tests/MenuGadgetsLookTests.cpp; the same make target)
-    add_executable(duotone-gadgetslook-tests EXCLUDE_FROM_ALL tests/MenuGadgetsLookTests.cpp MenuGadgetsLook.cpp MenuPalPadLook.cpp MenuXtransceiverLook.cpp MenuMedalsLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp
+    add_executable(duotone-gadgetslook-tests EXCLUDE_FROM_ALL tests/MenuGadgetsLookTests.cpp MenuGadgetsLook.cpp MenuPalPadLook.cpp MenuXtransceiverLook.cpp MenuMedalsLook.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp
                    PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-gadgetslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-gadgetslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)

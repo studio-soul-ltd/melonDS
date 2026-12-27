@@ -45,7 +45,7 @@ void MenuXtransceiver::pad(MenuHost& host, const MenuPad& pd)
     if (pd.dx || pd.dy)
     {
         message.clear();
-        if (duo) { padShown = true; focus = std::clamp(focus + (pd.dy > 0) - (pd.dy < 0), 0, std::max(0, n - 1)); }   // (the picked one is always seen)
+        if (duo) { padShown = true; focus = std::clamp(focus + (pd.dy > 0) - (pd.dy < 0), 0, std::max(0, n - 1)); showPicked(); }   // (the picked one is always seen)
         else if (!padShown) padShown = true;
         else if (zone == 0)
         {
@@ -79,14 +79,23 @@ void MenuXtransceiver::paint(QPainter& p, const Canvas& c, MenuHost& host, bool 
 void MenuXtransceiver::press(MenuHost& host, QPointF at)
 {
     targets.press(at);
-    if (newPainted()) host.redraw();
+    if (!newPainted()) return;
+    sc.press(at, keptList);
+    host.redraw();
 }
 
-void MenuXtransceiver::drag(MenuHost&, QPointF, QPointF to) { targets.drag(to); }
+void MenuXtransceiver::drag(MenuHost& host, QPointF, QPointF to)
+{
+    targets.drag(to);
+    if (!sc.drag(to)) return;
+    targets.lost();   // (the list follows the finger now: no tap)
+    host.redraw();
+}
 
 void MenuXtransceiver::lost(MenuHost& host)
 {
     targets.lost();
+    sc.letGo();
     if (newPainted()) host.redraw();
 }
 
@@ -101,6 +110,7 @@ QString MenuXtransceiver::todayAt(QPointF at) const
 void MenuXtransceiver::lift(MenuHost& host, QPointF from, QPointF to)
 {
     const QString mine = targets.lift(to);
+    if (sc.lift(to)) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
     if (newPainted()) { host.redraw(); tap(host, mine); return; }
     const QString name = todayAt(from);
     if (name == todayAt(to)) tap(host, name);
@@ -139,6 +149,9 @@ QJsonObject MenuXtransceiver::state() const
     if (newPainted())
     {
         o["back"] = RectJson(targets.rect("xtr.back"));
+        o["sign"] = more.state();
+        o["scroller"] = sc.json();
+        o["scroll_list"] = RectJson(keptList);
         o["video"] = RectJson(targets.rect("xtr.video"));
         o["pressed"] = targets.pressed();
     }
@@ -149,7 +162,7 @@ QJsonObject MenuXtransceiver::state() const
 QString MenuXtransceiver::act(MenuHost& host, const QJsonObject& a)
 {
     const QString what = a["act"].toString();
-    if (what == "focus") { focus = std::clamp(a["to"].toInt(), 0, std::max(0, int(contacts.size()) - 1)); zone = 0; padShown = true; host.redraw(); return {}; }
+    if (what == "focus") { focus = std::clamp(a["to"].toInt(), 0, std::max(0, int(contacts.size()) - 1)); zone = 0; padShown = true; showPicked(); host.redraw(); return {}; }
     if (what == "call")
     {
         if (part != 1) return "an incoming call is up";

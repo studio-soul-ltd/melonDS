@@ -62,7 +62,7 @@ class MenuMedals : public Menu
 public:
     bool read(const MenuReader& r) override;
     void tick(MenuHost& host) override;
-    void opened() override { padShown = false; message.clear(); }
+    void opened() override { padShown = false; message.clear(); more.opened(); }
     void pad(MenuHost& host, const MenuPad& pd) override;
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override;
 
@@ -71,6 +71,7 @@ public:
     void drag(MenuHost& host, QPointF from, QPointF to) override;
     void lost(MenuHost& host) override;
     void wheel(MenuHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
+    bool scrollStick(MenuHost& host, float y) override;   // the new look's
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override;
     bool key(MenuHost& host, int qtKey, const QString&) override;
@@ -90,7 +91,7 @@ private:
     std::vector<int> shownList() const;
     void setTab(int to) { tab = to; focus = 0; sc.reset(); }
     void follow(const Canvas& c, int n) { sc.show(std::clamp(focus, 0, std::max(0, n - 1)) / columns(c)); }   // (the view moves only when the focus would leave it)
-    QString hint(int collected, int waiting) const;
+    QString hint(int collected, int waiting, bool brief = false) const;   // brief: in one line of the new look's small letters
 
     // What can be tapped has a name, the same in both looks: the new one asks its targets, today's its rects.
     // tap() alone knows what a name does
@@ -104,9 +105,11 @@ private:
     // the new look (MenuMedalsPage.cpp), or null: today's
     static const RomArt* look(MenuHost& host);
     void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep);
-    MedalsLook::View view() const;
+    MedalsLook::View view(int columns, bool brief) const;
     int picture(int medal) const;     // what is seen of it now; -1 nothing
     bool duo = false;                 // the new look is on, asked once a frame
+    UiScroll more;
+    int seen = MedalsLook::Seen;      // rows in sight, as last painted
     UiTargets targets;                // as last painted; empty with today's look
     std::vector<int> pictures;        // by medal
     std::vector<QString> describedIn, hintedIn;   // descriptions, hintsText in the game's own lines

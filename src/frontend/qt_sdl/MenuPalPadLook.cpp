@@ -34,18 +34,19 @@ namespace
 {
 // ---- where things are: the approved picture's numbers, in the game's pixels ----------------------
 constexpr int RowHigh = 27, RowTop = 36;
-constexpr QRect List = At(18, RowTop, 274, Seen * 30 - 3), Card = At(298, RowTop, 140, 118), Coop = At(298, 157, 140, RowHigh), Game = At(298, 187, 140, RowHigh),
-                Buttons = At(298, 157, 140, 57), Says = At(299, 10, 141, 25);
+constexpr QRect List = At(18, RowTop, 274, Seen * 30 - 3), Card = At(298, RowTop, 140, 118), Coop = At(298, 157, 140, RowHigh), Game = At(298, 187, 140, RowHigh), Says = At(299, 10, 141, 25);
+// ... of a page of fewer rows, at its foot
+constexpr QRect CoopLow = At(4, 226, 132, 24), GameLow = At(140, 226, 152, 24);
 constexpr QRect Key(int n) { return At(8 + 24 * n, 228, 22, 21); }
 constexpr int LastTo = P(214), SessionsTo = P(258), BattlesTo = P(293);   // where the headings end
 
-QRect rowAt(const View& v, int i) { return QRect(List.x(), List.y() - v.first + i * Step, List.width(), RowHigh * Dot); }
-bool inSight(const View& v, int i) { return List.contains(rowAt(v, i)); }   // (a row only as a whole; the list comes to rest on one)
+QRect rowAt(const QRect& list, const View& v, int i) { return QRect(list.x(), list.y() - v.first + i * Step, list.width(), RowHigh * Dot); }
 
 void drawPlate(UiPainter& ui, const QRect& r, UiState state, bool empty = false) { ui.at(Dot).part(r, "pal.plate", PalPadColours::Plate(state, empty)); }
 
 void drawRow(UiPainter& ui, const Partner& who, const QRect& r, bool picked, const QString& none)
 {
+    const int moved = r.width() - List.width();   // (beside the sign what stands at the right is further left)
     const bool empty = who.name.isEmpty();
     drawPlate(ui, r, picked ? UiState::Picked : UiState::Plain, empty);
     const auto at = [&](int x) { return QPoint(x, r.y() + 6 * Dot); };
@@ -56,10 +57,10 @@ void drawRow(UiPainter& ui, const Partner& who, const QRect& r, bool picked, con
         return;
     }
     const UiInk ink = UiInks::Soft;
-    const int last = WriteTo(ui, at(LastTo), 90 * Dot, who.last, who.here ? UiInks::Green : ink, UiType::Large, false);
-    Write(ui, at(P(30)), LastTo - last - 4 * Dot - P(30), who.name, ink, UiType::Large);
-    WriteTo(ui, at(P(250)), 34 * Dot, who.sessions, ink, UiType::Large, false);
-    WriteTo(ui, at(P(284)), 32 * Dot, who.battles, ink, UiType::Large, false);
+    const int last = WriteTo(ui, at(LastTo + moved), 90 * Dot, who.last, who.here ? UiInks::Green : ink, UiType::Large, false);
+    Write(ui, at(P(30)), LastTo + moved - last - 4 * Dot - P(30), who.name, ink, UiType::Large);
+    WriteTo(ui, at(P(250) + moved), 34 * Dot, who.sessions, ink, UiType::Large, false);
+    WriteTo(ui, at(P(284) + moved), 32 * Dot, who.battles, ink, UiType::Large, false);
 }
 
 void drawCard(UiPainter& ui, const View& v)
@@ -94,44 +95,55 @@ void drawButton(UiPainter& ui, const QRect& r, const QString& words, UiState sta
 }
 }
 
-QRect ListAt() { return List; }
+int SeenOn(int high) { return Seen - (UiLower::Less(high) + Step - 1) / Step; }
+QRect ListAt(int high) { return QRect(List.topLeft(), QSize(List.width(), SeenOn(high) * Step - 3 * Dot)); }
 
 void Paint(UiPage& page, const View& v, const UiPrompts& tips)
 {
+    const int high = page.high();
+    const QRect whole = ListAt(high), list = UiScroll::beside(page, whole, v.list), window = UiLower::Body(Window, high);
+    const int moved = list.width() - whole.width();
     page.back(UiColours::Shade);
-    page.touch("palpad.page", Window);
-    page.piece(Window, PictureKey("palpad.page") << v.name << v.id << v.count << v.sessions << v.battles << v.now << v.with, [&](UiPainter& ui) {
-        Frame(ui, PalPadColours::Case);
-        ui.at(Dot).part(Page, "pal.frame");
+    page.touch("palpad.page", window);
+    page.piece(window, PictureKey("palpad.page") << moved << v.name << v.id << v.count << v.sessions << v.battles << v.now << v.with, [&](UiPainter& ui) {
+        Frame(ui, high, PalPadColours::Case);
+        ui.at(Dot).part(UiLower::Body(Page, high), "pal.frame");
         ui.text(QRect(P(8), P(5), 90 * Dot, UiText::High(UiType::Large)), "PAL PAD", PalPadColours::Words, UiType::Large);
         for (const auto& [to, words] : {std::pair(LastTo, "Last played"), std::pair(SessionsTo, "Sessions"), std::pair(BattlesTo, "Battles")})
-            WriteTo(ui, QPoint(to, P(13)), 40 * Dot, words, PalPadColours::Heads, UiType::Note, false);
+            WriteTo(ui, QPoint(to + moved, P(13)), 40 * Dot, words, PalPadColours::Heads, UiType::Note, false);
         drawCard(ui, v);
     });
     PictureKey rows("palpad.rows");
-    rows << v.first << v.picked << v.none;
+    rows << v.first << v.picked << v.none << moved;
     for (const Partner& w : v.partners) rows << w.name << w.last << w.sessions << w.battles << w.here;
-    page.piece(List, rows, [&](UiPainter& ui) {
+    page.piece(list, rows, [&](UiPainter& ui) {
         for (int i = 0; i < int(v.partners.size()); i++)
-            if (inSight(v, i)) drawRow(ui, v.partners[i], rowAt(v, i), i == v.picked, i == 0 ? v.none : QString());
+            // (a row only as a whole; the list comes to rest on one)
+            if (const QRect r = rowAt(list, v, i); list.contains(r)) drawRow(ui, v.partners[i], r, i == v.picked, i == 0 ? v.none : QString());
     });
-    page.piece(Buttons, PictureKey("palpad.buttons") << v.coop << v.game, [&](UiPainter& ui) {
-        drawButton(ui, Coop, "OPEN CO-OP", v.coop);
-        drawButton(ui, Game, "GAME’S PAL PAD", v.game);
+    const bool low = UiLower::Less(high) > 0;
+    const QRect coop = low ? UiLower::Foot(CoopLow, high) : Coop, game = low ? UiLower::Foot(GameLow, high) : Game;
+    page.piece(coop | game, PictureKey("palpad.buttons") << v.coop << v.game, [&](UiPainter& ui) {
+        const auto draw = [&](const QRect& r, const char* words, UiState state) { if (low) ui.at(Dot).pill(r, words, state); else drawButton(ui, r, words, state); };
+        draw(coop, "OPEN CO-OP", v.coop);
+        draw(game, "GAME’S PAL PAD", v.game);
     });
-    page.touch("palpad.coop", Coop);
-    page.touch("palpad.game", Game);
+    page.touch("palpad.coop", coop);
+    page.touch("palpad.game", game);
     if (!v.says.isEmpty())
         page.piece(Says, PictureKey("palpad.says") << v.says << v.warns, [&](UiPainter& ui) { ui.paragraph(Says, v.says, v.warns ? PalPadColours::Warn : PalPadColours::Heads, UiType::Note); });
-    page.piece(Key(0) | Key(MostPages - 1), PictureKey("palpad.keys") << v.page << v.pages, [&](UiPainter& ui) {
-        static constexpr const char* Keys[MostPages] = {"pal.key.1", "pal.key.2", "pal.key.3", "pal.key.4"};
-        for (int i = 0; i < MostPages; i++)
-            ui.part(Key(i).topLeft(), Dot, Keys[i], i == v.page ? PalPadColours::KeyOn() : i < v.pages ? RomArt::Tones() : PalPadColours::KeyNone());
-    });
-    if (v.pages > 1)
-        for (int i = 0; i < std::min(v.pages, MostPages); i++) page.touch(QString("palpad.key.%1").arg(i + 1), Key(i));
-    page.touch("palpad.close", Close);
-    page.touch("palpad.back", Back);
-    Prompts(page, "palpad.tips", P(106), P(400), tips);
+    if (!page.onPhone())
+    {
+        page.piece(Key(0) | Key(MostPages - 1), PictureKey("palpad.keys") << v.page << v.pages, [&](UiPainter& ui) {
+            static constexpr const char* Keys[MostPages] = {"pal.key.1", "pal.key.2", "pal.key.3", "pal.key.4"};
+            for (int i = 0; i < MostPages; i++)
+                ui.part(Key(i).topLeft(), Dot, Keys[i], i == v.page ? PalPadColours::KeyOn() : i < v.pages ? RomArt::Tones() : PalPadColours::KeyNone());
+        });
+        if (v.pages > 1)
+            for (int i = 0; i < std::min(v.pages, MostPages); i++) page.touch(QString("palpad.key.%1").arg(i + 1), Key(i));
+    }
+    page.touch("palpad.close", UiLower::Foot(Close, high));
+    page.touch("palpad.back", UiLower::Foot(Back, high));
+    Prompts(page, "palpad.tips", low ? P(296) : P(106), P(400), tips);
 }
 }

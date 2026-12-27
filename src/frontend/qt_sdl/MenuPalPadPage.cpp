@@ -8,6 +8,7 @@
 
 #include <QLocale>
 
+#include "AppScreen.h"
 #include "UiLook.h"
 
 namespace PalPadScreen
@@ -27,17 +28,29 @@ void MenuPalPad::tick(MenuHost& host)
     if (changed) { changed = false; host.redraw(); }
 }
 
-int MenuPalPad::pages() const { return std::clamp((int(coop.partners.size()) + PalPadLook::Seen - 1) / PalPadLook::Seen, 1, PalPadLook::MostPages); }
+int MenuPalPad::listed() const { return std::min(int(coop.partners.size()), PalPadLook::MostPages * PalPadLook::Seen); }
+
+// (pages turned by their keys are whole, a list that scrolls ends with its last partner)
+int MenuPalPad::places() const { return keys ? pages() * seen : std::max(seen, listed()); }
+
+int MenuPalPad::pages() const { return std::max(1, (listed() + seen - 1) / seen); }
 
 // The page that most of the partners in sight are on: a dragged list may rest between two
-int MenuPalPad::page() const { return std::clamp((sc.top() + PalPadLook::Seen / 2) / PalPadLook::Seen, 0, pages() - 1); }
+int MenuPalPad::page() const { return std::clamp((sc.top() + seen / 2) / seen, 0, pages() - 1); }
+
+bool MenuPalPad::scrollStick(MenuHost& host, float y)
+{
+    if (!duo || !host.shell()) return false;
+    if (sc.stick(y, host.shell()->clock().nowMs())) host.redraw();
+    return true;
+}
 
 void MenuPalPad::turn(int to)
 {
     const int n = int(coop.partners.size());
     to = std::clamp(to, 0, pages() - 1);
-    sc.jump(to * PalPadLook::Seen);
-    if (focus < n && focus / PalPadLook::Seen != to) focus = std::min(n - 1, to * PalPadLook::Seen);
+    sc.jump(to * seen);
+    if (focus < n && focus / seen != to) focus = std::min(n - 1, to * seen);
 }
 
 PalPadLook::View MenuPalPad::view() const
@@ -56,7 +69,7 @@ PalPadLook::View MenuPalPad::view() const
     v.pages = pages();
     v.page = page();
     const int top = sc.top();
-    for (int i = top; i < top + sc.drawCount() && i < v.pages * PalPadLook::Seen; i++)
+    for (int i = top; i < top + sc.drawCount() && i < places(); i++)
     {
         PalPadLook::Partner who;
         if (i < n)
@@ -83,21 +96,24 @@ PalPadLook::View MenuPalPad::view() const
 
 void MenuPalPad::paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep)
 {
-    UiPage page(p, c.phone ? c.safe : c.window, art, host.theme().rosa, targets, keep);
-    sc.layout(PalPadLook::Step * page.unit(), PalPadLook::Seen, pages() * PalPadLook::Seen);
+    UiPage page(p, c.room(PalPadLook::PhoneRows), art, host.theme().rosa, targets, keep);
+    if (keep) { seen = PalPadLook::SeenOn(page.high()); keys = !page.onPhone(); }
+    sc.layout(PalPadLook::Step * page.unit(), seen, places());
     sc.step();
     PalPadLook::View v = view();
     v.first = qRound(sc.offsetPx() / page.unit());
+    v.list = {qreal(places()), qreal(seen), sc.at()};
     std::vector<UiPrompt> prompts;
     if (IsPicked(v.coop) || IsPicked(v.game)) prompts.push_back({{UiButton::A}, "OPEN"});
-    if (v.pages > 1) prompts.push_back({{UiButton::L, UiButton::R}, "PAGE"});
+    if (v.pages > 1 && keys) prompts.push_back({{UiButton::L, UiButton::R}, "PAGE"});
     prompts.push_back({{UiButton::B}, "BACK"});
     PalPadLook::Paint(page, v, UiPrompts([&](int a) { return host.controlHint(a); }, prompts));
+    if (host.shell()) more.paint(page, PalPadLook::ListAt(page.high()), v.list, host.shell()->clock().nowMs(), keep);
     if (!keep) return;
     lastCanvas = c;
     keptTop = sc.top();
     keptRows.clear();
-    keptList = page.toWindow(PalPadLook::ListAt());
+    keptList = page.toWindow(PalPadLook::ListAt(page.high()));
     keptButtons = {targets.rect("palpad.coop"), targets.rect("palpad.game"), targets.rect("palpad.close")};
 }
 }  // namespace PalPadScreen

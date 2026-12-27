@@ -6,6 +6,9 @@
     be tapped goes to the page: "medals.page" and in it "medals.kind.<n>" (0 all, then the kinds),
     "medals.cell.<medal>", "medals.mine", "medals.game", "medals.prev", "medals.next" (three rows on),
     "medals.slider" (dragged), "medals.close", "medals.back".
+
+    A phone has the sign that it scrolls (UiScroll.h) in the place of the honeycomb's last column, and no "prev",
+    "next" and "slider". Where it has fewer rows it shows fewer medals, and the two bars stand at the foot.
 */
 #ifndef MENUMEDALSLOOK_H
 #define MENUMEDALSLOOK_H
@@ -14,10 +17,14 @@
 
 #include "UiPage.h"
 #include "UiPrompts.h"
+#include "UiScroll.h"
 
 namespace MedalsLook
 {
-constexpr int Columns = 8, Seen = 4;      // of the honeycomb; Seen: whole rows
+constexpr int Seen = 4;                   // rows of the honeycomb, whole ones
+int SeenOn(int high);                     // ... of so many rows of the page (UiPage::high)
+constexpr int Columns(bool phone) { return phone ? 7 : 8; }
+constexpr int PhoneRows = 912;            // the fewest rows it stands on: three rows of medals, the glass whole beside them
 constexpr int Kinds = 6;                  // all, then the five
 constexpr int Pictures = 28, HintPicture = 27;   // the game's: a medal's comes from its data
 constexpr int Step = 38 * 4;              // from one row to the next, grid pixels
@@ -36,7 +43,7 @@ struct View
     std::vector<Cell> cells;              // from the first row in sight on, one row more while the list moves
     int first = 0;                        // grid pixels the list is moved up by
     int picked = -1;                      // one of cells
-    double at = 0;                        // where in the list, 0 to 1
+    UiScroll::Length list;                // in the honeycomb's rows
     int kind = 0;
     bool mine = false;
     QString none;                         // no medal to show: why
@@ -46,10 +53,10 @@ struct View
     int picture = -1;
     QString name, number, status, dated, date;
     std::vector<QString> about;           // its lines, the game's own
-    QString says;                         // at the foot
+    QString says;                         // at the foot; with fewer rows one line under the glass
 };
 
-QRect ListAt();
+QRect ListAt(int high);
 QRect SliderAt();
 
 // tips: the foot's; mine, game: the buttons on the two bars

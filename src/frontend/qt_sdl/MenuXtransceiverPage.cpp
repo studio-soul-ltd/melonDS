@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "AppScreen.h"
 #include "UiLook.h"
 
 namespace XtransceiverScreen
@@ -35,6 +36,16 @@ void MenuXtransceiver::tick(MenuHost& host)
     if (changed) { changed = false; host.redraw(); }
 }
 
+// (the last one with the row under it, which nothing picks)
+void MenuXtransceiver::showPicked() { sc.show(focus + 1 < int(contacts.size()) ? focus : focus + 1); }
+
+bool MenuXtransceiver::scrollStick(MenuHost& host, float y)
+{
+    if (!duo || !host.shell()) return false;
+    if (sc.stick(y, host.shell()->clock().nowMs())) host.redraw();
+    return true;
+}
+
 XtransceiverLook::View MenuXtransceiver::view() const
 {
     XtransceiverLook::View v;
@@ -60,14 +71,22 @@ XtransceiverLook::View MenuXtransceiver::view() const
 
 void MenuXtransceiver::paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep)
 {
-    UiPage page(p, c.phone ? c.safe : c.window, art, host.theme().rosa, targets, keep);
+    UiPage page(p, c.room(XtransceiverLook::PhoneRows), art, host.theme().rosa, targets, keep);
+    using XtransceiverLook::Rows, XtransceiverLook::SeenOn, XtransceiverLook::ListAt;
+    const int seen = SeenOn(page.high()), rows = seen == Rows ? Rows : int(contacts.size()) + 1;
+    sc.layout(XtransceiverLook::Step * page.unit(), seen, rows);
+    sc.step();
+    XtransceiverLook::View v = view();
+    v.list = {qreal(rows), qreal(seen), sc.at()};
     std::vector<UiPrompt> prompts;
     if (!contacts.empty()) prompts.push_back({{UiButton::A}, "CALL"});
     prompts.push_back({{UiButton::Y}, "THE GAME’S LIST"});
     prompts.push_back({{UiButton::B}, "BACK"});
-    XtransceiverLook::Paint(page, art, view(), UiPrompts([&](int a) { return host.controlHint(a); }, prompts));
+    XtransceiverLook::Paint(page, art, v, UiPrompts([&](int a) { return host.controlHint(a); }, prompts));
+    if (host.shell() && !v.incoming) more.paint(page, ListAt(page.high()), v.list, host.shell()->clock().nowMs(), keep);
     if (!keep) return;
     lastCanvas = c;
+    keptList = v.incoming ? QRectF() : page.toWindow(ListAt(page.high()));
     keptRows.clear();
     for (int i = 0; part == 1 && i < int(contacts.size()); i++) keptRows.push_back(targets.rect(QString("xtr.contact.%1").arg(i)));
     if (part == 2) keptButtons = {targets.rect("xtr.answer")};

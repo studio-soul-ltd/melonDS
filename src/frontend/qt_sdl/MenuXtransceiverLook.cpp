@@ -1,5 +1,8 @@
 #include "MenuXtransceiverLook.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "MenuGadgetsLook.h"
 
 // What only this page has. The game's own, taken from its Xtransceiver
@@ -16,12 +19,13 @@ using namespace GadgetsLook;
 namespace
 {
 // ---- where things are: the approved picture's numbers, in the game's pixels ----------------------
-constexpr int RowWide = 212, RowHigh = 24, RowStep = 27, Rows = 6, LineStep = 16;
-constexpr QRect Row(int i) { return At(4, 32 + RowStep * i, RowWide, RowHigh); }
-constexpr QRect List = At(4, 32, RowWide, RowStep * (Rows - 1) + RowHigh), Video = Row(Rows), Paper = At(226, 140, 228, 62),
+constexpr int RowHigh = 24, LineStep = 16;
+constexpr QRect List = At(4, 32, 212, 27 * (Rows - 1) + RowHigh), Paper = At(226, 140, 228, 62),
                 Call = At(4, 226, 116, 24), Game = At(124, 226, 116, 24);
 constexpr QRect Glass(59, 18, 138, 74);        // the box round the device's screen, on the device's picture
 constexpr QPoint GlassOnPage(P(263), P(52));
+// How far the device, its screen and the paper move up on a page of so many rows: over the screen is nothing
+constexpr int DeviceUp(int high) { return std::min(UiLower::Less(high), 38 * Dot); }
 // an incoming call: the device at its own size, in a window of its own
 constexpr QRect Alone(410, 66, 1036, 780);
 constexpr QPoint Device(416, 72);
@@ -91,22 +95,25 @@ void drawRow(UiPainter& ui, const QRect& r, const QString& name, const char* row
 {
     ui.at(Dot).part(r, row);
     ui.part(r.topLeft() + QPoint(6, 4) * Dot, Dot, box);
-    Write(ui, r.topLeft() + QPoint(29, 4) * Dot, (RowWide - 36) * Dot, name, ink, UiType::Large);
+    Write(ui, r.topLeft() + QPoint(29, 4) * Dot, r.width() - 36 * Dot, name, ink, UiType::Large);
 }
 
-void drawAbout(UiPainter& ui, const View& v)
+void drawAbout(UiPainter& ui, const View& v, const QRect& paper)
 {
-    drawPaper(ui, Paper);
+    drawPaper(ui, paper);
+    const int up = Paper.y() - paper.y();
     const int x = P(233), wide = 214 * Dot, gap = LineStep * Dot - UiText::High(UiType::Large);
-    if (!v.says.isEmpty()) { ui.paragraph(QRect(x, P(146), wide, 3 * LineStep * Dot), v.says, UiInks::Soft, UiType::Large, gap); return; }
-    const int role = WriteTo(ui, QPoint(x + wide, P(150)), 100 * Dot, v.role, UiInks::Soft, UiType::Note, false);
-    Write(ui, QPoint(x, P(146)), wide - role - 4 * Dot, v.name, UiInks::Soft, UiType::Large);
-    ui.paragraph(QRect(x, P(165), wide, 2 * LineStep * Dot), v.about, UiInks::Soft, UiType::Large, gap);
+    if (!v.says.isEmpty()) { ui.paragraph(QRect(x, P(146) - up, wide, 3 * LineStep * Dot), v.says, UiInks::Soft, UiType::Large, gap); return; }
+    const int role = WriteTo(ui, QPoint(x + wide, P(150) - up), 100 * Dot, v.role, UiInks::Soft, UiType::Note, false);
+    Write(ui, QPoint(x, P(146) - up), wide - role - 4 * Dot, v.name, UiInks::Soft, UiType::Large);
+    ui.paragraph(QRect(x, P(165) - up, wide, 2 * LineStep * Dot), v.about, UiInks::Soft, UiType::Large, gap);
 }
 
 void incoming(UiPage& page, const RomArt& art)
 {
-    page.touch("xtr.page", Alone);
+    // (in the middle of a page of fewer rows)
+    const QPointF up(0, std::min(0, (page.high() - Alone.height()) / 2 - Alone.y()));
+    page.touch("xtr.page", Alone, UiPage::Middle, up);
     page.piece(Alone, PictureKey("xtr.incoming"), [&](UiPainter& ui) {
         ui.window(Alone, UiGround::Flat(UiColours::Black), UiColours::RowOf(UiState::Plain).line);
         ui.part(Device, Dot, "xtr.device");
@@ -116,42 +123,51 @@ void incoming(UiPage& page, const RomArt& art)
         line(105, "Incoming call");
         line(119, "Someone is calling you.");
         ui.at(Dot).pill(Answer, "ANSWER", UiState::Picked);
-    });
-    page.touch("xtr.answer", Answer);
+    }, UiPage::Middle, up);
+    page.touch("xtr.answer", Answer, UiPage::Middle, up);
 }
 }
+
+int SeenOn(int high) { return Rows - (std::max(0, UiLower::Less(high) - 4 * Dot) + Step - 1) / Step; }   // (four of the game's pixels are free under them)
+QRect ListAt(int high) { return QRect(List.topLeft(), QSize(List.width(), SeenOn(high) * Step - 3 * Dot)); }
 
 void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips)
 {
     page.back(UiColours::Shade);
     if (v.incoming) { incoming(page, art); return; }
-    const int n = std::min(int(v.contacts.size()), Rows);
-    page.touch("xtr.page", Window);
-    page.piece(Window, PictureKey("xtr.page"), [&](UiPainter& ui) {
-        Frame(ui, UiColours::Black, false);
-        ui.at(Dot).part(Page, "xtr.device");
+    const int high = page.high(), n = std::min(int(v.contacts.size()), Rows - 1), up = DeviceUp(high);
+    const QRect window = UiLower::Body(Window, high), list = UiScroll::beside(page, ListAt(high), v.list), paper = Paper.translated(0, -up),
+                glass(GlassOnPage - QPoint(0, up), Glass.size() * Dot), call = UiLower::Foot(Call, high), game = UiLower::Foot(Game, high);
+    // (the chat keeps its place under the six where all fit; in a list that scrolls it follows the last one)
+    const int chat = SeenOn(high) == Rows ? Rows - 1 : n, moved = int(std::lround(v.list.at * Step / Dot)) * Dot;
+    const auto rowAt = [&](int i) { return QRect(list.x(), list.y() + i * Step - moved, list.width(), RowHigh * Dot); };
+    const auto inSight = [&](int i) { return list.contains(rowAt(i)); };   // (a row only as a whole; the list comes to rest on one)
+    page.touch("xtr.page", window);
+    page.piece(window, PictureKey("xtr.page"), [&](UiPainter& ui) {
+        Frame(ui, high, UiColours::Black, false);
+        ui.picture(Page.topLeft(), Dot, art.part("xtr.device", Page.size() / Dot), QRect(0, up / Dot, Page.width() / Dot, UiLower::Body(Page, high).height() / Dot));
         drawTitle(ui);
-        drawRow(ui, Video, "Video chat with players", "xtr.row.off", "xtr.box", XtransceiverColours::Off);
     });
     PictureKey rows("xtr.rows");
-    rows << v.picked;
+    rows << v.picked << moved << chat << list.width();
     for (const QString& name : v.contacts) rows << name;
-    if (n > 0)
-        page.piece(List, rows, [&](UiPainter& ui) {
-            for (int i = 0; i < n; i++)
-                drawRow(ui, Row(i), v.contacts[i], i == v.picked ? "xtr.row.on" : "xtr.row", i == v.picked ? "xtr.tick" : "xtr.box", XtransceiverColours::Words);
-        });
-    for (int i = 0; i < n; i++) page.touch(QString("xtr.contact.%1").arg(i), Row(i));
-    page.touch("xtr.video", Video);
-    page.piece(QRect(GlassOnPage, Glass.size() * Dot), PictureKey("xtr.glass") << v.face, [&](UiPainter& ui) { ui.picture(GlassOnPage, Dot, onGlass(art, v.face)); });
-    page.piece(Paper, PictureKey("xtr.about") << v.name << v.role << v.about << v.says, [&](UiPainter& ui) { drawAbout(ui, v); });
-    page.piece(Call | Game, PictureKey("xtr.buttons") << (n > 0), [&](UiPainter& ui) {
-        ui.at(Dot).pill(Call, "CALL", n > 0 ? UiState::Picked : UiState::Locked);
-        ui.at(Dot).pill(Game, "GAME’S LIST", UiState::Plain);
+    page.piece(list, rows, [&](UiPainter& ui) {
+        for (int i = 0; i < n; i++)
+            if (inSight(i)) drawRow(ui, rowAt(i), v.contacts[i], i == v.picked ? "xtr.row.on" : "xtr.row", i == v.picked ? "xtr.tick" : "xtr.box", XtransceiverColours::Words);
+        if (inSight(chat)) drawRow(ui, rowAt(chat), "Video chat with players", "xtr.row.off", "xtr.box", XtransceiverColours::Off);
     });
-    page.touch("xtr.call", Call);
-    page.touch("xtr.game", Game);
-    page.touch("xtr.back", Back);
+    for (int i = 0; i < n; i++)
+        if (inSight(i)) page.touch(QString("xtr.contact.%1").arg(i), rowAt(i));
+    if (inSight(chat)) page.touch("xtr.video", rowAt(chat));
+    page.piece(glass, PictureKey("xtr.glass") << v.face, [&](UiPainter& ui) { ui.picture(glass.topLeft(), Dot, onGlass(art, v.face)); });
+    page.piece(paper, PictureKey("xtr.about") << v.name << v.role << v.about << v.says, [&](UiPainter& ui) { drawAbout(ui, v, paper); });
+    page.piece(call | game, PictureKey("xtr.buttons") << (n > 0), [&](UiPainter& ui) {
+        ui.at(Dot).pill(call, "CALL", n > 0 ? UiState::Picked : UiState::Locked);
+        ui.at(Dot).pill(game, "GAME’S LIST", UiState::Plain);
+    });
+    page.touch("xtr.call", call);
+    page.touch("xtr.game", game);
+    page.touch("xtr.back", UiLower::Foot(Back, high));
     Prompts(page, "xtr.tips", P(244), P(424), tips);
 }
 }

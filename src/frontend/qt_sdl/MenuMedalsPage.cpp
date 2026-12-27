@@ -8,7 +8,9 @@
 
 #include <QLocale>
 
+#include "AppScreen.h"
 #include "UiLook.h"
+#include "UiLower.h"
 
 namespace MedalScreen
 {
@@ -35,11 +37,18 @@ int MenuMedals::picture(int medal) const
     return HintIn(m) ? MedalsLook::HintPicture : -1;
 }
 
-MedalsLook::View MenuMedals::view() const
+bool MenuMedals::scrollStick(MenuHost& host, float y)
+{
+    if (!duo || !host.shell()) return false;
+    if (sc.stick(y, host.shell()->clock().nowMs())) host.redraw();
+    return true;
+}
+
+MedalsLook::View MenuMedals::view(int columns, bool brief) const
 {
     MedalsLook::View v;
     const std::vector<int> list = shownList();
-    const int n = int(list.size()), from = sc.top() * MedalsLook::Columns;
+    const int n = int(list.size()), from = sc.top() * columns;
     int collected = 0, hints = 0, waiting = 0;
     counts(collected, hints, waiting);
     v.kind = tab;
@@ -47,17 +56,17 @@ MedalsLook::View MenuMedals::view() const
     v.collected = QString("%1 / %2").arg(collected).arg(MedalCount);
     v.rank = "Rank " + (rank < int(ranks.size()) ? ranks[rank] : QString::number(rank));
     v.hints = "Hints " + Number(hints);
-    for (int k = from; k < n && k < from + sc.drawCount() * MedalsLook::Columns; k++)
+    for (int k = from; k < n && k < from + sc.drawCount() * columns; k++)
     {
         const Medal& m = medals[list[k]];
         v.cells.push_back({list[k], m.state != None, picture(list[k]), m.state == Earned || m.state == HintWaiting, m.fresh && m.state != None, list[k] == favourite});
     }
     const bool onHint = n > 0 && HintIn(medals[list[std::clamp(focus, 0, n - 1)]]);
-    if (!message.isEmpty() || !given) v.says = hint(collected, waiting);
+    if (!message.isEmpty() || !given) v.says = hint(collected, waiting, brief);
     else if (mine) v.says = "Showing only the Medals you have.";
     else if (onHint) v.says = "Hint Medals show how to earn them.";
     else if (waiting > 0) v.says = QString("Mr. Medal has %1 new Medal%2 for you.").arg(waiting).arg(waiting == 1 ? "" : "s");
-    else v.says = hint(collected, waiting);
+    else v.says = hint(collected, waiting, brief);
     if (n == 0)
     {
         v.none = given ? "No medals of this kind in your box yet." : "No medals yet. Mr. Medal hands them out in Pokémon Centers.";
@@ -94,14 +103,19 @@ MedalsLook::View MenuMedals::view() const
 void MenuMedals::paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep)
 {
     using namespace MedalsLook;
-    UiPage page(p, c.phone ? c.safe : c.window, art, host.theme().rosa, targets, keep);
-    sc.layout(Step * page.unit(), Seen, (int(shownList().size()) + Columns - 1) / Columns);
+    UiPage page(p, c.room(PhoneRows), art, host.theme().rosa, targets, keep);
+    const int across = Columns(c.phone), rows = (int(shownList().size()) + across - 1) / across;
+    if (keep) seen = SeenOn(page.high());
+    sc.layout(Step * page.unit(), seen, rows);
     sc.step();
-    View v = view();
+    View v = view(across, UiLower::Less(page.high()) > 0);
     v.first = qRound(sc.offsetPx() / page.unit());
-    v.at = sc.maxTop() > 0 ? (sc.top() + sc.offsetPx() / (Step * page.unit())) / sc.maxTop() : 0;
+    v.list = {qreal(rows), qreal(seen), sc.at()};
     const auto tips = [&](const std::vector<UiPrompt>& list) { return UiPrompts([&](int a) { return host.controlHint(a); }, list); };
-    Paint(page, art, v, tips({{{UiButton::L, UiButton::R}, "KIND"}, {{UiButton::B}, "BACK"}}), tips({{{UiButton::Y}, ""}}), tips({{{UiButton::Select}, ""}}));
+    // (at a phone's foot there is room for one, beside the bars)
+    const std::vector<UiPrompt> foot = page.onPhone() ? std::vector<UiPrompt>{{{UiButton::B}, "BACK"}} : std::vector<UiPrompt>{{{UiButton::L, UiButton::R}, "KIND"}, {{UiButton::B}, "BACK"}};
+    Paint(page, art, v, tips(foot), tips({{{UiButton::Y}, ""}}), tips({{{UiButton::Select}, ""}}));
+    if (host.shell()) more.paint(page, ListAt(page.high()), v.list, host.shell()->clock().nowMs(), keep);
     if (!keep) return;
     lastCanvas = c;
     keptCells.clear();
@@ -112,7 +126,7 @@ void MenuMedals::paintLook(QPainter& p, const Canvas& c, const RomArt& art, Menu
     keptPages = {targets.rect("medals.prev"), targets.rect("medals.next")};
     keptButtons = {targets.rect("medals.game"), targets.rect("medals.mine")};
     keptClose = targets.rect("medals.close");
-    keptGrid = page.toWindow(ListAt());
-    keptBar = page.toWindow(SliderAt());
+    keptGrid = page.toWindow(ListAt(page.high()));
+    keptBar = page.onPhone() ? QRectF() : page.toWindow(SliderAt());
 }
 }  // namespace MedalScreen

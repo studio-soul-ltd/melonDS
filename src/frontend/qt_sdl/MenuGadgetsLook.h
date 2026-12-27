@@ -9,6 +9,7 @@
 #ifndef MENUGADGETSLOOK_H
 #define MENUGADGETSLOOK_H
 
+#include "UiLower.h"
 #include "UiPage.h"
 #include "UiPrompts.h"
 
@@ -22,12 +23,13 @@ constexpr QRect Window(34, 34, 1852, 1012), Page = At(0, 0, 460, 226), Foot = At
 constexpr QRect Close(1674, 950, 84, 84), Back(1770, 950, 84, 84);
 
 // The window with its ring and the black bar at its foot, the signs on it; `close`: the cross too
-void Frame(UiPainter& ui, QRgb ground, bool close = true);
+// high: the page's rows (UiPage::high)
+void Frame(UiPainter& ui, int high, QRgb ground, bool close = true);
 // One line from `at` (grid pixels), at most `wide`; words that aren't ours (UiRun::theirs) by default
 int Write(UiPainter& ui, QPoint at, int wide, const QString& words, UiInk ink, UiType type, bool theirs = true);
 // ... that ends at `right`
 int WriteTo(UiPainter& ui, QPoint right, int wide, const QString& words, UiInk ink, UiType type, bool theirs = true);
-// The prompts, up to `right` and from `left` on
+// The prompts at the foot, up to `right` and from `left` on
 void Prompts(UiPage& page, const char* key, int left, int right, const UiPrompts& tips);
 }
 

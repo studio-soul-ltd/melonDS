@@ -4,6 +4,8 @@
 #include <iterator>
 #include <tuple>
 
+#include "UiLower.h"
+
 // What only this page has
 namespace CreditsColours
 {
@@ -14,6 +16,7 @@ constexpr QRgb Lens = 0xFFB2B2B2, LensSoft = 0xFF8A8A8A, Caret = 0xFFFBFBFB;
 
 namespace CreditsLook
 {
+using UiLower::Body, UiLower::Less;
 namespace
 {
 // ---- where things are: the approved picture's numbers --------------------------------------------
@@ -37,11 +40,6 @@ constexpr int IconUp = 7 * Dot;          // a Pokemon stands out over its row
 constexpr QRect Top(34, 34, 1852, 102), Bottom(34, 944, 1852, 102), Whole(34, 136, 1852, 676), Below(34, 812, 1852, 132),
                 Beside(34, 136, 732, 808), Right(766, 136, 1120, 808);
 
-// On a page of `high` rows what stands at the foot is higher up, and what is between it and the head is lower
-constexpr int Less(int high) { return PixelCanvas::High - high; }
-constexpr QRect Up(const QRect& r, int high) { return r.translated(0, -Less(high)); }
-constexpr QRect Lower(const QRect& r, int high) { return r.adjusted(0, 0, 0, -Less(high)); }
-
 struct TabPlace { const char* words; QRect at; };
 constexpr TabPlace Tabs[] = {{"DUOTONE", QRect(820, 48, 252, 80)}, {"SPRITE ARTISTS", QRect(1076, 48, 460, 80)}, {"LICENCES", QRect(1540, 48, 308, 80)}};
 
@@ -58,9 +56,9 @@ int write(UiPainter& ui, int x, int y, int wide, const QString& words, UiInk ink
 
 void drawFrame(UiPainter& ui, int high)
 {
-    ui.window(Lower(Window, high), UiGround::Flat(CreditsColours::Ground), UiColours::RowOf(UiState::Plain).line);
+    ui.window(Body(Window, high), UiGround::Flat(CreditsColours::Ground), UiColours::RowOf(UiState::Plain).line);
     ui.at(Dot).titleBar(Title);
-    ui.at(Dot).promptBar(Up(Foot, high));
+    ui.at(Dot).promptBar(UiLower::Foot(Foot, high));
 }
 
 // ---- the rows ------------------------------------------------------------------------------------
@@ -288,13 +286,13 @@ List ListOf(int tab, int high)
 }
 int ColumnHigh(int high) { return 193 * Dot - Less(high); }
 QRect ListAt(int tab, int high) { return QRect(P(2), P(tab == 1 ? 49 : 25), (tab == 0 ? 442 : 178) * Dot, ListOf(tab, high).high); }
-QRect ColumnAt(int high) { return Lower(Panel, high); }
+QRect ColumnAt(int high) { return Body(Panel, high); }
 
 void PaintSigns(UiPage& page, const View& v, UiScroll& list, UiScroll& column, qint64 nowMs, bool keep)
 {
     const int high = page.high();
     list.paint(page, ListAt(v.tab, high), listLength(v, high), nowMs, keep);
-    if (v.column) column.paint(page, Lower(SignRoom, high), columnLength(v, high), nowMs, keep);
+    if (v.column) column.paint(page, Body(SignRoom, high), columnLength(v, high), nowMs, keep);
 }
 
 void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips)
@@ -303,14 +301,14 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
     const bool narrow = page.onPhone();
     const Rows rows(page, v);
     page.back(UiColours::Shade);
-    page.touch("credits.page", Lower(Window, high));
+    page.touch("credits.page", Body(Window, high));
     page.piece(Top, PictureKey("credits.top") << v.tab, [&](UiPainter& ui) {
         drawFrame(ui, high);
         ui.text(QRect(P(14), P(4), 400, UiText::High(UiType::Large)), "CREDITS", UiInks::Tab(false), UiType::Large);
         for (int i = 0; i < int(std::size(Tabs)); i++) ui.at(Dot).tab(Tabs[i].at, Tabs[i].words, i == v.tab);
     });
-    const QRect close = Up(Close, high), back = Up(Back, high), prompts = Up(Tips, high);
-    page.piece(Up(Bottom, high), PictureKey("credits.foot") << v.says, [&](UiPainter& ui) {
+    const QRect close = UiLower::Foot(Close, high), back = UiLower::Foot(Back, high), prompts = UiLower::Foot(Tips, high);
+    page.piece(UiLower::Foot(Bottom, high), PictureKey("credits.foot") << v.says, [&](UiPainter& ui) {
         drawFrame(ui, high);
         ui.text(QRect(P(8), P(228) + 2 - Less(high), Close.x() - P(8), UiText::High(UiType::Note)), v.says, CreditsColours::Words, UiType::Note);
         ui.part(close.topLeft() + QPoint(10, 10), Dot, "sign.close");
@@ -322,14 +320,14 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
 
     if (v.tab == 0)
     {
-        page.piece(Lower(Whole, high), rowsKey("credits.rows", rows), [&](UiPainter& ui) { drawFrame(ui, high); drawRows(ui, art, rows); });
-        page.piece(Up(Below, high), PictureKey("credits.help") << v.help << v.link, [&](UiPainter& ui) { drawFrame(ui, high); drawHelp(ui, art, v, Up(Help, high)); });
+        page.piece(Body(Whole, high), rowsKey("credits.rows", rows), [&](UiPainter& ui) { drawFrame(ui, high); drawRows(ui, art, rows); });
+        page.piece(UiLower::Foot(Below, high), PictureKey("credits.help") << v.help << v.link, [&](UiPainter& ui) { drawFrame(ui, high); drawHelp(ui, art, v, UiLower::Foot(Help, high)); });
     }
     else
     {
         PictureKey key = rowsKey("credits.list", rows);
         key << v.field.text << v.field.on << v.field.caret << v.field.typing << v.field.clears;
-        page.piece(Lower(Beside, high), key, [&](UiPainter& ui) {
+        page.piece(Body(Beside, high), key, [&](UiPainter& ui) {
             drawFrame(ui, high);
             if (v.tab == 1) drawField(ui, v);
             drawRows(ui, art, rows);
@@ -351,8 +349,8 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
         if (v.column)
         {
             const int shown = ColumnHigh(high);
-            page.piece(Lower(Right, high), PictureKey("credits.right"), [&](UiPainter& ui) { drawFrame(ui, high); ui.at(Dot).well(Lower(narrow ? NarrowPanel : Panel, high)); });
-            page.piece(Lower(narrow ? NarrowClip : ColumnClip, high), columnKey(*v.column, v.from, shown), [&](UiPainter& ui) { drawColumn(ui, *v.column, v.from, shown, narrow); });
+            page.piece(Body(Right, high), PictureKey("credits.right"), [&](UiPainter& ui) { drawFrame(ui, high); ui.at(Dot).well(Body(narrow ? NarrowPanel : Panel, high)); });
+            page.piece(Body(narrow ? NarrowClip : ColumnClip, high), columnKey(*v.column, v.from, shown), [&](UiPainter& ui) { drawColumn(ui, *v.column, v.from, shown, narrow); });
             if (!narrow && v.column->high() > shown)
                 page.piece(Bar, PictureKey("credits.bar") << v.from << v.column->high(),
                            [&](UiPainter& ui) { ui.at(Dot).scrollBar(Bar, v.from, shown, v.column->high(), UiColours::ScrollTeal); });

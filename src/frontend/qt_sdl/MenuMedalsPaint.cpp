@@ -42,9 +42,9 @@ QRectF MenuMedals::gridRect(const Canvas& c) const
     return QRectF(f.body.left(), top, card.left() - c.u(16) - f.body.left(), f.body.bottom() - top);
 }
 
-int MenuMedals::columns(const Canvas& c) const { return duo ? MedalsLook::Columns : c.phone ? 9 : 7; }
+int MenuMedals::columns(const Canvas& c) const { return duo ? MedalsLook::Columns(c.phone) : c.phone ? 9 : 7; }
 qreal MenuMedals::cellSize(const Canvas& c) const { return (gridRect(c).width() - c.u(16) - c.u(34)) / columns(c); }
-int MenuMedals::visibleRows(const Canvas& c) const { return duo ? MedalsLook::Seen : std::max(1, int((gridRect(c).height() - c.u(12)) / cellSize(c))); }
+int MenuMedals::visibleRows(const Canvas& c) const { return duo ? seen : std::max(1, int((gridRect(c).height() - c.u(12)) / cellSize(c))); }
 
 std::vector<QRectF> MenuMedals::pageRects(const Canvas& c) const
 {

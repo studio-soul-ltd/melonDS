@@ -174,6 +174,7 @@ QJsonObject MenuMedals::state() const
     if (newPainted())
     {
         o["back"] = RectJson(targets.rect("medals.back"));
+        o["sign"] = more.state();
         o["prev"] = RectJson(targets.rect("medals.prev"));
         o["next"] = RectJson(targets.rect("medals.next"));
         o["pressed"] = targets.pressed();
@@ -246,11 +247,13 @@ std::vector<int> MenuMedals::shownList() const
     return list;
 }
 
-QString MenuMedals::hint(int collected, int waiting) const
+QString MenuMedals::hint(int collected, int waiting, bool brief) const
 {
     if (!message.isEmpty()) return message;
+    if (!given && brief) return "Mr. Medal has your Medal Box, in Aspertia's Pokémon Center.";
     if (!given) return "Mr. Medal gives you the Medal Box in Aspertia City's Pokémon Center.";
     if (waiting > 0) return QString("Mr. Medal has %1 thing%2 for you in any Pokémon Center.").arg(waiting).arg(waiting == 1 ? "" : "s");
+    if (brief) return QString("Collect %1 medals from Mr. Medal in any Pokémon Center.").arg(collected == 0 ? "your" : "new");
     if (collected == 0) return "Medals you earn by playing. Collect them from Mr. Medal in any Pokémon Center.";
     return "Medals you've earned. Collect new ones from Mr. Medal in any Pokémon Center.";
 }

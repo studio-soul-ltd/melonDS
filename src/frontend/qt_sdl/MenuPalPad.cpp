@@ -55,8 +55,8 @@ void MenuPalPad::pad(MenuHost& host, const MenuPad& pd)
 
 void MenuPalPad::follow()
 {
-    if (!duo) sc.show(focus);
-    else if (!sc.visible(focus)) turn(focus / PalPadLook::Seen);
+    if (!duo || !keys) sc.show(focus);
+    else if (!sc.visible(focus)) turn(focus / seen);
 }
 
 void MenuPalPad::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
@@ -142,6 +142,7 @@ QJsonObject MenuPalPad::state() const
     {
         QJsonArray pageKeys;
         for (int i = 0; i < PalPadLook::MostPages; i++) pageKeys.append(RectJson(targets.rect(QString("palpad.key.%1").arg(i + 1))));
+        o["sign"] = more.state();
         o["page"] = page() + 1;
         o["pages"] = pages();
         o["page_keys"] = pageKeys;
