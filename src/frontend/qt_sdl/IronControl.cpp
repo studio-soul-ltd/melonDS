@@ -1949,11 +1949,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_state")   // tests: {full_screen, paused}, as the window has it now (paused: only what Paused() names is answered)
+        else if (cmd == "window_state")   // tests: {full_screen, paused, affix_key}, as the window has it now; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
                 EmuThread* emu = inst->getEmuThread();
-                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}}));
+                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}, {"affix_key", inst->appShell.affixKeyDown()}}));
             }, Qt::QueuedConnection);
         }
         else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)
