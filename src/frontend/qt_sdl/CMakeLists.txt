@@ -587,7 +587,7 @@ if (NOT ANDROID)
     target_compile_definitions(duotone-uipainter-tests PRIVATE DUO_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     # ... what to press (tests/UiPromptsTests.cpp)
     add_executable(duotone-uiprompts-tests EXCLUDE_FROM_ALL tests/UiPromptsTests.cpp UiPrompts.cpp UiPainter.cpp UiText.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp)
-    target_include_directories(duotone-uiprompts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
+    target_include_directories(duotone-uiprompts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-uiprompts-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
     # emulator-pacer-test)
