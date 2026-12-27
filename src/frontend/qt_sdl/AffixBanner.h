@@ -34,7 +34,8 @@ public:
     void frame(const AppFrame& f) override;
     bool visible() const override { return now().has_value(); }
     bool animating() override;
-    AppArea area() const override;
+    // (the small tab comes out of the window's edge; a phone's on-screen controls are hidden in battle)
+    AppArea area() const override { return AppArea::Full; }
     void paint(QPainter& p, const AppView& v) override;
 
     // control port: state.affix_fx: AffixStage::state(), "picture": is the legendary's sprite there
