@@ -79,7 +79,9 @@ void PageScript::perform(const QStringList& w)
     else if (what == "pad")
     {
         const QStringList Buttons = {"A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y"};
-        pad = 1u << std::max(0, int(Buttons.indexOf(name)));   // (held until the next step: the page reads its buttons as often)
+        const int button = int(Buttons.indexOf(name));
+        if (button < 0) { fprintf(stderr, "%sno button is called \"%s\"\n", Said, qPrintable(name)); return; }
+        pad = 1u << button;   // (held until the next step: the page reads its buttons as often)
         buttons();
         pad = 0;
         buttons();
