@@ -63,7 +63,7 @@
 
 class EmuInstance;
 class MenuHost;
-namespace melonDS { class NDS; }
+namespace melonDS { class NDS; namespace GPU2D { class Unit; } }
 
 class BattlePanel : public AppScreen
 {
@@ -666,9 +666,11 @@ private:
     bool megaOn = false;                 // the Mega button is on (sent with the next move picked)
     // --- the ability tabs (2026-12-03, the lead: the game's own "X's Ability" pop-up replaced).
     // The game draws its pop-up on the top screen's BG2 (ours: map rows 14-17, slid in by BG2HOFS
-    // 144 -> 0) and BG3 (the foe's: rows 6-9, BG3HOFS 368 -> 0), nothing else on those layers in a
-    // battle (found 2026-12-03 in a test window, control gpu2d's scroll / used). On the engine both
-    // layers are hidden and ours is drawn: shown while the game's tab is on screen. Which Pokemon:
+    // 144 -> 0) and BG3 (the foe's: rows 6-9, BG3HOFS 368 -> 0; found 2026-12-03 in a test window,
+    // control gpu2d's scroll / used). BG3 also holds the background some moves put behind the field
+    // (Cosmic Power's space, from the top row down: MoveBackgroundUp) and the level-up stats (rows
+    // 4-17). On the engine both layers are hidden, a move's background excepted, and ours is drawn:
+    // shown while the game's tab is on screen. Which Pokemon:
     // the IDs of the 0x57 AbilityPopupIn commands in the queues the emulator hands the game
     // (IronEngine::TakeAbilityPopups), taken in order per side as the game's tabs come up.
     struct AbilityTab { int side = 0; QString who, ability; qint64 inMs = 0, outMs = 0; qreal lift = 0; };   // lift: ours, its top in canvas units above the bottom edge (only rises while up)
@@ -676,6 +678,8 @@ private:
     std::deque<unsigned char> popupQueue;  // 0x57 IDs not shown yet
     bool gameTabUp[2] = {};                // the game's tab on screen last frame (0 ours, 1 the foe's)
     void watchAbilityTabs(melonDS::NDS* nds, const State& s);
+    static constexpr int BackgroundRows = 4;   // BG3's rows above the pop-up's and the level-up stats': only a move's background is there
+    static bool MoveBackgroundUp(const melonDS::GPU2D::Unit& top);   // a move's background is on BG3
     void paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal ourBottom);
     bool wideAnim = false;                 // an ability tab is moving: keep redrawing
     // Tests (control ability_tab {show, hold}): abShow >= 0 = every tab drawn that far in (0..1:

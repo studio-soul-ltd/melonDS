@@ -2177,6 +2177,31 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
 
 // Each frame (emulator thread): the game's ability pop-ups on screen (BattlePanel.h AbilityTab), a
 // new one -> a tab of ours for the next queued 0x57 Pokemon of that side, one gone -> ours slides out.
+namespace
+{
+// The tile number at a column and row of a text layer's map (engine A)
+u32 TileOf(const GPU2D::Unit& unit, int bg, int column, int row)
+{
+    u8* vram;
+    u32 mask;
+    unit.GetBGVRAM(vram, mask);
+    const u32 cnt = unit.BGCnt[bg];
+    const u32 base = ((unit.DispCnt >> 27) & 7) * 0x10000 + ((cnt >> 8) & 0x1F) * 0x800;
+    const bool wide = (cnt >> 14) & 1;
+    const u32 block = (column >= 32 ? 1 : 0) + (row >= 32 ? (wide ? 2 : 1) : 0);
+    return *(const u16*)&vram[(base + block * 0x800 + ((row & 31) * 32 + (column & 31)) * 2) & mask] & 0x3FF;
+}
+}  // namespace
+
+bool BattlePanel::MoveBackgroundUp(const GPU2D::Unit& top)
+{
+    if (!(top.DispCnt & LayerBG3)) return false;
+    for (int row = 0; row < BackgroundRows; row++)
+        for (int column = 0; column < 32; column++)
+            if (TileOf(top, 3, column, row)) return true;
+    return false;
+}
+
 void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
 {
     const bool battle = s.inBattle || s.battleLoaded;
@@ -2186,28 +2211,22 @@ void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
     while (popupQueue.size() > 16) popupQueue.pop_front();
     const bool aOnTop = nds->PowerControl9 & (1 << 15);
     const GPU2D::Unit& top = aOnTop ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
-    u8* vram;
-    u32 vmask;
-    top.GetBGVRAM(vram, vmask);
     const qint64 now = host.clock().nowMs();
     for (int side = 0; side < 2; side++)
     {
         // the layer's tiles in use (columns) and whether the scroll puts >= 16 pixels of them on screen
         const int bg = side == 0 ? 2 : 3;
         bool up = false;
-        if (top.DispCnt & (0x100u << bg))
+        if ((top.DispCnt & (0x100u << bg)) && !(bg == 3 && MoveBackgroundUp(top)))
         {
             const u32 cnt = top.BGCnt[bg];
-            const u32 base = ((top.DispCnt >> 27) & 7) * 0x10000 + ((cnt >> 8) & 0x1F) * 0x800;
             const int wq = (cnt >> 14) & 1 ? 64 : 32, hq = (cnt >> 15) & 1 ? 64 : 32;
             const int wpx = wq * 8;
             int x0 = 1 << 20, x1 = -1;
             for (int ty = 0; ty < std::min(hq, 24); ty++)   // (the screen's 24 rows; VOFS is 0)
                 for (int tx = 0; tx < wq; tx++)
                 {
-                    const u32 blk = (tx >= 32 ? 1 : 0) + (ty >= 32 ? (wq == 64 ? 2 : 1) : 0);
-                    const u32 a = base + blk * 0x800 + ((ty & 31) * 32 + (tx & 31)) * 2;
-                    if (!(*(const u16*)&vram[a & vmask] & 0x3FF)) continue;
+                    if (!TileOf(top, bg, tx, ty)) continue;
                     x0 = std::min(x0, tx * 8);
                     x1 = std::max(x1, tx * 8 + 8);
                 }
