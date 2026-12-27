@@ -272,7 +272,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     {
         int evTotal = 0;
         const int inc = m.nature / 5, dec = m.nature % 5;
-        const AffixStats with = AffixStats::Of(m.record);   // (the battle's numbers)
+        const AffixStats with = AffixStats::Of(m.record, affixesOn);   // (the battle's numbers)
         for (int k : ShowOrder)
         {
             evTotal += m.evs[k];

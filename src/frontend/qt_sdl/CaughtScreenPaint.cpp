@@ -412,7 +412,7 @@ void CaughtScreen::paintStats(QPainter& p, const QRectF& area, qreal s)
     DuoSpeciesFacts ty{};
     const bool facts = duo_data_species(u16(mon.species), &ty);
     const int up = mon.nature / 5, down = mon.nature % 5;
-    const AffixStats with = AffixStats::Of(mon.record);   // (the battle's numbers)
+    const AffixStats with = AffixStats::Of(mon.record, affixesOn);   // (the battle's numbers)
     const qreal rowH = area.height() / 7;
     for (int i = 0; i < 6; i++)
     {
@@ -500,7 +500,7 @@ void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool p
     const auto colour = [&](int i) { return mon.affixes[i].prefix ? Duo::Blue : Duo::Pink; };
     const auto paintWords = [&](const QRectF& r) {
         AffixLines::PaintWords(r, mon.affixes[open].shown(asked.numbers(open)), wordsHeight, [&](const QRectF& to, const QString& words, bool split) {
-            Write(p, to, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, textPx, split ? Duo::Dim : Duo::Text);
+            Write(p, to, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextDontClip, words, textPx, split ? Duo::Dim : Duo::Text);
         });
     };
     const qreal room = area.bottom() - y - gap * (down - (beside ? 0 : 1)) - wordsH;

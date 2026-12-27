@@ -75,8 +75,8 @@ QStringList UiTargets::crowded() const
             if (&o == &t || o.drawn.contains(t.drawn) || t.drawn.contains(o.drawn)) continue;   // (one lying on another is meant)
             const QRectF both = o.drawn & t.drawn;
             if (both.width() > hair && both.height() > hair) { felt = QRectF(); break; }
-            const bool beside = o.drawn.top() < t.drawn.bottom() && o.drawn.bottom() > t.drawn.top(),
-                       over = o.drawn.left() < t.drawn.right() && o.drawn.right() > t.drawn.left();
+            const bool beside = (o.drawn.top() < t.drawn.bottom()) && (o.drawn.bottom() > t.drawn.top()),
+                       over = (o.drawn.left() < t.drawn.right()) && (o.drawn.right() > t.drawn.left());
             if (beside && o.drawn.left() >= t.drawn.right()) felt.setRight(std::min(felt.right(), (o.drawn.left() + t.drawn.right()) / 2));
             if (beside && o.drawn.right() <= t.drawn.left()) felt.setLeft(std::max(felt.left(), (o.drawn.right() + t.drawn.left()) / 2));
             if (over && o.drawn.top() >= t.drawn.bottom()) felt.setBottom(std::min(felt.bottom(), (o.drawn.top() + t.drawn.bottom()) / 2));

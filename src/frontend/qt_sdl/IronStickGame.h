@@ -30,6 +30,9 @@ struct FrameIn
     bool touch = false;         // the stick is the phone's on-screen one (used whatever the "Analog stick" setting)
 };
 
+// the direction the player holds, as the last Frame() saw it, as a DS key bit (active high; 0: none):
+// the game may get it in pulses
+uint32_t HeldDirection(int instance);
 // the DS key mask (active low) for this frame: the stick's direction in, the D-pad shaped
 // the shaper wants the game's own speed this frame (an undecided press in fast forward): EmuThread
 bool WantsGameSpeed(int instance);

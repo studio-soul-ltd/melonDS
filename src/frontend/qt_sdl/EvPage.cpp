@@ -42,9 +42,9 @@ void EvPage::read(const MonUse::Source& s, bool mayChange)
     allowed = mayChange;
     ceiling = EvFacts::Ceiling(s.nds, s.gameData, s.trainerCard);
     mon = s.mons[slot];
-    noAffixes = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
-    if (noAffixes) mon.prefix_count = mon.suffix_count = 0;
-    with = AffixStats::Of(mon);
+    noAffixes = !s.affixesOn;
+    if (noAffixes) mon.prefix_count = mon.suffix_count = 0;   // (no affix lines either)
+    with = AffixStats::Of(mon, s.affixesOn);
     affixes = AffixRead::Of(mon);
     readable = duo_ev_rows(s.records.data() + slot * RecordBytes, RecordBytes, u16(ceiling), rows.data()) != 0;
 }
