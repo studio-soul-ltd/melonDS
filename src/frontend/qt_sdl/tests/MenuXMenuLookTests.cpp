@@ -22,6 +22,7 @@
 
 #include "GameData.h"
 #include "MenuIcons.h"
+#include "MenuPictures.h"
 #include "MenuXMenuLook.h"
 
 QImage GameData::MonIconSheet(int)
@@ -131,6 +132,20 @@ void taps()
     check(paint(v).targets.rect("corner.button").isEmpty(), "no corner in a video");
 }
 
+// What one paint keeps, with everything open: within what a screen may (PixelCanvas.h)
+void kept()
+{
+    XMenuView v = view();
+    v.cornerOpen = true;
+    MenuPictures::ClearThisThread();
+    paint(v);
+    const MenuPictures::Counts c = MenuPictures::ThisThread();
+    const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
+    check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered,
+          std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
+    printf("%d pieces cover %.2f screens\n", c.kept, screens);
+}
+
 void moves()
 {
     XMenuView v = view(), next = v;
@@ -159,6 +174,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    kept();
     moves();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones
     {
