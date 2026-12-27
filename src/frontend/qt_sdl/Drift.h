@@ -62,7 +62,7 @@ private:
         float colour[3], strength;
         float age, lain, turn, seed;            // (a flake's `turn`: how large it is)
     };
-    struct Thread { Path path; float in, length, thick, age, tilt; bool curl; };     // (`in`: its head)
+    struct Thread { Path path; float in, length, thick, age, tilt; };     // (`in`: its head)
 
     float dice(float from, float to);
     bool turnTo(const std::vector<Door>& doors, float seconds);         // the door the wind comes in by; false: none yet

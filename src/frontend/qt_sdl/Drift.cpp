@@ -140,7 +140,6 @@ void Drift::spin(const Door& d)
     t.length = dice(LineShort, thick ? LineLong : LineLong * 0.8f);
     t.thick = thick ? dice(2.2f, 3.2f) : dice(0.8f, 1.2f);
     t.tilt = dice(-4, 4);
-    t.curl = dice(0, 1) < 0.25f;
     threads.push_back(t);
 }
 
@@ -252,7 +251,6 @@ void Drift::show(const Door& d)
         p.Waves = -Round * t.length / SwayLong;
         p.Strength = clear * Smooth(t.age / LineComes) * (1 - Smooth((tail - gone + 2 * Tile) / (2 * Tile)));
         p.Thick = t.thick;
-        p.Curl = t.curl;
         p.Door = std::clamp(t.in / t.length, 0.0f, 1.0f);
         p.End = std::clamp((t.in - d.through) / t.length, 0.0f, 1.0f);
         p.View = d.end == Door::Seen;

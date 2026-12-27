@@ -515,7 +515,7 @@ struct WorldLook
     static constexpr int MaxPieces = 56;
     int NumPieces = 0;
     Piece Pieces[MaxPieces];
-    // The wind itself: a thin pale line that waves and may end in a curl (Drift.h too).
+    // The wind itself: a thin pale line that waves (Drift.h too).
     struct WindLine
     {
         float Head[3] {}, Tail[3] {};       // its two ends, world units
@@ -523,7 +523,6 @@ struct WorldLook
         float Phase = 0, Waves = 0;         // ... by the sine of Phase at its head, of Waves more at its tail
         float Colour[3] {1, 1, 1};
         float Strength = 1, Thick = 1;      // how much of it there is to see, 0..1; how thick, world units
-        bool Curl = false;
         float Door = 1, End = 0;            // it is outside from here on to its tail, and from its head to here: parts of its length from the head, 0..1
         bool View = false;                  // what is past End lies in a place behind (Views), as what is past Door; else it fades there
     };

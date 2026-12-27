@@ -121,29 +121,30 @@ std::string RoomLights::readLight(const QJsonObject& from, const std::string& wh
 {
     const bool open = from["opening"].isObject();
     const char* const what = open ? "opening" : "window";
+    const std::string its = where + "." + what;
     if (const std::string key = Unknown(from, {what, "strength", "floor", "way"}); !key.empty()) return where + "." + key + ": a light has no such thing";
     if (!from[what].isObject()) return where + ": a light is a window, an opening, a lamp or a screen";
     const QJsonObject window = from[what].toObject();
     if (const std::string key = open ? Unknown(window, {"into", "at", "size", "beyond", "posts"}) : Unknown(window, {"into", "at", "size", "panes", "glass"}); !key.empty())
-        return where + "." + what + "." + key + ": no such thing";
-    if (open && !ReadNumber(window, "beyond", 0, Far, 0, out.beyond.emplace())) return where + ".opening.beyond: units behind it";
+        return its + "." + key + ": no such thing";
+    if (open && !ReadNumber(window, "beyond", 0, Far, 0, out.beyond.emplace())) return its + ".beyond: units behind it";
 
     const Side* const side = SideNamed(window["into"]);
-    if (!side) return where + ".window.into: north, south, east or west";
+    if (!side) return its + ".into: north, south, east or west";
     out.into = side->into;
     out.along = side->along;
-    if (!ReadList(window["at"], out.at)) return where + ".window.at: [x, y, z]";
+    if (!ReadList(window["at"], out.at)) return its + ".at: [x, y, z]";
     std::array<float, 2> size {}, panes {1, 1};
-    if (!ReadList(window["size"], size) || size[0] <= 0 || size[1] <= 0) return where + ".window.size: [along the wall, up], above 0";
+    if (!ReadList(window["size"], size) || size[0] <= 0 || size[1] <= 0) return its + ".size: [along the wall, up], above 0";
     out.wide = size[0];
     out.high = size[1];
-    if (open && (!ReadNumber(window, "posts", 0, Far, out.wide, out.posts) || out.posts <= 0)) return where + ".opening.posts: how wide it is between them";
-    if (window.contains("panes") && !ReadList(window["panes"], panes)) return where + ".window.panes: [across, up]";
+    if (open && (!ReadNumber(window, "posts", 0, Far, out.wide, out.posts) || out.posts <= 0)) return its + ".posts: how wide it is between them";
+    if (window.contains("panes") && !ReadList(window["panes"], panes)) return its + ".panes: [across, up]";
     out.across = int(panes[0]);
     out.up = int(panes[1]);
-    if (out.across < 1 || out.up < 1 || float(out.across) != panes[0] || float(out.up) != panes[1]) return where + ".window.panes: whole numbers from 1 up";
+    if (out.across < 1 || out.up < 1 || float(out.across) != panes[0] || float(out.up) != panes[1]) return its + ".panes: whole numbers from 1 up";
     out.glass = float(window["glass"].toDouble(window.contains("glass") ? -1 : 1));
-    if (!(out.glass > 0 && out.glass <= 1)) return where + ".window.glass: a share, above 0 and at most 1";
+    if (!(out.glass > 0 && out.glass <= 1)) return its + ".glass: a share, above 0 and at most 1";
     out.strength = float(from["strength"].toDouble(from.contains("strength") ? -1 : 1));
     if (!(out.strength > 0 && out.strength <= 4)) return where + ".strength: above 0 and at most 4";
     if (from.contains("floor") && !from["floor"].isDouble()) return where + ".floor: a height";

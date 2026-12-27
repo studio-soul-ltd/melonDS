@@ -296,16 +296,19 @@ void places()
     Values glowing = Neutral();
     glowing[Of("glow", "amount").slot][Of("glow", "amount").at] = 0.1f;
     check(Glows(glowing) && !Glows(Neutral()), "a look with a glow says so, the neutral one not");
-    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill"})
+    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill", "lamps", "screens"})
     {
         Values lit = Neutral();
         lit[Of("room", key).slot][Of("room", key).at] = 0.1f;
         check(Lit(lit) && !Lit(Neutral()), std::string("a look with a room's ") + key + " wants its lights, the neutral one not");
     }
+    Values sky = Neutral();
+    sky[Of("sky", "there").slot][Of("sky", "there").at] = 0.1f;
+    check(Lit(sky), "... and so does one with a sky behind its ways out");
     int rates = 0;
     for (const Param& p : Params()) rates += p.rate;
-    check(rates == 6 && Of("clouds", "wind").rate && Of("haze", "drift").rate && Of("motes", "speed").rate
-          && Of("water", "speed").rate && Of("water", "flow").rate && Of("room", "drift").rate, "the speeds, and only they, are summed");
+    check(rates == 7 && Of("clouds", "wind").rate && Of("haze", "drift").rate && Of("motes", "speed").rate
+          && Of("water", "speed").rate && Of("water", "flow").rate && Of("room", "drift").rate && Of("sky", "twinkle").rate, "the speeds, and only they, are summed");
     for (const char* key : {"net", "swell", "glints", "tint"})
     {
         Values wet = Neutral();
@@ -345,9 +348,10 @@ void pieces()
     for (const Kind kind : {Outdoors, Cave})
         check(look(kind, 1, {Subtle, Strong, Strong, Off}) == look(kind, 1, All(Subtle)), std::string("the pieces change nothing in a place of kind ") + Name(kind));
     check(look(Indoors, 1, All(Off)) == Neutral(), "all off: the DS's picture");
-    const auto shadows = [](const std::string& key) { return key == "shadow" || key == "holds" || key == "tall" || key == "lean" || key == "fades"; };
+    const auto shadows = [](const std::string& key) { return key == "shadow" || key == "holds" || key == "tall" || key == "lean" || key == "fades" || key == "side"; };
+    const std::set<std::string> rooms {"room", "sky", "outside", "wind"};      // (the groups only a room has)
     for (const Param& p : Params())
-        check(PieceOf(p, Indoors) == (std::string(p.group) == "grade" ? RoomMood : std::string(p.group) != "room" ? Whole : shadows(p.key) ? PeopleShadows : WindowLight),
+        check(PieceOf(p, Indoors) == (std::string(p.group) == "grade" ? RoomMood : !rooms.count(p.group) ? Whole : shadows(p.key) ? PeopleShadows : WindowLight),
               std::string(p.group) + "." + p.key + " is of its piece");
 }
 

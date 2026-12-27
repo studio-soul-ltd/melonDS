@@ -372,7 +372,7 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
 // its distance and how high a world unit is there; the colour (6 bits each) in one number, how much there is of it (and 2, for one
 // outside), what it is, how it lies. The wind's lines in four: the head as a piece's place; the tail, with the colour in place of the
 // height; the way it waves on the picture (heights of it), by which sine; how much there is of it (and 2, when what is past its room's end is
-// seen there), how thick it is (less than 0: with a curl), from where on it is outside, and until where.
+// seen there), how thick it is, from where on it is outside, and until where.
 void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
 {
     float pieces[WorldLook::MaxPieces * 2][4] {};
@@ -418,7 +418,7 @@ void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
         to[2][2] = line.Phase;
         to[2][3] = line.Waves;
         to[3][0] = line.Strength + (line.View ? 2 : 0);
-        to[3][1] = line.Curl ? -line.Thick : line.Thick;
+        to[3][1] = line.Thick;
         to[3][2] = line.Door;
         to[3][3] = line.End;
         drawn++;
