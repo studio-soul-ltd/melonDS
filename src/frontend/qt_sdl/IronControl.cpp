@@ -1795,7 +1795,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             if (!took && c["anywhere"].toBool()) anywhere = inst->appShell.tapAnywhere();
             req->reply.set_value(answer({{"took", took}, {"anywhere", anywhere}, {"for_message", forMessage}}));
         }
-        else if (cmd == "stat_training")   // tests: the EV mini-games (StatTraining.h): open / hold buttons for it / its state
+        else if (cmd == "stat_training")   // tests: the EV mini-games (StatTraining.h): open / hold buttons for it / a party that is never whole / its state
         {
             if (c["open"].toBool()) inst->appShell.trainingForTests().requestToggle();
             if (c.contains("hold"))
@@ -1803,6 +1803,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 u32 m = buttons(c["hold"], bad);
                 inst->appShell.trainingForTests().testHold(m, c["frames"].toInt(0));
             }
+            if (c.contains("half_open")) inst->appShell.trainingForTests().testHalfOpen(c["half_open"].toBool());
             if (!bad.isEmpty()) req->reply.set_value(failure("unknown button " + bad));
             else req->reply.set_value(answer(inst->appShell.trainingForTests().controlState()));
         }
