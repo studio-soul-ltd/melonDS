@@ -3,17 +3,19 @@
     docs/UI_LOOK_BUILD.md.
 
     One for every screen of the shell's and every page of its menus that wants something typed where the player
-    has no keyboard at hand: a phone, and a computer played with a controller. (A page of a window of its own, before
-    there is a shell, has the same keys without it: SlidingKeys.h, where all but this list is.) It is a screen of the shell's own list, in front of the pages, so
-    while it is up it gets every tap and button. The screen below says what it wants (a Field), and hears each key;
-    what has been typed stays the screen's.
+    has no keyboard at hand: a phone, and a computer played with a controller. The keys themselves are SlidingKeys.h's;
+    this makes them a screen of the shell's list, in front of the pages, so while it is up it gets every tap and
+    button. A page before the game, where there is no shell yet, has SlidingKeys of its own.
+
+    The screen below says what it wants (a Field), and hears each key; what has been typed stays the screen's.
 
         if (host.keySheet().wanted()) host.keySheet().open(art, [this] { return isOpen(); }, {.text = [this] { return code; },
             .type = [this](const QString& s) { code += s; changed(); }, .erase = [this] { code.chop(1); changed(); },
             .done = [this] { join(); }, .letters = UiKeySheet::Letters::Code, .most = 6});
 
-    A computer's own keys type into it too. The player closes it with a tap above it, B when nothing is typed, or OK (a field that `stays`: only OK);
-    it closes itself once the screen is gone. The screen isn't told: isOpen(), and a tap on its field opens it again.
+    A computer's own keys type into it too. The player closes it with a tap above it, B when nothing is typed, or OK
+    (a field that `stays`: only OK); it closes itself once the screen is gone. The screen isn't told: isOpen(), and a
+    tap on its field opens it again.
 
     Threads: all of it, and what it calls, under the shell's lock.
 */

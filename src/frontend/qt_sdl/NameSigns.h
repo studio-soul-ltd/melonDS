@@ -1,8 +1,7 @@
 /*
     Duotone: the signs a name can have (GPL-3.0, same as melonDS): those of the game's own name keyboard, for
-    what types into it (NameKeyboard.h), for the keyboard that slides up (UiKeySheet.h) and the page with all the
-    keys (UiNamePage.h). The game's codes:
-    GameData::GlyphCode makes them from what a keyboard types.
+    what types into it (NameKeyboard.h), for the keyboard that slides up (SlidingKeys.h) and the page with all the
+    keys (UiNamePage.h). The game's codes: GameData::GlyphCode makes them from what a keyboard types.
 */
 #ifndef NAMESIGNS_H
 #define NAMESIGNS_H

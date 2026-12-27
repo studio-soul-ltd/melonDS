@@ -1,6 +1,6 @@
 /*
     Duotone: the key a controller is on, among the keys of one of our keyboards (GPL-3.0, same as melonDS): the one
-    that slides up (UiKeySheet.h) and the page with all the keys (UiNamePage.h). Duotone docs/UI_LOOK_BUILD.md.
+    that slides up (SlidingKeys.h) and the page with all the keys (UiNamePage.h). Duotone docs/UI_LOOK_BUILD.md.
 
     It keeps a place, not a key: when other keys come (small letters, the signs), the one that lies there is picked.
 */
