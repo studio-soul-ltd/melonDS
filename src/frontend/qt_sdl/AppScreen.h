@@ -229,6 +229,10 @@ public:
     // The analog stick, asked front to back before the buttons (-1 .. 1, y down; 0, 0 at rest): true =
     // this screen uses it itself (the dressing room moves a prop with it), so it isn't the D-pad.
     virtual bool stick(float x, float y) { (void)x; (void)y; return false; }
+    // The stick that doesn't walk (the right one; the left when the player walks with the right), asked every frame after
+    // the other: -1 up .. 1 down, 0 at rest, by a direction the player gave to a button too. true = this screen
+    // scrolls with it, so it isn't the D-pad's meanwhile. Pressed in, it does what it always does
+    virtual bool scrollStick(float y) { (void)y; return false; }
     virtual bool wantsTurbo() const { return false; }                // run the emulator fast meanwhile (asked while hidden too)
 
     // --- what the shell asks (either thread) ---

@@ -376,6 +376,15 @@ inline uint32_t PadToDS(uint32_t bits, float hatX, float hatY, bool byLabel)
     return ds;
 }
 
+// How fast the stick that doesn't walk scrolls a page: -1 (up) .. 1 (down), from 0 at the dead zone's edge.
+// Pushed further sideways than up or down it doesn't
+inline float ScrollPush(float x, float y, float deadzone)
+{
+    const float far = std::fabs(y), over = far - deadzone;
+    if (over <= 0 || far < std::fabs(x) || deadzone >= 1) return 0;
+    return std::copysign(std::min(1.f, over / (1 - deadzone)), y);
+}
+
 // A stick's axis inside the device's flat area (its own rest wobble, InputDevice.MotionRange
 // getFlat) is 0; outside it the value is kept (IronStick's radial dead zone does the rest, as on
 // the PC, where SDL's raw values go in)

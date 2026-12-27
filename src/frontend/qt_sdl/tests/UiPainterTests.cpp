@@ -30,7 +30,9 @@
 #include "MenuPictures.h"
 #include "PanelStyle.h"
 #include "TextAudit.h"
+#include "MovingParts.h"
 #include "UiPage.h"
+#include "UiScroll.h"
 
 namespace
 {
@@ -440,6 +442,72 @@ void lowPages()
     check(t.crowded().size() == 2, "four pixels less: crowded");
 }
 
+// The sign that a page scrolls (UiScroll.h): when it is there, what it says, when its arrow moves
+void scrolls()
+{
+    const QRect view(100, 100, 800, 600);
+    struct Shown { QImage picture; QRect moving; QJsonObject state; QRect rest; };
+    const auto painted = [&](UiScroll& more, const UiScroll::Length& l, qint64 now = 350, bool keep = true, int low = UiPage::Low) {   // (350: the arrow is furthest down)
+        Shown s{QImage(1920, 1080, QImage::Format_ARGB32_Premultiplied), {}, {}, {}};
+        s.picture.fill(0);
+        QPainter p(&s.picture);
+        UiTargets t;
+        UiPage page(p, QRectF(0, 0, 1920, 1080), noRom(), false, t, keep, low);
+        MovingParts::RecordBegin(p.device());
+        more.paint(page, view, l, now, keep);
+        s.moving = MovingParts::RecordEnd();
+        s.state = more.state();
+        s.rest = UiScroll::beside(page, view, l);
+        return s;
+    };
+    const auto drawnIn = [](const QImage& img, const QRect& r) {
+        QRect in;
+        for (int y = r.top(); y <= r.bottom(); y++)
+            for (int x = r.left(); x <= r.right(); x++)
+                if (img.pixel(x, y)) in |= QRect(x, y, 1, 1);
+        return in;
+    };
+    const auto yOf = [](const QJsonValue& r) { return r.toArray()[1].toDouble(); };
+    const auto endOf = [](const QJsonValue& r) { return r.toArray()[1].toDouble() + r.toArray()[3].toDouble(); };
+    const QRect everywhere(0, 0, 1920, 1080), column(844, 100, UiScroll::Wide, 600), above(844, 100, UiScroll::Wide, 60), below(844, 640, UiScroll::Wide, 60);
+
+    UiScroll more;
+    Shown s = painted(more, {6, 6, 0});
+    check(drawnIn(s.picture, everywhere).isNull() && s.rest == view && !s.state["shown"].toBool() && s.moving.isNull(), "all of it shows: no sign, no room lost");
+    s = painted(more, {20, 6, 0}, 350, true, PixelCanvas::High);
+    check(drawnIn(s.picture, everywhere).isNull() && s.rest == view, "on a computer: no sign");
+
+    more.opened();
+    s = painted(more, {20, 6, 0});
+    check(s.rest == QRect(100, 100, 800 - UiScroll::Wide, 600), "beside the sign: a column less");
+    check(column.contains(drawnIn(s.picture, everywhere)), "all of it lies in its column");
+    check(drawnIn(s.picture, above).isNull() && !drawnIn(s.picture, below).isNull(), "at the top: an arrow below only");
+    check(yOf(s.state["handle"]) == yOf(s.state["bar"]), "... and the handle at the bar's top");
+    const double share = s.state["handle"].toArray()[3].toDouble() / s.state["bar"].toArray()[3].toDouble();
+    check(std::fabs(share - 6 / 20.0) < 0.02, "the handle is as long as what shows: " + std::to_string(share));
+    check(s.state["bobs"].toBool() && !s.moving.isNull() && below.adjusted(-3, -3, 3, 3).contains(s.moving), "the arrow below moves, and only its place is painted again");
+    check(drawnIn(painted(more, {20, 6, 0}, 1050).picture, below).top() < drawnIn(s.picture, below).top() - 8, "it goes up and down");
+    painted(more, {20, 6, 3}, 350, false);
+    check(painted(more, {20, 6, 0}).state["bobs"].toBool(), "a video's paint isn't the player's scroll");
+
+    s = painted(more, {20, 6, 7});
+    check(!drawnIn(s.picture, above).isNull() && !drawnIn(s.picture, below).isNull(), "in the middle: both arrows");
+    check(!s.state["bobs"].toBool() && s.moving.isNull(), "scrolled once: the arrow stands still");
+    check(std::fabs((yOf(s.state["handle"]) + endOf(s.state["handle"])) - (yOf(s.state["bar"]) + endOf(s.state["bar"]))) <= 8, "... the handle in the middle");
+    s = painted(more, {20, 6, 14});
+    check(!drawnIn(s.picture, above).isNull() && drawnIn(s.picture, below).isNull() && endOf(s.state["handle"]) == endOf(s.state["bar"]), "at the end: an arrow above only, the handle at the foot");
+    check(!painted(more, {20, 6, 0}).state["bobs"].toBool(), "back at the top it stays still");
+    more.opened();
+    check(painted(more, {20, 6, 5}).state["bobs"].toBool(), "opened again, further down: it moves");
+    check(painted(more, {12, 6, 2}).state["bobs"].toBool(), "another list on the page, before any scroll: it still moves");
+    s = painted(more, {400, 6, 0});
+    check(s.state["handle"].toArray()[3].toDouble() >= 48, "a very long list: a handle that can be seen");
+
+    check(UiScroll::cut(600, 580, 92) == 600, "it fits: all of the room");
+    const int cut = UiScroll::cut(600, 2000, 92, 30);
+    check(cut <= 600 && cut > 600 - 92 && (cut - 30) % 92 == 46, "it doesn't: half a row at the foot: " + std::to_string(cut));
+}
+
 void fingers()
 {
     QImage img(1920, 1080, QImage::Format_ARGB32_Premultiplied);
@@ -756,6 +824,7 @@ int main(int argc, char** argv)
     sides();
     places();
     lowPages();
+    scrolls();
     keys();
     fingers();
     touches();

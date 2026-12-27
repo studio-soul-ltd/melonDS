@@ -1395,6 +1395,8 @@ bool MenuScreens::stick(float x, float y)
     return shown() && !pending.on && screen->stick(*this, x, y);
 }
 
+bool MenuScreens::scrollStick(float y) { return shown() && !pending.on && screen->scrollStick(*this, y); }
+
 void MenuScreens::forgetGame()
 {
     for (auto& [id, s] : screens) s->forgetGame();
@@ -1597,6 +1599,7 @@ QString MenuScreens::act(const QJsonObject& args)
     if (a == "townmap_screen" && !shown()) { TownMap::SetWanted(args["on"].toBool(true)); return {}; }   // our Town Map on / off (with nothing up: the Y button's test)
     if (a == "pan") { panOn = args["on"].toBool(true); return {}; }   // the camera pan on / off (tests)
     if (a == "cgear") return openCGear() ? QString() : QString("the C-Gear's page can't open now");
+    if (a == "scroll_page") return openLocal(99) ? QString() : QString("the page can't open now");   // (ScrollTestPage.cpp)
     if (!shown()) return "no menu screen of ours is up";
     if (pending.on) return "an answer is on its way";
     if (a == "close") { close(); return {}; }
