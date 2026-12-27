@@ -140,7 +140,7 @@ void taps()
         }
 }
 
-// On a phone all is larger, on fewer rows: the rows whole, in order, over the foot
+// On a phone all is larger, on fewer rows: the rows whole, in order, over the foot; every word can be read
 void onPhones()
 {
     const std::pair<const char*, std::function<OptionsView(int)>> tabs[] = {
@@ -148,6 +148,8 @@ void onPhones()
         {"sound", [](int high) { return view(SoundPage, 1, "The game's music.", high); }},
         {"video", [](int high) { return view(videoPage(), 0, "OpenGL draws at a higher resolution and shows Duotone's effects.", high); }},
         {"video, its end", [](int high) { return view(videoPage(), 11, "Rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects.", high); }},
+        {"video, no world effects", [](int high) { return view(videoPage(true, false), 11, "Rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects.", high); }},
+        {"video, no OpenGL", [](int high) { return view(videoPage(false), 2, "Cleaner edges (OpenGL).", high); }},
         {"controls", [](int high) { return view(controlsPage(true), 7, "The D-pad, a stick where your thumb lands, or a stick that stays put.", high); }},
         {"more", [](int high) { return view(MorePage, 0, "Saves what happened for a bug report.", high); }}};
     for (const Phone& phone : phones())
@@ -165,6 +167,7 @@ void onPhones()
             const OptionsLook::List list(now.high);
             const std::string where = std::string(phone.name) + ", " + name + ": ";
             onThePhone(phone, now, where);
+            readable(phone, draw, where);
             check(phone.larger ? list.rows == 5 : list.rows == 7, where + std::to_string(list.rows) + " rows of the list");
             check(more.state()["shown"].toBool() == (v.all > list.rows), where + "the sign that it scrolls");
             for (const QString& target : namesOf(v))

@@ -117,9 +117,10 @@ void DrawValues(UiPainter& ui, const RomArt& art, const OptionRow& row, const QR
     }
 }
 
-void DrawRow(UiPainter& ui, const RomArt& art, const OptionRow& row, const QRect& r, bool picked)
+// (onPhone: why it is locked in letters to be read there too)
+void DrawRow(UiPainter& ui, const RomArt& art, const OptionRow& row, const QRect& r, bool picked, bool onPhone)
 {
-    constexpr UiType Tag = {UiType::Small.face, 2};
+    const UiType Tag = onPhone ? UiType::Small : UiType{UiType::Small.face, 2};
     constexpr int TagEnd = 928;
     const UiState state = StateOf(row, picked);
     ui.fill(r.adjusted(0, -4, 0, 4), UiColours::Well);
@@ -216,7 +217,7 @@ void OptionsLook::Paint(QPainter& p, UiPage& page, const RomArt& art, const Opti
         const bool picked = i == v.picked;
         PictureKey key("options.row");
         v.rows[i].add(key);
-        page.piece(StripAt(list, i, v.all), key << picked, [&](UiPainter& ui) { UiPainter large = ui.at(Dot); DrawRow(large, art, v.rows[i], RowAt(list, i, v.all), picked); }, UiPage::Middle, up);
+        page.piece(StripAt(list, i, v.all), key << picked << page.onPhone(), [&](UiPainter& ui) { UiPainter large = ui.at(Dot); DrawRow(large, art, v.rows[i], RowAt(list, i, v.all), picked, page.onPhone()); }, UiPage::Middle, up);
         TouchRow(page, art, v.rows[i], RowAt(list, i, v.all), up);
     }
     p.restore();
