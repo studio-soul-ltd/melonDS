@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "MovingParts.h"
 #include "PanelStyle.h"
 #include "TextAudit.h"
 
@@ -90,7 +91,7 @@ QStringList UiTargets::crowded() const
 // ---- the page ------------------------------------------------------------------------------------
 
 UiPage::UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped, int low)
-    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), targets(targets ? *targets : own), canvas(room, PanelStyle::DeviceScale(p), low)
+    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), phone(low < PixelCanvas::High), targets(targets ? *targets : own), canvas(room, PanelStyle::DeviceScale(p), low)
 {
     this->targets.all.clear();
     this->targets.least = finger() * unit();
@@ -141,6 +142,8 @@ void UiPage::piece(const QRect& r, const PictureKey& key, const std::function<vo
         draw(ui);
     }, shift * unit());
 }
+
+void UiPage::moves(const QRect& r, UiPlace place) { MovingParts::Note(p, toWindow(r, place)); }
 
 void UiPage::touch(const QString& name, const QRect& r, UiPlace place, QPointF shift)
 {

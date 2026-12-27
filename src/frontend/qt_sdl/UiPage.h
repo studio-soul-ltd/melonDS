@@ -89,7 +89,7 @@ public:
     // videos, screenshots and tests too, at other sizes: `keep` is what the screen's paint() was told
     // (MenuScreen's keep, AppView::keeps()), and without it the targets stay the window's (the page has its own then,
     // for ui_audit).
-    // low: the fewest rows this page can be laid out on, for a phone; it asks high() then. A computer gives none
+    // low: the fewest rows this page can be laid out on, for a phone; it asks high() then. A computer gives none (High)
     UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets& targets, bool keep, int low = PixelCanvas::High)
         : UiPage(p, room, art, rosa, keep ? &targets : nullptr, true, low) {}
     // A picture nobody taps
@@ -101,6 +101,7 @@ public:
     static constexpr int Low = 840;   // `low` of a page that fills the width: the widest phones' rows
     // The rows to lay the page out on: the design's 1080, on a phone from `low` up
     int high() const;
+    bool onPhone() const { return phone; }   // it was given a `low`
     // What a finger needs on this page, in its pixels: the same on the glass, so fewer where all is larger
     int finger() const;
 
@@ -113,6 +114,8 @@ public:
     // shift: moved by so many grid pixels (a page sliding in); at rest it is 0, and only then sharp for sure
     void piece(const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw, UiPlace place = Middle, QPointF shift = {});
     void touch(const QString& name, const QRect& r, UiPlace place = Middle, QPointF shift = {});
+    // Something in `r` moves by itself: only that is painted again meanwhile (MovingParts.h). It is drawn as a piece, with a shift
+    void moves(const QRect& r, UiPlace place = Middle);
     QRectF toWindow(const QRect& r, UiPlace place = Middle) const;
     qreal unit() const;             // window units per grid pixel
 
@@ -122,7 +125,7 @@ private:
     QPainter& p;
     const QRectF room;
     const RomArt& art;
-    const bool rosa, tapped;
+    const bool rosa, tapped, phone;
     UiTargets own;         // this paint's, when they aren't the window's
     UiTargets& targets;
     PixelCanvas canvas;
