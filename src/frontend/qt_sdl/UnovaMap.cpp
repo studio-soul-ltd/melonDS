@@ -85,6 +85,7 @@ int UnovaMap::addPlace(int zone, int nearZone, int dx, int dy, int kind)
     p.ours = true;
     list.push_back(p);
     composedKey.clear();
+    game = QImage();
     return int(list.size()) - 1;
 }
 
@@ -95,6 +96,7 @@ bool UnovaMap::load(const u8* rom, u32 len)
     loaded = false;
     list.clear();
     composedKey.clear();
+    game = QImage();
     PokeSprite files;
     files.setRom(rom, len);
     u32 tableLen = 0, gfxLen = 0;
@@ -221,6 +223,7 @@ bool UnovaMap::load(const u8* rom, u32 len)
             }
         land.swap(next);
     }
+    ownRoads(road, pal);
     coast.assign(W * H, 0);
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++)
@@ -231,6 +234,123 @@ bool UnovaMap::load(const u8* rom, u32 len)
         }
     loaded = true;
     return true;
+}
+
+// How far each pixel is from what is shown: the places' points and their routes' lines (3 = a step across, 4 = diagonal)
+std::vector<int> UnovaMap::away(const std::vector<Mark>& marks) const
+{
+    std::vector<int> d(W * H, Far);
+    for (size_t i = 0; i < list.size() && i < marks.size(); i++)
+        if (!marks[i].hidden) d[std::clamp(list[i].y, 0, H - 1) * W + std::clamp(list[i].x, 0, W - 1)] = 0;
+    for (int i = 0; i < W * H; i++)
+        if (owner[i] >= 0 && size_t(owner[i]) < marks.size() && !marks[owner[i]].hidden) d[i] = 0;
+    auto relax = [&](int at, int nx, int ny, int cost) {
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+        const int n = d[ny * W + nx];
+        if (n != Far && n + cost < d[at]) d[at] = n + cost;
+    };
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+        {
+            const int at = y * W + x;
+            relax(at, x - 1, y, 3); relax(at, x - 1, y - 1, 4); relax(at, x, y - 1, 3); relax(at, x + 1, y - 1, 4);
+        }
+    for (int y = H - 1; y >= 0; y--)
+        for (int x = W - 1; x >= 0; x--)
+        {
+            const int at = y * W + x;
+            relax(at, x + 1, y, 3); relax(at, x + 1, y + 1, 4); relax(at, x, y + 1, 3); relax(at, x - 1, y + 1, 4);
+        }
+    return d;
+}
+
+// The road layer as a picture, and whose each of its pixels is: so a place not reached yet leaves no trace on gameMap
+void UnovaMap::ownRoads(const std::vector<u8>& road, const std::vector<QRgb>& pal)
+{
+    roads = QImage(W, H, QImage::Format_ARGB32);
+    roads.fill(0);
+    roadOf.assign(W * H, -1);
+    // how far a place's own mark goes from its point, its shadow included: a cave's square, a facility's ring, a town's
+    auto its = [](int kind, int dx, int dy) {
+        if (kind == PlaceKind) return dx >= -3 && dx <= 2 && dy >= -3 && dy <= 4;
+        const int from = kind == Facility ? 4 : 7, d2 = dx * dx + dy * dy;
+        return kind != Route && kind != Hidden && dx >= -from && dx <= from && dy >= -from && dy <= from + 1 && d2 <= (from + 1) * (from + 1);
+    };
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+        {
+            const int i = y * W + x;
+            if (!road[i]) continue;
+            roads.setPixel(x, y, pal[road[i]] | 0xFF000000);
+            int best = -1, bestD = Far;
+            for (size_t k = 0; k < list.size(); k++)
+            {
+                const int dx = x - list[k].x, dy = y - list[k].y, d = dx * dx + dy * dy;
+                if (d < bestD && its(list[k].kind, dx, dy)) { bestD = d; best = int(k); }
+            }
+            for (int ay = std::max(0, y - 4); best < 0 && ay <= std::min(H - 1, y + 4); ay++)   // else the nearest line's
+                for (int ax = std::max(0, x - 4); ax <= std::min(W - 1, x + 4); ax++)
+                    if (const int o = owner[ay * W + ax], d = (ax - x) * (ax - x) + (ay - y) * (ay - y); o >= 0 && d < bestD) { bestD = d; roadOf[i] = s16(o); }
+            if (best >= 0) roadOf[i] = s16(best);
+        }
+}
+
+const QImage& UnovaMap::gameMap(const std::vector<Mark>& marks)
+{
+    std::vector<bool> shown(list.size(), false);
+    for (size_t i = 0; i < list.size() && i < marks.size(); i++) shown[i] = !marks[i].hidden;
+    if (!loaded || (!game.isNull() && shown == gameOf)) return game;
+    gameOf = shown;
+    static constexpr int Bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    constexpr float Clear = 17, Grey = 0.72f;   // in colour so many pixels round what is shown; how much darker the rest is
+    const std::vector<int> d = away(marks);
+    QImage img(W, H, QImage::Format_RGB32);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+        {
+            const int i = y * W + x, of = roadOf[i];
+            if (of >= 0 && shown[of]) { img.setPixel(x, y, roads.pixel(x, y)); continue; }
+            const QRgb c = picture.pixel(x, y);
+            if (Clear - d[i] / 3.0f > (Bayer[y % 4][x % 4] - 8) / 2.2f) { img.setPixel(x, y, c); continue; }
+            const float g = (qRed(c) * 3 + qGreen(c) * 6 + qBlue(c)) / 10.0f;
+            img.setPixel(x, y, qRgb(qRound(g * (1 - Grey) + 26 * Grey), qRound(g * (1 - Grey) + 28 * Grey), qRound((g + 6) * (1 - Grey) + 40 * Grey)));
+        }
+    game = img;
+    return game;
+}
+
+QImage UnovaMap::markOf(int place) const
+{
+    QImage img(16, 16, QImage::Format_ARGB32);
+    img.fill(0);
+    if (!loaded || place < 0 || size_t(place) >= list.size()) return img;
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+        {
+            const int mx = list[place].x - 8 + x, my = list[place].y - 8 + y;
+            if (mx >= 0 && my >= 0 && mx < W && my < H && roadOf[my * W + mx] == place) img.setPixel(x, y, roads.pixel(mx, my));
+        }
+    return img;
+}
+
+QPoint UnovaMap::closeUpAt(QSize size, QPoint focus, const QRectF& area)
+{
+    constexpr int Side = 10, Top = 20;   // Top: the plate, and the arrow over the place
+    const bool whole = !area.isEmpty() && area.width() <= size.width() && area.height() <= size.height();
+    const QPoint middle = whole ? area.center().toPoint() : focus;
+    auto along = [](int middle, int wide, int all, int at, int before, int after) {
+        const int from = std::clamp(middle - wide / 2, at - wide + 1 + after, at - before);
+        return std::clamp(from, 0, all - wide);
+    };
+    return QPoint(along(middle.x(), size.width(), W, focus.x(), Side, Side), along(middle.y(), size.height(), H, focus.y(), Top, Side));
+}
+
+void UnovaMap::placed(const QRectF& box, const QRect& shown)
+{
+    lastScale = box.width() / shown.width();
+    lastZoom = qreal(W) / shown.width();
+    lastShown = shown;
+    origin = box.topLeft() - QPointF(shown.topLeft()) * lastScale;
 }
 
 // The flat picture (W x H): sea, land, coast, each route's line in its own state, and (fog) what
@@ -248,34 +368,12 @@ void UnovaMap::compose(const std::vector<Mark>& marks, const Colours& c, bool te
     std::vector<float> fogAt;
     if (fog)
     {
-        const int Inf = 1 << 28;
-        std::vector<int> d(W * H, Inf);
-        for (size_t i = 0; i < list.size() && i < marks.size(); i++)
-            if (!marks[i].hidden) d[std::clamp(list[i].y, 0, H - 1) * W + std::clamp(list[i].x, 0, W - 1)] = 0;
-        for (int i = 0; i < W * H; i++)
-            if (owner[i] >= 0 && size_t(owner[i]) < marks.size() && !marks[owner[i]].hidden) d[i] = 0;
-        auto relax = [&](int at, int nx, int ny, int cost) {
-            if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
-            const int n = d[ny * W + nx];
-            if (n != Inf && n + cost < d[at]) d[at] = n + cost;
-        };
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-            {
-                const int at = y * W + x;
-                relax(at, x - 1, y, 3); relax(at, x - 1, y - 1, 4); relax(at, x, y - 1, 3); relax(at, x + 1, y - 1, 4);
-            }
-        for (int y = H - 1; y >= 0; y--)
-            for (int x = W - 1; x >= 0; x--)
-            {
-                const int at = y * W + x;
-                relax(at, x + 1, y, 3); relax(at, x + 1, y + 1, 4); relax(at, x, y + 1, 3); relax(at, x - 1, y + 1, 4);
-            }
+        const std::vector<int> d = away(marks);
         const float FogClear = 9, FogFull = 26;
         fogAt.resize(W * H);
         for (int i = 0; i < W * H; i++)
         {
-            const float px = d[i] == Inf ? 1e6f : d[i] / 3.0f;
+            const float px = d[i] == Far ? 1e6f : d[i] / 3.0f;
             const float f = std::clamp((px - FogClear) / (FogFull - FogClear), 0.0f, 1.0f);
             fogAt[i] = f * f * (3 - 2 * f);
         }

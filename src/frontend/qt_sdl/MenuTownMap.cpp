@@ -50,6 +50,8 @@
 #include "PlaceBanner.h"
 #include "PokeSprite.h"
 #include "RouteDex.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 #include "UnovaMap.h"
 
 using namespace melonDS;
@@ -165,6 +167,7 @@ bool MenuTownMap::read(const MenuReader& r)
         }
         asked = true;
     }
+    look = UiLook::For(UiLook::Screen::TownMap, TouchControls::PhoneLayout());
     if (!r.nds || !dexData) return true;   // (nothing to read yet: paint says so)
     RouteDex& rd = *dexData;
     auto* cart = r.nds->NDSCartSlot.GetCart();
@@ -207,6 +210,7 @@ void MenuTownMap::startPage(TownMap::Mode m, bool byGame)
     cursor = viewFocus = -1;       // -> where the player is, once the places are known
     built = false;
     message.clear();
+    targets.lost();
 }
 
 void MenuTownMap::refused(int why)
@@ -234,30 +238,136 @@ void MenuTownMap::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     hostNow = &h;
     askedPending = false;
     dexData = h.routeDex();
-    paintToday(p, c, h, keep);
+    if (look) paintLook(p, c, h, keep);
+    else paintToday(p, c, h, keep);
+}
+
+// ---- the new look (MenuTownMapLook.h) --------------------------------------------------------------
+// The map as it is seen now, what the picked place is, and what the page says
+TownMapView MenuTownMap::viewNow()
+{
+    TownMapView v;
+    v.flying = mode == TownMap::Fly;
+    v.closeUp = zoom;
+    if (!built || spots.empty() || !map.ok())
+    {
+        v.said = !dexData ? "No map data (battle_data.tsv)." : built ? "The map isn't in this ROM." : "Reading the map…";
+        return v;
+    }
+    placeCursor();
+    const std::vector<UnovaMap::Mark> drawn = marks();
+    GameMapView& m = v.map;
+    m.map = map.gameMap(drawn);
+    m.town = townMark;
+    const QSize seen = zoom ? UnovaMapLook::CloseUp : UnovaMapLook::Whole;
+    const UnovaMap::Place& focus = map.places()[viewFocus];
+    m.shown = QRect(zoom ? UnovaMap::closeUpAt(seen, QPoint(focus.x, focus.y), map.reachedArea(drawn)) : QPoint(), seen);
+    int been = 0;
+    for (size_t i = 0; i < spots.size(); i++)
+    {
+        const Spot& s = spots[i];
+        if (s.name.empty() || !s.visited) continue;
+        const UnovaMap::Place& at = map.places()[i];
+        been++;
+        if (int(i) == cursor) m.picked = int(m.marks.size());
+        m.marks.push_back({QPoint(at.x, at.y), at.kind, s.ours, s.canFly, s.rift});
+        v.dungeons = v.dungeons || s.ours;
+        v.rift = v.rift || s.rift;
+        if (s.here) { m.youThere = true; m.you = QPoint(at.x, at.y); }
+    }
+    v.been = QString("Been to %1 place%2").arg(been).arg(been == 1 ? "" : "s");
+    if (here >= 0)
+    {
+        const QString name = QString::fromStdString(spots[here].name);
+        v.youAre = QString("You're %1 %2").arg(name.startsWith("Route") ? "on" : "in", name);
+    }
+    v.said = !message.isEmpty() ? message : v.flying ? "Fly to where?" : "Where would you like to look?";
+    const Spot* s = spot();
+    if (!s) return v;
+    v.name = QString::fromStdString(s->name);
+    v.words = s->desc;
+    if (s->ours) v.there << kindName(*s);
+    if (s->rift) v.there << "Today's Rift";
+    for (const QString& line : s->there) v.there << line;
+    v.can = v.flying ? s->canFly : s->visited && s->hasWild;
+    v.wild = !s->visited ? TownMapView::Wild::NotYet : s->hasWild ? TownMapView::Wild::Some : TownMapView::Wild::None;
+    v.caught = s->caught;
+    v.all = int(s->kinds.size());
+    if (s->visited && s->locked) v.shaking = QString("Shaking grass: %1 Trainer%2 left").arg(s->trainersLeft).arg(s->trainersLeft == 1 ? "" : "s");
+    for (int i = 0; i < v.all && i < TownMapLook::Kinds; i++) v.kinds.push_back({statusOf(s->kinds[i]) ? Db().monIcon({}, s->kinds[i]) : QImage()});
+    return v;
+}
+
+std::vector<UiPrompt> MenuTownMap::prompts() const
+{
+    using namespace UiButton;
+    const bool flying = mode == TownMap::Fly;
+    std::vector<UiPrompt> tips = {{{A}, flying ? "FLY HERE" : "WILD POKÉMON"}, {{L, R}, "ZOOM"}};
+    if (here >= 0 && pickable(here)) tips.push_back({{Y}, "BACK TO YOU"});
+    tips.push_back({{B}, flying ? "CANCEL" : "BACK"});
+    return tips;
+}
+
+void MenuTownMap::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+{
+    const TownMapView v = viewNow();
+    UiPage page(p, c.phone ? c.safe : c.window, *look, h.theme().rosa, targets, keep);
+    const QRectF onWindow = page.toWindow(TownMapLook::MapAt);
+    map.placed(onWindow, v.map.shown);
+    TownMapLook::Paint(page, *look, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts()));
+    if (!keep) return;
+    Hits H;
+    H.panel = targets.rect("townmap.window");
+    H.close = targets.rect("townmap.back");
+    H.map = onWindow;
+    H.wild = targets.rect("townmap.wild");
+    H.fly = targets.rect("townmap.fly");
+    H.zoom = targets.rect("townmap.zoom");
+    H.reach = page.unit() * (c.phone ? 52 : 28);
+    hits = H;
+}
+
+// ---- touch ------------------------------------------------------------------------------------------
+QString MenuTownMap::tappedToday(QPointF from, QPointF to) const
+{
+    const Hits& H = hits;
+    auto same = [&](const QRectF& r) { return !r.isEmpty() && r.contains(from) && r.contains(to); };
+    if (same(H.close)) return "townmap.back";
+    if (same(H.wild)) return "townmap.wild";
+    if (same(H.fly)) return "townmap.fly";
+    if (same(H.zoom)) return "townmap.zoom";
+    if (H.map.contains(from) && H.map.contains(to)) return "townmap.map";
+    return !H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to) ? "townmap.away" : QString();
+}
+
+QString MenuTownMap::tappedInLook(QPointF from, QPointF to)
+{
+    const bool beside = targets.at(from).isEmpty() && targets.at(to).isEmpty();
+    const QString tapped = targets.lift(to);
+    return beside ? "townmap.away" : tapped;
 }
 
 void MenuTownMap::lift(MenuHost& h, QPointF from, QPointF to)
 {
     hostNow = &h;
-    const Hits& H = hits;
-    auto same = [&](const QRectF& r) { return !r.isEmpty() && r.contains(from) && r.contains(to); };
-    if (same(H.close)) { h.close(); return; }
-    if (same(H.wild)) { wild(h); h.redraw(); return; }
-    if (same(H.fly)) { fly(h); h.redraw(); return; }
-    if (same(H.zoom)) { zoom = !zoom; viewFocus = cursor; h.redraw(); return; }
-    if (H.map.contains(from) && H.map.contains(to))
+    if (const QString name = look ? tappedInLook(from, to) : tappedToday(from, to); !name.isEmpty()) tap(h, name, to);
+}
+
+void MenuTownMap::tap(MenuHost& h, const QString& name, QPointF at)
+{
+    if (name == "townmap.back" || name == "townmap.close" || name == "townmap.away") { h.close(); return; }
+    if (name == "townmap.wild") wild(h);
+    else if (name == "townmap.fly") fly(h);
+    else if (name == "townmap.zoom") { zoom = !zoom; viewFocus = cursor; }
+    else if (name == "townmap.map")
     {
-        const int at = placeNear(to, std::max<qreal>(H.reach, map.scale() * 6));
-        if (at >= 0)
-        {
-            if (at != cursor) { cursor = at; message.clear(); }
-            else if (mode == TownMap::Fly) fly(h);   // (a second tap chooses it)
-            h.redraw();
-        }
-        return;
+        const int place = placeNear(at, std::max<qreal>(hits.reach, map.scale() * 6));
+        if (place < 0) return;
+        if (place != cursor) { cursor = place; message.clear(); }
+        else if (mode == TownMap::Fly) fly(h);   // (a second tap chooses it)
     }
-    if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.close();
+    else return;
+    h.redraw();
 }
 
 void MenuTownMap::wheel(MenuHost& h, int steps)
@@ -293,7 +403,7 @@ QJsonObject MenuTownMap::state() const
     o["cursor"] = cursor;
     o["here"] = here;
     o["panel"] = RectJson(hits.panel);
-    o["close"] = RectJson(hits.close);
+    o["close"] = RectJson(look ? targets.rect("townmap.close") : hits.close);
     o["map_rect"] = RectJson(hits.map);
     o["wild_rect"] = RectJson(hits.wild);
     o["fly_rect"] = RectJson(hits.fly);
@@ -306,6 +416,9 @@ QJsonObject MenuTownMap::state() const
     o["reached_area"] = QJsonArray{ar.x(), ar.y(), ar.width(), ar.height()};
     o["fog"] = true;
     o["message"] = message;
+    o["look"] = look != nullptr;
+    o["held"] = targets.pressed();
+    o["back"] = RectJson(look ? targets.rect("townmap.back") : hits.close);
     o["fly_chosen"] = g_flyChosen ? QString::fromStdString(g_fly.name) : QString();
     QJsonArray places;
     for (size_t i = 0; i < spots.size(); i++)
@@ -401,6 +514,9 @@ void MenuTownMap::build(RouteDex& rd)
     MapDb& db = Db();
     db.load(rom, romLen);
     if (rom) map.load(rom, romLen);
+    townMark = QImage();
+    for (size_t i = 0; i < map.places().size() && townMark.isNull(); i++)
+        if (map.places()[i].kind == UnovaMap::Town) townMark = map.markOf(int(i));
     rd.addOurPlaces(map);
     spots.assign(map.places().size(), Spot());
     here = -1;

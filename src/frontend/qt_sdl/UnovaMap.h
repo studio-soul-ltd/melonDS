@@ -107,6 +107,18 @@ public:
     // (after paint) a place's centre / the place at a point (within `reach` pixels; -1 none)
     QPointF placePoint(int i) const;
     int placeAt(QPointF at, qreal reach) const;
+
+    // ---- the game's own map, for a page that draws it itself (the new look: UnovaMapLook.h) ----
+    // W x H: the game's picture and its roads and marks where the places not hidden are, grey everywhere else (the
+    // edge between them in dots, as the DS mixes two pictures). The same image until a mark changes
+    const QImage& gameMap(const std::vector<Mark>& marks);
+    // A place's own mark on it (a town's ring), 16 x 16 with its point at (8, 8): for a page's legend
+    QImage markOf(int place) const;
+    // What a close-up of `size` map pixels shows, its top left: the middle of `area` (reachedArea()), or round `focus`
+    // when the area is larger; `focus` stays clear of the edges, and of the name's plate along the top
+    static QPoint closeUpAt(QSize size, QPoint focus, const QRectF& area);
+    // The page drew the map pixels `shown` into `box` (its painter's units): placePoint, scale, zoom and shown say so
+    void placed(const QRectF& box, const QRect& shown);
     qreal scale() const { return lastScale; }   // painter pixels per map pixel at the last paint
     qreal zoom() const { return lastZoom; }     // that scale / the whole region's (1 = the whole region)
     QRectF shown() const { return lastShown; }  // the map pixels in view at the last paint
@@ -116,6 +128,9 @@ public:
 
 private:
     void compose(const std::vector<Mark>& marks, const Colours& c, bool texture, bool fog);
+    std::vector<int> away(const std::vector<Mark>& marks) const;   // W x H: thirds of a pixel to what is shown; Far where nothing is
+    static constexpr int Far = 1 << 28;
+    void ownRoads(const std::vector<melonDS::u8>& road, const std::vector<QRgb>& pal);
 
     bool loaded = false;
     const melonDS::u8* romAt = nullptr;
@@ -123,7 +138,11 @@ private:
     std::vector<melonDS::u8> land, coast;        // W x H: 1 = land / the land's edge
     std::vector<melonDS::s16> owner;             // W x H: the route (place index) a line pixel belongs to, -1 none
     std::vector<std::vector<int>> ends;          // per place: a route's ends (routeEnds)
-    QImage picture;                              // the game's map picture (the texture option)
+    QImage picture;                              // the game's map picture (the texture option; gameMap)
+    QImage roads;                                // the game's road layer, clear beside it
+    std::vector<melonDS::s16> roadOf;            // W x H: the place a pixel of it belongs to (a town's ring, a cave's square, a route's line and shadow), -1 none
+    QImage game;                                 // the last gameMap
+    std::vector<bool> gameOf;                    // ... which places it shows
     QImage composed;                             // the last flat picture (W x H)
     std::vector<melonDS::u32> composedKey;
     QPointF origin;                              // painter position of map pixel (0, 0) at the last paint
