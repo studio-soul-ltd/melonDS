@@ -12,7 +12,7 @@ struct AffixLook
 {
     int affix;                      // its id (src/affixes.json)
     int species;                    // the legendary
-    melonDS::u32 deep, main, light; // 0xRRGGBB
+    melonDS::u32 deep, mid, light; // 0xRRGGBB ("main" is a macro of SDL's on Windows)
     int faceX, faceY;               // the middle of its face, from the top left of its first front picture's pixels
     const char* does;               // what the cut-in says happens; null: `counts` says it
     // ... to one Pokemon of one, to one of several, to two of two, to two of three, to three

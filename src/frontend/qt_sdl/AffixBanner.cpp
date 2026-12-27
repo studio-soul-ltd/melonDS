@@ -149,7 +149,7 @@ void AffixBanner::paintCutIn(QPainter& p, const AffixStage::Banner& b, const Aff
     const double t = b.since, in = EaseOut(t / Slide), out = EaseOut((t - AffixStage::BannerTime + Slide) / Slide);
     const double open = std::clamp(std::min(t / 0.14, (AffixStage::BannerTime - t) / Slide), 0.0, 1.0);
     const int dir = b.ours ? 1 : -1;
-    const QColor deep(look.deep), main(look.main), light(look.light);
+    const QColor deep(look.deep), mid(look.mid), light(look.light);
     const qreal half = halfWide * 1.15, h = BandHigh * open;
 
     p.save();
@@ -168,11 +168,11 @@ void AffixBanner::paintCutIn(QPainter& p, const AffixStage::Banner& b, const Aff
         const double run = t * (1.6 + Hash(i, 1)) + Hash(i, 2), along = run - std::floor(run), length = 240 + 260 * Hash(i, 6);
         const qreal x = (-half - length + along * (2 * half + length)) * dir;
         p.fillRect(QRectF(dir > 0 ? x : x - length, (Hash(i, 3) - 0.5) * BandHigh, length, 4 + int(6 * Hash(i, 7))),
-                   WithAlpha(i % 3 ? main : light, 0.22 + 0.4 * Hash(i, 4)));
+                   WithAlpha(i % 3 ? mid : light, 0.22 + 0.4 * Hash(i, 4)));
     }
     p.restore();
-    p.fillRect(QRectF(-half, -h / 2 - 7, 2 * half, 9), main);
-    p.fillRect(QRectF(-half, h / 2 - 2, 2 * half, 9), main);
+    p.fillRect(QRectF(-half, -h / 2 - 7, 2 * half, 9), mid);
+    p.fillRect(QRectF(-half, h / 2 - 2, 2 * half, 9), mid);
     p.restore();
 
     if (front)
@@ -182,7 +182,7 @@ void AffixBanner::paintCutIn(QPainter& p, const AffixStage::Banner& b, const Aff
         const qreal scale = std::clamp(std::floor(480.0 / picture.height()), 5.0, 9.0);
         const qreal x = dir * (-460 - 700 * (1 - in) + 1300 * out + t * 26) + shake, y = BandAt - 10;
         const QPointF middle(picture.width() / 2.0, picture.height() / 2.0);
-        Sprite(p, Glow(picture, main), middle + QPointF(GlowWide, GlowWide), x, y, scale, b.ours, true);
+        Sprite(p, Glow(picture, mid), middle + QPointF(GlowWide, GlowWide), x, y, scale, b.ours, true);
         Sprite(p, picture, middle, x, y, scale, b.ours);
     }
 
@@ -240,7 +240,7 @@ void AffixBanner::paintTab(QPainter& p, const AffixStage::Banner& b, const Affix
         p.fillRect(QRectF(dir > 0 ? TabRoom - 22 : -wide, 0, wide - TabRoom + 22, TabHigh), end);
         p.restore();
     }
-    p.setPen(QPen(QColor(look.main), 3));
+    p.setPen(QPen(QColor(look.mid), 3));
     p.setBrush(Qt::NoBrush);
     p.drawPath(tab);
     Words(p, words, (TabRoom + 12) * dir, TabHigh / 2, size, Duo::Text, b.ours ? Qt::AlignLeft : Qt::AlignRight);

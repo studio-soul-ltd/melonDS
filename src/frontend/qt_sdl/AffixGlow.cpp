@@ -60,8 +60,8 @@ struct Colours
         int least = 1 << 30;
         for (size_t i = 0; i < list.size(); i++)
         {
-            const int dr = list[i].r - c.r, dg = list[i].g - c.g, db = list[i].b - c.b, far = dr * dr + dg * dg + db * db;
-            if (far < least) { least = far; nearest = i; }
+            const int dr = list[i].r - c.r, dg = list[i].g - c.g, db = list[i].b - c.b, gap = dr * dr + dg * dg + db * db;
+            if (gap < least) { least = gap; nearest = i; }
         }
         if (least && list.size() < Most) { list.push_back(c); return u8(list.size()); }
         return u8(nearest + 1);
@@ -125,7 +125,7 @@ void Finish(const Layer& layer, const Colours& colours, AffixGlow::Picture& to, 
 
 // --- the parts the auras are made of -------------------------------------------------------------
 
-struct Palette { Rgb deep, main, light; };
+struct Palette { Rgb deep, mid, light; };
 using Ramp = std::initializer_list<Rgb>;            // from the outside in
 Rgb Of(Ramp r, double k) { return r.begin()[std::min(int(r.size()) - 1, std::max(0, int(k * double(r.size()))))]; }
 Rgb Pick(Ramp r, int id) { return Of(r, Hash(id, 77)); }
@@ -235,7 +235,7 @@ void Rings(const Brush& e, Ramp ramp, double every, double reach, double a)
 void Arcs(const Brush& e, const Palette& p, int n, double rate, int length, double out)
 {
     if (e.m.edge.empty()) return;
-    const Rgb colours[3] = {p.deep, p.main, p.light};
+    const Rgb colours[3] = {p.deep, p.mid, p.light};
     for (int k = 0; k < int(std::lround(n * e.power)); k++)
     {
         const int s = int(std::floor(e.t * rate + k * .37));
@@ -308,7 +308,7 @@ void Echo(const Brush& e, const Palette& p, const AffixGlow::Trail& trail)
         if (const auto* was = trail.before(e.t, k * 4 / 15.0))
         {
             const int s = int(std::lround(std::sin(e.t * 1.3) * 5 * k * e.power));
-            for (int i : was->echo) e.back.put(i % Side + s, i / Side, p.main, .6 * (1 - k / 3.0) * e.on);
+            for (int i : was->echo) e.back.put(i % Side + s, i / Side, p.mid, .6 * (1 - k / 3.0) * e.on);
         }
 }
 
@@ -324,7 +324,7 @@ void WindRibbon(const Brush& e, const Palette& p)
         const double way = u * Turn * 1.7 + e.t * .8 + k * 2.1;
         const double x = e.m.midX() + std::cos(way) * (b.w() / 2.0 + 7 + more * 9 * (k + 1) / 2) * (1.05 - u * .3), y = b.y1 - u * (b.h() + 10) + std::sin(way) * 5;
         const int thick = std::max(1, int(std::lround(3 * std::sin(z / length * Turn / 2))));
-        for (int q = 0; q < thick; q++) (std::sin(way) > 0 ? e.front : e.back).put(x, y + q, q ? p.main : p.light, .85 * e.on * (k ? Clamp(more * 2 - k + 1) : 1));
+        for (int q = 0; q < thick; q++) (std::sin(way) > 0 ? e.front : e.back).put(x, y + q, q ? p.mid : p.light, .85 * e.on * (k ? Clamp(more * 2 - k + 1) : 1));
     }
 }
 
@@ -333,13 +333,13 @@ void Bolt(const Brush& e, const Palette& p)
     const double every = e.power > 1.3 ? .28 : 2.1;     // (a burst: one after another)
     const double z = Part(e.t / every) * every / 2.1;
     const int c = int(std::floor(e.t / every));
-    Line(e, z < .16 ? p.main : p.deep, z < .16 ? 1 : .6);
+    Line(e, z < .16 ? p.mid : p.deep, z < .16 ? 1 : .6);
     if (z >= .09) return;
     double x = e.m.midX() + (Hash(c) - .5) * 24;
     for (int y = std::max(2, e.m.box.y0 - 34); y < e.m.box.y0 + 12; y++)
     {
         if (y % 7 == 0) x += (Hash(c, y) - .5) * 12;
-        for (int q = -1; q < 2; q++) e.front.put(x + q, y, q ? p.main : p.light, e.on);
+        for (int q = -1; q < 2; q++) e.front.put(x + q, y, q ? p.mid : p.light, e.on);
     }
 }
 
@@ -389,10 +389,10 @@ void FallingStars(const Brush& e, const Palette& p)
         const int c = int(std::floor(q)) * 2 + k;
         if (u > 1) continue;
         const double x = b.x1 + 6 - Hash(c, 3) * b.w() * (k < 2 ? .5 : 1) - u * 34, y = b.y0 - 8 + Hash(c, 4) * 14 + u * 46;
-        for (int j = 1; j < 9; j++) e.front.put(x + j * 1.5, y - j * 2, p.main, (1 - j / 9.0) * e.on * std::min(1.0, many - k));
-        Stamp(e.front, x, y, Star, p.main, p.light, e.on * std::min(1.0, many - k));
+        for (int j = 1; j < 9; j++) e.front.put(x + j * 1.5, y - j * 2, p.mid, (1 - j / 9.0) * e.on * std::min(1.0, many - k));
+        Stamp(e.front, x, y, Star, p.mid, p.light, e.on * std::min(1.0, many - k));
     }
-    Line(e, p.main, .45);
+    Line(e, p.mid, .45);
 }
 
 void Rainbow(const Brush& e)
@@ -412,7 +412,7 @@ void NightPool(const Brush& e, const Palette& p)
         for (int x = b.x0 - 12 - out; x < b.x1 + 13 + out; x++)
         {
             const double d = std::hypot((x - e.m.midX()) / (b.w() / 2.0 + 9 + out), (y - e.feet()) / (6 + out * .5)) + .3 * Noise(x * .14 + e.t, y * .3);
-            if (d < 1.05) e.back.put(x, y, d > .9 ? p.main : p.deep, .8 * e.on);
+            if (d < 1.05) e.back.put(x, y, d > .9 ? p.mid : p.deep, .8 * e.on);
         }
     Bits(e, 3, 3, {Bubble2}, {p.light}, White, Rise(e, 34, 5, 4));
 }
@@ -425,9 +425,9 @@ void SevenLights(const Brush& e, const Palette& p)
     {
         const double way = Turn / 2 * (1.12 + k / 6.0 * .76);
         Stamp(e.front, e.m.midX() + std::cos(way) * (e.m.box.w() / 2.0 + out), e.m.midY() + std::sin(way) * (e.m.box.h() / 2.0 + out), Square,
-              k <= awake ? p.main : p.deep, p.light, e.on);
+              k <= awake ? p.mid : p.deep, p.light, e.on);
     }
-    Line(e, p.main, .5);
+    Line(e, p.mid, .5);
 }
 
 void AfterImage(const Brush& e, const Palette& p)
@@ -435,12 +435,12 @@ void AfterImage(const Brush& e, const Palette& p)
     const int s = int(std::floor(e.t * 7));
     if (Hash(s, 1) < .3) return;
     const int aside = int(std::lround((Hash(s, 2) < .5 ? -4 : 4) * (1 + (e.power - 1) * 1.5)));
-    Each(e.m.box, [&](int x, int y, size_t i) { if (e.m.colour[i] && e.m.deep[i] < 2.5) e.back.put(x + aside, y, p.main, .9 * e.on); });
+    Each(e.m.box, [&](int x, int y, size_t i) { if (e.m.colour[i] && e.m.deep[i] < 2.5) e.back.put(x + aside, y, p.mid, .9 * e.on); });
 }
 
 void NorthernLight(const Brush& e, const Palette& p)
 {
-    const Rgb shades[3] = {p.deep, Hex(0x8f7cf0), p.main};
+    const Rgb shades[3] = {p.deep, Hex(0x8f7cf0), p.mid};
     const Box& b = e.m.box;
     for (int x = b.x0 - 14; x <= b.x1 + 14; x++)
     {
@@ -449,7 +449,7 @@ void NorthernLight(const Brush& e, const Palette& p)
         for (int j = 0; j < high; j++)
             if (Hash(x, j) < fade + .15) e.back.put(x, low - j, shades[std::clamp(int((1 - j / high) * 3), 0, 2)], .8 * (1 - j / high * .5) * e.on);
     }
-    Line(e, p.main, .6);
+    Line(e, p.mid, .6);
 }
 
 namespace Id
@@ -463,24 +463,24 @@ void Aura(const Brush& e, int affix, const Palette& p, const AffixGlow::Trail& t
     switch (affix)
     {
     case Id::Dialga: Echo(e, p, trail); break;
-    case Id::Palkia: Line(e, p.main, .75); Rings(e, {p.light, p.main, p.main}, 2.4, 13, .8); break;
+    case Id::Palkia: Line(e, p.mid, .75); Rings(e, {p.light, p.mid, p.mid}, 2.4, 13, .8); break;
     case Id::Giratina: Smoke(e, {Hex(0x24123a), Hex(0x5a2c86)}, 19, .86, 14, 4); break;
-    case Id::Reshiram: Flames(e, {p.deep, p.main, p.light}, 15, 3); break;
-    case Id::Zekrom: Line(e, p.main, .55); Arcs(e, p, 3, 9, 11, 5); break;
-    case Id::Kyurem: Line(e, p.light, .85); Bits(e, 5, 3, {Flake, Spark}, {p.light, p.main}, White, Fall(e, 60, 8)); break;
-    case Id::Cresselia: Line(e, p.main, .6); Bits(e, 3, 9, {Moon}, {p.light}, White, Orbit(e, 9, 7, .4)); break;
+    case Id::Reshiram: Flames(e, {p.deep, p.mid, p.light}, 15, 3); break;
+    case Id::Zekrom: Line(e, p.mid, .55); Arcs(e, p, 3, 9, 11, 5); break;
+    case Id::Kyurem: Line(e, p.light, .85); Bits(e, 5, 3, {Flake, Spark}, {p.light, p.mid}, White, Fall(e, 60, 8)); break;
+    case Id::Cresselia: Line(e, p.mid, .6); Bits(e, 3, 9, {Moon}, {p.light}, White, Orbit(e, 9, 7, .4)); break;
     case Id::Cobalion:
     {
         const auto glint = [&](double wide, double ahead) {
             return [&e, wide, ahead](int x, int y) { return Part(std::atan2(y - e.m.midY(), x - e.m.midX()) / Turn - e.t * .35 + ahead) < wide ? 1.0 : 0.0; };
         };
         Line(e, p.deep, .9);
-        Line(e.front, e, p.main, 1, 1, glint(.3 * e.power, .1));
+        Line(e.front, e, p.mid, 1, 1, glint(.3 * e.power, .1));
         Line(e.front, e, p.light, 1, 1, glint(.1 * e.power, 0));
         break;
     }
-    case Id::Terrakion: Bits(e, 7, 2.2, {Rock, Rock2}, {p.deep}, p.main, Rise(e, 26, 0, 10)); break;
-    case Id::Virizion: Bits(e, 6, 2.8, {Leaf, Leaf2}, {p.deep}, p.main, Helix(e, 7, 1.2)); break;
+    case Id::Terrakion: Bits(e, 7, 2.2, {Rock, Rock2}, {p.deep}, p.mid, Rise(e, 26, 0, 10)); break;
+    case Id::Virizion: Bits(e, 6, 2.8, {Leaf, Leaf2}, {p.deep}, p.mid, Helix(e, 7, 1.2)); break;
     case Id::Tornadus: WindRibbon(e, p); break;
     case Id::Thundurus: Bolt(e, p); break;
     case Id::Landorus: Earth(e); break;
@@ -492,9 +492,9 @@ void Aura(const Brush& e, int affix, const Palette& p, const AffixGlow::Trail& t
             at.y += std::sin(e.t * 5 + i * 2) * 3;
             return at;
         });
-        Line(e, p.main, .6);
+        Line(e, p.mid, .6);
         break;
-    case Id::Victini: Flames(e, {p.deep, p.main}, 7, 3); Bits(e, 7, 1.1, {Square, Dot}, {p.main, p.light}, White, Rise(e, 40, 4, 3)); break;
+    case Id::Victini: Flames(e, {p.deep, p.mid}, 7, 3); Bits(e, 7, 1.1, {Square, Dot}, {p.mid, p.light}, White, Rise(e, 40, 4, 3)); break;
     case Id::Darkrai: NightPool(e, p); break;
     case Id::Regigigas: SevenLights(e, p); break;
     case Id::Latias:
@@ -504,8 +504,8 @@ void Aura(const Brush& e, int affix, const Palette& p, const AffixGlow::Trail& t
         Line(e.back, e, p.deep, .7, 4, piece);
         break;
     }
-    case Id::Manaphy: Line(e, p.main, .65); Bits(e, 6, 2.6, {Bubble, Bubble2}, {p.deep}, White, Rise(e, 42, 3, 6)); break;
-    case Id::Entei: Smoke(e, {p.deep, Hex(0x4a2f30)}, 15, .55, 18, 3); Line(e, Mix(p.main, p.light, .5 + .5 * std::sin(e.t * 3)), .95); break;
+    case Id::Manaphy: Line(e, p.mid, .65); Bits(e, 6, 2.6, {Bubble, Bubble2}, {p.deep}, White, Rise(e, 42, 3, 6)); break;
+    case Id::Entei: Smoke(e, {p.deep, Hex(0x4a2f30)}, 15, .55, 18, 3); Line(e, Mix(p.mid, p.light, .5 + .5 * std::sin(e.t * 3)), .95); break;
     case Id::Raikou: AfterImage(e, p); break;
     case Id::Suicune: NorthernLight(e, p); break;
     default: break;
@@ -520,10 +520,10 @@ void Act(const Brush& e, const Palette& p, double since, bool wakes)
     Brush once = e;
     once.power = 1;
     once.t = since * 1.4;
-    Rings(once, {p.light, p.main}, 1, wakes ? 34 : 20, .9);
+    Rings(once, {p.light, p.mid}, 1, wakes ? 34 : 20, .9);
     once.t = since;
     const double z = since / time;
-    Bits(once, wakes ? 18 : 10, .9, {Dot, Spark}, {p.main, p.light}, White, [&](double, int, int i, int) {
+    Bits(once, wakes ? 18 : 10, .9, {Dot, Spark}, {p.mid, p.light}, White, [&](double, int, int i, int) {
         const double way = i * 2.399, r = 16 + (1 - (1 - z) * (1 - z)) * (18 + 14 * Hash(i, 6)) * (wakes ? 1.6 : 1);
         return Spot{e.m.midX() + std::cos(way) * r, e.m.midY() + std::sin(way) * r, true};
     });
@@ -683,7 +683,7 @@ void AffixGlow::Draw(const SpriteShape& shape, const Moment& m, Trail& trail, co
     const double acting = m.acted < 0 || m.acted >= ActTime ? 0 : m.acted < .12 ? m.acted / .12 : Clamp(1 - (m.acted - .12) / 1.1);
     if (look && m.strength > 0)
     {
-        const Palette p {Hex(look->deep), Hex(look->main), Hex(look->light)};
+        const Palette p {Hex(look->deep), Hex(look->mid), Hex(look->light)};
         // up at once, then it settles
         const bool wakes = m.woke >= 0 && m.woke < WakeTime;
         const double burst = wakes ? Clamp(m.woke / .18) * std::pow(1 - m.woke / WakeTime, 1.4) : 0;
