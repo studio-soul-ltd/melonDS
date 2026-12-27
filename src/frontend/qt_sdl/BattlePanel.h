@@ -33,6 +33,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <chrono>
+#include <cstring>
 #include <deque>
 #include <functional>
 #include <array>
@@ -195,6 +196,15 @@ public:
     static QString engineTag(const EngineCell& c);   // the words for a cell: "x2 31-37%", "breaks sub", "blocked" ...
     struct State
     {
+        // A frame's snapshot begun: zeros, the padding too, so states compare with memcmp (differs). The zeros
+        // also take the members' defaults below: those that count where nothing sets them are put back.
+        // (pokeIdx stays 0: a move sent from the move list, where it isn't read, is noted with it, and Back needs that)
+        void clear()
+        {
+            std::memset(static_cast<void*>(this), 0, sizeof(*this));
+            messagePrinted = -1;   // the whole message, unless the game's printer says how much
+            etherMember = -1;      // no Ether's list: only the direct controls set it, and they can be off
+        }
         bool inBattle = false;
         Mode mode = Hidden;
         melonDS::u32 screen = 0, sub = 0;   // active battle-UI handler and its sub-state

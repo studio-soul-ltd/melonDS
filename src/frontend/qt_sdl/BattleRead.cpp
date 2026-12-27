@@ -1125,8 +1125,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
 {
     ram.found = locate(nds);
     State s;
-    std::memset(&s, 0, sizeof(s));      // zeroed padding, so states compare with memcmp
-    s.messagePrinted = -1;              // (the whole message unless a printer says otherwise: memset made it 0)
+    s.clear();
     if (ram.found)
     {
         s.screen = Rd32(nds, ram.slot);
