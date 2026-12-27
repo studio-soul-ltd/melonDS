@@ -113,10 +113,16 @@ std::vector<UiPrompt> MenuBag::prompts() const
     if (modal == TossCount) return {{{Up, Down}, "HOW MANY"}, {{A}, "OK"}, {{B}, "BACK"}};
     if (modal != NoModal || zone == Actions) return {{{A}, "CHOOSE"}, {{B}, "BACK"}};
     if (moving >= 0) return {{{A}, "PUT IT HERE"}, {{B}, "CANCEL"}};
+    if (std::vector<UiPrompt> theirs = filtersNow().prompts(); !theirs.empty())
+    {
+        if (!asksTypes()) theirs.push_back({{B}, "BACK"});
+        return theirs;
+    }
     const Slot* s = selected();
     std::vector<UiPrompt> tips;
     if (s && !actions().empty()) tips.push_back({{A}, "CHOOSE"});
     tips.push_back({{L, R}, "POCKET"});
+    if (!filtersNow().empty()) tips.push_back({{X}, "FILTER"});
     if (s && canArrange(pocket)) tips.push_back({{Select}, "MOVE"});
     if (s && s->material < 0 && canRegister(*s)) tips.push_back({{Y}, s->registered ? "DESELECT" : "REGISTER"});
     else if (s && canArrange(pocket)) tips.push_back({{Y}, "SORT"});
@@ -138,26 +144,36 @@ void MenuBag::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     v.money = QString("₽%1").arg(QLocale(QLocale::English).toString(data.money));
 
     constexpr int Columns = BagShapes::Columns;
+    const MenuFilters& f = filtersNow();
+    v.filters = f.view(Names);
     MenuScroll& sc = scroll[pocket];
     v.all = (int(view.size()) + Columns - 1) / Columns;
-    const BagShapes::Places at(page, v.all);
+    const BagShapes::Places at = BagLook::PlacesOf(page, v);
     sc.layout(at.step * page.unit(), at.rows, v.all);
     sc.step();
     v.top = sc.top();
     v.pushed = sc.offsetPx() / (at.step * page.unit());
     for (int i = v.top * Columns; i < int(order.size()) && i < (v.top + sc.drawCount()) * Columns; i++)
     {
-        if (i == cursor[pocket]) v.picked = int(v.rows.size());
+        if (i == cursor[pocket] && !f.inRow()) v.picked = int(v.rows.size());
         v.rows.push_back(rowOf(view[order[i]]));
     }
     v.moving = moving >= 0;
     const Slot* s = moving >= 0 && moving < int(view.size()) ? &view[moving] : selected();
-    if (s) tell(v, *s);
+    if (const ItemFilter* t = f.told(); t && moving < 0)
+    {
+        v.title = t->title;
+        v.icon = MenuFilters::IconOf(*t);
+        v.words = t->says;
+    }
+    else if (s) tell(v, *s);
     else if (pocket == Materials) v.words = "What you find goes in here.\nBuilding on your island takes Materials from its Crates first, then from here.";
 
     if (!message.isEmpty()) v.said = message;
     else if (!sortMoves.empty()) v.said = "Sorting...";
     else if (moving >= 0) v.said = "Where should it go?";
+    else if (f.inRow()) v.said = "Choose what to show.";
+    else if (!s && f.any()) v.said = "Nothing of that kind here.";
     else if (pocket == Materials) v.said = s ? "These are for your island." : "No Materials yet.";
     else if (!s) { const QString empty = Db().expand(135, {}); v.said = empty.isEmpty() ? QString("It's empty.") : empty; }
     else if (v.isMove)
@@ -167,12 +183,13 @@ void MenuBag::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
         v.names = who.join(", ");
     }
     else v.said = "Choose an item.";
-    v.ask = asked();
+    v.ask = asksTypes() ? f.ask(Names) : asked();
 
     BagLook::Paint(p, page, *look, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts()));
     if (!v.ask) more.paint(page, at.scroll, {qreal(v.all), qreal(at.rows), sc.at()}, h.shell() ? h.shell()->clock().nowMs() : 0, keep);
     if (!keep) return;
-    lastHits.rows = at.rows;
+    lastHits.rows = FilterLook::PlacesOf(page, v.all, false).rows;
+    lastHits.under = FilterLook::PlacesOf(page, v.all, true).rows;
     lastHits.items = page.toWindow(at.list);
     lastHits.scrollBar = at.barFelt.isEmpty() ? QRectF() : page.toWindow(at.barFelt);
 }

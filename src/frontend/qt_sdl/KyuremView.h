@@ -21,6 +21,7 @@
 // in the main window: one there left the emulator's own OpenGL screen white after the pick); the
 // save screen sets the size it wants and paints the latest frame itself.
 #include <functional>
+#include <QImage>
 #include <QRectF>
 #include <QSize>
 #include <QString>
@@ -33,9 +34,16 @@ namespace Kyurem
 {
 bool Available(const QString& dir);                        // the converted model is there
 QObject* Create(const QString& dir, QWidget* screen);      // the renderer; `screen` is repainted per frame
+QObject* Create(const QString& dir, QObject* parent, std::function<void()> drew);   // ... for a screen that isn't a widget (KyuremStage.h)
+bool Works(QObject* view);                                 // his model was read and OpenGL draws him
+QImage Frame(QObject* view);                               // the latest frame; null: none yet
 void SetSize(QObject* view, QSize pixels);                 // the frame's size in device pixels
+void Stand(QObject* view);                                 // the camera stays before his face, where the circling starts; he still moves
 void Paint(QObject* view, QPainter& p, const QRectF& target);   // the latest frame
-void StartPick(QObject* view, std::function<void()> done, float cryVolume);   // the flourish (his cry
+// The picture he made as a save was picked, for the pages that come right after (the new-game setup in the new look);
+// at most 1280 wide. Null: none was kept in this run (StartPick: keepStill). Any thread
+QImage Still();
+void StartPick(QObject* view, std::function<void()> done, float cryVolume, bool keepStill);   // the flourish (his cry
                                                            // at cryVolume 0-1), then done()
 }
 

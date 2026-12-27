@@ -157,6 +157,17 @@ void UiPainter::icon(QPoint middle, int scale, const QImage& img, qreal opacity)
     p.restore();
 }
 
+void UiPainter::photo(const QRect& r, const QImage& img, const QRectF& from)
+{
+    p.save();
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    // (much smaller than it is, the painter would leave pixels out: made smaller first, each pixel counted)
+    const QSize shown = p.deviceTransform().mapRect(QRectF(r)).size().toSize();
+    if (from.width() > shown.width()) p.drawImage(r, img.copy(from.toAlignedRect()).scaled(shown, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    else p.drawImage(QRectF(r), img, from);
+    p.restore();
+}
+
 void UiPainter::standing(QPoint foot, int scale, const QImage& img)
 {
     const QRect drawn = DrawnOf(img);

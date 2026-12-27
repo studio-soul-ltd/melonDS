@@ -389,7 +389,7 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
         if (summary.mon.markings != oldSum.mon.markings || memcmp(summary.mon.moves, oldSum.mon.moves, sizeof summary.mon.moves)
             || memcmp(summary.mon.pp, oldSum.mon.pp, sizeof summary.mon.pp)) ver++;
     }
-    else { edits.clear(); keyQueue.clear(); stepTarget = -1; moveMode = markMode = false; grab = -1; asked.reset(); }
+    else { edits.clear(); keyQueue.clear(); steps = {}; moveMode = markMode = false; grab = -1; asked.reset(); }
     // the card's battle sprite: read from the ROM the emulator runs (PokeSprite.h). Taken before
     // anything reads it: a second ROM opened over the game freed the one these still point at
     // (a player's crash, report 20261226-083742-apemey)
@@ -547,14 +547,12 @@ bool AffixScreens::Phone()
 
 u32 AffixScreens::pad(u32 mask)
 {
-    // a phone button's key: held 4 frames, then let go 2 (the game reads a press on its edge)
-    if (pendFrames > 0)
-    {
-        if (pendFrames > 2) mask &= ~pendKey;
-        if (--pendFrames == 0) pendKey = 0;
-    }
+    const u32 own = ~mask & ownMask;   // pressed this frame by the player (active low)
+    ownMask = mask;
+    if (own & (SummarySteps::Up | SummarySteps::Down | SummarySteps::B)) steps.drop();
+    if (summaryShown()) mask &= ~steps.held(summary.pos, !summary.mon.boxForm);
     const u32 L = 1u << 9, R = 1u << 8;
-    const u32 down = ~mask & lastMask;   // pressed this frame (active low)
+    const u32 down = ~mask & lastMask;   // pressed this frame, for a finger too
     lastMask = mask;
     if (!summaryShown()) return mask;
     if (down & R) stepTab(1);
@@ -576,6 +574,7 @@ u32 AffixScreens::pad(u32 mask)
     else if (yHeld && yDownAt >= 0 && !creditsShown && holdClock.elapsed() - yDownAt >= SpriteCredits::HoldMs)
         { showCredits(); creditsFromY = true; }
     if (creditsShown && (down & B)) { hideCredits(); holdStart = -1; yDownAt = -1; swallowB = true; }
+    if (swallowB && (down & B)) steps.drop();   // (back only left the moves, the markings or the credits)
     if (swallowB) { if (mask & B) swallowB = false; else mask |= B; }   // (the B that closed them: never the game's)
     return mask | L | R | Y;   // (the game's summary never sees L / R / Y)
 }
@@ -630,9 +629,16 @@ bool AffixScreens::press(int x, int y)
     }
     if (!phoneButtons[2].isEmpty())   // (the phone; a PC window showing both screens)
     {
-        static const u32 Keys[3] = {1u << 6, 1u << 7, 1u << 1};   // Up, Down, B
         for (int i = 0; i < 3; i++)
-            if (phoneButtons[i].contains(x, y) && !pendFrames) { pendKey = Keys[i]; pendFrames = 6; ver++; return true; }
+        {
+            if (!phoneButtons[i].contains(x, y)) continue;
+            const int to = steps.from(summary.pos) + (i == 0 ? -1 : 1);
+            if (i == 2) steps.back();
+            else if (!summary.mon.boxForm && to >= 0 && to < summary.count) stepTo(to);
+            else steps.once(i == 0 ? SummarySteps::Up : SummarySteps::Down);
+            ver++;
+            return true;
+        }
         return true;   // (the rest of the summary takes the touch: nothing under it)
     }
     return false;

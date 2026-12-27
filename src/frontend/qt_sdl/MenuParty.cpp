@@ -79,7 +79,6 @@ const int LineChoose = 9, LineMoveWhere = 11, LineGiveWhich = 12, LineUseWhich =
 using GameBag::BagBytes;
 using GameBag::PocketOffset;
 using GameBag::PocketSlots;
-const u32 TMTable = 0x2090C84;   // ARM9: u16 move per TM01-92, HM01-06, TM93-95
 
 // the screen is turned off (the game's party opens from our X menu; our Bag's Use / Give / Teach use
 // the game's): a test window's switch, and menu_act {"act": "party_screen", "on": false}
@@ -165,7 +164,7 @@ bool MenuParty::read(const MenuReader& r)
         TownMap::NoteRom(cart->GetROM(), cart->GetROMLength());   // (Fly: can our Town Map be drawn from this ROM?)
     }
     if (GameBag::Items().empty()) return false;   // (not our ROM's layout: the game's screen)
-    if (tmMoves.empty()) for (int i = 0; i < 101; i++) tmMoves.push_back(r.rd16(TMTable + 2 * i));
+    if (tmMoves.empty()) for (int i = 0; i < GameBag::TmCount; i++) tmMoves.push_back(r.rd16(GameBag::TmTable + 2 * i));
     Data d;
     d.party = party;
     d.gameData = r.d32(PartyData::OffGameData);
@@ -207,9 +206,8 @@ bool MenuParty::read(const MenuReader& r)
     if (monUse || evPage.up())
     {
         const std::vector<u8> records = GameRam::PartyRecordsAt(r.nds, party);
-        const u32 gameData = r.d32(PartyData::OffGameData);
-        const bool affixesOn = !(NewGameSetup::CurrentSettings(r.nds, GameRam::PlayerStateOf(gameData)) & NewGameSetup::NoAffixes);
-        const MonUse::Source source{r.nds, gameData, r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, affixesOn, got, records};
+        const bool affixesOn = !(NewGameSetup::CurrentSettings(r.nds, GameRam::PlayerStateOf(d.gameData)) & NewGameSetup::NoAffixes);
+        const MonUse::Source source{r.nds, d.gameData, r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, affixesOn, got, records};
         if (monUse) monUse->read(source);
         evPage.read(source, d.allows & AllowsEvs);
     }
@@ -696,14 +694,6 @@ std::vector<int> MenuParty::fieldCodes(const Mon& m) const
         if (const Skill* s = SkillForMove(m.moves[k]))
             if ((m.skills >> (s->code - SkillFirst)) & 1 && std::find(out.begin(), out.end(), s->code) == out.end()) out.push_back(s->code);
     return out;
-}
-
-int MenuParty::tmIndex(int item) const
-{
-    if (item >= 328 && item <= 419) return item - 328;
-    if (item >= 420 && item <= 425) return 92 + item - 420;
-    if (item >= 618 && item <= 620) return 98 + item - 618;
-    return -1;
 }
 
 bool MenuParty::canLearnTm(const Mon& m, int item) const

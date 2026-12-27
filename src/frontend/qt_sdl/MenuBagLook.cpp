@@ -52,12 +52,16 @@ void DrawScroll(UiPainter& ui, const BagView& v, const Places& at)
 }
 }
 
+BagShapes::Places BagLook::PlacesOf(const UiPage& page, const BagView& v) { return FilterLook::PlacesOf(page, v.all, !v.filters.row.empty()); }
+
 void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const BagView& v, const UiPrompts& tips)
 {
-    const Places at(page, v.all);
+    const Places at = PlacesOf(page, v);
     page.back(UiColours::Shade);
+    const bool types = !v.filters.types.empty();
     auto drawTips = [&] {
-        if (!tips.empty()) page.piece(at.tips, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, at.tips); });
+        const QRect r = TipsAt(art, "Bag", at.tips);
+        if (!tips.empty()) page.piece(r, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, r); });
     };
 
     if (v.ask)
@@ -66,16 +70,18 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
         PictureKey whole("bag.asks");
         AddPage(whole, v);
         AddBox(whole, v);
-        whole << v.top << v.all;
+        whole << v.top << v.all << types;
         for (const BagRow& row : v.rows) row.add(whole);
+        v.filters.add(whole);
         page.piece(at.window, whole, [&](UiPainter& ui) {
             DrawPage(ui, art, rosa, v, at);
-            for (size_t i = 0; i < v.rows.size() && i < size_t(at.rows * Columns); i++) Row(ui, at.rowAt(int(i)), v.rows[i], false);
+            FilterLook::DrawRow(ui, v.filters, at);
+            for (size_t i = 0; !types && i < v.rows.size() && i < size_t(at.rows * Columns); i++) Row(ui, at.rowAt(int(i)), v.rows[i], false);
             if (!at.bar.isEmpty()) DrawScroll(ui, v, at);
             DrawBox(ui, rosa, v, at.box);
             Dim(ui, at.window);
         });
-        if (v.picked >= 0 && v.picked < int(v.rows.size()))
+        if (!types && v.picked >= 0 && v.picked < int(v.rows.size()))   // (the types stand where the list is)
         {
             PictureKey one("bag.row");
             const BagRow& row = v.rows[v.picked];
@@ -83,6 +89,7 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
             const QRect r = at.rowAt(v.picked);
             page.piece(r, one << true, [&](UiPainter& ui) { Row(ui, r, row, true); });
         }
+        if (types) FilterLook::PaintTypes(page, v.filters, at);
         drawTips();
         Ask(page, art, v.ask, at.raised);
         return;
@@ -97,6 +104,7 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
     for (const BagView::Side& s : v.pockets) page.touch("bag.pocket." + s.key, PocketAt(s.pocket, at.pockets));
     page.touch("bag.prev", at.plateLeft());
     page.touch("bag.next", at.plateRight());
+    FilterLook::Paint(page, v.filters, at);
 
     // the rows, each a piece of its own that the list moves: cut off at its ends while it is on its way
     const QPointF up(0, -v.pushed * at.step);
@@ -119,7 +127,7 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
         const QRect r = at.rowAt(v.picked);
         page.piece(QRect(r.x() + 272, r.y() - 18, 40, 116), PictureKey("bag.carried"), [&](UiPainter& ui) { DrawCarried(ui, r); }, UiPage::Middle, up);
     }
-    if (!page.onPhone()) page.piece(at.bar.adjusted(-4, 0, 4, 0), PictureKey("bag.scroll") << v.top << v.pushed << v.all, [&](UiPainter& ui) { DrawScroll(ui, v, at); });
+    if (!page.onPhone()) page.piece(at.bar.adjusted(-4, 0, 4, 0), PictureKey("bag.scroll") << v.top << v.pushed << v.all << at.rows, [&](UiPainter& ui) { DrawScroll(ui, v, at); });
     page.piece(at.box, box, [&](UiPainter& ui) { DrawBox(ui, rosa, v, at.box); });
     page.piece(at.message.adjusted(0, 0, 0, 4) | at.close | at.back, PictureKey("bag.foot") << v.said << v.names << v.moving, [&](UiPainter& ui) { DrawFoot(ui, v, at); });
     page.touch("bag.close", at.close);

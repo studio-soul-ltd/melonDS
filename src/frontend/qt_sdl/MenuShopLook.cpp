@@ -24,9 +24,8 @@ constexpr int Large = 4;
 // The frame round the counter goes from the head down to the money; under the hole in it the place's name
 QRect ViewFrame(const Places& at) { return QRect(at.plate.x(), at.top, at.plate.width(), at.plate.y() - 16 - at.top); }
 QRect ViewHole(const Places& at) { return ViewFrame(at).adjusted(8, 8, -8, -80); }
-constexpr int KindHigh = 60, KindGap = 20, KindGapNarrow = 12, KindWide = 272, KindsHigh = 84;   // KindsHigh: the list begins so much lower
 
-// The item's box while a number is asked for: clear of the last row. On a low page the question lies over its lower part, so
+// The item's box while it is bought or sold: clear of the last row. On a low page the question lies over its lower part, so
 // what is in it stands higher there, on both sides of the picture
 QRect BoxAsking(const Places& at) { return QRect(at.box.x(), at.list.y() + at.list.height() + (at.rows == 5 ? 0 : 4), at.box.width(), at.box.height()); }
 struct SumsAt { int line, money, foot; };
@@ -34,15 +33,6 @@ SumsAt SumsOf(const Places& at) { return at.low ? SumsAt{76, 658, 118} : SumsAt{
 
 constexpr QRect Answers(1418, 48, 432, 288), Speech(12, 776, 1896, 292), ClerkTips(40, 711, 1100, UiPrompts::High), ClerkMoney(40, 48, 608, 96);
 constexpr int SpeechTail = 1268;                      // the clerk is up to the left of it
-
-std::vector<QRect> KindsPlace(int count, int y)
-{
-    // (four and fewer as in the approved picture; five share the row)
-    const int gap = count > 4 ? KindGapNarrow : KindGap, wide = count > 4 ? (Box.width() - (count - 1) * gap) / count / 2 * 2 : KindWide;
-    std::vector<QRect> at;
-    for (int i = 0; i < count; i++) at.emplace_back(Box.x() + i * (wide + gap), y, wide, KindHigh);
-    return at;
-}
 
 // ---- the page --------------------------------------------------------------------------------------
 void DrawPage(UiPainter& ui, const RomArt& art, bool rosa, const ShopView& v, const Places& at)
@@ -52,8 +42,7 @@ void DrawPage(UiPainter& ui, const RomArt& art, bool rosa, const ShopView& v, co
     if (!counter)
     {
         Pockets(ui, art, rosa, v.pocket, at.pockets);
-        if (v.ask) MoneyPlate(ui, at.plate, v.money);
-        else ui.plate(at.plate, v.pocketName, true);
+        ui.plate(at.plate, v.pocketName, true);
         return;
     }
     const QRect hole = ViewHole(at);
@@ -62,14 +51,11 @@ void DrawPage(UiPainter& ui, const RomArt& art, bool rosa, const ShopView& v, co
     ui.fill(QRect(hole.x(), foot, hole.width(), 2), ViewLine);
     ui.text(QRect(hole.x(), foot + 24, hole.width(), 30), v.place, ShopColours::Place, UiType::Note, UiPainter::Centre);
     MoneyPlate(ui, at.plate, v.money);
-    const std::vector<QRect> kinds = KindsPlace(int(v.kinds.size()), at.top);
-    for (size_t i = 0; i < kinds.size(); i++) ui.toggle(kinds[i], v.kinds[i].words, v.kinds[i].on, false, v.kinds[i].icon);
 }
 
 void AddPage(PictureKey& key, const ShopView& v)
 {
-    key << v.side << v.title << v.right << v.money << v.place << v.pocket << v.pocketName << bool(v.ask) << v.kinds.size();
-    for (const ShopView::Kind& k : v.kinds) key << k.words << k.icon.cacheKey() << k.on;
+    key << v.side << v.title << v.right << v.money << v.place << v.pocket << v.pocketName;
 }
 
 // "In Bag 10 > 21"
@@ -85,7 +71,8 @@ void DrawSum(UiPainter& ui, QPoint at, UiInk ink, const QString& what, const QSt
     word(then);
 }
 
-void DrawBox(UiPainter& ui, bool rosa, const QRect& r, const ShopView& v, const SumsAt& at)
+// deal: a number of it is bought or sold, so what that changes stands in its box
+void DrawBox(UiPainter& ui, bool rosa, const QRect& r, const ShopView& v, const SumsAt* deal = nullptr)
 {
     const UiInk ink = UiInks::InBox(rosa);
     ui.itemBox(r, v.name);
@@ -93,20 +80,20 @@ void DrawBox(UiPainter& ui, bool rosa, const QRect& r, const ShopView& v, const 
     const QRect line(r.x() + 42, r.y() + 16, r.width() - 84, 30);
     ui.text(line, v.left, ink, UiType::Note);
     ui.text(line, v.corner, ink, UiType::Note, UiPainter::Right);
-    if (!v.ask)
+    if (!deal)
     {
         ui.paragraph(UiPainter::BoxWords(r), v.words, ink, UiType::Note, UiPainter::BoxGap);
         return;
     }
-    DrawSum(ui, r.topLeft() + QPoint(38, at.line), ink, "In Bag", v.sums.bagNow, v.sums.bagThen);
-    DrawSum(ui, r.topLeft() + QPoint(at.money, at.line), ink, "Money", v.sums.moneyNow, v.sums.moneyThen);
-    ui.text(QRect(r.x() + 38, r.y() + at.foot, 470, 30), v.sums.bonus, Bonus, UiType::Note);
-    ui.text(QRect(r.x() + 658, r.y() + at.foot, r.width() - 700, 30), v.sums.most, ink, UiType::Note, UiPainter::Right);
+    DrawSum(ui, r.topLeft() + QPoint(38, deal->line), ink, "In Bag", v.sums.bagNow, v.sums.bagThen);
+    DrawSum(ui, r.topLeft() + QPoint(deal->money, deal->line), ink, "Money", v.sums.moneyNow, v.sums.moneyThen);
+    ui.text(QRect(r.x() + 38, r.y() + deal->foot, 470, 30), v.sums.bonus, Bonus, UiType::Note);
+    ui.text(QRect(r.x() + 658, r.y() + deal->foot, r.width() - 700, 30), v.sums.most, ink, UiType::Note, UiPainter::Right);
 }
 
 void AddBox(PictureKey& key, const ShopView& v)
 {
-    key << v.name << v.words << v.left << v.corner << v.icon.cacheKey() << bool(v.ask) << v.sums.bagNow << v.sums.bagThen << v.sums.moneyNow << v.sums.moneyThen << v.sums.bonus << v.sums.most;
+    key << v.name << v.words << v.left << v.corner << v.icon.cacheKey() << v.sums.bagNow << v.sums.bagThen << v.sums.moneyNow << v.sums.moneyThen << v.sums.bonus << v.sums.most;
 }
 
 void DrawScroll(UiPainter& ui, const ShopView& v, const Places& at)
@@ -116,7 +103,7 @@ void DrawScroll(UiPainter& ui, const ShopView& v, const Places& at)
 }
 }
 
-Places ShopLook::PlacesOf(const UiPage& page, ShopView::Side side, int all) { return side == Side::Counter ? Places(page, all, 4, KindsHigh) : Places(page, all); }
+Places ShopLook::PlacesOf(const UiPage& page, int all) { return FilterLook::PlacesOf(page, all, true); }
 
 void ShopLook::PaintClerk(QPainter&, UiPage& page, const RomArt& art, const ClerkView& v, const UiPrompts& tips)
 {
@@ -144,12 +131,14 @@ void ShopLook::PaintClerk(QPainter&, UiPage& page, const RomArt& art, const Cler
 void ShopLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const ShopView& v, const UiPrompts& tips)
 {
     const bool counter = v.side == Side::Counter;
-    const Places at = PlacesOf(page, v.side, v.all);
+    const bool types = !v.filters.types.empty(), said = v.ask.kind == BagAsk::Kind::Said, deal = v.ask && !types && !said;
+    const Places at = PlacesOf(page, v.all);
     const int seen = std::min(at.rows * Columns, int(v.rows.size()));   // (without the one more of a list on its way)
     const QRect hole = ViewHole(at);
     PictureKey frame(v.ask ? "shop.asks" : "shop.page"), box("shop.box");
     AddPage(frame, v);
     AddBox(box, v);
+    box << deal;
     auto row = [&](int i, bool picked, QPointF up = {}) {
         PictureKey one("bag.row");
         v.rows[i].add(one);
@@ -170,37 +159,43 @@ void ShopLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, co
     if (v.ask)
     {
         // all of it in one piece, dimmed: what is asked lies over it
-        frame << v.top << v.all;
+        if (!deal) AddBox(frame, v);   // (a deal's changes with each step of the number: a piece of its own)
+        frame << v.top << v.all << types << deal;
         for (const BagRow& r : v.rows) r.add(frame);
+        v.filters.add(frame);
     }
     page.piece(at.window, frame, [&](UiPainter& ui) {
         DrawPage(ui, art, rosa, v, at);
         if (!v.ask) return;
-        for (int i = 0; i < seen; i++) Row(ui, at.rowAt(i), v.rows[i], false);
+        FilterLook::DrawRow(ui, v.filters, at);
+        for (int i = 0; !types && i < seen; i++) Row(ui, at.rowAt(i), v.rows[i], false);
         if (!at.bar.isEmpty()) DrawScroll(ui, v, at);
+        if (!deal) DrawBox(ui, rosa, at.box, v);   // (a deal's stands clear of the list, and bright)
         Dim(ui, at.window);
-        MoneyPlate(ui, at.plate, v.money);
+        if (!types) MoneyPlate(ui, at.plate, v.money);
     });
     p.restore();
-    if (!tips.empty()) page.piece(at.tips, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, at.tips); });
+    const QRect beside = TipsAt(art, v.title, at.tips);
+    if (!tips.empty()) page.piece(beside, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, beside); });
 
     if (v.ask)
     {
         if (counter) page.piece(hole, PictureKey("shop.dimmed"), [&](UiPainter& ui) { ui.fill(hole, Asking); });
-        if (v.picked >= 0 && v.picked < seen) row(v.picked, true);
-        const QRect r = BoxAsking(at);
-        page.piece(r, box, [&](UiPainter& ui) { DrawBox(ui, rosa, r, v, SumsOf(at)); });
+        if (types) FilterLook::PaintTypes(page, v.filters, at);
+        else
+        {
+            if (v.picked >= 0 && v.picked < seen) row(v.picked, true);
+            const QRect r = BoxAsking(at);
+            const SumsAt sums = SumsOf(at);
+            if (deal) page.piece(r, box, [&](UiPainter& ui) { DrawBox(ui, rosa, r, v, &sums); });
+        }
         Ask(page, art, v.ask, at.raised);
         return;
     }
 
     page.touch("shop.window", at.window);
-    if (counter)
-    {
-        const std::vector<QRect> kinds = KindsPlace(int(v.kinds.size()), at.top);
-        for (size_t i = 0; i < kinds.size(); i++) page.touch(v.kinds[i].target, kinds[i]);
-    }
-    else
+    FilterLook::Paint(page, v.filters, at);
+    if (!counter)
     {
         for (const auto& [target, pocket] : v.pockets) page.touch(target, PocketAt(pocket, at.pockets));
         page.touch("shop.prev", at.plateLeft());
@@ -220,8 +215,8 @@ void ShopLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, co
         if (shown.height() > page.unit() * at.step / 4) page.touch(v.rows[i].target, r, UiPage::Middle, up);
     }
     p.restore();
-    if (!page.onPhone()) page.piece(at.bar.adjusted(-4, 0, 4, 0), PictureKey("shop.scroll") << v.top << v.pushed << v.all << v.side, [&](UiPainter& ui) { DrawScroll(ui, v, at); });
-    page.piece(at.box, box, [&](UiPainter& ui) { DrawBox(ui, rosa, at.box, v, SumsOf(at)); });
+    if (!page.onPhone()) page.piece(at.bar.adjusted(-4, 0, 4, 0), PictureKey("shop.scroll") << v.top << v.pushed << v.all, [&](UiPainter& ui) { DrawScroll(ui, v, at); });
+    page.piece(at.box, box, [&](UiPainter& ui) { DrawBox(ui, rosa, at.box, v); });
     page.piece(at.message.adjusted(0, 0, 0, 4) | at.close | at.back, PictureKey("shop.foot") << v.said, [&](UiPainter& ui) {
         Said(ui, v.said, QString(), at.message);
         ui.octagon(at.close, 9, UiState::Plain, "sign.close");

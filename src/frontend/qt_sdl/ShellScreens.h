@@ -17,6 +17,7 @@
 #define SHELLSCREENS_H
 
 #include "AppScreen.h"
+#include "NamingScreen.h"
 
 class TextUI;
 class PlaceBanner;
@@ -36,8 +37,10 @@ class BattlePanel;
 class TextBoxScreen : public AppScreen
 {
 public:
-    TextBoxScreen(AppShellHost& host, TextUI& text, const BattlePanel& battle) : host(host), text(text), battle(battle) {}
+    TextBoxScreen(AppShellHost& host, TextUI& text, const BattlePanel& battle) : host(host), text(text), battle(battle), naming(host, text) {}
     const char* name() const override { return "text_box"; }
+    void frame(const AppFrame& f) override { naming.frame(f); }
+    QJsonObject namingState() const { return naming.state(); }
     bool visible() const override { return !host.game().inBattle; }
     bool hidesControls(const AppView& v) const override;   // a choice screen (the starter, the name screen ...)
     void paint(QPainter& p, const AppView& v) override;
@@ -58,6 +61,7 @@ private:
     AppShellHost& host;
     TextUI& text;
     const BattlePanel& battle;
+    NamingScreen naming;   // a name screen in the new look: while it is on, taps, keys and buttons are its
 };
 
 // 11: the place banners and the season card (PlaceBanner.h), over the field. The season card takes
@@ -222,13 +226,23 @@ public:
     // (also while hidden: it notes what's held, so a held A doesn't pick)
     bool buttons(const AppFrame&, melonDS::u32& mask, const AppButtons&) override { page.pad(mask); return page.shown(); }
 
-private:
+protected:
     Page& page;
+
+private:
     const char* id;
     const bool afterMessages;
 };
 using TeamPreviewScreen = WholePageScreen<TeamPreview>;
-using NewGameScreen = WholePageScreen<NewGameSetup>;
+// (its two columns scroll on a phone)
+class NewGameScreen : public WholePageScreen<NewGameSetup>
+{
+public:
+    using WholePageScreen::WholePageScreen;
+    void drag(QPoint at) override;
+    bool scrollStick(float y) override;
+    bool animating() override;
+};
 
 // 26: Duotone's menu screens (MenuScreens.h): a cover while a Menu shows, every tap, key, wheel
 // step and DS button its own. 3: the X menu's list sliding out after it closed (draw only, D11).

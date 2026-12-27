@@ -73,7 +73,13 @@ constexpr QRect CrateFelt(484, 484, 180, 160);
 // `words` as the white box has them: at its own breaks, and where a line is too long
 QStringList Lines(const RomArt& art, const BagAsk& ask, int wide) { return UiText::Wrap(art, ask.words, wide - 40, UiType::Large); }
 
-int SayWide(const BagAsk& ask) { return ask.kind == BagAsk::Kind::Count ? 652 : ask.kind == BagAsk::Kind::YesNo ? 892 : 700; }
+constexpr int TitleLeft = 76;
+
+int SayWide(const BagAsk& ask)
+{
+    using Kind = BagAsk::Kind;
+    return ask.kind == Kind::Count ? 652 : ask.kind == Kind::YesNo ? 892 : ask.kind == Kind::Said ? BagShapes::Box.width() : 700;
+}
 }
 
 BagShapes::Frame::Frame(const UiPage& page)
@@ -122,11 +128,18 @@ BagShapes::Places::Places(const UiPage& page, int all, int most, int under) : Fr
     }
 }
 
+QRect BagShapes::TipsAt(const RomArt& art, const QString& title, const QRect& tips)
+{
+    constexpr int Gap = 20;
+    const int after = (TitleLeft + UiText::Width(art, title, UiType::Note) + Gap + 1) / 2 * 2;   // (on the game's pixels, two of the grid's)
+    return tips.adjusted(std::max(0, after - tips.x()), 0, 0, 0);
+}
+
 void BagShapes::Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money, const QRect& window)
 {
     const UiInk ink = UiInks::OnDots(rosa);
     ui.window(window, UiGround::Dots(rosa), UiColours::DotsRim(rosa));
-    const QRect line(76, window.y() + 52, Window.x() + Window.width() - 36 - 76, 30);
+    const QRect line(TitleLeft, window.y() + 52, Window.x() + Window.width() - 36 - TitleLeft, 30);
     ui.text(line, title, ink, UiType::Note);
     const int wide = money.isEmpty() ? 0 : ui.text(line, money, UiInks::White, UiType::Note, UiPainter::Right) + 20;
     ui.text(line.adjusted(Tips.x() + Tips.width() - line.x(), 0, -wide, 0), UiLine{{name, ink, true}}, UiType::Note, UiPainter::Right);

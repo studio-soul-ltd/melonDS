@@ -5,7 +5,8 @@
     The paint alone. MenuBag.cpp keeps the data, the input and the state and says here what to show. What can be
     tapped goes to the page. While nothing is asked: "bag.window" and in it "bag.pocket.<key>", "bag.prev" and
     "bag.next" (the arrows at the pocket's name), each row's own name, "bag.close" and "bag.back". While
-    something is asked, only that: "bag.ask.say" and the answers.
+    something is asked, only that: "bag.ask.say" and the answers. The filters over the list (MenuFilterLook.h)
+    go by their own names; while a move's types are asked for they and the types can be tapped too.
     The list's sign on a phone (UiScroll) is the screen's: it comes over the page, at BagShapes::Places::scroll.
 */
 #ifndef MENUBAGLOOK_H
@@ -16,7 +17,7 @@
 #include <QImage>
 #include <QString>
 
-#include "MenuBagShapes.h"
+#include "MenuFilterLook.h"
 
 struct BagView
 {
@@ -27,6 +28,7 @@ struct BagView
     QString pocketName;              // on the black plate
     QString name, money;
 
+    FilterView filters;              // over the list; none: the list has their room too
     std::vector<BagRow> rows;        // the rows in view, from the list's row `top` on: two items each
     int top = 0, all = 0;            // all: the list's rows
     qreal pushed = 0;                // 0..1: how far the first row is scrolled out
@@ -43,6 +45,8 @@ struct BagView
 
 namespace BagLook
 {
+// The page's places for what `v` shows
+BagShapes::Places PlacesOf(const UiPage& page, const BagView& v);
 void Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const BagView& v, const UiPrompts& tips);
 }
 

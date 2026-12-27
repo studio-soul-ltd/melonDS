@@ -36,6 +36,7 @@
 #include "MovingParts.h"
 #include "UiPage.h"
 #include "UiScroll.h"
+#include "UiShape.h"
 
 namespace
 {
@@ -884,10 +885,35 @@ void gallery(const RomArt& art)
 
 // A file that draws in the new look writes no colour but in one block, `namespace SomethingColours { ... }` (UiColours.h
 // is the shared one): a colour in the middle of a screen is one nobody finds again
+// The on-screen buttons' shapes: as large as they are told, the same on both sides, a pixel of edge all round
+void cutShapes()
+{
+    const QRect disc(8, 8, 37 * 4, 37 * 4), plate(0, 0, 52 * 4, 21 * 4), cross(4, 0, 81 * 4, 81 * 4);
+    const struct { const char* what; QRect r; UiShape shape; bool ends; } cases[] = {
+        {"a circle", disc, UiShape::Round(disc, 4), true},
+        {"a plate with two points", plate, UiShape::Pointed(plate, 4, 6, 6), true},
+        {"a plate with one point", plate, UiShape::Pointed(plate, 4, 0, 9), false},
+        {"a cross", cross, UiShape::Cross(cross, 4, 29), true}};
+    for (const auto& c : cases)
+    {
+        check(c.shape.region().boundingRect() == c.r, std::string(c.what) + " is as large as its place");
+        const UiShape inner = c.shape.smaller();
+        const int last = c.shape.high() - 1;
+        for (int y = 0; y <= last; y++)
+        {
+            const UiShape::Row row = c.shape.rows[y], under = c.shape.rows[last - y];
+            check(row.from == under.from && row.to == under.to, std::string(c.what) + " is the same above and below");
+            check(!c.ends || row.from == c.shape.wide() - 1 - row.to, std::string(c.what) + " is the same left and right");
+            if (y > 0 && y < last) check(inner.rows[y].from > row.from && inner.rows[y].to < row.to, std::string(c.what) + " has an edge all round");
+        }
+    }
+}
+
 void ownColours()
 {
     const QDir source(DUO_SOURCE_DIR);
-    const QRegularExpression look("#include \"Ui(Painter|Page|Colours)\\.h\""), colour("\\b0x[0-9A-Fa-f]{8}\\b"), block("^namespace \\w*Colours\\b");
+    const QRegularExpression look("#include \"(Ui(Painter|Page|Colours|Keys|NamePage)|BeforeGameLook|TouchControlsLook)\\.h\""), colour("\\b0x[0-9A-Fa-f]{8}\\b"), block("^namespace \\w*Colours\\b"),
+        code("\\brd32\\(0x[0-9A-Fa-f]{8}\\) == 0x[0-9A-Fa-f]{8}\\b");   // a word of the game's memory and what it must be: no colour
     int files = 0;
     for (const QString& name : source.entryList({"*.cpp", "*.h"}, QDir::Files))
     {
@@ -898,8 +924,9 @@ void ownColours()
         files++;
         bool inside = false;
         int number = 0;
-        for (const QString& line : text.split('\n'))
+        for (QString line : text.split('\n'))
         {
+            line.remove(code);
             number++;
             if (line.contains(block)) inside = true;
             check(inside || !line.contains(colour), QString("%1:%2 has a colour outside its block of colours").arg(name).arg(number).toStdString());
@@ -928,6 +955,7 @@ int main(int argc, char** argv)
     keys();
     fingers();
     touches();
+    cutShapes();
     ownColours();
     const bool mockups = qEnvironmentVariableIsSet("DUO_MOCKUPS");
     if (qEnvironmentVariableIsSet("DUO_ROM"))

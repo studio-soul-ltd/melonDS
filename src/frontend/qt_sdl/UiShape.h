@@ -1,6 +1,6 @@
 /*
-    Duotone: the shapes UiPainter draws its windows and controls from (GPL-3.0, same as melonDS). Only
-    UiPainter.cpp uses it.
+    Duotone: the shapes UiPainter draws its windows and controls from (GPL-3.0, same as melonDS). UiPainter.cpp
+    uses it, and BeforeGameLook.cpp for a line round a slanted card.
 
     A shape = rows of the game's pixels in a rectangle, each from its first to its last column; `dot` = grid
     pixels per game pixel.
@@ -9,6 +9,8 @@
 #define UISHAPE_H
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <iterator>
 #include <vector>
 
@@ -66,6 +68,47 @@ public:
         {
             const int end = std::min(y, s.high() - 1 - y), in = end < int(std::size(In)) ? In[end] : 0;
             s.rows[y] = {in, s.wide() - 1 - in};
+        }
+        return s;
+    }
+    // The largest circle in `r`, which is as high as it is wide: every pixel whose middle lies in it
+    static UiShape Round(const QRect& r, int dot)
+    {
+        UiShape s(r, dot);
+        const int n = s.high();
+        for (int y = 0; y < n; y++)
+        {
+            const int down = 2 * y + 1 - n;
+            int in = 0;
+            while ((2 * in + 1 - n) * (2 * in + 1 - n) + down * down > n * n) in++;
+            s.rows[y] = {in, n - 1 - in};
+        }
+        return s;
+    }
+    // `r` running out into a point at its left, its right or both, so many pixels long; 0: a straight end, its corners cut
+    static UiShape Pointed(const QRect& r, int dot, int left, int right)
+    {
+        UiShape s(r, dot);
+        const int n = s.high();
+        for (int y = 0; y < n; y++)
+        {
+            const double off = double(std::abs(2 * y + 1 - n)) / n;   // 0 in the middle row, nearly 1 in the first and the last
+            const int corner = y == 0 || y == n - 1 ? 1 : 0;
+            auto in = [&](int point) { return point ? std::max(0, int(std::ceil(point * off - 0.5))) : corner; };
+            s.rows[y] = {in(left), s.wide() - 1 - in(right)};
+        }
+        return s;
+    }
+    // A cross as large as `r`, its arms `arm` wide (even when `r` is, odd when `r` is), the arms' corners cut
+    static UiShape Cross(const QRect& r, int dot, int arm)
+    {
+        UiShape s(r, dot);
+        const int last = s.high() - 1, from = (s.wide() - arm) / 2, to = from + arm - 1;
+        for (int y = 0; y <= last; y++)
+        {
+            const bool across = y >= from && y <= to;
+            const int corner = y == 0 || y == last || y == from || y == to ? 1 : 0;
+            s.rows[y] = across ? Row{corner, s.wide() - 1 - corner} : Row{from + corner, to - corner};
         }
         return s;
     }

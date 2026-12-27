@@ -40,13 +40,13 @@ struct BagRow
 // What the page asks
 struct BagAsk
 {
-    enum class Kind { None, Choices, YesNo, Count } kind = Kind::None;
+    enum class Kind { None, Choices, YesNo, Count, Said } kind = Kind::None;   // Said: nothing is asked, it only has to be read; as wide as the page's right side
     QString words;             // the white box's, its own line breaks kept
     struct Answer { QString target, words; bool back = false; };   // back: with the arrow
-    std::vector<Answer> answers;   // Count: none, its targets are "<name>.plus", ".minus", ".ok"
+    std::vector<Answer> answers;   // Count: none, its targets are "<name>.plus", ".minus", ".ok". Said: none
     int picked = 0;
     QString count, under;      // Count: "×2", and what stands under it (a price)
-    QString name;              // Count: what its targets begin with ("bag.ask")
+    QString name;              // what its own targets begin with ("bag.ask"): the white box's is "<name>.say"
 
     explicit operator bool() const { return kind != Kind::None; }
     void add(PictureKey& key) const
@@ -62,7 +62,7 @@ enum class BagPocket { Items, Medicine, Tms, Berries, Key, Free, Materials };
 namespace BagShapes
 {
 constexpr QRect Window(34, 34, 1852, 1012);
-constexpr QRect Tips(196, 72, 1254, UiPrompts::High);       // between the title and the money
+constexpr QRect Tips(196, 72, 1254, UiPrompts::High);       // between the title and the money: TipsAt
 constexpr QRect Plate(78, 910, 608, 96);                    // the pocket's name, or the money
 constexpr QRect Box(702, 650, 1148, 250), Message(702, 918, 950, 86);
 constexpr QRect Close(1668, 918, 86, 86), Back(1762, 918, 86, 86);
@@ -101,6 +101,7 @@ struct Places : Frame
 
 // The window with its title, the player's name (it may have signs of its own) and money (none: no words)
 void Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money, const QRect& window = Window);
+QRect TipsAt(const RomArt& art, const QString& title, const QRect& tips = Tips);   // the prompts beside that title: further right after a long one. tips: Places::tips
 // The pockets as the game has them on its Bag's left side, `open` standing open. materials: ours among them; empty: that
 // one, with nothing in it. raised: Places::pockets
 void Pockets(UiPainter& ui, const RomArt& art, bool rosa, BagPocket open, int raised, bool materials = false, bool empty = false);

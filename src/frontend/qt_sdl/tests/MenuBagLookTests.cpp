@@ -5,6 +5,8 @@
         near another for a finger; while something is asked only the answers have;
       - everything the page says is on it, and in a piece's key: whatever changes alone changes the picture;
       - a move draws two rows, a list on its way stays between its ends and its rows are felt where they are;
+      - the filters: what is on shows what it should, by the buttons and by taps, and a TM must be of a chosen
+        type and of a chosen category; each toggle and type has its place;
       - what one paint keeps stays within what a screen may; words too long for their place are cut, not lost;
       - every Material has a picture of its own.
 
@@ -27,6 +29,7 @@
 #include <QJsonObject>
 
 #include "BagShapesTests.h"
+#include "FiltersTests.h"
 #include "MenuBagArt.h"
 #include "MenuBagLook.h"
 #include "MenuPictures.h"
@@ -35,7 +38,11 @@ namespace
 {
 using Pocket = BagView::Pocket;
 
+const FilterNames Names = {"bag.filter.", "bag.ask."};
+
 struct Thing { const char* name; int count, icon; };
+
+FilterView nothingOn(Pocket pocket) { return pressed(MenuFilters::Of(pocket), {}).view(Names); }
 
 BagView page(Pocket pocket, const std::vector<Thing>& things, int picked)
 {
@@ -46,8 +53,10 @@ BagView page(Pocket pocket, const std::vector<Thing>& things, int picked)
     v.name = "Nate";
     v.money = "₽10,444";
     v.all = (int(things.size()) + 1) / 2;
-    v.top = std::max(0, picked / 2 - 4);
-    for (int i = v.top * 2; i < int(things.size()) && i < v.top * 2 + 10; i++)
+    v.filters = nothingOn(pocket);
+    const int rows = v.filters.row.empty() ? 5 : 4;
+    v.top = std::max(0, picked / 2 - rows + 1);
+    for (int i = v.top * 2; i < int(things.size()) && i < (v.top + rows) * 2; i++)
     {
         const bool material = pocket == Pocket::Materials;
         BagRow row;
@@ -167,6 +176,24 @@ BagAsk sorting()
 
 template <typename Ask> BagView with(BagView v, const Ask& ask) { v.ask = ask; return v; }
 
+// The page with its filters as these buttons leave them
+BagView filtered(BagView v, const std::vector<const char*>& buttons)
+{
+    const MenuFilters f = pressed(MenuFilters::Of(v.pocket), buttons);
+    v.filters = f.view(Names);
+    v.ask = f.ask(Names);
+    if (f.inRow()) { v.picked = -1; v.said = "Choose what to show."; }
+    if (const ItemFilter* t = f.told())
+    {
+        v.title = t->title;
+        v.words = t->says;
+        v.icon = MenuFilters::IconOf(*t);
+        v.isMove = false;
+    }
+    return v;
+}
+const std::vector<const char*> ToTypes = {"x", "a", "right", "right", "right", "a"};   // PHYSICAL on, and the types asked for
+
 UiPrompts tips()
 {
     using namespace UiButton;
@@ -185,9 +212,68 @@ Drawn paint(const BagView& v, QSize size = {1920, 1080}, bool rosa = false)
     return d;
 }
 
+// The white box and its answers, each kind where and as it was approved: written out here once more, so a change of
+// BagShapes::Ask for one page can't move or repaint another's
+void asks()
+{
+    struct Kind { const char* what; BagAsk ask; QRect say; std::vector<QRect> answers; };
+    BagAsk said;
+    said.kind = BagAsk::Kind::Said;
+    said.name = "bag.ask";
+    said.words = "Here you are!\nThank you!";
+    std::vector<QRect> five;
+    for (int i = 0; i < 5; i++) five.emplace_back(1418, 530 + 96 * i, 432, 96);
+    const Kind all[] = {{"the choices", actions(), {702, 850, 700, 156}, five}, {"YES / NO", sure(), {702, 850, 892, 156}, {{1610, 818, 240, 96}, {1610, 914, 240, 96}}},
+                        {"the number", howMany(), {702, 850, 652, 156}, {}}, {"what is only said", said, {702, 850, 1148, 156}, {}}};
+    auto draw = [](const std::function<void(UiPage&)>& what) {
+        Drawn d{QImage(1920, 1080, QImage::Format_ARGB32_Premultiplied), {}};
+        d.picture.fill(0xFF4A8A4A);
+        QPainter p(&d.picture);
+        UiPage page(p, QRectF(0, 0, 1920, 1080), art(), false, d.targets, true);
+        what(page);
+        return d;
+    };
+    for (const Kind& k : all)
+    {
+        const std::string where = std::string(k.what) + ": ";
+        const Drawn is = draw([&](UiPage& page) { BagShapes::Ask(page, art(), k.ask); });
+        const Drawn was = draw([&](UiPage& page) {
+            page.piece(k.say.adjusted(0, 0, 0, 4), PictureKey("test.say") << k.what, [&](UiPainter& ui) {
+                ui.message(k.say);
+                const QStringList lines = k.ask.words.split('\n');
+                for (int i = 0; i < lines.size(); i++)
+                    ui.text(QRect(k.say.x() + 22, k.say.y() + 18 + i * 64, k.say.width() - 40, UiText::High(UiType::Large)), UiLine{{lines[i], UiInks::Soft, true}}, UiType::Large);
+            });
+            for (size_t i = 0; i < k.answers.size(); i++)
+            {
+                const QRect r = k.answers[i];
+                const BagAsk::Answer& a = k.ask.answers[i];
+                const bool picked = int(i) == k.ask.picked;
+                page.piece(r, PictureKey("test.answer") << k.what << int(i), [&](UiPainter& ui) {
+                    UiPainter four = ui.at(4);
+                    four.pill(r, a.words, picked ? UiState::Picked : UiState::Plain, UiPainter::Left);
+                    if (a.back) four.part(QPoint(r.x() + r.width() - 96, r.y() + 16), 4, "sign.back");
+                });
+            }
+        });
+        check(BagShapes::SayAt(art(), k.ask) == k.say && BagShapes::AnswersAt(k.ask) == k.answers, where + "where they stand");
+        QImage now = is.picture, before = was.picture;
+        if (k.ask.kind == BagAsk::Kind::Count)   // (its panel is a shape of its own: only where it stands)
+        {
+            const QRect panel(1372, 818, 508, 192);
+            check(is.targets.rect("bag.ask.panel") == panel && is.targets.rect("bag.ask.plus") == QRect(1780, 822, 96, 92) && is.targets.rect("bag.ask.minus") == QRect(1780, 914, 96, 92) && is.targets.rect("bag.ask.ok") == QRect(1540, 866, 208, 96), where + "its panel, arrows and OK");
+            for (QImage* img : {&now, &before}) QPainter(img).fillRect(panel, Qt::black);
+        }
+        const QRect other = changed(before, now);
+        check(other.isNull(), where + "the same pixels as approved");
+        check(is.targets.rect("bag.ask.say") == k.say, where + "the white box is felt");
+    }
+}
+
 QStringList names(const BagView& v)
 {
     QStringList all;
+    if (!v.ask || !v.filters.types.empty()) all << targetsOf(v.filters);   // (the types and the toggles over them are felt together)
     if (v.ask.kind == BagAsk::Kind::Count) all << "bag.ask.plus" << "bag.ask.minus" << "bag.ask.ok";
     else if (v.ask)
         for (const BagAsk::Answer& a : v.ask.answers) all << a.target;
@@ -202,16 +288,19 @@ QStringList names(const BagView& v)
 
 void onPhones()
 {
-    const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"key items", keyItems()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
-                                                  {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())}};
-    listsOnPhones(pages, 4, [](QPainter& p, UiPage& page, const BagView& v) { BagLook::Paint(p, page, art(), false, v, tips()); },
-                  [](const UiPage& page, const BagView& v) { return BagShapes::Places(page, v.all); }, names, "bag");
+    const auto draw = [](QPainter& p, UiPage& page, const BagView& v) { BagLook::Paint(p, page, art(), false, v, tips()); };
+    const auto places = [](const UiPage& page, const BagView& v) { return BagLook::PlacesOf(page, v); };
+    listsOnPhones<BagView>({{"key items", keyItems()}, {"materials", materials()}, {"no materials", materials(false)}}, 4, draw, places, names, "bag");
+    // with the filters over the list
+    listsOnPhones<BagView>({{"items", items()}, {"tms", tms()}, {"actions", with(items(), actions())}, {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())},
+                            {"on a filter", filtered(items(), {"x", "right"})}, {"a filter is on", filtered(items(), {"x", "right", "a", "x"})}, {"types", filtered(tms(), ToTypes)}}, 3, draw, places, names, "bag");
 }
 
 void taps()
 {
     const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
-                                                  {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())}};
+                                                  {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())}, {"medicine", page(Pocket::Medicine, {{"Potion", 4, 17}}, 0)},
+                                                  {"free", page(Pocket::Free, {{"Potion", 4, 17}}, 0)}, {"types", filtered(tms(), ToTypes)}};
     for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
         for (const auto& [what, v] : pages)
         {
@@ -222,7 +311,7 @@ void taps()
                 const QRectF r = at.rect(name);
                 check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
             }
-            check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+            if (what != "types") check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());   // (a mouse has the types as close as they are drawn)
             check(bool(v.ask) == at.rect("bag.window").isEmpty() && bool(v.ask) == at.rect("bag.pocket.items").isEmpty(), where + "the page's own only while nothing is asked");
             check(at.at(QPointF(2, 2)).isEmpty(), where + "beside the page is nothing of it");
         }
@@ -231,7 +320,7 @@ void taps()
 
 void kept()
 {
-    for (const auto& one : std::map<std::string, BagView>{{"a page", materials()}, {"what is asked", with(tms(), sorting())}})
+    for (const auto& one : std::map<std::string, BagView>{{"a page", materials()}, {"what is asked", with(tms(), sorting())}, {"the types", filtered(tms(), ToTypes)}})
         piecesOf(one.first, [&] { paint(one.second); });
 }
 
@@ -256,6 +345,15 @@ void facts()
     differ(keyItems(), {{"it is on Y", [](BagView& now) { now.rows[4].mark = BagRow::Mark::On; }}, {"it isn't any more", [](BagView& now) { now.rows[0].mark = BagRow::Mark::Can; }}}, "");
     differ(with(v, howMany()), {{"how many are asked for", [](BagView& now) { now.ask.count = "×3"; }, true}, {"what is under it", [](BagView& now) { now.ask.under = "₽500"; }, true}}, "");
     differ(with(v, actions()), {{"the answer picked", [](BagView& now) { now.ask.picked = 2; }, true}, {"what is asked", [](BagView& now) { now.ask.words = "Which?"; }, true}}, "");
+    const std::vector<Fact> toggles = {{"a filter that is on", [](BagView& now) { now.filters.row[1].on = true; }}, {"its words", [](BagView& now) { now.filters.row[1].words = "OTHER"; }, true},
+                                       {"its picture", [](BagView& now) { now.filters.row[1].icon = item(3); }}, {"the cursor on it", [](BagView& now) { now.filters.at = 1; }, true}, {"no filters", [](BagView& now) { now.filters = {}; }}};
+    differ(v, toggles, "on the page: ");
+    differ(with(v, actions()), toggles, "behind a question: ");
+    const std::vector<Fact> chosen = {{"one type", [](BagView& now) { now.filters.row[3].types = {5}; now.filters.row[3].words.clear(); now.filters.row[3].on = true; }}, {"four types", [](BagView& now) { now.filters.row[3].words = "4 TYPES"; now.filters.row[3].on = true; }}};
+    differ(tms(), chosen, "");
+    differ(filtered(tms(), ToTypes), chosen, "over the types: ");
+    differ(filtered(tms(), ToTypes), {{"a type that is on", [](BagView& now) { now.filters.types[7].on = true; }, true}, {"the cursor on another", [](BagView& now) { now.filters.typeAt = 9; }, true}, {"on none", [](BagView& now) { now.filters.typeAt = -1; }, true},
+                                      {"on ALL TYPES", [](BagView& now) { now.ask.picked = 0; }, true}}, "the types: ");
     check(!changed(paint(v).picture, paint(v, {1920, 1080}, true).picture).isNull(), "Rosa's is red");
 }
 
@@ -278,7 +376,7 @@ void moves()
     still.rows.pop_back();
     half.pushed = 0.5;
     const Drawn at = paint(half), rest = paint(still);
-    const QRect way = changed(at.picture, rest.picture), list = QRect(702, 154, 1127, 448) | QRect(1832, 154, 20, 448);   // (the approved picture's)
+    const QRect way = changed(at.picture, rest.picture), list = QRect(702, 238, 1127, 356) | QRect(1832, 238, 20, 356);   // (under the filters, as approved)
     check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("bag.item.3").y() < rest.targets.rect("bag.item.3").y() && !at.targets.rect("bag.item.900").isEmpty(), "and its rows are felt where they are");
 
@@ -289,6 +387,86 @@ void moves()
     const QImage stands = paint(asked).picture;
     MenuPictures::ClearThisThread();   // (drawn anew: the key is the same)
     check(changed(stands, paint(going).picture).isNull(), "behind a question the list stands still");
+}
+
+// What the filters show, and how they are turned on
+void filters()
+{
+    using F = MenuFilters;
+    // what an item is
+    check(F::KindOf(Pocket::Items, 4, Pocket::Items, "") == "balls" && F::KindOf(Pocket::Items, 690, Pocket::Items, "") == "currency", "an item's kind is the library's");
+    check(F::KindOf(Pocket::Berries, 164, Pocket::Berries, "").isEmpty() && F::KindOf(Pocket::Items, 0, Pocket::Items, "").isEmpty(), "one without a kind has none");
+    check(F::KindOf(Pocket::Tms, 328, Pocket::Tms, "status") == "status" && F::KindOf(Pocket::Free, 17, Pocket::Medicine, "") == "medicine" && F::KindOf(Pocket::Free, 450, Pocket::Key, "") == "key", "a TM's is its move's, the Free Space's its pocket");
+    for (Pocket p : {Pocket::Key, Pocket::Materials}) check(F::Of(p).empty() && !pressed(F::Of(p), {"x"}).inRow(), "no filters: X does nothing");
+
+    // the buttons
+    const std::vector<ItemFilter>&things = F::Of(Pocket::Items), &moves = F::Of(Pocket::Tms);
+    F f = pressed(things, {});
+    check(!f.any() && f.shows("balls") && f.shows(""), "nothing on: everything is shown");
+    check(!f.pad(button("a")) && !f.pad(button("down")) && !f.pad(button("y")), "in the list every button but X is the page's");
+    check(f.pad(button("x")) && f.inRow(), "X goes to the filters");
+    f.pad(button("a"));
+    check(f.any() && f.shows("balls") && !f.shows("field") && !f.shows(""), "A turns one on: only its items");
+    for (const char* b : {"left", "right", "right", "right", "right", "a"}) f.pad(button(b));
+    check(f.shows("balls") && f.shows("field") && !f.shows("battle"), "two that are on add up");
+    check(!f.pad(button("l")) && !f.pad(button("r")) && !f.pad(button("b")) && !f.pad(button("start")), "L, R, B and START stay the page's");
+    check(f.pad(button("x")) && !f.inRow() && f.any(), "X goes back to the list, what is on stays on");
+    f.pad(button("x"));
+    f.pad(button("a"));
+    check(!f.shows("balls") && f.shows("field"), "A turns it off again");
+    check(f.pad(button("down")) && !f.inRow(), "down goes back to the list too");
+    f.clear();
+    check(!f.any(), "all off");
+
+    for (const FilterToggle& t : pressed(moves, ToTypes).view(Names).types)
+        if (t.types == std::vector<int>{17}) check(t.words == "FAIRY", "Fairy has its name, though the game has none for it");
+    const BagView asks = filtered(tms(), ToTypes);
+    BagView other = asks;
+    other.picked = asks.picked == 0 ? 1 : 0;
+    check(changed(paint(asks).picture, paint(other).picture).isNull(), "while the types are asked for no row of the list shows");
+
+    // the types, by the buttons
+    f = pressed(moves, ToTypes);
+    check(f.asksTypes(), "A on TYPE asks for the types");
+    f.pad(button("a"));
+    for (const char* b : {"right", "a"}) f.pad(button(b));
+    check(f.shows("physical", 0) && f.shows("physical", 9) && !f.shows("physical", 10) && !f.shows("special", 0), "a TM must be of a chosen category and of a chosen type");
+    for (int i = 0; i < 5; i++) f.pad(button("down"));
+    check(f.ask(Names).picked == 0, "down from the last types: ALL TYPES");
+    f.pad(button("down"));
+    check(f.ask(Names).picked == 1, "... and DONE");
+    f.pad(button("up"));
+    f.pad(button("a"));
+    check(f.asksTypes() && f.shows("physical", 10), "ALL TYPES: none is chosen any more");
+    f.pad(button("up"));
+    check(f.view(Names).typeAt == 15, "up from it: the type over it");
+    f.pad(button("a"));
+    check(f.pad(button("b")) && !f.asksTypes() && f.inRow() && !f.shows("physical", 10), "B: done, and what was chosen counts");
+    check(f.view(Names).row[3].types == std::vector<int>{16}, "the toggle shows its sign");
+    f.pad(button("a"));
+    for (int i = 0; i < 4; i++) { f.pad(button("a")); f.pad(button("right")); if (i == 2) for (const char* b : {"down", "a"}) f.pad(button(b)); }
+    const FilterToggle many = f.view(Names).row[3];
+    check(many.types.empty() && many.words.endsWith(" TYPES"), "more than three are counted");
+
+    // taps
+    f = pressed(things, {});
+    check(f.tap(Names, "bag.filter.mega", false) && f.shows("mega") && !f.shows("balls") && !f.inRow(), "a tap turns one on, the cursor stays in the list");
+    check(!f.tap(Names, "bag.item.4", false) && !f.tap(Names, "beside", true), "other taps are the page's");
+    f.tap(Names, "bag.filter.mega", false);
+    check(!f.any(), "a tap turns it off again");
+    f = pressed(moves, {});
+    check(f.tap(Names, "bag.filter.type", false) && f.asksTypes() && f.view(Names).typeAt == -1, "a tap on TYPE asks for the types, without a cursor");
+    check(f.tap(Names, "bag.ask.type.5", false) && !f.shows("status", 0) && f.shows("status", 5), "a tap on a type");
+    check(f.tap(Names, "bag.filter.special", false) && f.asksTypes() && !f.shows("status", 5) && f.shows("special", 5), "the categories over them can be tapped meanwhile");
+    check(f.tap(Names, "bag.ask.all", false) && f.shows("special", 0), "a tap on ALL TYPES");
+    check(f.tap(Names, "bag.ask.done", false) && !f.asksTypes(), "a tap on DONE");
+    f.tap(Names, "bag.filter.type", false);
+    check(f.tap(Names, "beside", true) && !f.asksTypes(), "a tap beside it is DONE");
+
+    // another list's
+    f = pressed(things, {"x", "a"});
+    f.offer(F::Of(Pocket::Berries));
+    check(!f.any(), "what isn't offered any more goes off");
 }
 
 void words()
@@ -325,18 +503,25 @@ int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
+    asks();
     taps();
     onPhones();
     kept();
     facts();
     moves();
+    filters();
     pictures();
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
     {
         BagView moving = items();
         moving.moving = true;
         moving.said = "Where should it go?";
-        const std::map<const char*, BagView> all = {{"bag-list", items()}, {"bag-key", with(keyItems(), actions())}, {"bag-key-list", keyItems()}, {"bag-tms", tms()}, {"bag-materials", materials()}, {"bag-materials-empty", materials(false)},
+        const BagView few = filtered(page(Pocket::Items, {{"Lucarionite", 1, 682}, {"Ragged Tooth", 6, 690}}, 0), {"x", "right", "right", "a", "right", "a"}), choose = filtered(tms(), {"x", "a"});
+        const std::vector<const char*> two = {"x", "a", "right", "right", "right", "a", "down", "down", "down", "a", "right", "right", "right", "a"};   // ROCK, DARK
+        std::vector<const char*> done = two;
+        done.insert(done.end(), {"b", "x"});
+        const std::map<const char*, BagView> all = {{"bag-filter", few}, {"bag-choose-2", choose}, {"bag-choose-4", filtered(tms(), ToTypes)}, {"bag-choose-5", filtered(tms(), two)}, {"bag-choose-6", filtered(tms(), done)},
+                                                    {"bag-list", items()}, {"bag-key", with(keyItems(), actions())}, {"bag-key-list", keyItems()}, {"bag-tms", tms()}, {"bag-materials", materials()}, {"bag-materials-empty", materials(false)},
                                                     {"bag-actions", with(items(), actions())}, {"bag-trash", with(items(), howMany())}, {"bag-confirm", with(items(), sure())}, {"bag-sort", with(items(), sorting())}, {"bag-move", moving}};
         for (const auto& [name, v] : all)
             for (bool rosa : {false, true}) check(paint(v, {1920, 1080}, rosa).picture.save(dir + "/" + name + (rosa ? "-rosa.png" : ".png")), std::string(name) + " is saved");
