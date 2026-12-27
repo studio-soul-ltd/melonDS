@@ -123,17 +123,17 @@ void lamps()
     check(gate.lights[0].air == std::array<float, 4> {528, 32, 624, 200}, "the free floor is where the block is");
     check(RoomLights::NumbersOf(gate.lights[0], 1, 0)[5][0] == 1 && Near(RoomLights::NumbersOf(gate.lights[0], 1, 0)[5][1], 8), "the shader hears that it is open");
 
-    const RoomLights::Lamp &middle = gate.lamps[0], &small = gate.lamps[1], &screen = gate.lamps[2];
+    const RoomLights::Lamp &middle = gate.lamps[0], &little = gate.lamps[1], &screen = gate.lamps[2];
     check(Near(middle.at[0], 584) && Near(middle.at[1], 60) && Near(middle.at[2], 116), "a lamp in the middle hangs halfway between the ways out");
-    check(Near(middle.drawn[0], 584) && middle.shades > middle.reach && small.shades == 0, "it throws shadows a little further than its light, unless it says no");
+    check(Near(middle.drawn[0], 584) && middle.shades > middle.reach && little.shades == 0, "it throws shadows a little further than its light, unless it says no");
     check(Near(screen.at[0], 528) && Near(screen.at[1], 28) && Near(screen.at[2], 80) && screen.faces[0] == 1, "a screen is known by its middle");
 
     WorldLooks::PartWeights day {}, dusk {}, night {};
     day[WorldLooks::Day] = 1;
     night[WorldLooks::Night] = 1;
     dusk[WorldLooks::Evening] = dusk[WorldLooks::Night] = 0.5f;
-    check(RoomLights::NumbersOf(middle, day)[1][3] == 0 && RoomLights::NumbersOf(small, day)[1][3] == 0, "by day they are out");
-    check(RoomLights::NumbersOf(middle, night)[1][3] == 1 && RoomLights::NumbersOf(small, night)[1][3] == 1, "at night they burn");
+    check(RoomLights::NumbersOf(middle, day)[1][3] == 0 && RoomLights::NumbersOf(little, day)[1][3] == 0, "by day they are out");
+    check(RoomLights::NumbersOf(middle, night)[1][3] == 1 && RoomLights::NumbersOf(little, night)[1][3] == 1, "at night they burn");
     const RoomLights::LampNumbers n = RoomLights::NumbersOf(middle, dusk);
     check(Near(n[1][3], 0.75f) && Near(n[1][0], 0.375f) && Near(n[1][1], 0.375f * 128 / 255) && n[1][2] == 0, "between two parts of the day, between the two; the colour with it, times its strength");
     check(Near(n[0][3], 100) && Near(n[2][3], 6) && n[3][0] == 0, "a lamp's numbers");
