@@ -584,6 +584,10 @@ if (NOT ANDROID)
     # alone; Duotone: make emulator-messagetaps-test)
     add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)
     target_include_directories(duotone-messagetaps-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # a button held on past the screen its press was for (tests/ButtonHoldTests.cpp: ButtonHold.h
+    # alone; Duotone: make emulator-buttonhold-test)
+    add_executable(duotone-buttonhold-tests EXCLUDE_FROM_ALL tests/ButtonHoldTests.cpp)
+    target_include_directories(duotone-buttonhold-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src")
     # the menus' kept pictures (tests/MenuPicturesTests.cpp: MenuPictures.cpp alone, QtGui;
     # Duotone: make emulator-pictures-test)
     add_executable(duotone-pictures-tests EXCLUDE_FROM_ALL tests/MenuPicturesTests.cpp MenuPictures.cpp)

@@ -30,6 +30,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QTransform>
+#include "ButtonHold.h"
 #include "StatTraining.h"
 #include "RouteDex.h"
 #include "PlaceBanner.h"
@@ -552,7 +553,7 @@ private:
     TextUI textUI{animClock};     // the game's text windows (outside battle)
     bool controlTurbo = false;           // setTurbo
 
-    melonDS::u32 lastPad = 0xFFF;
+    ButtonHold hold;   // buttonsScreens: which screen a held button's press was for
 
     // The shell's own steps on the field, at every frame's end: the route Pokedex's zone and toast,
     // then (while no cover is up) its page, our Town Map, the story's pages, the Credits page

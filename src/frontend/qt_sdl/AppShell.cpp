@@ -2334,17 +2334,20 @@ AppShell::WalkEnd AppShell::pressScreens(QPoint at)
 void AppShell::buttonsScreens(NDS* nds, u32& mask)
 {
     const AppFrame f = frameFacts(nds);
-    const u32 seen = mask;   // (the DS's mask as it came, active low, like lastPad)
-    const AppButtons btn{lastPad & ~seen, ~seen & 0xFFF};
+    hold.begin(~mask & DsButton::All);
     // (asked also while hidden: a screen may note what's held; the battle forgets its last choices)
-    const Walked w = walk([&](AppScreen& s) { return s.buttons(f, mask, btn); }, true);
+    const Walked w = walk([&](AppScreen& s)
+    {
+        hold.reach(&s);
+        mask |= hold.leftOver();
+        return s.buttons(f, mask, {hold.pressed(), hold.held()});
+    }, true);
+    hold.end(w.by);
     if (w.end == WalkEnd::Taken)
     {
-        if (btn.held) took.buttons = w.by->name();
-        mask = 0xFFF;
+        if (hold.held()) took.buttons = w.by->name();
+        mask = DsButton::All;
     }
-    // the next frame's presses: a cover that took or stopped them forgets what is held, so a button
-    // still held when it goes counts as a new press for the screen behind (design section 8, risk
-    // 3); otherwise this frame's buttons as they came
-    lastPad = w.end != WalkEnd::Passed && w.by->covers() ? 0xFFF : seen;
+    // (no screen over the game: it gets what is held as it is)
+    else if (w.end == WalkEnd::Passed) mask &= ~hold.leftOver();
 }
