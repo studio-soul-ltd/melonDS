@@ -269,6 +269,7 @@ public:
     KeyBindings::Hint controlHint(int action);   // what to press for an action: the shell's answer
     // the route Pokedex's data (zones, wild tables, seen areas: RouteDex.h), for our own pages
     virtual RouteDex* routeDex() { return nullptr; }
+    virtual Menu* screenOf(melonDS::u16 id) = 0;   // this window's own screen of that number, up or not (made on first use); null: not ours
     // write bytes into the DS's RAM (queued; the emulator thread writes them before the next
     // answer goes out): a buffer the game's side made for this (the card's signature)
     virtual void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) = 0;
@@ -535,7 +536,7 @@ public:
     void press(int x, int y);
     void drag(int x, int y);
     void wheel(int steps);
-    bool animating() { return (shown() && screen->animating()) || std::abs(slideValue() - slideTo) > 0.001; }
+    bool animating() { return (shown() && screen->animating()) || slideOnTheWay(); }
     // One of our OWN pages (no screen of the game behind it, no mailbox: the route Pokedex, 40):
     // shown over the map like any screen (every button and touch is its own, so the player stands
     // still) until it closes itself (host.close()), closeLocal() or the map goes (a battle).
@@ -591,6 +592,7 @@ public:
     bool isUp(const Menu& page) const override { return shown() && screen == &page; }
     void setShell(AppShellHost* s) { inShell = s; }   // (AppShell, once)
     RouteDex* routeDex() override { return dex; }
+    Menu* screenOf(melonDS::u16 id) override { return screenFor(id); }
     QJsonObject storeHead() override;
     QJsonObject storeView() override;
     QJsonObject storeChange(const QJsonObject& change) override;
@@ -682,6 +684,7 @@ private:
     int realW = 0, realH = 0, paintW = 0, paintH = 0;   // the window's size (paints that keep rects) / this paint's
     Menu* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)
     qreal slideValue() const;
+    bool slideOnTheWay() const { return std::abs(slideValue() - slideTo) > 0.001; }
     void setSlide(float to);
     void updateSlide();
 public:

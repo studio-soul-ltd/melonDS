@@ -786,13 +786,16 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
 
     // ---- the Pocket Dimension's note: a Pokemon went to the PC instead (PocketWarnings.h)
     const bool noteShown = nt.on && nt.startMs;
+    qreal noteHeight = 0;
     if (noteShown)
     {
         const qreal a = std::min(FadeAlpha(now, nt.startMs, 0), std::clamp<qreal>(1 - qreal(now - nt.startMs - NoteTime(nt.app)) / FadeOutMs, 0, 1));
         const qreal w = std::min((phone ? 560 : 480) * u, area.width() - 24 * u), pad = 20 * u;
         Font(p, 15 * u);
         const qreal lineH = p.fontMetrics().boundingRect(QRectF(0, 0, w - 2 * pad, 1e5).toRect(), Qt::TextWordWrap, nt.line).height();
-        const qreal h = pad + 20 * u + 8 * u + lineH + pad;
+        const qreal titleH = nt.title.isEmpty() ? 0 : 28 * u;
+        const qreal h = pad + titleH + lineH + pad;
+        noteHeight = h / u;
         const qreal y = msgTop ? bandTop + 16 * u : area.top() + 24 * u;
         const QRectF r(area.center().x() - w / 2, y, w, h);
         drawn |= r.adjusted(-30 * u, -20 * u, 30 * u, 40 * u);
@@ -804,13 +807,14 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         p.drawText(QRectF(r.left() + pad, r.top() + pad, w - 2 * pad, 20 * u), Qt::AlignLeft | Qt::AlignVCenter, nt.title);
         Font(p, 15 * u);
         p.setPen(t.text);
-        p.drawText(QRectF(r.left() + pad, r.top() + pad + 28 * u, w - 2 * pad, lineH + 2), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, nt.line);
+        p.drawText(QRectF(r.left() + pad, r.top() + pad + titleH, w - 2 * pad, lineH + 2), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, nt.line);
         p.restore();
     }
     p.restore();
     {
         std::lock_guard<std::mutex> g(lock);
         if (PartialPaint) return cardRect;   // (a part of the picture: nothing to record)
+        if (noteShown && note.startMs == nt.startMs) note.height = noteHeight;
         const bool vis = !drawn.isEmpty();
         paintedKey = (cardUp ? cd.startMs : 0) * 3 + (noteShown ? nt.startMs * 7 + 1 : 0);
         const QSize sz0 = p.device() ? QSize(p.device()->width(), p.device()->height()) : QSize();
@@ -977,7 +981,7 @@ QJsonObject FieldPopups::state() const
     o["menu_ms"] = lastPaintMs ? qint64(RealMs() - lastPaintMs) : qint64(-1);   // since the last popup menu was drawn
     const bool noteOn = noteUp(clock.nowMs());
     o["pocket_note"] = QJsonObject{{"on", noteOn}, {"shown", noteOn && !noteHidden() && note.startMs != 0}, {"title", note.title},
-                                   {"line", note.line}, {"count_shown", notesShown}, {"dropped", notesDropped}};
+                                   {"line", note.line}, {"height", note.height}, {"count_shown", notesShown}, {"dropped", notesDropped}};
     o["card"] = QJsonObject{{"on", card.on}, {"shown", card.on && card.messageSeen}, {"item", card.item}, {"count", card.count},
                             {"total", card.total}, {"pocket", card.pocket}, {"kind", card.kind}, {"count_shown", cardsShown},
                             {"stands_in", card.on && card.standsIn}, {"waiting", card.waiting},

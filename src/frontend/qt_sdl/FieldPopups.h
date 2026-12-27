@@ -89,7 +89,7 @@ public:
                                   const std::vector<QRectF>& msgs);
     // Emulator thread (any time): the Pocket Dimension's note (PocketWarnings::BoxNoteTitle /
     // BoxNoteLine); a second one before the first has gone takes its place. With the setting off,
-    // nothing (the game's own "sent to the PC" line stays)
+    // nothing (the game's own "sent to the PC" line stays). An empty title: the line alone, in a lower box
     void boxNote(const QString& title, const QString& line);
     // ... a note of the app's own, longer up, shown whatever the setting. It waits for the Pocket's to go,
     // and comes back after one that takes its place
@@ -159,6 +159,7 @@ private:
         qint64 cameMs = 0;              // when boxNote() gave it
         qint64 startMs = 0;             // first drawn (0: not yet: it waits for the map)
         bool app = false;               // the app's own (appNote)
+        qreal height = 0;               // its box as last painted, in the layout's units (state)
     } note;
     std::optional<Note> laterNote;      // the app's, while the Pocket's is up
     qint64 hiddenAt = 0;                // since when hideAppNote is on (0: it isn't)

@@ -101,9 +101,9 @@ Canvas Fit(qreal w, qreal h)
 // (DeviceScale / DeviceGameFont: PanelStyle.h)
 QFont DeviceFont(const QPainter& p, qreal px, qreal d) { return DeviceGameFont(p, px, d); }
 
-// While the summary's content paints: where its text's ink lands (world coordinates; AffixScreens
-// inkDrawn, the control port's text_rects), so the type name's label can be put where it covers
-// none (paintTypeTip). Null otherwise, also while the overlays are drawn over it
+// While the summary's content paints: where its text's ink lands (the painter's world coordinates;
+// AffixScreens inkDrawn, in window units the control port's text_rects), so the type name's label
+// can be put where it covers none (paintTypeTip). Null otherwise, also while the overlays are drawn over it
 // (paintSummaryOverlays: the label's own word and the credits are no summary text).
 std::vector<QRectF>* InkOut = nullptr;
 void NoteInk(const QPainter& p, const QFont& f, const QRectF& rd, int flags, const QString& t, qreal d)
@@ -921,7 +921,7 @@ QJsonObject AffixScreens::state() const
         for (int id : m.prefixes) names.append(affixName(m, id));
         for (int id : m.suffixes) names.append(affixName(m, id));
         j["affixes"] = names;
-        const AffixStats with = AffixStats::Of(m.record);
+        const AffixStats with = AffixStats::Of(m.record, affixesOn);
         j["stats"] = with.shownJson();   // (tests: the Stats tab's numbers and the affix's line under each)
         j["stat_lines"] = with.linesJson();
         j["name"] = fullName(m);
@@ -1039,6 +1039,9 @@ void AffixScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
     if (keepRects) drawnArea = strip.isEmpty() ? a : a.united(strip);
     for (TypeHit& h : typeDrawn) h = TypeHit();   // (paintSummary / its tabs fill the ones drawn)
     tipDrawn = QRectF();
+    // The painter's world as given isn't always the window: only the selection's rim repainted is a
+    // small picture of its own, moved to its corner (Screen.cpp), and a dense display's is scaled
+    const QTransform toWindow = p.transform().inverted();
     p.save();
     if (!strip.isEmpty()) p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
     p.translate(a.topLeft());
@@ -1067,10 +1070,14 @@ void AffixScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
         // the type icons' tap areas and the name's label (window coordinates)
         for (int i = 0; i < TypeSlots; i++) { typeRects[i] = typeDrawn[i]; typeRects[i].rect.translate(a.topLeft()); }
         tipRect = tipDrawn.isEmpty() ? QRectF() : tipDrawn.translated(a.topLeft());
-        inkRects = inkDrawn;   // (already window units: the painter's world coordinates)
+        const auto inWindow = [&](std::vector<QRectF> rects) {
+            for (QRectF& r : rects) r = toWindow.mapRect(r);
+            return rects;
+        };
+        inkRects = inWindow(inkDrawn);
         for (QRectF& r : affixCardsDrawn) r.translate(a.topLeft());
         asked.setPlaces(std::move(affixCardsDrawn));
-        affixCardsInk = affixCardsInkDrawn;
+        affixCardsInk = inWindow(affixCardsInkDrawn);
     }
     if (keepRects)
     {
@@ -1236,7 +1243,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     {
         int evTotal = 0;
         const int inc = m.nature / 5, dec = m.nature % 5;
-        const AffixStats with = AffixStats::Of(m.record);   // (the battle's numbers)
+        const AffixStats with = AffixStats::Of(m.record, affixesOn);   // (the battle's numbers)
         for (int k : ShowOrder)
         {
             evTotal += m.evs[k];

@@ -71,6 +71,7 @@
 #include "PokeSprite.h"
 #include "MenuDressing.h"
 #include "MenuTownMap.h"
+#include "NewGameSetup.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -244,7 +245,9 @@ public:
         if (monUse || evPage.up())
         {
             const std::vector<u8> records = GameRam::PartyRecordsAt(r.nds, party);
-            const MonUse::Source source{r.nds, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, got, records};
+            const u32 gameData = r.d32(PartyData::OffGameData);
+            const bool affixesOn = !(NewGameSetup::CurrentSettings(r.nds, GameRam::PlayerStateOf(gameData)) & NewGameSetup::NoAffixes);
+            const MonUse::Source source{r.nds, gameData, r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, affixesOn, got, records};
             if (monUse) monUse->read(source);
             evPage.read(source, d.allows & AllowsEvs);
         }

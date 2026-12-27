@@ -55,6 +55,8 @@ public:
     void frame(melonDS::NDS* nds, bool enabled);
     // Emulator thread, before the keys reach the DS: presses queued by clicks / number keys.
     void gamepad(melonDS::u32& mask);
+    // ... those of the game's window that is up: a choice, a shop, the Bag, a name, the starter (active high; 0: none is)
+    melonDS::u32 keepsButtons() const;
 
     bool isVisible();
     // changes whenever what the overlay shows changes, apart from the field popups' own animation:

@@ -23,12 +23,14 @@ struct AffixStats
     std::array<uint16_t, 6> stored{}, shown{};   // the game's own numbers; as the battle uses them
     std::array<uint8_t, 6> by{};                 // the affix that changes each (0 none)
 
-    static AffixStats Of(const DuoMon& mon)
+    // `affixesOn`: this save has affixes (the new-game setting). Off, a battle is plain, so the stored
+    // numbers are the battle's. (no default: a screen that forgot it would show stats no battle has)
+    static AffixStats Of(const DuoMon& mon, bool affixesOn)
     {
         AffixStats a;
         std::copy(mon.stats, mon.stats + 6, a.stored.begin());
         a.shown = a.stored;
-        duo_mon_affix_stats(&mon, 1, a.shown.data(), a.by.data());
+        if (affixesOn) duo_mon_affix_stats(&mon, 1, a.shown.data(), a.by.data());
         return a;
     }
 

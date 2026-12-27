@@ -30,7 +30,7 @@ public:
     void requestToggle() { toggleReq = true; }
     // Emulator thread, once per frame. Opens on request / Select+R (not in battle); while
     // active it uses the DS buttons in `mask` and returns true (the game gets no input).
-    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle);
+    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle, bool affixesOn);
     void paint(QPainter& p, int w, int h);
     // Touch / mouse (GUI thread): every finger that is down, (id, window position). Each
     // screen's targets turn them into DS buttons: tap a Pokemon or a stat to pick it, Start,
@@ -49,13 +49,14 @@ public:
         melonDS::u32 pid = 0;
         int species = 0, level = 0, nature = 0, item = 0;
         int evs[6] = {}, ivs[6] = {}, stats[6] = {};   // HP, Atk, Def, Spe, SpA, SpD
+        int shown[6] = {};                             // the stats as the battle has them, the affixes in
         QString nickname;                              // empty: not nicknamed
     };
 
 private:
     enum Phase { Off, PickMon, PickStat, Intro, Play, Result };
 
-    void open(melonDS::NDS* nds);
+    void open(melonDS::NDS* nds, bool affixesOn);
     void startGame();
     void tune();                // difficulty from the Pokemon's stat and held item
     void tickGame(melonDS::u32 pressed, melonDS::u32 held);
@@ -98,7 +99,7 @@ private:
     int pct = 0, gained = 0;
     // difficulty: 0 (a low stat) .. 1 (a very high stat and a Power item / Macho Brace)
     float diff = 0;
-    int statValue = 0;
+    int statValue = 0, shownValue = 0;   // what sets the difficulty (an affix never makes it harder); what it says
     bool itemHarder = false;
     float windAccel = 0, windMax = 0, zoneStart = 0, zoneEnd = 0;   // Endurance
     float powerSpeed = 1, powerTol = 0.22f;                          // Power Strike

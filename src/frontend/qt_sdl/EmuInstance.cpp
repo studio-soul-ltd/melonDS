@@ -28,6 +28,7 @@
 #include <utility>
 #include <fstream>
 
+#include <QBuffer>
 #include <QDateTime>
 
 #include <zstd.h>
@@ -47,6 +48,7 @@
 #include "DSi_I2C.h"
 #include "FreeBIOS.h"
 #include "main.h"
+#include "SaveAge.h"
 #include "UiLook.h"
 #include "IronEngine.h"   // Duotone: Forget (a deleted NDS's Battle link)
 
@@ -2013,18 +2015,11 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     else
         pocket.open(savname, savedata.get(), savelen);
     // Duotone: a save with a game in it: the quick start skips the title and continues it
-    // (LoadingScreen.h, AppShell.h "quick start"). It has a game when the player has a name: u16 characters at the
-    // player block (0x19400) + 4, in the first or the backup copy (+0x26000). A blank save (all
-    // 0xFF) has none, and neither has one the game only set up (it formats an empty save at the
-    // first boot: lots of bytes, name all 0): that one starts a new game, which the quick start's
-    // cover hid while it waited for a map that never came (2026-11-26).
-    ironHasSave = false;
-    for (u32 copy : {0x19404u, 0x19404u + 0x26000u})
-    {
-        if (!savedata || copy + 2 > savelen) continue;
-        const u16 first = savedata[copy] | (savedata[copy + 1] << 8);
-        if (first != 0 && first != 0xFFFF) ironHasSave = true;
-    }
+    // (LoadingScreen.h, AppShell.h "quick start"). One the game has only set up starts a new game, which the
+    // quick start's cover hid while it waited for a map that never came (2026-11-26).
+    QByteArray saved = QByteArray::fromRawData(reinterpret_cast<const char*>(savedata.get()), savedata ? int(savelen) : 0);
+    QBuffer whole(&saved);
+    ironHasSave = whole.open(QIODevice::ReadOnly) && SaveAge::HoldsGame(whole);
 
     NDSCart::NDSCartArgs cartargs {
             // Don't load the SD card itself yet, because we don't know if
