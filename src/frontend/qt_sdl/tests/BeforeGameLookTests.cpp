@@ -90,6 +90,13 @@ Drawn placesOf(NewGameView v, const Glass& on, const QStringList& names, const s
             places(d, on, there, where + "scrolled by " + std::to_string(down) + ", " + std::to_string(row) + ": ");
         }
     check(missing.isEmpty(), where + "never comes up: " + missing.join(' ').toStdString());
+    // a finger leaves the column anywhere
+    v.rulesAt = 0;
+    for (int down = 0; down < top.leftEnd; down += 12)
+    {
+        v.columnAt = down;
+        check(paint(v, on).targets.crowded().isEmpty(), where + "too near another, the column at " + std::to_string(down));
+    }
     return top;
 }
 
@@ -589,7 +596,9 @@ void ours()
     const QByteArray font = qgetenv("DUO_FONT_DIR");
     if (font.isEmpty()) { printf("(DUO_FONT_DIR isn't set: the pages without a ROM aren't drawn)\n"); return; }
     PanelStyle::LoadGameFont(QString::fromUtf8(font));
-    check(!PanelStyle::GameFontFamily().isEmpty(), "our font is there");
+    const bool there = !PanelStyle::GameFontFamily().isEmpty();
+    check(there, "DUO_FONT_DIR has no Pixelbasel.ttf: the pages without a ROM can't be drawn or judged");
+    if (!there) return;
     DuoGlyph g;
     const RomArt& a = RomArt::StandIn();
     check(a.whole() && a.ours(), "ours is whole");
@@ -615,6 +624,9 @@ void ours()
         }
     check(a.letter(0, U'あ', g) == RomArt::Letter::StandIn, "a sign it hasn't got is its \"?\"");
     check(a.part("pill", QSize(120, 38)).size() == QSize(120, 38), "our button in any size");
+    const RomArt::Tones tones = {{"edge", 0xFF102030}, {"face", 0xFF405060}};
+    const QImage down = a.part("more.down", {}, tones), up = a.part("more.up", {}, tones);
+    check(down.size() == QSize(8, 8) && down.pixel(3, 2) == 0xFF102030 && down.pixel(3, 3) == 0xFF405060 && up.size() == down.size() && up.pixel(3, 5) == 0xFF102030 && up.pixel(3, 4) == 0xFF405060, "our arrows, up and down, in the colours asked for");
     g_ours = true;
     saveScreen();
     loadingCover();
