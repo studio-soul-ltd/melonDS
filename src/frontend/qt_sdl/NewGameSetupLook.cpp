@@ -133,8 +133,8 @@ void NewGameLook::Paint(UiPage& page, const NewGameView& v, const UiPrompts& tip
         for (int i = 0; i < int(v.presets.size()); i++) DrawPreset(ui, v, i);
         DrawStory(ui, v);
         DrawRules(ui, v, scrolls);
-        BeforeGame::Say(ui, {"You can’t change these after you start."});
-        BeforeGame::Begin(ui, v.starting);
+        BeforeGame::Say(ui, page.high(), {"You can’t change these after you start."});
+        BeforeGame::Begin(ui, page.high(), v.starting);
     });
     BeforeGame::Prompts(page, tips);
 
@@ -162,5 +162,5 @@ void NewGameLook::Paint(UiPage& page, const NewGameView& v, const UiPrompts& tip
         const QRect r = RuleAt(i, scrolls);
         if (rule.canSwitch) place(rule.name, r, [&](UiPainter& ui) { DrawRule(ui, rule, r, true); });
     }
-    place(Start, BeforeGame::Start, [&](UiPainter& ui) { BeforeGame::PillLine(ui, BeforeGame::Start); BeforeGame::Begin(ui, false); });
+    place(Start, BeforeGame::Start(page.high()), [&](UiPainter& ui) { BeforeGame::PillLine(ui, BeforeGame::Start(page.high())); BeforeGame::Begin(ui, page.high(), false); });
 }

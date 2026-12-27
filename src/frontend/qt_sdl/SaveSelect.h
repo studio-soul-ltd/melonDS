@@ -39,7 +39,9 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "MenuScroll.h"
 #include "UiPage.h"
+#include "UiScroll.h"
 
 class EmuInstance;
 class SaveSelectScript;
@@ -88,6 +90,7 @@ protected:
     void mousePressEvent(QMouseEvent* e) override;
     void mouseMoveEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
+    void wheelEvent(QWheelEvent* e) override;
     bool eventFilter(QObject* o, QEvent* e) override;
 
 private:
@@ -127,6 +130,12 @@ private:
     const RomArt* art = nullptr;  // the screen is in the new look, with these parts; null: today's
     UiTargets targets;            // the new look's places, and its touch
     bool sliding = false;         // a finger is on its volume
+    // On a phone not all six show in it: the list scrolls (finger, wheel, the stick that doesn't walk, and with the
+    // save that is picked)
+    MenuScroll list;
+    UiScroll more;
+    QRectF listAt;                // where it was last painted
+    void pick(int save);
     friend class SaveSelectScript;
     SaveSelectScript* script = nullptr;   // a test operates the screen (SaveSelectScript.h)
     QElapsedTimer volumeUsed;     // since a key or a button changed the volume

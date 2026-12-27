@@ -35,6 +35,7 @@ struct SaveView
     };
     std::vector<Save> saves;
     int picked = 0;
+    qreal at = 0;                                                  // how far the list is scrolled, in saves (SaveLook::List)
 
     // Of the picked save
     bool rosa = false;
@@ -56,7 +57,16 @@ struct SaveVolume
 
 namespace SaveLook
 {
-void Paint(UiPage& page, const SaveView& v, const UiPrompts& tips);
+// The list of saves: all six, but on a phone's page of fewer rows as many whole ones as there is room for, a little
+// narrower, so that the sign that it scrolls (UiScroll) stands in `view` beside them
+struct List
+{
+    static constexpr int Step = 126;   // from one save to the next
+    explicit List(const UiPage& page);
+    QRect view;
+    int rows, wide;                    // how many show, how wide each is
+};
+void Paint(QPainter& p, UiPage& page, const SaveView& v, const UiPrompts& tips);
 void PaintVolume(UiPage& page, const SaveVolume& v);
 // The level a finger at `at` means, on the bar as it was last painted
 int LevelAt(const QRectF& bar, QPointF at);

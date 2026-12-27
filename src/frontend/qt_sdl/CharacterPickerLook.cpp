@@ -57,8 +57,8 @@ void PickerLook::Paint(UiPage& page, const PickerView& v, const UiPrompts& tips)
     page.piece(page.all(), key, [&](UiPainter& ui) {
         BeforeGame::Page(ui, page, v.behind, v.logo, "Who are you?");
         for (int who = 0; who < 2; who++) DrawCard(ui, v, who);
-        BeforeGame::Say(ui, {"Professor Juniper is about to meet you.", "You can’t change this after you start."});
-        BeforeGame::Begin(ui, v.starting);
+        BeforeGame::Say(ui, page.high(), {"Professor Juniper is about to meet you.", "You can’t change this after you start."});
+        BeforeGame::Begin(ui, page.high(), v.starting);
     });
     BeforeGame::Prompts(page, tips);
     // the picked one runs
@@ -70,5 +70,5 @@ void PickerLook::Paint(UiPage& page, const PickerView& v, const UiPrompts& tips)
     }
     page.touch(CharacterPicker::Nate, CardAt(0));
     page.touch(CharacterPicker::Rosa, CardAt(1));
-    page.touch(CharacterPicker::Start, BeforeGame::Start);
+    page.touch(CharacterPicker::Start, BeforeGame::Start(page.high()));
 }

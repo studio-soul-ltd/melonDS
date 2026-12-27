@@ -13,7 +13,7 @@ constexpr QRgb Dark[2] = {0xFF282828, 0xFF101010};
 
 namespace
 {
-constexpr QRect Window(34, 34, 1852, 1012), Logo(78, 54, 280, 62), Question(392, 86, 440, 30), Tips(760, 68, 1090, UiPrompts::High);
+constexpr QRect Logo(78, 54, 280, 62), Question(392, 86, 440, 30), Tips(760, 68, 1090, UiPrompts::High);
 constexpr QRect HeadLine(78, 132, 1772, 2);
 
 // Where the white line goes: the control's own shape, moved a little each way
@@ -47,12 +47,12 @@ void Page(UiPainter& ui, const UiPage& page, const Behind& behind, const QImage&
     const QRect all = page.all();
     ui.fill(all, UiColours::Black);
     if (!behind.still.isNull()) ui.photo(all, behind.still, behind.at(page.toWindow(all)));
-    Frame(ui, logo, question);
+    Frame(ui, page.high(), logo, question);
 }
 
-void Frame(UiPainter& ui, const QImage& logo, const QString& question)
+void Frame(UiPainter& ui, int high, const QImage& logo, const QString& question)
 {
-    ui.window(Window, UiGround::Blueprint().seeThrough(0.6), UiColours::RimViolet);
+    ui.window(QRect(34, 34, 1852, high - 68), UiGround::Blueprint().seeThrough(0.6), UiColours::RimViolet);
     if (!logo.isNull()) ui.photo(Logo, logo, logo.rect());
     ui.text(Question, question, UiInks::Title, UiType::Note);
     ui.fill(HeadLine, UiColours::Box);
@@ -97,23 +97,24 @@ void Prompts(UiPage& page, const UiPrompts& tips)
     page.piece(Tips, PictureKey("before.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Right); });
 }
 
-void Say(UiPainter& ui, const QStringList& lines)
+void Say(UiPainter& ui, int high, const QStringList& lines)
 {
     std::vector<UiLine> all;
     for (const QString& line : lines) all.push_back({{line, UiInks::Soft}});
-    SayLines(ui, all);
+    SayLines(ui, high, all);
 }
 
-void SayLines(UiPainter& ui, const std::vector<UiLine>& lines)
+void SayLines(UiPainter& ui, int high, const std::vector<UiLine>& lines)
 {
-    ui.message(Note, QString(), UiPainter::BoxKind::Slanted);
-    const int step = 36, high = 30, top = Note.y() + (Note.height() - high - step * (int(lines.size()) - 1)) / 2;
-    for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(Note.x() + 30, top + i * step, Note.width() - 60, high), lines[i], UiType::Note);
+    const QRect box = Note(high);
+    ui.message(box, QString(), UiPainter::BoxKind::Slanted);
+    const int step = 36, line = 30, top = box.y() + (box.height() - line - step * (int(lines.size()) - 1)) / 2;
+    for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(box.x() + 30, top + i * step, box.width() - 60, line), lines[i], UiType::Note);
 }
 
-void Begin(UiPainter& ui, bool pressed)
+void Begin(UiPainter& ui, int high, bool pressed)
 {
-    ui.pill(Start, pressed ? "STARTING…" : "START", pressed ? UiState::Locked : UiState::Picked);
+    ui.pill(Start(high), pressed ? "STARTING…" : "START", pressed ? UiState::Locked : UiState::Picked);
 }
 
 void Edged(UiPainter& ui, const QRect& r, const QString& words, UiInk ink, UiType type, UiPainter::Align align, WordEdge edge)

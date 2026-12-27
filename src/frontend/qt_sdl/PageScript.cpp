@@ -70,6 +70,16 @@ void PageScript::perform(const QStringList& w)
         mouse(QEvent::MouseButtonPress, at);
         mouse(QEvent::MouseButtonRelease, w.size() == 4 && !part ? QPointF(w[2].toDouble(), w[3].toDouble()) : at);
     }
+    else if (what == "drag")
+    {
+        const QRectF r = rectOf(name);
+        const QPointF from = r.center(), by(w.value(2).toDouble(), w.value(3).toDouble());
+        constexpr int Steps = 6;
+        if (r.isEmpty()) fprintf(stderr, "%snothing is called %s\n", Said, qPrintable(name));
+        mouse(QEvent::MouseButtonPress, from);
+        for (int i = 1; i <= Steps; i++) mouse(QEvent::MouseMove, from + by * i / Steps);
+        mouse(QEvent::MouseButtonRelease, from + by);
+    }
     else if (what == "key")
         for (QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease})
         {
@@ -118,7 +128,7 @@ void PageScript::mouse(QEvent::Type type, QPointF at)
 {
     const Qt::MouseButtons held = type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton;
     QWidget* on = under(at);
-    QMouseEvent e(type, on == page ? at : at - on->pos(), page->mapToGlobal(at), Qt::LeftButton, held, Qt::NoModifier);
+    QMouseEvent e(type, on == page ? at : at - on->pos(), page->mapToGlobal(at), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, held, Qt::NoModifier);
     QCoreApplication::sendEvent(on, &e);
 }
 #endif

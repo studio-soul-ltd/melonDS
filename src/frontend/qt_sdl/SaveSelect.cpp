@@ -16,6 +16,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTextStream>
+#include <QWheelEvent>
 
 #include "SaveSelect.h"
 #include "SaveSelectLook.h"
@@ -23,6 +24,7 @@
 #include "SaveSelectScript.h"
 #include "Config.h"
 #include "KyuremView.h"
+#include "MovingParts.h"
 #include "IronSaveMusic.h"
 #include "EmuInstance.h"
 #include "PanelStyle.h"
@@ -460,7 +462,13 @@ bool SaveSelect::eventFilter(QObject* o, QEvent* e)
 void SaveSelect::step(int d)
 {
     if (confirming) return;
-    sel = (sel + d + Slots) % Slots;
+    pick((sel + d + Slots) % Slots);
+}
+
+void SaveSelect::pick(int save)
+{
+    sel = save;
+    list.show(save);
     notice.clear();
     update();
 }
@@ -571,6 +579,9 @@ void SaveSelect::gamepad()
         else if (vdir && vdir == volRepeatDir && --volRepeatWait <= 0) { nudgeVolume(vdir); volRepeatWait = 8; }
         else if (!vdir) volRepeatDir = 0;
     }
+    // (another stick than the one that walks: it scrolls the list and picks nothing)
+    if (art && !uiHidden && !confirming && list.stick(script && script->push != 0 ? script->push : inst->ironScroll, QDateTime::currentMSecsSinceEpoch())) update();
+    if (art && (list.moving() || MovingParts::Any())) update();   // (its sign's arrow bobs)
     if (uiHidden) return;   // hidden: only Show, H or Y bring them back (the user takes screenshots)
 
     int dir = (held & BtnUp) ? -1 : (held & BtnDown) ? 1 : 0;
@@ -619,7 +630,7 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
         if (confirming) { confirmDelete = !confirmDelete; update(); }
         break;
     case Qt::Key_1: case Qt::Key_2: case Qt::Key_3: case Qt::Key_4: case Qt::Key_5: case Qt::Key_6:
-        if (!confirming) { sel = e->key() - Qt::Key_1; notice.clear(); update(); }
+        if (!confirming) pick(e->key() - Qt::Key_1);
         break;
     case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Space:
         if (confirming) { if (confirmDelete) doDelete(); else { confirming = false; update(); } }
@@ -651,6 +662,7 @@ void SaveSelect::mousePressEvent(QMouseEvent* e)
     targets.press(at);
     sliding = targets.pressed() == SaveNames::Volume;
     if (sliding) setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), false);
+    else if (!confirming && !uiHidden) list.press(at, listAt);
     update();
 }
 
@@ -659,7 +671,11 @@ void SaveSelect::mouseMoveEvent(QMouseEvent* e)
     e->accept();
     if (!art || picked) return;
     if (sliding) setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), e->position()), false);
-    else targets.drag(e->position());
+    else
+    {
+        targets.drag(e->position());
+        if (list.drag(e->position())) targets.lost();   // (it scrolls: no tap any more)
+    }
     update();
 }
 
@@ -670,7 +686,7 @@ void SaveSelect::mouseReleaseEvent(QMouseEvent* e)
     e->accept();
     const QPointF at = e->position();
     const QString was = std::exchange(pressed, QString());
-    if (picked) { targets.lost(); sliding = false; return; }
+    if (picked) { targets.lost(); list.letGo(); sliding = false; return; }
     if (!art)
     {
         // (today's: a slot has to be the one it went down on, a button only where it comes up)
@@ -683,7 +699,17 @@ void SaveSelect::mouseReleaseEvent(QMouseEvent* e)
         setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), true);
         targets.lost();
     }
+    else if (at.x() < 0 || at.y() < 0) { targets.lost(); list.letGo(); }   // (taken away)
+    else if (list.lift(at)) targets.lost();
     else act(targets.lift(at), selWas);
+    update();
+}
+
+void SaveSelect::wheelEvent(QWheelEvent* e)
+{
+    e->accept();
+    if (!art || picked || confirming || uiHidden || !e->angleDelta().y()) return;
+    list.wheel(e->angleDelta().y() > 0 ? -1 : 1);
     update();
 }
 

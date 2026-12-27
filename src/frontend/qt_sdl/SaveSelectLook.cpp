@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "UiScroll.h"
 #include "UiShape.h"
 
 // What only this page has: the card with the save's facts, a place with no save, the shape of a badge that
@@ -16,15 +17,29 @@ constexpr QRgb Empty[4] = {0xFF000000, 0xFF6A6688, 0xFF4A4668, 0xFF181830};
 namespace
 {
 // ---- where things are: the approved picture's numbers --------------------------------------------
+constexpr QRect Slots(78, BeforeGame::Content, 652, 746);
 constexpr QRect Tips(620, 66, 624, UiPrompts::High), Picture(754, 154, 376, 382), PictureIn(766, 170, 352, 358), Facts(1146, 154, 704, 382);
-constexpr QRect PartyHeading(754, 544, 1096, 24), Nothing(754, 656, 1096, 240), NoParty(754, 716, 1096, 30);
-constexpr QRect PlayAt(754, 922, 784, 76), DeleteAt(1554, 922, 296, 76), KeepAt(754, 922, 540, 76), YesAt(1310, 922, 540, 76);
+constexpr QRect PartyHeading(754, 544, 1096, 24);
 constexpr QRect Speaker(1276, 64, 32, 14), Bar(1324, 58, 254, 26), Level(1592, 56, 128, 30), HideAt(1730, 44, 120, 52);
 constexpr QRect MuteAt(1232, 48, 88, 46);             // (wider than the speaker: a finger's width, and clear of the bar)
 constexpr int Body = 45, Note = 30, Steps = 16;
 
-QRect SlotAt(int i) { return QRect(78, 154 + 126 * i, 652, 116); }
-QRect MonAt(int i) { return QRect(754 + 370 * (i % 3), 576 + 170 * (i / 3), 356, 152); }
+constexpr int SlotHigh = 116;
+
+QRect NothingAt(int high) { return QRect(754, BeforeGame::Foot(high) - 242, 1096, 240); }
+
+// The party in two rows of three; where there is no room for that, one of six
+struct PartyPlaces
+{
+    explicit PartyPlaces(int high) : room(754, 576, 1096, BeforeGame::Foot(high) - 576), small(room.height() < 322) {}
+    const QRect room;
+    const bool small;
+    QRect at(int i) const
+    {
+        if (small) return QRect(room.x() + 184 * i, room.y(), 176, std::min(room.height(), 116));
+        return QRect(room.x() + 370 * (i % 3), room.y() + 170 * (i / 3), 356, 152);
+    }
+};
 
 void DrawNumber(UiPainter& ui, const QRect& r, int number, UiState state)
 {
@@ -47,15 +62,18 @@ void Name(UiPainter& ui, const QRect& r, const QString& name)
     ui.text(r, UiLine{{name, UiInks::White, true}}, ui.width(name) > r.width() ? UiType::Note : UiType::Body);
 }
 
-void DrawSlot(UiPainter& ui, const SaveView& v, int i)
+// Where the i-th save's row is while the list is at its top
+QRect SlotAt(const SaveLook::List& list, int i) { return QRect(list.view.x(), list.view.y() + SaveLook::List::Step * i, list.wide, SlotHigh); }
+
+void DrawSlot(UiPainter& ui, const SaveView& v, int i, const QRect& r)
 {
     const SaveView::Save& slot = v.saves[i];
-    const QRect r = SlotAt(i);
+    const int in = r.width() < Slots.width() ? 16 : 24, words = in + 84;   // (narrower beside the sign: less air)
     const bool picked = i == v.picked;
     const UiState state = picked ? UiState::Picked : slot.saved ? UiState::Plain : UiState::Locked;
     ui.card(r, 42, state);
-    DrawNumber(ui, QRect(r.x() + 24, r.y() + 24, 64, 64), i + 1, state);
-    const QRect name(r.x() + 108, r.y() + 16, 508, Body), second(r.x() + 108, r.y() + 74, 512, Note);
+    DrawNumber(ui, QRect(r.x() + in, r.y() + 24, 64, 64), i + 1, state);
+    const QRect name(r.x() + words, r.y() + 16, r.width() - in - words - 12, Body), second(name.x(), r.y() + 74, name.width() + 4, Note);
     if (!slot.saved)
     {
         const UiInk ink = picked ? UiInks::White : UiInks::VioletDim;
@@ -64,7 +82,7 @@ void DrawSlot(UiPainter& ui, const SaveView& v, int i)
         return;
     }
     constexpr int Icon = 64;
-    const int icons = r.x() + 628 - Icon * int(slot.party.size());
+    const int icons = r.x() + r.width() - in - Icon * int(slot.party.size());
     Name(ui, QRect(name.topLeft(), QSize(std::min(name.width(), icons - 4 - name.x()), Body)), slot.name);
     const UiInk ink = picked ? UiInks::White : UiInks::Violet;
     const int time = ui.width(slot.time, UiType::Note);
@@ -141,50 +159,62 @@ void DrawFacts(UiPainter& ui, const SaveView& v)
     fact(36, 632, 322, "Settings", v.settings);
 }
 
-void DrawParty(UiPainter& ui, const SaveView& v)
+void DrawParty(UiPainter& ui, const SaveView& v, const PartyPlaces& places)
 {
     const std::vector<SaveView::Mon>& party = v.saves[v.picked].party;
     ui.heading(PartyHeading, "PARTY");
     for (int i = 0; i < 6; i++)
     {
-        const QRect r = MonAt(i);
+        const QRect r = places.at(i);
         const bool there = i < int(party.size());
-        ui.card(r, 52, there ? UiState::Plain : UiState::Locked);
+        ui.card(r, places.small ? 32 : 52, there ? UiState::Plain : UiState::Locked);
         if (!there) continue;
+        if (places.small)
+        {
+            const int top = r.y() + (r.height() - 2 * Note) / 3;   // (the two lines, with as much air over, between and under)
+            if (!party[i].icon.isNull()) ui.picture(QPoint(r.x(), r.y() + (r.height() - 64) / 2 - 4), 2, party[i].icon);
+            const QRect name(r.x() + 60, top, r.width() - 64, Note);
+            ui.text(name, UiLine{{party[i].name, UiInks::White, true}}, UiType::Note);
+            ui.text(name.translated(0, r.y() + r.height() - top - Note - (top - r.y())), party[i].level, UiInks::White, UiType::Note);
+            continue;
+        }
         if (!party[i].icon.isNull()) ui.picture(r.topLeft() + QPoint(12, -12), 4, party[i].icon);
         Name(ui, QRect(r.x() + 144, r.y() + 26, 204, Body), party[i].name);
         ui.text(QRect(r.x() + 144, r.y() + 106, 180, Note), party[i].level, UiInks::White, UiType::Note);
     }
-    if (party.empty()) ui.text(NoParty, "No Pokémon yet", UiInks::Violet, UiType::Note, UiPainter::Centre);
+    const QRect none = places.small ? places.at(0) | places.at(5) : QRect(places.room.x(), 716, places.room.width(), Note);
+    if (party.empty()) ui.text(none, "No Pokémon yet", UiInks::Violet, UiType::Note, UiPainter::Centre);
 }
 
-void DrawNothing(UiPainter& ui, const SaveView& v)
+void DrawNothing(UiPainter& ui, const SaveView& v, const QRect& r)
 {
-    ui.card(Nothing, 160, UiState::Locked);
-    ui.text(QRect(Nothing.x(), 686, Nothing.width(), 60), QString("Save %1 is empty").arg(v.picked + 1), UiInks::White, UiType::Large, UiPainter::Centre);
-    ui.text(QRect(Nothing.x(), 778, Nothing.width(), Note), "Start a new adventure here.", UiInks::Violet, UiType::Note, UiPainter::Centre);
-    ui.text(QRect(Nothing.x(), 818, Nothing.width(), Note), "Your other saves stay as they are.", UiInks::Violet, UiType::Note, UiPainter::Centre);
+    ui.card(r, 160, UiState::Locked);
+    ui.text(QRect(r.x(), r.y() + 30, r.width(), 60), QString("Save %1 is empty").arg(v.picked + 1), UiInks::White, UiType::Large, UiPainter::Centre);
+    ui.text(QRect(r.x(), r.y() + 122, r.width(), Note), "Start a new adventure here.", UiInks::Violet, UiType::Note, UiPainter::Centre);
+    ui.text(QRect(r.x(), r.y() + 162, r.width(), Note), "Your other saves stay as they are.", UiInks::Violet, UiType::Note, UiPainter::Centre);
 }
 
-void DrawMessage(UiPainter& ui, const SaveView& v)
+void DrawMessage(UiPainter& ui, const SaveView& v, int high)
 {
-    if (v.asks) return BeforeGame::Say(ui, {QString("Delete save %1?").arg(v.picked + 1), "It’s kept as a backup file."});
-    if (v.notice.isEmpty()) return BeforeGame::Say(ui, {v.saves[v.picked].saved ? "Continue this adventure?" : "Start a new adventure?"});
+    if (v.asks) return BeforeGame::Say(ui, high, {QString("Delete save %1?").arg(v.picked + 1), "It’s kept as a backup file."});
+    if (v.notice.isEmpty()) return BeforeGame::Say(ui, high, {v.saves[v.picked].saved ? "Continue this adventure?" : "Start a new adventure?"});
     std::vector<UiLine> lines;   // (it names the file, which the player may have called anything)
-    for (const QString& line : ui.lines(v.notice, BeforeGame::Note.width() - 60, UiType::Note))
+    for (const QString& line : ui.lines(v.notice, BeforeGame::Note(high).width() - 60, UiType::Note))
         if (lines.size() < 2) lines.push_back({{line, UiInks::Soft, true}});
-    BeforeGame::SayLines(ui, lines);
+    BeforeGame::SayLines(ui, high, lines);
 }
 
 // The buttons there are now, each with its name
 struct Button { const char* name; QRect at; const char* words; UiState state; };
-std::vector<Button> Buttons(const SaveView& v)
+std::vector<Button> Buttons(const SaveView& v, int high)
 {
+    const QRect all = BeforeGame::Start(high);
+    auto part = [&](int from, int wide) { return QRect(all.x() + from, all.y(), wide, all.height()); };
     const SaveView::Save& slot = v.saves[v.picked];
-    if (v.asks) return {{SaveNames::Keep, KeepAt, "KEEP IT", v.onDelete ? UiState::Plain : UiState::Picked}, {SaveNames::DeleteYes, YesAt, "DELETE", v.onDelete ? UiState::WarnPicked : UiState::Warn}};
+    if (v.asks) return {{SaveNames::Keep, part(0, 540), "KEEP IT", v.onDelete ? UiState::Plain : UiState::Picked}, {SaveNames::DeleteYes, part(556, 540), "DELETE", v.onDelete ? UiState::WarnPicked : UiState::Warn}};
     const char* play = slot.saved ? "PLAY" : "NEW GAME";
-    if (!slot.file) return {{SaveNames::Play, BeforeGame::Start, play, UiState::Picked}};
-    return {{SaveNames::Play, PlayAt, play, UiState::Picked}, {SaveNames::Delete, DeleteAt, "DELETE", UiState::Warn}};
+    if (!slot.file) return {{SaveNames::Play, all, play, UiState::Picked}};
+    return {{SaveNames::Play, part(0, 784), play, UiState::Picked}, {SaveNames::Delete, part(800, 296), "DELETE", UiState::Warn}};
 }
 
 void AddParty(PictureKey& key, const std::vector<SaveView::Mon>& party)
@@ -192,35 +222,67 @@ void AddParty(PictureKey& key, const std::vector<SaveView::Mon>& party)
     key << int(party.size());
     for (const SaveView::Mon& m : party) key << m.name << m.level << m.icon.cacheKey();
 }
+
+void AddSave(PictureKey& key, const SaveView::Save& slot)
+{
+    key << slot.saved << slot.file << slot.name << slot.place << slot.time;
+    AddParty(key, slot.party);
 }
 
-void SaveLook::Paint(UiPage& page, const SaveView& v, const UiPrompts& tips)
+// The rows of a list that scrolls, each a piece of its own that only moves
+void PaintScrolled(QPainter& p, UiPage& page, const SaveView& v, const SaveLook::List& list)
 {
+    p.save();
+    p.setClipRect(page.toWindow(list.view), Qt::IntersectClip);
+    for (int i = std::max(0, int(v.at)); i < int(v.saves.size()) && i < v.at + list.rows; i++)
+    {
+        PictureKey key("saves.row");
+        AddSave(key << i << (i == v.picked), v.saves[i]);
+        const QRect r = SlotAt(list, i);
+        page.piece(r, key, [&](UiPainter& ui) { DrawSlot(ui, v, i, r); }, UiPage::Middle, QPointF(0, -v.at * SaveLook::List::Step));
+    }
+    p.restore();
+}
+}
+
+SaveLook::List::List(const UiPage& page)
+{
+    const int all = Slots.height() / Step + 1, room = BeforeGame::Foot(page.high()) - Slots.y();
+    rows = std::min(all, (room + Step - SlotHigh) / Step);
+    view = QRect(Slots.topLeft(), QSize(Slots.width(), rows * Step - (Step - SlotHigh)));
+    if (rows < all) view.adjust(-16, 0, 16, 0);   // (the sign's column, half of it out of the page's margins)
+    wide = view.width() - (rows < all ? UiScroll::Wide : 0);
+}
+
+void SaveLook::Paint(QPainter& p, UiPage& page, const SaveView& v, const UiPrompts& tips)
+{
+    const int high = page.high(), all = int(v.saves.size());
+    const List list(page);
+    const bool whole = list.rows >= all;   // every save shows
     PictureKey key("saves.page");
     key << v.logo.cacheKey() << v.picked << v.badges << v.money << v.dex << v.last << v.settings << v.portrait.cacheKey() << v.whole << v.asks << v.onDelete << v.notice;
-    for (const SaveView::Save& slot : v.saves)
-    {
-        key << slot.saved << slot.file << slot.name << slot.place << slot.time;
-        AddParty(key, slot.party);
-    }
+    for (const SaveView::Save& slot : v.saves) AddSave(key, slot);
     const bool saved = v.saves[v.picked].saved;
     page.piece(page.all(), key, [&](UiPainter& ui) {
-        BeforeGame::Frame(ui, v.logo, "Choose a save");
-        for (int i = 0; i < int(v.saves.size()); i++) DrawSlot(ui, v, i);
+        BeforeGame::Frame(ui, high, v.logo, "Choose a save");
+        for (int i = 0; whole && i < all; i++) DrawSlot(ui, v, i, SlotAt(list, i));
         if (saved)
         {
             DrawPicture(ui, v);
             DrawFacts(ui, v);
-            DrawParty(ui, v);
+            DrawParty(ui, v, PartyPlaces(high));
         }
-        else DrawNothing(ui, v);
-        DrawMessage(ui, v);
-        for (const Button& b : Buttons(v)) ui.pill(b.at, b.words, b.state);
+        else DrawNothing(ui, v, NothingAt(high));
+        DrawMessage(ui, v, high);
+        for (const Button& b : Buttons(v, high)) ui.pill(b.at, b.words, b.state);
     });
+    if (!whole) PaintScrolled(p, page, v, list);
     if (!tips.empty()) page.piece(Tips, PictureKey("saves.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Right); });
-    for (const Button& b : Buttons(v)) page.touch(b.name, b.at);
-    if (!v.asks)
-        for (int i = 0; i < int(v.saves.size()); i++) page.touch(SaveNames::Slot(i), SlotAt(i));
+    for (const Button& b : Buttons(v, high)) page.touch(b.name, b.at);
+    if (v.asks) return;
+    const int down = int(std::lround(v.at * List::Step));
+    for (int i = 0; i < all; i++)
+        if (const QRect seen = SlotAt(list, i).translated(0, -down) & list.view; !seen.isEmpty()) page.touch(SaveNames::Slot(i), seen);
 }
 
 void SaveLook::PaintVolume(UiPage& page, const SaveVolume& v)

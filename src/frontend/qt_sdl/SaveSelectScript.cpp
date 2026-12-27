@@ -3,7 +3,11 @@
 #ifdef IRON_RELEASE
 void SaveSelectScript::Start(SaveSelect*) {}
 #else
+#include <cstdlib>
+
+#include <QCoreApplication>
 #include <QJsonArray>
+#include <QWheelEvent>
 
 #include "SaveSelect.h"
 #include "SaveSelectLook.h"
@@ -21,10 +25,40 @@ void SaveSelectScript::Start(SaveSelect* screen)
 SaveSelectScript::SaveSelectScript(SaveSelect* screen, const QStringList& lines) : PageScript(screen, "saves", lines), s(screen)
 {
     connect(s, &SaveSelect::chosen, this, [this](int slot) { end(QString("plays %1").arg(slot)); });
+    connect(&held, &QTimer::timeout, this, [this]() { letGo(); });
 }
 
-bool SaveSelectScript::still() const { return s->uiAlpha == (s->uiHidden ? 0.f : 1.f); }
+bool SaveSelectScript::still() const 
+{
+    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving());
+}
 void SaveSelectScript::buttons() { s->gamepad(); }
+
+bool SaveSelectScript::also(const QStringList& w)
+{
+    const int by = w.value(1).toInt();
+    if (w[0] == "stick")
+    {
+        push = float(by);
+        held.start(16);
+        return true;
+    }
+    if (w[0] != "wheel") return false;
+    for (int i = 0; i < std::abs(by); i++)
+    {
+        const QPointF at = rectOf(SaveNames::Slot(s->sel)).center();
+        QWheelEvent e(at, s->mapToGlobal(at), QPoint(), QPoint(0, by > 0 ? -120 : 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(s, &e);
+    }
+    return true;
+}
+
+void SaveSelectScript::letGo()
+{
+    if (push > 0 ? s->list.at() < s->list.maxTop() : s->list.at() > 0) return;
+    push = 0;
+    held.stop();
+}
 
 bool SaveSelectScript::paintNew(QPainter& p, QSize size)
 {
@@ -61,7 +95,10 @@ QJsonObject SaveSelectScript::state() const
     QJsonObject o{{"picked", s->sel + 1}, {"asks", s->confirming}, {"on_delete", s->confirmDelete}, {"hidden", s->uiHidden}, {"plays", s->picked},
                   {"volume", s->masterVolume()}, {"notice", s->notice}, {"saves", saves}, {"places", places}, {"crowded", QJsonArray::fromStringList(s->targets.crowded())},
                   {"look", !s->art ? "today" : s->art->ours() ? "ours" : "game"}, {"volume_box", s->volume->isVisible()}};
-    if (s->art) o["mistakes"] = s->art->report()["mistakes"];
+    if (!s->art) return o;
+    o["mistakes"] = s->art->report()["mistakes"];
+    o["list"] = s->list.json();
+    o["sign"] = s->more.state();
     return o;
 }
 #endif

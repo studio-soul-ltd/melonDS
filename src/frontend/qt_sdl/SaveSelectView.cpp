@@ -25,6 +25,9 @@ void SaveSelect::chooseLook()
     art = now;
     targets.lost();
     sliding = false;
+    list.letGo();
+    list.show(sel);
+    more.opened();
     placeVolume();
     update();
 }
@@ -33,6 +36,7 @@ SaveView SaveSelect::view()
 {
     SaveView v;
     v.picked = sel;
+    v.at = list.at();
     for (const SaveInfo& save : saves)
     {
         SaveView::Save slot{save.valid, save.exists, {}, {}, {}, {}};
@@ -83,13 +87,22 @@ UiPrompts SaveSelect::prompts() const
 
 void SaveSelect::paintLook(QPainter& p, QSizeF size, qreal cards, bool keep)
 {
-    const QRectF room = TouchControls::PageArea(int(size.width()), int(size.height()));
-    UiPage page(p, room, *art, saves[sel].valid && saves[sel].gender, targets, keep);
+    UiPage page(p, TouchControls::PageRoom(int(size.width()), int(size.height()), UiPage::Low), *art, saves[sel].valid && saves[sel].gender, targets, keep);
     if (!kyurem) page.back(UiColours::Black);
     if (cards > 0)
     {
         p.setOpacity(cards);
-        SaveLook::Paint(page, view(), prompts());
+        const SaveLook::List place(page);
+        MenuScroll::PaintLive = keep;
+        list.layout(SaveLook::List::Step * page.unit(), place.rows, Slots);
+        if (keep)
+        {
+            list.step();
+            listAt = page.toWindow(place.view);
+        }
+        SaveLook::Paint(p, page, view(), prompts());
+        MenuScroll::PaintLive = true;
+        more.paint(page, place.view, {qreal(Slots), qreal(place.rows), list.at()}, QDateTime::currentMSecsSinceEpoch(), keep);
     }
     if (picked) return;   // (the pick runs: he alone)
     // the volume stays while the rest is hidden, faint then unless it is used
@@ -126,7 +139,7 @@ void SaveSelect::act(const QString& name, int was)
         if (name == SaveNames::Slot(i))
         {
             if (i == was) play();
-            else { sel = i; notice.clear(); update(); }
+            else pick(i);
         }
     if (name == SaveNames::Play) play();
     else if (name == SaveNames::Delete) { confirmDelete = false; askDelete(); }
