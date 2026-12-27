@@ -2539,7 +2539,10 @@ void MainWindow::changeEvent(QEvent* event)
     if (event->type() != QEvent::WindowStateChange || !emuInstance || !fullScreen || !fullScreen->windowIs(isFullScreen())) return;
     const bool full = fullScreen->now();
     if (hasMenu)
-        menuBar()->setFixedHeight(full ? 0 : menuBar()->sizeHint().height());   // (hide() would end its shortcuts)
+    {
+        menuBar()->setMinimumHeight(0);
+        menuBar()->setMaximumHeight(full ? 0 : QWIDGETSIZE_MAX);   // (hide() would end its shortcuts. Back: its own height, as at the start)
+    }
     emuInstance->appShell.setFullScreen(full);
 #ifdef Q_OS_LINUX
     if (full && QGuiApplication::platformName().startsWith("wayland")) sizeAsWindow = normalGeometry().size();   // (resizeEvent)
