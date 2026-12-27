@@ -143,17 +143,17 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
 }
 
 // A press, after everything drawn over the battle had its turn (the round button and its menu,
-// the quick bar, D3 / D4 / D10): the phone's affix card, the Bag / Pokemon panel, an HP box's
+// the quick bar, D3 / D4 / D10): the Bag / Pokemon panel, the affix card, an HP box's
 // pop-up, a sprite's credits, then the battle's own taps. true = taken (drag / release come here).
 bool BattlePanel::press(QPoint at)
 {
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle) return false;   // (the intro's message: a tap anywhere moves it on, tapAnywhere)
+    if (driveHidden) return true;   // the game's screen is being driven: wait
+    if (sideUp()) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it (the affix card isn't drawn then)
     // an affix of ours: its numbers while held, a tap keeps them
     if (affixAsked.press(at, AffixLines::NowMs())) { host.redraw(); return true; }
     if (affixPopup >= 0 && affixPopupBig) { openAffixPopup(-1); host.redraw(); return true; }   // the phone's middle card: any tap closes it
-    if (driveHidden) return true;   // the game's screen is being driven: wait
-    if (sideUp()) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it
     // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
     // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
     // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
