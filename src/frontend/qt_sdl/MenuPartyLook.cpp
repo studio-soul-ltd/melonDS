@@ -17,6 +17,7 @@ struct Plate { QRgb ground, shade, under; };
 constexpr Plate PlateOf[] = {{0xFF38384C, 0xFF101020, 0xFF101010}, {0xFF1A5A2C, 0xFF082810, 0xFF082810}, {0xFF14497D, 0xFF102850, 0xFF102850}, {0xFF8C2440, 0xFF300810, 0xFF300810}, {0xFF80500C, 0xFF402000, 0xFF402000}};
 constexpr QRgb PlateWords = 0xFFF8F8F8;
 constexpr QRgb HpGround = 0xFF303030, HpWord = 0xFFF8C800, StatusWord = 0xFFF8F8F8;
+const std::map<QString, QRgb> StatusGrounds = {{"PSN", 0xFFA040A0}, {"SLP", 0xFF707888}, {"BRN", 0xFFD05030}, {"FRZ", 0xFF3888B0}, {"PAR", 0xFFA88018}, {"FNT", 0xFF801828}};
 // the paper beside the cards, and what stands on it besides UiInks
 constexpr QRgb PaperLine = 0xFFC3C3C3;
 constexpr UiInk Before = {0xFFFFFFFF, 0xFF808890}, After = {0xFFFFFFFF, 0xFF3A8CFF}, Gone = {0xFF9A9A9A, 0xFFE0E0E0};
@@ -231,12 +232,11 @@ void DrawAil(UiPainter& ui, QPoint at, const QString& status)
 {
     if (status.isEmpty()) return ui.pixels(at, 2, {"###########", "##y#y#yy###", "##yyy#y#y##", "##y#y#yy###", "##y#y#y####", "###########"}, {{'#', HpGround}, {'y', HpWord}});
     constexpr int Wide = 16, High = 6;
-    static const std::map<QString, QRgb> Grounds = {{"PSN", 0xFFA040A0}, {"SLP", 0xFF707888}, {"BRN", 0xFFD05030}, {"FRZ", 0xFF3888B0}, {"PAR", 0xFFA88018}, {"FNT", 0xFF801828}};
     static const std::map<QChar, std::vector<const char*>> Letters = {
         {'A', {"#y#", "y#y", "yyy", "y#y"}}, {'B', {"yy#", "yyy", "y#y", "yyy"}}, {'F', {"yyy", "y##", "yy#", "y##"}}, {'L', {"y##", "y##", "y##", "yyy"}}, {'N', {"y##y", "yy#y", "y#yy", "y##y"}},
         {'P', {"yy#", "y#y", "yy#", "y##"}}, {'R', {"yy#", "y#y", "yy#", "y#y"}}, {'S', {"#yy", "y##", "##y", "yy#"}}, {'T', {"yyy", "#y#", "#y#", "#y#"}}, {'Z', {"yyy", "##y", "y##", "yyy"}}};
-    const auto ground = Grounds.find(status);
-    ui.fill(QRect(at, QSize(Wide * 2, High * 2)), ground == Grounds.end() ? HpGround : ground->second);
+    const auto ground = StatusGrounds.find(status);
+    ui.fill(QRect(at, QSize(Wide * 2, High * 2)), ground == StatusGrounds.end() ? HpGround : ground->second);
     int x = 2;
     for (QChar sign : status)
         if (const auto letter = Letters.find(sign); letter != Letters.end())
