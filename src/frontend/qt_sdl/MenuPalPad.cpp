@@ -42,7 +42,8 @@ void MenuPalPad::pad(MenuHost& host, const MenuPad& pd)
         else if (focus < n && pd.dx > 0) focus = n;   // -> Open Co-op
         else
         {
-            const std::vector<QRectF> R = buttons(lastCanvas);
+            // (the new look's where they were painted, and only those two: B is its way back)
+            const std::vector<QRectF> R = duo ? std::vector<QRectF>(keptButtons.begin(), keptButtons.begin() + std::min<size_t>(2, keptButtons.size())) : buttons(lastCanvas);
             const int at = Navigate(R, focus - n, pd.dx, pd.dy);
             if (at != focus - n) focus = n + at;
             else if (n > 0 && (pd.dx < 0 || pd.dy < 0)) focus = std::min(n - 1, sc.visibleFirst());

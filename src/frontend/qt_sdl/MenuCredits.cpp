@@ -609,6 +609,7 @@ void MenuCredits::press(MenuHost& h, QPointF at)
     grab.s = scrollAt(at);
     if (grab.s)
     {
+        showCursor = false;   // (the hand has the last word: the picked row doesn't pull the list back)
         grab.s->vel = 0;
         grab.s->target = grab.s->pos;   // (a touch stops a rolling list)
         grab.start = grab.s->pos;
@@ -636,6 +637,7 @@ void MenuCredits::drag(MenuHost& h, QPointF from, QPointF to)
 void MenuCredits::wheel(MenuHost& h, int steps)
 {
     Scroll* s = tab == TabDuotone ? &sDuotone : tab == TabArtists ? (wheelPane ? &sMonPane : &sMons) : (wheelPane ? &sLicPane : &sLics);
+    showCursor = false;
     s->by(steps * 60 * lastK);
     h.redraw();
 }

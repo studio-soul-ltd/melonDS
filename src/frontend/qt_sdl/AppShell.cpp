@@ -749,10 +749,11 @@ void AppShell::toggleTestBattles()
 void AppShell::toggleMenu()
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    if (!facts.field || training.active()) return;
+    if (training.active()) return;
     // on the map the feature menu is folded into the X menu (2026-12-02, docs/MENUS.md "The
-    // fold"): M opens it (closes it when it's up); in battle the round button's menu as before
-    if (!facts.inBattle) { openXMenu(); return; }
+    // fold"): M opens it (closes it when it's up); in battle the round button's menu, whenever its button is there
+    if (!facts.inBattle) { if (facts.field) openXMenu(); return; }
+    if (!roundMenu.isOpen() && !roundMenu.buttonShown()) return;
     roundMenu.setOpen(!roundMenu.isOpen());
     stateVersion++;
 }

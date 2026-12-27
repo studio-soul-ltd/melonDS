@@ -35,7 +35,7 @@ void ReportBox::laid()
     follow();
 }
 
-int ReportBox::caret() const { return hasFocus() ? textCursor().position() + composingCaret : -1; }
+int ReportBox::caret() const { return hasKeys() ? textCursor().position() + composingCaret : -1; }
 
 void ReportBox::follow()
 {

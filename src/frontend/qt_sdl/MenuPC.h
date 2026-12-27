@@ -333,6 +333,7 @@ private:
     // needs the host); member 0: none
     struct MovesWanted { u32 member = 0; int move = 0; } movesWanted;
     bool dirty = true, redrawWanted = false;
+    size_t seen = 0;   // the game's part of what is shown, as it was last read (a hash)
     int refresh = 0;
     int selected = -1, held = -1, focus = HitCell;
     AffixLines::Key affixKeyNow;    // the host's, as at the last painting

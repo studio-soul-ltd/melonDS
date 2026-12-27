@@ -9,6 +9,8 @@
 
 #include <utility>
 
+#include <QHash>
+
 namespace PcScreen
 {
 bool MenuPC::read(const MenuReader& r)
@@ -52,33 +54,38 @@ bool MenuPC::read(const MenuReader& r)
     }
     if (dirty || ++refresh >= 30)
     {
+        // looked at again twice a second; drawn again only when something is other than it was. (With the Pocket's Store
+        // always: what it shows also comes from the app, and nothing else says so)
+        const bool asked = std::exchange(dirty, false);
+        size_t now = qHashMulti(0, game.locked, game.hand, game.battleBoxAt);
+        const auto take = [&](u32 at, void* to, int size) { r.read(at, to, size); now = qHashBits(to, size_t(size), now); };
         refresh = 0;
-        dirty = false;
         std::vector<u8> raw(Slots * BoxedSize);
         for (int b = 0; b < Boxes; b++)
         {
             if (b >= open) { for (Mon& m : game.boxes[b]) m = Mon(); continue; }
-            r.read(box0 + u32(b) * stride, raw.data(), int(raw.size()));
+            take(box0 + u32(b) * stride, raw.data(), int(raw.size()));
             for (int s = 0; s < Slots; s++) game.boxes[b][s] = ReadMon(raw.data() + s * BoxedSize, false);
             u16 name[20];
-            r.read(mainSave + 4 + u32(b) * 0x28, name, 40);
+            take(mainSave + 4 + u32(b) * 0x28, name, 40);
             const QString n = GameData::Name(name, 20);
             game.names[b] = n.isEmpty() ? QString("Box %1").arg(b + 1) : n;
             game.walls[b] = r.rd8(mainSave + 0x3C4 + b) % Wallpapers;
+            now = qHash(game.walls[b], now);
         }
         const int count = std::min<int>(r.rd32(party + 4), 6);
         std::vector<u8> pr(PartySize);
         for (int i = 0; i < 6; i++)
         {
             if (i >= count) { game.left[i] = Mon(); continue; }
-            r.read(party + 8 + u32(i) * PartySize, pr.data(), PartySize);
+            take(party + 8 + u32(i) * PartySize, pr.data(), PartySize);
             game.left[i] = ReadMon(pr.data(), true);
         }
         game.leftCount = count;
         for (int s = 0; s < PcStore::BattleBoxSlots; s++)
         {
             if (!MenuReader::ram(game.battleBoxAt)) { game.battleBox[s] = Mon(); continue; }
-            r.read(game.battleBoxAt + u32(s) * BoxedSize, raw.data(), BoxedSize);
+            take(game.battleBoxAt + u32(s) * BoxedSize, raw.data(), BoxedSize);
             game.battleBox[s] = ReadMon(raw.data(), false);
         }
         storeGrid.gameChanged();
@@ -86,7 +93,10 @@ bool MenuPC::read(const MenuReader& r)
         if (held >= 0 && !monAt(held)) held = -1;
         readBag(r);
         if (MenuReader::ram(playerInfo)) playerName = r.name(playerInfo);
-        redrawWanted = true;
+        now = qHashMulti(now, open, count, playerName);
+        for (const auto& [item, many] : bagItems) now = qHashMulti(now, item, many);
+        if (asked || storeGrid.serving() || now != seen) redrawWanted = true;
+        seen = now;
     }
     return true;
 }

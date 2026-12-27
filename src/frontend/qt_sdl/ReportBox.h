@@ -34,6 +34,9 @@ public:
     const ReportLook::FieldText& words() const { return shown; }
     int firstLine() const { return first; }
     int caret() const;
+    // What is typed goes here. (Asked of the window, not of hasFocus(): a window behind another has no keyboard
+    // now, and gives it to the field it had when it comes to the front)
+    bool hasKeys() const { return window()->focusWidget() == this; }
 
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 

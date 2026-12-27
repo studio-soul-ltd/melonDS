@@ -143,7 +143,7 @@ void ReportPage::paintToday(QPainter& p)
         const QColor& base = main ? Duo::Blue : Duo::Pink;
         // (held down: the same button shaded toward the page's background, Duo tokens only)
         GameButton(p, r, pressed == word(bs[i]) ? Tint(base, Duo::Bg, 0.3) : base, bh * 0.3);
-        if (keysUsed && focus == i && !box->hasFocus())
+        if (keysUsed && focus == i && !box->hasKeys())
             DuoHighlight(p, QRectF(r).adjusted(-u * 0.45, -u * 0.45, u * 0.45, u * 0.45), bh * 0.36, std::max(2, u / 3));
         SetGameFont(font, std::max(8, int(bh * 0.42)));
         p.setFont(font);

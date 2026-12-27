@@ -102,8 +102,8 @@ struct Scroll
         else
         {
             target = std::clamp(target, 0.0, max);
-            if (std::abs(target - pos) > 0.5) pos += (target - pos) * (1 - std::exp(-16 * dt));
-            else pos = target;
+            pos += (target - pos) * (1 - std::exp(-16 * dt));
+            if (std::abs(target - pos) <= 0.5) pos = target;   // (there now, not in the next paint: nobody asks for one any more)
             pos = std::clamp(pos, 0.0, max);
         }
     }

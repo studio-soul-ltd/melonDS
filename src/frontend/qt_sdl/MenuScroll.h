@@ -217,6 +217,7 @@ public:
     void wheel(int steps)
     {
         vel = 0;
+        wanted = -1;   // (the hand has the last word: a row show() asked for before this doesn't pull the list back)
         const qreal base = target >= 0 ? target : std::round(pos);
         target = std::clamp<qreal>(base + steps, 0, maxTop());
     }
@@ -254,7 +255,7 @@ private:
         const qreal h = std::max<qreal>(1, barRect.height() * shown / std::max(1, total));
         const qreal f = std::clamp((p.y() - barRect.top() - h / 2) / std::max<qreal>(1, barRect.height() - h), 0.0, 1.0);
         pos = f * maxTop();
-        vel = 0; target = -1;
+        vel = 0; target = -1; wanted = -1;
     }
 
     qreal row = 1;       // the window's row height (finger pixels -> rows)

@@ -271,15 +271,16 @@ void MenuCredits::follow(const RomArt& art, qreal unit)
         else if (last > s.target) s.by(last - s.target);
     }
     showCursor = false;
-    if (!held(s)) s.by(std::round(s.target / step) * step - s.target);
+    // (after the step: a flick that dies away in it still has its row to go to, or nobody would paint again)
     s.step(20 * lastK);
+    if (!held(s)) s.by(std::round(s.target / step) * step - s.target);
     if (tab == TabDuotone) return;
 
     Scroll& pane = tab == TabArtists ? sMonPane : sLicPane;
     const CreditsLook::Column& text = column(art);
     pane.max = std::max(0, text.high() - CreditsLook::ColumnHigh) * unit;
-    if (!held(pane)) pane.by(text.lineAt(int(std::lround(pane.target / unit))) * unit - pane.target);
     pane.step(20 * lastK);
+    if (!held(pane)) pane.by(text.lineAt(int(std::lround(pane.target / unit))) * unit - pane.target);
 }
 
 CreditsLook::Row MenuCredits::rowOf(int i) const

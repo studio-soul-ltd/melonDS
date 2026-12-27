@@ -88,7 +88,7 @@ void ReportPage::paintLook(QPainter& p, const RomArt& parts)
     if (bs.size() == 1) shown = {ok};
     else if (bs.size() > 1) shown = {{{UiButton::Left, UiButton::Right}, "CHOOSE"}, ok, {{UiButton::B}, "CLOSE"}};
     // (a computer's keys write while the caret is in the field: those of the game's buttons too)
-    if (box->hasFocus() && hint(UiButton::A).device == KeyBindings::Keyboard) shown.clear();
+    if (box->hasKeys() && hint(UiButton::A).device == KeyBindings::Keyboard) shown.clear();
 
     UiPage page(p, room(), parts, false, targets, true);
     Paint(page, parts, v, UiPrompts(hint, shown));
@@ -97,6 +97,9 @@ void ReportPage::paintLook(QPainter& p, const RomArt& parts)
 QJsonObject ReportPage::test(const QJsonObject& asked)
 {
     lookNow();
+    // (the page knows where its buttons are from its paint, and nobody paints a window that isn't shown: a headless test's)
+    const auto painted = [this] { if (art) grab(); };
+    painted();
     // (as a hand does it: the press and the letting go, sent to what is there)
     const auto tapAt = [this](QPointF at) {
         QWidget* on = childAt(at.toPoint());
@@ -126,7 +129,7 @@ QJsonObject ReportPage::test(const QJsonObject& asked)
     {
         const QKeySequence keys(name);
         if (keys.isEmpty() || keys[0].key() == Qt::Key_unknown) return {{"wrong", "no key is called " + name}};
-        QWidget* on = box->hasFocus() ? static_cast<QWidget*>(box) : this;
+        QWidget* on = box->hasKeys() ? static_cast<QWidget*>(box) : this;
         for (QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease})
         {
             QKeyEvent e(type, keys[0].key(), Qt::NoModifier);
@@ -136,10 +139,11 @@ QJsonObject ReportPage::test(const QJsonObject& asked)
     if (const QString path = asked["shot"].toString(); !path.isEmpty() && !grab().save(path)) return {{"wrong", "no picture could be written there"}};
 
     const QVector<Button> bs = buttons();
-    QJsonObject o{{"new_look", art != nullptr}, {"state", word(state)}, {"in_box", box->hasFocus()}, {"text", box->toPlainText()},
+    QJsonObject o{{"new_look", art != nullptr}, {"state", word(state)}, {"in_box", box->hasKeys()}, {"text", box->toPlainText()},
                   {"caret", box->textCursor().position()}, {"focus", bs.isEmpty() ? "" : word(bs[std::min<int>(focus, int(bs.size()) - 1)])}};
     if (art)
     {
+        painted();
         o["first_line"] = box->firstLine();
         o["lines"] = int(box->words().lines().size());
         o["crowded"] = targets.crowded().join(' ');

@@ -144,7 +144,7 @@ void ReportPage::setState(State s)
     pressed.clear();
     targets.lost();
     box->setVisible(state == State::Asking);
-    if (state != State::Asking && box->hasFocus()) setFocus();
+    if (state != State::Asking && box->hasKeys()) setFocus();
     layoutBox();
     update();
     fprintf(stderr, "Duotone report page: %s%s%s\n", word(state), failure.isEmpty() || state != State::Failed ? "" : " ",
@@ -283,9 +283,9 @@ void ReportPage::gamepad()
         if (!(now & Up) || !backIntoBox())
         {
             // (the first press shows where the focus is; in the new look it is seen all the time)
-            if (keysUsed || (art && !box->hasFocus())) focus = (focus + ((now & (Right | Down)) ? 1 : bs.size() - 1)) % bs.size();
+            if (keysUsed || (art && !box->hasKeys())) focus = (focus + ((now & (Right | Down)) ? 1 : bs.size() - 1)) % bs.size();
             keysUsed = true;
-            if (box->hasFocus()) setFocus();
+            if (box->hasKeys()) setFocus();
         }
         update();
     }
@@ -296,7 +296,7 @@ void ReportPage::gamepad()
 // Up from the first button: into the text box again
 bool ReportPage::backIntoBox()
 {
-    if (!(keysUsed || art) || focus != 0 || state != State::Asking || box->hasFocus()) return false;
+    if (!(keysUsed || art) || focus != 0 || state != State::Asking || box->hasKeys()) return false;
     box->setFocus();
     keysUsed = false;
     return true;
