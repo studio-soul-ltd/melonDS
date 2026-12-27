@@ -10,6 +10,8 @@ set(SOURCES_QT_SDL
     StatTraining.cpp
     TeamPreview.cpp
     PickLesson.cpp
+    AffixLines.cpp
+    AffixRead.cpp
     AffixScreens.cpp
     CaughtScreen.cpp
     CaughtScreenPaint.cpp
@@ -92,6 +94,7 @@ set(SOURCES_QT_SDL
     MenuCard.cpp
     MenuSave.cpp
     MenuPokedex.cpp
+    MenuAffixes.cpp
     MenuGadgets.cpp
     MenuCGear.cpp
     MenuPalPad.cpp
@@ -137,6 +140,7 @@ set(SOURCES_QT_SDL
     IronWorld.cpp
     EffectsStepDown.cpp
     WorldLooks.cpp
+    RoomLights.cpp
     Surfaces.cpp
     CloudDays.cpp
     WatchedFiles.cpp
@@ -563,6 +567,11 @@ if (NOT ANDROID)
     target_include_directories(duotone-keybindings-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-keybindings-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
+    # make emulator-affixlines-test)
+    add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)
+    target_include_directories(duotone-affixlines-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-affixlines-tests PRIVATE ${QT_CORE_LIB})
     # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
@@ -600,15 +609,19 @@ if (NOT ANDROID)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-worldlooks-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-worldlooks-tests PRIVATE ${QT_CORE_LIB})
+    # the lights of the game's rooms (tests/RoomLightsTests.cpp: RoomLights.cpp alone, QtCore; the same make target)
+    add_executable(duotone-roomlights-tests EXCLUDE_FROM_ALL tests/RoomLightsTests.cpp RoomLights.cpp)
+    target_include_directories(duotone-roomlights-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-roomlights-tests PRIVATE ${QT_CORE_LIB})
     # whether they slow the game down (tests/EffectsWatchTests.cpp: EffectsWatch.h alone; the same make target)
     add_executable(duotone-effectswatch-tests EXCLUDE_FROM_ALL tests/EffectsWatchTests.cpp)
     target_include_directories(duotone-effectswatch-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # ... and what is done about it (tests/EffectsStepDownTests.cpp: EffectsStepDown.cpp with a config of the
     # test's own, QtCore), also under ThreadSanitizer: the setting is clicked on another thread
-    add_executable(duotone-effectsstepdown-tests EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp)
+    add_executable(duotone-effectsstepdown-tests EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-effectsstepdown-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-effectsstepdown-tests PRIVATE ${QT_CORE_LIB})
-    add_executable(duotone-effectsstepdown-tests-tsan EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp)
+    add_executable(duotone-effectsstepdown-tests-tsan EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-effectsstepdown-tests-tsan PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_options(duotone-effectsstepdown-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-effectsstepdown-tests-tsan PRIVATE -fsanitize=thread)
@@ -617,6 +630,10 @@ if (NOT ANDROID)
     # SunCasters.cpp alone, no Qt; the same make target)
     add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp ../../SunFloors.cpp ../../SurfaceKinds.cpp)
     target_include_directories(duotone-suncasters-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    # which way people's shadows fall in a room (tests/PeopleShadowsTests.cpp: the core's PeopleShadows.cpp
+    # alone, no Qt; the same make target)
+    add_executable(duotone-peopleshadows-tests EXCLUDE_FROM_ALL tests/PeopleShadowsTests.cpp ../../PeopleShadows.cpp)
+    target_include_directories(duotone-peopleshadows-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     # which of the game's textures are water (tests/SurfacesTests.cpp: Surfaces.cpp and the core's
     # SurfaceKinds.cpp alone, QtCore; the same make target)
     add_executable(duotone-surfaces-tests EXCLUDE_FROM_ALL tests/SurfacesTests.cpp Surfaces.cpp ../../SurfaceKinds.cpp)

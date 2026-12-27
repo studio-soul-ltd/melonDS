@@ -188,7 +188,11 @@ void CatchCardScreen::paintTouchPicture(QPainter& p, const QRectF& touch) { caug
 
 bool CatchCardScreen::press(QPoint at) { return caught.click(at.x(), at.y(), text); }   // (its keys: typed when lifted)
 void CatchCardScreen::drag(QPoint at) { text.drag(at.x(), at.y()); }
-void CatchCardScreen::release(QPoint at, bool) { text.release(at.x(), at.y()); }
+void CatchCardScreen::release(QPoint at, bool lost)
+{
+    caught.lifted(lost);
+    text.release(at.x(), at.y());
+}
 bool CatchCardScreen::typing() const { return caught.typing(); }
 bool CatchCardScreen::key(int qtKey, const QString& typed) { return caught.typeKey(typed, qtKey, text); }   // the nickname
 

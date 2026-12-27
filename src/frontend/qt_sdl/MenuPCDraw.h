@@ -14,7 +14,9 @@
 #include <QPainterPath>
 #include <algorithm>
 #include <utility>
+#include <vector>
 
+#include "AffixLines.h"
 #include "MenuIcons.h"
 #include "MenuPCGame.h"
 #include "MenuScreens.h"
@@ -58,7 +60,9 @@ void PaintTypes(QPainter& p, QPointF at, const Mon& m, qreal r);
 // level, rarity, types, item, ability, nature, markings, the affixes' count. `in`: the inside
 void PaintMonShort(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& in, const Mon& m);
 // The full summary (the Details window): the above, larger, with every affix and its words
-void PaintMonLong(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& r, const Mon& m);
+// (its affixes: whose numbers show, the key that asks for them; returns where each affix is)
+std::vector<QRectF> PaintMonLong(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& r, const Mon& m,
+                                 const std::vector<AffixLines::Line>& affixes, const AffixLines::Asked& asked, const AffixLines::Key& key);
 }  // namespace PcPage
 
 #endif

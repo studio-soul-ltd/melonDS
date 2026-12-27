@@ -4,13 +4,16 @@
 */
 #include "CurrencyPick.h"
 
+#include <QJsonArray>
 #include <QPainterPath>
 #include <algorithm>
 
+#include "AffixRead.h"
 #include "AffixScreens.h"
 #include "DsRam.h"
 #include "IRONSAVE_reader.h"
 #include "IronEngine.h"
+#include "MenuAffixes.h"
 #include "MenuGadgets.h"
 #include "MenuIcons.h"
 #include "NDS.h"
@@ -66,6 +69,12 @@ std::optional<CurrencyPick::Luck> NextUse(NDS* nds, int job)
     return CurrencyPick::Luck{Rd32(nds, box + Save::OffTrainerId), Rd16(nds, record + Save::CurrencyRecord::OffUses + 2 * u32(job - 1))};
 }
 
+int gradeOf(const std::vector<AffixLines::Line>& affixes, const QString& name)
+{
+    for (const AffixLines::Line& l : affixes) if (l.plain.name == name) return l.grade;
+    return 0;
+}
+
 // the tier's word on its colour, or "No rarity"
 void PaintRarity(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int rarity)
 {
@@ -76,25 +85,25 @@ void PaintRarity(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, 
 }
 }  // namespace
 
-QJsonObject CurrencyPick::Affixed::json() const
+QStringList CurrencyPick::Affixed::names() const
 {
-    return QJsonObject{{"rarity", rarity}, {"affixes", names.join(" | ")}, {"count", int(names.size())}};
+    QStringList out;
+    for (const AffixLines::Line& l : affixes) out << l.plain.name;
+    return out;
 }
 
-CurrencyPick::Affixed CurrencyPick::Of(const DuoMon& m)
+QJsonObject CurrencyPick::Affixed::json() const
 {
-    Affixed out;
-    out.rarity = m.rarity;
-    const int type = GameData::Signed(m.veteran_type);
-    auto add = [&](int id) {
-        const auto affix = AffixScreens::affixOf(id);
-        if (!affix) return;
-        out.names << AffixScreens::WithType(affix->name, type);
-        out.texts << AffixScreens::WithType(affix->text, type);
-    };
-    for (int i = 0; i < m.prefix_count && i < 4; i++) add(m.prefixes[i]);
-    for (int i = 0; i < m.suffix_count && i < 4; i++) add(m.suffixes[i]);
-    return out;
+    return QJsonObject{{"rarity", rarity}, {"affixes", names().join(" | ")}, {"count", int(affixes.size())}};
+}
+
+CurrencyPick::Affixed CurrencyPick::Of(const DuoMon& m) { return {m.rarity, AffixRead::Of(m)}; }
+
+CurrencyPick::Change CurrencyPick::Changed(const AffixLines::Line& line, const Affixed& other)
+{
+    // (by name: a Veteran of another type is another affix)
+    const auto same = std::find_if(other.affixes.begin(), other.affixes.end(), [&](const AffixLines::Line& l) { return l.plain.name == line.plain.name; });
+    return same == other.affixes.end() ? Change::Whole : same->grade != line.grade ? Change::Grade : Change::None;
 }
 
 const CurrencyPick::Affixed& CurrencyPick::mon(int slot) const
@@ -108,11 +117,11 @@ void CurrencyPick::read(const Source& s)
     const bool off = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
     if (s.item != askedItem) job = duo_currency_job(u16(s.item));
     luck = NextUse(s.nds, job);   // (before the return below: a use may leave the party as it was)
-    if (s.records == asked && s.item == askedItem && off == affixesOff) return;
-    asked = s.records;
+    if (s.records == askedFor && s.item == askedItem && off == affixesOff) return;
+    askedFor = s.records;
     askedItem = s.item;
     affixesOff = off;
-    if (duo_currency_verdicts(job, asked.data(), int(asked.size() / GameRam::RecordBytes), off, verdicts) != 0)
+    if (duo_currency_verdicts(job, askedFor.data(), int(askedFor.size() / GameRam::RecordBytes), off, verdicts) != 0)
         std::fill(std::begin(verdicts), std::end(verdicts), u8(DUO_CURRENCY_BROKEN));   // (not a currency item: the game never sends one)
     affixed = {};
     for (size_t i = 0; i < affixed.size() && i < s.mons.size(); i++) if (s.mons[i].species) affixed[i] = Of(s.mons[i]);
@@ -132,8 +141,8 @@ QString CurrencyPick::whyNot(int code, const Affixed& mon) const
     case DUO_CURRENCY_PLAIN: return "It has no rarity, so it has no affixes.";
     case DUO_CURRENCY_WRONG_RARITY: return w ? QString(w->needs) : QString();
     case DUO_CURRENCY_NO_AFFIX: return "It has no affix to change.";
-    case DUO_CURRENCY_FULL: return QString("It's full: %1 is the most for %2.").arg(mon.names.size()).arg(tier);
-    case DUO_CURRENCY_AT_FEWEST: return QString("It can't lose one: %1 is the fewest for %2.").arg(mon.names.size()).arg(tier);
+    case DUO_CURRENCY_FULL: return QString("It's full: %1 is the most for %2.").arg(mon.affixes.size()).arg(tier);
+    case DUO_CURRENCY_AT_FEWEST: return QString("It can't lose one: %1 is the fewest for %2.").arg(mon.affixes.size()).arg(tier);
     default: return "It can't be used right now.";
     }
 }
@@ -143,7 +152,7 @@ QString CurrencyPick::says(int slot) const
     const Affixed& mon = this->mon(slot);
     if (!able(slot)) return whyNot(slot >= 0 && slot < 6 ? verdicts[slot] : DUO_CURRENCY_NO_POKEMON, mon);
     const JobWords* w = WordsOf(job);
-    return w ? QString(w->does).replace("%n", QString::number(mon.names.size())) : QString();
+    return w ? QString(w->does).replace("%n", QString::number(mon.affixes.size())) : QString();
 }
 
 std::optional<MonUse::Command> CurrencyPick::use(int slot, const QString& who, QString& why)
@@ -155,9 +164,10 @@ std::optional<MonUse::Command> CurrencyPick::use(int slot, const QString& who, Q
     const DuoEngine* engine = IronEngine::LoadedEngine();
     if (!engine || !luck) { why = NotReady; return std::nullopt; }
     u8 out[9];   // the nine new record bytes: the rarity, the prefixes, the suffixes
-    const int answer = duo_currency_use(engine, job, &asked[size_t(slot) * RecordBytes], affixesOff, luck->trainer, luck->uses, out);
+    const int answer = duo_currency_use(engine, job, &askedFor[size_t(slot) * RecordBytes], affixesOff, luck->trainer, luck->uses, out);
     if (answer != DUO_CURRENCY_ABLE) { why = whyNot(answer, mon(slot)); return std::nullopt; }
     result = {askedItem, who, mon(slot), {}};
+    asked.reset();
     // (the job: the game counts its use)
     return Command{IronMailbox::Menu::CmdPartyCurrency, u32(slot) | u32(out[0]) << 8 | u32(job) << 16, Pack4(out + 1), Pack4(out + 5)};
 }
@@ -169,7 +179,18 @@ QJsonObject CurrencyPick::monJson(int slot) const { return {{"affixed", mon(slot
 
 QJsonObject CurrencyPick::resultJson() const
 {
-    return {{"item", result.item}, {"who", result.who}, {"before", result.before.json()}, {"after", result.after.json()}};
+    static const char* const changes[] = {"", "grade", "whole"};
+    QJsonArray lines;   // the NOW side's affixes as they say themselves now
+    for (size_t i = 0; i < result.after.affixes.size(); i++)
+    {
+        QJsonObject o = AffixLines::Json(result.after.affixes[i].shown(asked.numbers(int(i))));
+        o["changed"] = changes[int(Changed(result.after.affixes[i], result.before))];
+        if (i < cut.size()) o["cut"] = bool(cut[i]);
+        if (i < asked.places().size()) o["rect"] = MenuGadgets::RectJson(asked.places()[i]);
+        lines.append(o);
+    }
+    return {{"item", result.item}, {"who", result.who}, {"before", result.before.json()}, {"after", result.after.json()}, {"lines", lines},
+            {"help", AffixLines::HelpFor(affixKey, "an affix").full()}};
 }
 
 void CurrencyPick::paintOnCard(const Paint& on, const QRectF& card, int slot) const
@@ -179,7 +200,7 @@ void CurrencyPick::paintOnCard(const Paint& on, const QRectF& card, int slot) co
     PaintRarity(p, c, t, QRectF(card.right() - c.u(112), card.top() + c.u(37), c.u(98), c.u(19)), mon.rarity);
     const QRectF lines(card.left() + c.u(14), card.top() + c.u(66), card.width() - c.u(28), card.height() - c.u(74));
     Font(p, c, 11);
-    const QString text = !able(slot) ? says(slot) : mon.names.isEmpty() ? QString("No affixes yet") : mon.names.join(" · ");
+    const QString text = !able(slot) ? says(slot) : mon.affixes.empty() ? QString("No affixes yet") : mon.names().join(" · ");
     Text(p, lines, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, text, able(slot) ? t.textDim : t.text);
 }
 
@@ -198,14 +219,21 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     // its affixes now, in two columns of four
     const qreal top = r.top() + c.u(94), row = std::min(c.u(20), (r.bottom() - top - c.u(6)) / 4);
     Font(p, c, 10);
-    for (int i = 0; i < int(mon.names.size()) && i < 8; i++)
+    for (int i = 0; i < int(mon.affixes.size()) && i < 8; i++)
     {
+        const AffixLines::Shown& affix = mon.affixes[i].shown(affixKey.held);
         const QRectF cell(r.left() + pad + (i / 4) * (w / 2), top + (i % 4) * row, w / 2 - c.u(6), row);
-        Text(p, cell, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(mon.names[i], Qt::ElideRight, int(cell.width())), t.textDim);
+        Text(p, cell, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(affix.name, Qt::ElideRight, int(cell.width())), t.textDim);
     }
 }
 
-QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
+// A phone's words have a smallest size, so from four affixes on the card takes nearly the whole page
+QRectF CurrencyPick::resultBox(const Canvas& c, const QRectF& usual, const QRectF& page) const
+{
+    return c.phone && result.after.affixes.size() >= 4 ? page.adjusted(c.u(20), c.u(12), -c.u(20), -c.u(12)) : usual;
+}
+
+QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) const
 {
     QPainter& p = on.p;   // (plain names: the lambda below takes them)
     const Canvas& c = on.c;
@@ -223,51 +251,71 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
 
     const QRectF ok(box.right() - pad - c.u(140), box.bottom() - c.u(62), c.u(140), c.u(46));
     const qreal top = box.top() + c.u(66), bottom = ok.top() - c.u(10);
-    const qreal split = box.left() + box.width() * 0.36;
+    const qreal split = box.left() + std::min(box.width() * 0.36, c.u(290));   // (BEFORE has only names: a wide card's room is NOW's)
+    std::vector<QRectF> rows;   // the NOW side's
+    std::vector<bool> tooLong;
     // one side: BEFORE / NOW, the rarity, an affix a row; `other` = the side it is compared with
     auto side = [&](const QRectF& r, const QString& title, const Affixed& mon, const Affixed& other, bool now) {
         MenuGadgets::Caption(p, c, QRectF(r.left(), r.top(), r.width() * 0.5, c.u(22)), t, title);
         PaintRarity(p, c, t, QRectF(r.right() - c.u(100), r.top() + c.u(1), c.u(96), c.u(20)), mon.rarity);
         const qreal first = r.top() + c.u(28);
-        const int n = int(mon.names.size());
+        const int n = int(mon.affixes.size());
         if (n == 0)
         {
             Font(p, c, 13);
             Text(p, QRectF(r.left(), first, r.width(), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, "No affixes", t.textDim);
             return;
         }
-        const qreal row = std::min(c.u(56), (r.bottom() - first) / n);
-        // what a new affix does, under its name, while the rows are tall enough for it
-        const bool texts = now && row >= c.u(26);
+        // (many on the NOW side: two columns, so there's room for what one does)
+        const int columns = now && n > 4 ? 2 : 1, down = (n + columns - 1) / columns;
+        const qreal gap = c.u(14), width = (r.width() - (columns - 1) * gap) / columns, row = std::min(c.u(c.phone ? 96 : columns > 1 ? 72 : 56), (r.bottom() - first) / down);
         for (int i = 0; i < n; i++)
         {
-            const QRectF cell(r.left(), first + i * row, r.width(), row);
-            const bool changed = !other.names.contains(mon.names[i]);
-            const qreal mark = c.u(46);
+            const QRectF cell(r.left() + i % columns * (width + gap), first + i / columns * row, width, row);
+            const AffixLines::Shown& affix = mon.affixes[i].shown(now ? asked.numbers(i) : affixKey.held);
+            const Change change = Changed(mon.affixes[i], other);
+            // (one that was there before and is stronger or weaker now says so on the NOW side)
+            const bool marked = change == Change::Whole || (now && change == Change::Grade);
+            const bool stronger = marked && change == Change::Grade && gradeOf(other.affixes, mon.affixes[i].plain.name) < mon.affixes[i].grade;
+            const qreal mark = c.u(change == Change::Grade ? 76 : 46);
+            // what a new affix does, or the one asked about, while the rows are tall enough for it
+            const bool texts = now && row >= c.u(26) && (marked || affix.numbers);
+            if (now) rows.push_back(cell);
             Font(p, c, 13);
-            const QRectF name(cell.left(), cell.top(), cell.width() - (changed ? mark + c.u(6) : 0), texts ? std::min(row * 0.6, c.u(24)) : std::min(row, c.u(24)));
-            Text(p, name, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(mon.names[i], Qt::ElideRight, int(name.width())),
-                 changed && now ? Duo::Green : changed ? t.textDim : t.text);
-            if (changed)
+            const QRectF name(cell.left(), cell.top(), cell.width() - (marked ? mark + c.u(6) : 0), now && row >= c.u(26) ? std::min(row * 0.6, c.u(24)) : std::min(row, c.u(24)));
+            Text(p, name, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(affix.name, Qt::ElideRight, int(name.width())),
+                 marked && now ? Duo::Green : marked ? t.textDim : t.text);
+            if (marked)
             {
-                const QColor ink = now ? Duo::Green : MenuStyle::Danger;
+                const QColor ink = now && (change == Change::Whole || stronger) ? Duo::Green : MenuStyle::Danger;
                 QColor fill = ink;
                 fill.setAlphaF(0.18);
-                MenuGadgets::Chip(p, c, QRectF(cell.right() - mark, name.center().y() - c.u(9), mark, c.u(18)), now ? "NEW" : "GONE", fill, ink);
+                MenuGadgets::Chip(p, c, QRectF(cell.right() - mark, name.center().y() - c.u(9), mark, c.u(18)),
+                                  change == Change::Grade ? (stronger ? "STRONGER" : "WEAKER") : now ? "NEW" : "GONE", fill, ink);
             }
-            if (!texts || !changed) continue;
-            // (a long one with room for one line only: smaller, until it fits)
+            if (!now) continue;
             const QRectF room(cell.left(), name.bottom(), cell.width(), cell.bottom() - name.bottom());
-            qreal size = 10;
-            for (Font(p, c, size); size > 7.5 && room.height() < c.u(24) && p.fontMetrics().horizontalAdvance(mon.texts[i]) > room.width(); Font(p, c, size)) size -= 0.5;
-            Text(p, room, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                 mon.texts[i], t.textDim);
+            auto wordsOf = [](const AffixLines::Shown& a) { return a.split.isEmpty() ? a.text : QString("%1 (%2)").arg(a.text, a.split); };
+            // the font for `words`, smaller until they fit; false: they don't, even so
+            auto fit = [&](const QString& words) {
+                auto high = [&] { return p.fontMetrics().boundingRect(room.toRect(), Qt::TextWordWrap, words).height() > room.height(); };
+                qreal size = 10;
+                for (Font(p, c, size); size > 7.5 && high(); Font(p, c, size)) size -= 0.5;
+                return !high();
+            };
+            if (keep) tooLong.push_back(!fit(wordsOf(mon.affixes[i].shown(false))) || !fit(wordsOf(mon.affixes[i].shown(true))));
+            if (!texts) continue;
+            fit(wordsOf(affix));
+            Text(p, room, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, wordsOf(affix), t.textDim);
         }
     };
+    if (!result.after.affixes.empty())
+        MenuAffixes::Help(p, c, QRectF(box.left() + pad, ok.top(), ok.left() - box.left() - 2 * pad, ok.height()), t, false, affixKey, "an affix");
     side(QRectF(box.left() + pad, top, split - box.left() - pad - c.u(14), bottom - top), "BEFORE", result.before, result.after, false);
     p.setPen(QPen(t.frame, std::max<qreal>(1, c.u(2))));
     p.drawLine(QPointF(split, top), QPointF(split, bottom));
     side(QRectF(split + c.u(16), top, box.right() - pad - split - c.u(16), bottom - top), "NOW", result.after, result.before, true);
+    if (keep) { asked.setPlaces(std::move(rows)); cut = std::move(tooLong); }
     MenuGadgets::Button(p, c, ok, t, "OK", true, true);
     return ok;
 }

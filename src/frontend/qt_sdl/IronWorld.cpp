@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 
 #include <QDate>
 #include <QJsonArray>
@@ -33,7 +34,8 @@ constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
 // the ROM's texture sets: the maps', the buildings' outdoors and indoors (docs/MAP_STUDIO.md "Buildings")
 const char* const TextureSets[] = {"a/0/1/4", "a/1/7/4", "a/1/7/5"};
-constexpr int GridValue = Slots - 1;    // the tests' grid, marks and noise: the last slot's x, y and z
+constexpr int GridValue = Slots - 1;    // the tests' grid, marks, noise and lights: the last slot's x, y, z and w
+constexpr float Block = 512;            // a map file's side, world units
 
 // the core copies the camera from the mailbox as one block
 static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Eye)
@@ -41,29 +43,35 @@ static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCame
               && Effx::OffCamTarget - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Target),
               "GPU3D::SceneCamera is the IRONEFFX mailbox's viewFrames .. camTarget");
 static_assert(Slots == melonDS::WorldLook::MaxValues, "WorldLooks' slots are the pass's");
+static_assert(RoomLights::Most == melonDS::WorldLook::MaxLights && sizeof(RoomLights::Numbers) == sizeof(melonDS::WorldLook::Lights[0]),
+              "a room's lights are the pass's");
 
 std::string TestDefines()
 {
     const std::string value = " duo_values[" + std::to_string(GridValue) + "].";
-    return "#define duo_grid" + value + "x\n#define duo_marks" + value + "y\n#define duo_noise_alone" + value + "z\n";
+    return "#define duo_grid" + value + "x\n#define duo_marks" + value + "y\n#define duo_noise_alone" + value + "z\n#define duo_lights_alone" + value + "w\n";
 }
 }
 
 void IronWorld::readFiles(const std::string& dir)
 {
     const std::string helpers = dir + "/include/duo.glsl", shader = dir + "/world_look.glsl", data = dir + "/world_look.json",
-        made = dir + "/surfaces.json";
-    if (!files.changed({helpers, shader, data, made})) return;
+        made = dir + "/surfaces.json", lit = dir + "/room_lights.json";
+    if (!files.changed({helpers, shader, data, made, lit})) return;
+    timesRead++;
     const std::string before = why;
     why.clear();
     source.clear();
     toldRenderer = nullptr;
     readOf = nullptr;
-    std::string a, b, json, kindsJson;
-    if (!WatchedFiles::Read(helpers, a) || !WatchedFiles::Read(shader, b) || !WatchedFiles::Read(data, json) || !WatchedFiles::Read(made, kindsJson))
+    litZone = -1;
+    std::string a, b, json, kindsJson, roomsJson;
+    if (!WatchedFiles::Read(helpers, a) || !WatchedFiles::Read(shader, b) || !WatchedFiles::Read(data, json) || !WatchedFiles::Read(made, kindsJson)
+        || !WatchedFiles::Read(lit, roomsJson))
         why = "can't read the world look's files in " + dir;
     else if (const std::string wrong = looks.load(json); !wrong.empty()) why = "world_look.json: " + wrong;
     else if (const std::string wrong = surfaces.load(kindsJson); !wrong.empty()) why = "surfaces.json: " + wrong;
+    else if (const std::string wrong = rooms.load(roomsJson); !wrong.empty()) why = "room_lights.json: " + wrong;
     else source = Defines() + surfaces.defines() + TestDefines() + a + "\n#line 1 1\n" + b + "\n";
     if (why.empty()) return;
     files.refused();
@@ -98,6 +106,7 @@ void IronWorld::readRom(NDS* nds)
     if (rom == readOf) return;
     readOf = rom;
     toldRenderer = nullptr;
+    litZone = -1;
     readZones(rom, rom ? cart->GetROMLength() : 0);
     surfaceKinds = {};
     for (const char* archive : TextureSets)
@@ -106,6 +115,70 @@ void IronWorld::readRom(NDS* nds)
         const u8* narc = PokeSprite::RomFile(rom, rom ? cart->GetROMLength() : 0, archive, len);
         PokeSprite::EachNarcMember(narc, len, [&](int, const u8* set, u32 size) { surfaces.read(set, size, surfaceKinds); });
     }
+}
+
+// The map files a zone is made of and where they stand, from the ROM (docs/MAP_STUDIO.md): the zone
+// header's field 2 = its matrix (a/0/0/9): u32 1 = a list of zones follows, u16 width, height, a u32 map file a
+// block row by row (0xFFFFFFFF none), then that list, a u32 zone a block: of those the zone has its own blocks only.
+std::vector<RoomLights::Block> IronWorld::blocksOf(NDS* nds, int zone) const
+{
+    std::vector<RoomLights::Block> out;
+    auto* cart = nds->NDSCartSlot.GetCart();
+    if (!cart) return out;
+    const u8* rom = cart->GetROM();
+    const auto half = [](const u8* p) { return u32(p[0] | p[1] << 8); };
+    const auto word = [&](const u8* p) { return half(p) | half(p + 2) << 16; };
+    u32 headersLen = 0, matricesLen = 0, len = 0;
+    const u8* headers = PokeSprite::RomFile(rom, cart->GetROMLength(), "a/0/1/2", headersLen);
+    const u8* matrices = PokeSprite::RomFile(rom, cart->GetROMLength(), "a/0/0/9", matricesLen);
+    const u8* zones = headers ? PokeSprite::NarcMemberAt(headers, headersLen, 0, len) : nullptr;
+    if (!zones || !matrices || u32(zone) * 48 + 48 > len) return out;
+    const u8* matrix = PokeSprite::NarcMemberAt(matrices, matricesLen, int(half(zones + zone * 48 + 4)), len);
+    if (!matrix || len < 8) return out;
+    const u32 wide = half(matrix + 4);
+    const u64 blocks = u64(wide) * half(matrix + 6);     // (64 bits: a damaged ROM's numbers must not wrap round the check)
+    const bool shared = word(matrix) == 1;
+    if (len < 8 + blocks * (shared ? 8 : 4)) return out;
+    for (u64 b = 0; b < blocks; b++)
+    {
+        const u32 map = word(matrix + 8 + b * 4);
+        if (map == 0xFFFFFFFF || (shared && word(matrix + 8 + (blocks + b) * 4) != u32(zone))) continue;
+        out.push_back({int(map), float(b % wide) * Block, float(b / wide) * Block});
+    }
+    return out;
+}
+
+// The lights of the zone the player is in, there at once with it: they are the room's, not on their way from another's.
+void IronWorld::lightRoom(NDS* nds, melonDS::WorldLook& look)
+{
+    if (now.zone != litZone) lights = rooms.of(now.zone, blocksOf(nds, now.zone));
+    litZone = now.zone;
+    const bool lit = lightsAlone || Lit(shown), shaded = Get(shown, "room", "shadow") > 0;
+    look.Standing = !lights.empty() && (lit || shaded);
+    if (shaded) shadeRoom(look.Shadows);
+    if (!lit) return;
+    const float slant = Get(shown, "room", "slant"), south = Get(shown, "room", "south");
+    look.NumLights = int(lights.size());
+    for (size_t i = 0; i < lights.size(); i++)
+    {
+        const RoomLights::Numbers n = RoomLights::NumbersOf(lights[i], slant, south);
+        std::memcpy(look.Lights[i], n.data(), sizeof n);
+    }
+}
+
+// ... and where they are for the shadows people throw (PeopleShadows.h).
+void IronWorld::shadeRoom(melonDS::WorldLook::RoomShadows& shadows) const
+{
+    for (const RoomLights::Light& l : lights)
+    {
+        const float x = l.at[0] + l.along[0] * l.wide, z = l.at[2] + l.along[2] * l.wide;
+        shadows.Windows[shadows.NumWindows++] = {std::min(l.at[0], x), std::min(l.at[2], z), std::max(l.at[0], x), std::max(l.at[2], z),
+                                                 {l.into[0], l.into[2]}, {l.inside[0], l.inside[1], l.inside[2], l.inside[3]}, l.strength};
+    }
+    shadows.Up = std::min(Get(shown, "room", "shadow") / ShadowsUp, 1.0f);
+    shadows.Tall = Get(shown, "room", "tall");
+    shadows.Lean = Get(shown, "room", "lean");
+    shadows.Fades = Get(shown, "room", "fades");
 }
 
 int IronWorld::minuteNow(NDS* nds) const
@@ -138,10 +211,10 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
-    const Strength strong = strengthNow();
+    const Strengths strong = strengthsNow();
     // Off, or a renderer without the pass: nothing is read, asked or copied; all of it is
     // there again a frame after it's on
-    if (strong == Off || !renderer.HasWorldPass())
+    if (strong[Whole] == Off || !renderer.HasWorldPass())
     {
         nds->GPU.GPU3D.IronCameraAddr = 0;
         nds->GPU.GPU3D.IronKeepSent = false;
@@ -195,7 +268,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
             for (int i = 0; i < Params()[param].size; i++) wanted[Params()[param].slot][Params()[param].at + i] = value[i];
         easeTo(wanted);
 
-        look.On = grid || marks || noise || shown != Neutral();
+        look.On = grid || marks || noise || lightsAlone || shown != Neutral();
         look.Glow = Glows(shown);
         look.Surfaces = marks || Moves(shown);
         const Sky sky = SkyAt(hours, minuteNow(nds));
@@ -211,11 +284,13 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.Values[GridValue][0] = grid ? 1 : 0;
         look.Values[GridValue][1] = marks ? 1 : 0;
         look.Values[GridValue][2] = noise ? 1 : 0;
+        look.Values[GridValue][3] = lightsAlone ? 1 : 0;
+        lightRoom(nds, look);
     }
     now.on = look.On;
     now.sun = look.Sun;
     for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
-    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0;
+    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0 || look.Shadows.NumWindows > 0;
     renderer.SetWorldTimed(timed);
     renderer.SetWorldLook(look);
 }
@@ -229,10 +304,19 @@ void IronWorld::easeTo(const Values& wanted)
     else Ease(shown, wanted, EaseIn);
 }
 
+static QJsonArray shadowsState(const melonDS::WorldStatus& did)
+{
+    QJsonArray all;
+    for (const melonDS::PersonShadow& s : did.Player)
+        if (s.Dark > 0) all.append(QJsonObject {{"east", s.East}, {"south", s.South}, {"dark", s.Dark}, {"soft", s.Soft}});
+    return all;
+}
+
 QJsonObject IronWorld::state() const
 {
-    QJsonObject st {{"strength", int(strengthNow())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
-                    {"pictures", pictures}, {"gpu_ms", now.did.GpuMs},
+    const Strengths s = strengthsNow();
+    QJsonObject st {{"strength", int(s[Whole])}, {"window_light", int(s[WindowLight])}, {"people_shadows", int(s[PeopleShadows])}, {"room_mood", int(s[RoomMood])}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
+                    {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs},
                     {"cpu_ms", now.did.CpuMs}, {"cpu_most_ms", now.did.CpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
     st["zone"] = now.zone;
@@ -240,6 +324,8 @@ QJsonObject IronWorld::state() const
     st["area"] = QString::fromStdString(looks.areaName(now.zone));
     st["part"] = Name(Part(now.part));
     st["weather"] = Name(now.weather);
+    st["lights"] = int(lights.size());
+    st["shadows"] = QJsonObject {{"people", now.did.People}, {"discs", now.did.Discs}, {"player", shadowsState(now.did)}};
     st["surfaces"] = now.did.Surfaces;
     st["season"] = Name(now.season);
     st["cloudless"] = now.cloudless;
@@ -269,8 +355,17 @@ std::string IronWorld::set(const QJsonObject& how)
     {
         const int s = how["strength"].toInt(-1);
         if (s < Off || s > Strong) return "strength: 0 off, 1 subtle, 2 strong";
-        strength = Strength(s);
+        strengths = All(Strength(s));
     }
+    for (const auto& [key, piece] : {std::pair {"window_light", WindowLight}, std::pair {"people_shadows", PeopleShadows}, std::pair {"room_mood", RoomMood}})
+        if (how.contains(key))
+        {
+            const Strengths before = strengths;
+            Choices chosen {};
+            for (int p = WindowLight; p < Pieces; p++) chosen[p] = before[p];
+            chosen[piece] = how[key].toInt(Same);
+            strengths = StrengthsOf(before[Whole], chosen);
+        }
     if (!named("weather", Weathers, [](int i) { return Name(Weather(i)); }, askedWeather)) return "no such weather";
     if (!named("part", Parts, [](int i) { return Name(Part(i)); }, askedPart)) return "no such part of the day";
     if (!named("season", Seasons, [](int i) { return Name(Season(i)); }, askedSeason)) return "no such season";
@@ -285,6 +380,7 @@ std::string IronWorld::set(const QJsonObject& how)
     if (how.contains("grid")) grid = how["grid"].toBool();
     if (how.contains("marks")) marks = how["marks"].toBool();
     if (how.contains("noise")) noise = how["noise"].toBool();
+    if (how.contains("lights")) lightsAlone = how["lights"].toBool();
     if (how.contains("unfogged")) unfogged = how["unfogged"].toBool();
     if (how.contains("look"))
     {

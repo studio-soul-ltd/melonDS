@@ -13,6 +13,7 @@
 #include <array>
 #include <optional>
 
+#include "AffixRead.h"
 #include "AffixStats.h"
 #include "EvFacts.h"
 #include "MonUse.h"
@@ -40,6 +41,7 @@ public:
 private:
     struct Control { QString key; QRectF at; bool on; };
     std::optional<MonUse::Command> set(int stat, int evs);
+    QStringList affixesOf(int stat) const;   // what they add to it, and the numbers of those its EVs feed
     void paintMon(const MonUse::Paint& on, const QRectF& r, const QString& who) const;
     void paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::vector<Control>& controls) const;
 
@@ -47,7 +49,8 @@ private:
     bool allowed = false, readable = false;    // ... here; the record holds a Pokemon that has EVs to change
     int ceiling = 0;
     DuoMon mon{};
-    AffixStats with;                          // its stats with its affixes' lasting changes
+    AffixStats with;                           // its stats with its affixes' lasting changes
+    std::vector<AffixLines::Line> affixes;     // what its EVs do for them
     std::array<DuoEvRow, EvFacts::Stats> rows{};
     int refusal = 0;                           // the last press's (PartyRefusal), until the next
     std::vector<Control> drawn;                // the controls as last drawn

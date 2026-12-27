@@ -167,7 +167,7 @@ void CandyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const QS
     paintNumbers(on, QRectF(r.left() + pad, top, w, r.bottom() - top - c.u(6)), offers[slot].now, offers[slot].then, 12);
 }
 
-QRectF CandyPick::paintResult(const Paint& on, const QRectF& whole) const
+QRectF CandyPick::paintResult(const Paint& on, const QRectF& whole, bool) const
 {
     auto& [p, c, t] = on;
     // (three rows: half the box's height is enough)

@@ -9,6 +9,7 @@
 #include <QPaintDevice>
 
 #include "AffixScreens.h"
+#include "MenuAffixes.h"
 #include "MenuGadgets.h"
 #include "PanelStyle.h"
 
@@ -157,9 +158,12 @@ void PaintMonShort(QPainter& p, const Canvas& c, const Theme& t, const QRectF& i
     if (na) row("Affixes", QString("%1 · hold or Details").arg(na));
 }
 
-void PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const Mon& m)
+std::vector<QRectF> PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const Mon& m,
+                                 const std::vector<AffixLines::Line>& affixes, const AffixLines::Asked& asked, const AffixLines::Key& key)
 {
-    const qreal isz = c.u(c.phone ? 120 : 104);
+    // (many affixes: the item and the ability go beside the picture, so they get the room)
+    const bool beside = affixes.size() > 4;
+    const qreal isz = c.u(c.phone && !beside ? 120 : 104);
     const QRectF ib(r.left(), r.top(), isz, isz);
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -171,7 +175,7 @@ void PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r,
     Font(p, c, 24);
     Text(p, QRectF(x, r.top(), w, c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, monName(m) + (m.shiny ? " ✦" : ""), t.text);
     Font(p, c, 14);
-    if (m.egg) { Text(p, QRectF(x, r.top() + c.u(34), w, c.u(20)), Qt::AlignLeft | Qt::AlignVCenter, "An Egg. Keep it in the party to hatch it.", t.textDim); return; }
+    if (m.egg) { Text(p, QRectF(x, r.top() + c.u(34), w, c.u(20)), Qt::AlignLeft | Qt::AlignVCenter, "An Egg. Keep it in the party to hatch it.", t.textDim); return {}; }
     // "Prefix Species Suffix" in the tier colour, as the summary card
     QString full = Db().speciesName(m.species);
     if (!m.prefixes.empty()) full = Db().affixName(m, m.prefixes[0]) + " " + full;
@@ -185,23 +189,20 @@ void PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r,
     }
     PaintTypes(p, QPointF(x + c.u(10), r.top() + c.u(92)), m, c.u(10));
     qreal y = ib.bottom() + c.u(14);
-    Row(p, c, QRectF(r.left(), y, r.width() / 2 - c.u(8), c.u(20)), t, "Item", m.item ? Db().itemName(m.item) : QString("None"));
-    Row(p, c, QRectF(r.center().x() + c.u(8), y, r.width() / 2 - c.u(8), c.u(20)), t, "Ability", Db().abilityName(m.ability));
-    y += c.u(30);
+    const qreal half = r.width() / 2 - c.u(8), right = r.center().x() + c.u(8);
+    Row(p, c, beside ? QRectF(right, r.top() + c.u(56), half, c.u(20)) : QRectF(r.left(), y, half, c.u(20)), t, "Item",
+        m.item ? Db().itemName(m.item) : QString("None"));
+    Row(p, c, QRectF(right, beside ? r.top() + c.u(80) : y, half, c.u(20)), t, "Ability", Db().abilityName(m.ability));
+    if (!beside) y += c.u(30);
     Caption(p, c, QRectF(r.left(), y, r.width(), c.u(18)), t, "AFFIXES");
     y += c.u(22);
-    std::vector<int> all = m.prefixes;
-    all.insert(all.end(), m.suffixes.begin(), m.suffixes.end());
-    if (all.empty()) { Font(p, c, 13); Text(p, QRectF(r.left(), y, r.width(), c.u(20)), Qt::AlignLeft | Qt::AlignVCenter, "None: a plain Pokemon.", t.textDim); }
-    for (int id : all)
+    if (affixes.empty())
     {
-        if (y + c.u(36) > r.bottom()) break;
-        Font(p, c, 14);
-        Text(p, QRectF(r.left(), y, r.width(), c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, Db().affixName(m, id), AffixScreens::TierColor(std::max(1, m.rarity)));
-        Font(p, c, 11);
-        const QString tx = AffixScreens::WithType(Db().affixText(id), m.veteranType);
-        Text(p, QRectF(r.left(), y + c.u(18), r.width(), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, tx, t.textDim);
-        y += c.u(38);
+        Font(p, c, 13);
+        Text(p, QRectF(r.left(), y, r.width(), c.u(20)), Qt::AlignLeft | Qt::AlignVCenter, "None: a plain Pokemon.", t.textDim);
+        return {};
     }
+    MenuAffixes::Help(p, c, QRectF(r.left() + c.u(90), y - c.u(22), r.width() - c.u(90), c.u(18)), t, true, key, "an affix");
+    return MenuAffixes::Paint(p, c, t, QRectF(r.left(), y, r.width(), r.bottom() - y), affixes, [&](int i) { return asked.numbers(i); });
 }
 }  // namespace PcPage

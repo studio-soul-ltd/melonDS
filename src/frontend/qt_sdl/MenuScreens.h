@@ -46,6 +46,7 @@
 #include <QString>
 
 #include "types.h"
+#include "AffixLines.h"
 #include "IRONMENU_reader.h"
 #include "MenuPad.h"
 
@@ -332,6 +333,8 @@ public:
         bool operator!=(const SaveLights& o) const { return !(*this == o); }
     };
     virtual SaveLights saveLights() const { return {}; }
+    // The affixes' grades and numbers: is their key held now, and which one is it (AffixLines.h)
+    virtual const AffixLines::Key& affixKey() const = 0;
     // One of our own pages OVER the screen that is up (the Town Map over the Bag, the route
     // Pokedex over the Town Map): it gets every button and touch; when it closes (its
     // host.close()) the screen under it shows again as it was. The game notices nothing: a
@@ -604,6 +607,9 @@ public:
     // AppShell tells us (each frame): the game's save lights (IronObjects::save)
     void setSaveLights(const SaveLights& s) { if (s != saveLightsNow) { saveLightsNow = s; ver++; } }
     SaveLights saveLights() const override { return saveLightsNow; }
+    // AppShell tells us when it changes: the affix numbers' key (AppShellHost::affixKey)
+    void setAffixKey(const AffixLines::Key& k) { if (k != affixKeyNow) { affixKeyNow = k; ver++; } }
+    const AffixLines::Key& affixKey() const override { return affixKeyNow; }
     // AppShell tells us (each frame): the game's level cap (IronCoop::gameLevelCap), for every read()
     void setLevelCap(int cap) { levelCapNow = cap; }
     bool openOver(melonDS::u16 id) override;
@@ -738,6 +744,7 @@ private:
     PocketSaveNote pocketNote;
     SaveLights saveLightsNow;
     int levelCapNow = 0;
+    AffixLines::Key affixKeyNow;
     bool cgearOffer = false;             // the C-Gear's page may stand in for the touch screen now
     std::atomic<int> tapX{0}, tapY{0}, tapFrames{0};
 };
