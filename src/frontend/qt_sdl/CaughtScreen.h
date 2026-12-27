@@ -71,7 +71,6 @@
 #include <vector>
 
 #include "AffixLines.h"
-#include "MovesRom.h"
 #include "duo_engine.h"
 #include "PocketWarnings.h"
 #include "PokeSprite.h"
@@ -83,7 +82,7 @@ namespace melonDS { class NDS; }
 class CaughtScreen
 {
 public:
-    CaughtScreen(const OverlayClock& c, const MovesRom& m) : moves(m), overlay(c), clock(c) {}
+    explicit CaughtScreen(const OverlayClock& c) : overlay(c), clock(c) {}
     void load(const std::string& romDir);
     // Emulator thread, every frame. inBattle = the battle panel's client is up (the battle's own
     // menus), battleLoaded = the battle overlay is in RAM, onField = back on the map; playerState = the field's player state
@@ -148,7 +147,7 @@ private:
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, Mon& m) const;
     melonDS::u32 findSetup(melonDS::NDS* nds, melonDS::u32* header) const;
     void loadRom(const melonDS::u8* rom, melonDS::u32 len);
-    void sayMewsMove(Mon& m) const;
+    void sayMewsMove(melonDS::NDS* nds, Mon& m) const;
     QString speciesName(int sp) const;
     int dexIndex(int species, int form) const;
     int unovaNumber() const;          // the regional number, 0 = none (the National one is shown)
@@ -226,7 +225,6 @@ private:
     int focus = 0;                  // the controller's place on step 1 (0-2) / step 2 (detailItems())
     bool padUsed = false;           // the controller moved last (its place shows)
     int cryReq = 0;
-    const MovesRom& moves;
     const OverlayClock& overlay;    // (OverlayClock.h: the spinners; first, `clock` is made from it)
     OverlayClock::Timer clock;      // the screen's animation (sprite loop, slide in)
 

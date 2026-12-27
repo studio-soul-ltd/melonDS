@@ -13,6 +13,7 @@
 #include "AffixScreens.h"
 #include "AffixStats.h"
 #include "GameData.h"
+#include "IronEngine.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "TextUI.h"
@@ -149,19 +150,18 @@ bool CaughtScreen::readMon(NDS* nds, u32 at, Mon& m) const
     if (!affixesOn) m.rarity = d.rarity = d.prefix_count = d.suffix_count = 0;   // (as the summary, AffixScreens.cpp)
     m.record = d;
     m.affixes = AffixRead::Of(d);
-    sayMewsMove(m);
+    sayMewsMove(nds, m);
     return m.species > 0;
 }
 
 // The words of "Taught by Mew" on a catch: the move, and the one of its own that made room for it
-void CaughtScreen::sayMewsMove(Mon& m) const
+void CaughtScreen::sayMewsMove(NDS* nds, Mon& m) const
 {
-    MovesMon known;
     for (AffixLines::Line& line : m.affixes)
     {
-        if (!line.taught || !moves.monOf(m.record, known)) continue;
+        if (!line.taught) continue;
         const QString learned = GameData::MoveNamed(line.taught);
-        const int gone = moves.madeRoom(known);
+        const int gone = IronEngine::MadeRoom(nds, m.record.pid);
         m.mewsMove = gone ? QString("Mew taught it %1 in place of %2. %2 is on its Moves page.").arg(learned, GameData::MoveNamed(gone))
                           : QString("Mew taught it %1.").arg(learned);
         line.plain.text = line.numbered.text = m.mewsMove;

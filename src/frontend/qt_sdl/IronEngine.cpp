@@ -607,6 +607,14 @@ std::string SyncedJson(melonDS::NDS* nds)
     return takeJson(duo_link_synced(g->link));
 }
 
+int MadeRoom(melonDS::NDS* nds, melonDS::u32 pid)
+{
+    std::shared_ptr<Game> g = game(nds, false);
+    if (!g) return 0;
+    std::lock_guard<std::mutex> lock(g->lock);
+    return duo_link_made_room(g->link, pid);
+}
+
 std::string PanelJson(melonDS::NDS* nds)
 {
     std::shared_ptr<Game> g = game(nds, false);

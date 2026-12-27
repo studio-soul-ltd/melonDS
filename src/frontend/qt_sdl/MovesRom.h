@@ -70,8 +70,6 @@ public:
     // a record held outside main RAM (a stored Pokemon's 136 bytes, or a party record's 220); false
     // as readMon. Only the Pokemon's own fields are set: who holds it is the caller's.
     bool readBytes(const melonDS::u8* bytes, size_t len, MovesMon& m) const;
-    // ... or one decoded already
-    bool monOf(const DuoMon& d, MovesMon& m) const;
     // "Can learn" for `m`, newest first, at most `max` rows; before them the move asked for (`pick`,
     // 0 none), then the one Mew taught it: known or not, so it can always be put back
     std::vector<MoveRow> learnable(const MovesMon& m, int pick, int max) const;
@@ -80,10 +78,6 @@ public:
     // an earlier evolution's moves and those on evolving aren't learned by levelling). Empty
     // without the ROM's files.
     std::vector<int> newMoves(const MovesMon& m, int fromLevel) const;
-    // The move a wild `m`, just caught, would know had Mew taught it none: of its four newest
-    // level-up moves the one it doesn't know (0: none had to make room, or it isn't known which).
-    // Which one goes is the engine's (affixes/taught.rs, a wild one's oldest); this only names it.
-    int madeRoom(const MovesMon& m) const;
 
 private:
     const melonDS::u8* rom = nullptr;
