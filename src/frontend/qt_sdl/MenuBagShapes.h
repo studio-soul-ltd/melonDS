@@ -74,8 +74,9 @@ struct Frame
 {
     explicit Frame(const UiPage& page);
     QRect window = Window, message = Message, close = Close, back = Back;
+    bool low = false;
     int lifted = 0;                // the head is so much higher than on 1080
-    int raised = 0;                // ... and the foot: what is asked too (Ask)
+    int raised = 0;                // ... and the foot (on a page nearly as high as that: lower): what is asked too (Ask)
     int top = 154;                 // where the part between them begins
 };
 

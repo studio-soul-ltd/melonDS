@@ -30,7 +30,7 @@ constexpr int KindHigh = 60, KindGap = 20, KindGapNarrow = 12, KindWide = 272, K
 // what is in it stands higher there, on both sides of the picture
 QRect BoxAsking(const Places& at) { return QRect(at.box.x(), at.list.y() + at.list.height() + (at.rows == 5 ? 0 : 4), at.box.width(), at.box.height()); }
 struct SumsAt { int line, money, foot; };
-SumsAt SumsOf(const Places& at) { return at.raised ? SumsAt{76, 658, 118} : SumsAt{150, 438, 190}; }
+SumsAt SumsOf(const Places& at) { return at.low ? SumsAt{76, 658, 118} : SumsAt{150, 438, 190}; }
 
 constexpr QRect Answers(1418, 48, 432, 288), Speech(12, 776, 1896, 292), ClerkTips(40, 711, 1100, UiPrompts::High), ClerkMoney(40, 48, 608, 96);
 constexpr int SpeechTail = 1268;                      // the clerk is up to the left of it

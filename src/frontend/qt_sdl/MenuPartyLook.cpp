@@ -47,21 +47,21 @@ struct PartyPlaces : Frame
 {
     explicit PartyPlaces(const UiPage& page) : Frame(page), phone(page.onPhone()), finger(page.finger()), asks(Asks.translated(0, -lifted)), say(78, message.y(), 808, 86), prompts(900, message.y() + 16, 744, UiPrompts::High)
     {
-        if (raised <= 0) return;
+        if (!low) return;
         cards = top + 6;
         foot = say.y() - 10;
-        cardHigh = (foot - cards - 2 * Above) / 3 / 2 * 2;
+        cardHigh = std::min(CardHigh, (foot - cards - 2 * Above) / 3 / 2 * 2);
         headHigh = 120;
         gap = 10;
         // (the most there is on the right: five rows of buttons, two of them under a heading)
         buttonStep = std::min(buttonStep, (foot - cards - headHigh - gap - 2 * LineStep) / 5 / 2 * 2);
-        buttonHigh = buttonStep - 12;
+        buttonHigh = std::min(buttonHigh, buttonStep - 12);
         heldWords = 146;
         heldLeast = 144;
     }
     QRect card(int i) const
     {
-        const int down = raised > 0 ? i / 2 * (cardHigh + Above) : i / 2 == 0 ? 0 : i / 2 == 1 ? 256 : 510;
+        const int down = low ? i / 2 * (cardHigh + Above) : i / 2 == 0 ? 0 : i / 2 == 1 ? 256 : 510;
         return QRect(78 + i % 2 * 578, cards + down, 556, cardHigh);
     }
     QRect side() const { return QRect(SideX, cards - Above, SideWide, foot + 2 - cards + Above); }
@@ -75,7 +75,7 @@ struct PartyPlaces : Frame
 };
 
 // An item with a paper under it has no room for its own words on a low page: the paper says what it does here
-bool HeldSpeaks(const PartyPlaces& at, const PartyView& v) { return at.raised <= 0 || v.paper.empty(); }
+bool HeldSpeaks(const PartyPlaces& at, const PartyView& v) { return !at.low || v.paper.empty(); }
 
 QRect HeldAt(const RomArt& art, const PartyPlaces& at, const PartyView& v)
 {
@@ -369,7 +369,7 @@ void DrawTier(UiPainter& ui, const PartyView::Tier& t, const PartyPlaces& at)
 
 void DrawSide(UiPainter& ui, const RomArt& art, bool rosa, const PartyView& v, const PartyPlaces& on)
 {
-    const bool low = on.raised > 0;
+    const bool low = on.low;
     if (v.head)
     {
         const PartyCard& c = v.cards[std::clamp(v.picked, 0, 5)];

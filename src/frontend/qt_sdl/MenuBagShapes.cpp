@@ -80,6 +80,7 @@ BagShapes::Frame::Frame(const UiPage& page)
 {
     const int less = PixelCanvas::High - page.high();
     if (less <= 0) return;
+    low = true;
     constexpr int Margin = 16;     // on so few rows the margins are smaller too, round the window and in it
     window = QRect(Window.x(), Margin, Window.width(), page.high() - 2 * Margin);
     lifted = Window.y() - Margin;
@@ -90,7 +91,7 @@ BagShapes::Frame::Frame(const UiPage& page)
 
 BagShapes::Places::Places(const UiPage& page, int all, int most, int under) : Frame(page), rows(most)
 {
-    if (raised > 0)
+    if (low)
     {
         constexpr int Gap = 8, NearestStep = RowHigh + 4;
         tips.translate(0, -lifted);

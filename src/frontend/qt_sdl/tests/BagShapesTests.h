@@ -81,7 +81,9 @@ struct Phone { const char* name; QSize pixels; qreal density; QRectF room; bool 
                                            {"3200 x 1440", {3200, 1440}, 4, QRectF(54, 17.21, 722.9, 325.58), true},
                                            {"2520 x 1080", {2520, 1080}, 3, QRectF(54, 17.21, 762.9, 325.58), true},
                                            {"1920 x 1080", {1920, 1080}, 3, QRectF(54, 17.21, 562.9, 325.58), false},
-                                           {"a 4:3 tablet", {2048, 1536}, 2, QRectF(54, 17.21, 946.9, 733.58), false}};
+                                           {"a 4:3 tablet", {2048, 1536}, 2, QRectF(54, 17.21, 946.9, 733.58), false},
+                                           {"2160 x 1080", {2160, 1080}, 3, QRectF(54, 17.21, 642.9, 325.58), true},
+                                           {"nearly the design's rows", {2010, 1080}, 3, QRectF(54, 17.21, 590, 325.58), true}};
     return all;
 }
 
