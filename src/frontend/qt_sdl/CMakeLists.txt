@@ -135,6 +135,7 @@ set(SOURCES_QT_SDL
     PlaceBanner.cpp
     OverlayClock.cpp
     TextUI.cpp
+    TextUINaming.cpp
     IntroDream.cpp
     NameKeyboard.cpp
     PhoneNameCard.cpp
