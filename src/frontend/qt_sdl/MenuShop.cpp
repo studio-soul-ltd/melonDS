@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <set>
 
+#include "AppScreen.h"
 #include "GameBag.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -164,6 +165,7 @@ void MenuShop::opened()
         tab = 0;
         focus = 0;
         sc.reset();
+        more.opened();
         sheet = false;
         dealLines.clear();
         padShown = false;
@@ -275,6 +277,13 @@ void MenuShop::lost(MenuHost&)
 void MenuShop::wheel(MenuHost& host, int steps)
 {
     if (data.part != PartMenu && !sheet && !asksTypes() && !tells()) { sc.wheel(steps); host.redraw(); }
+}
+
+bool MenuShop::scrollStick(MenuHost& host, float y)
+{
+    if (!look || !host.shell() || data.part == PartMenu || sheet || asksTypes() || tells() || sc.maxTop() <= 0) return false;
+    if (sc.stick(y, host.shell()->clock().nowMs())) host.redraw();
+    return true;
 }
 
 void MenuShop::lift(MenuHost& host, QPointF from, QPointF to)
@@ -456,6 +465,7 @@ QJsonObject MenuShop::state() const
     o["scroller"] = sc.json();
     o["scroll_list"] = rectJson(hits.grid);
     o["scroll_bar"] = rectJson(hits.bar);
+    o["more"] = more.state();
     o["sheet"] = QJsonObject{{"open", sheet}, {"qty", qty}, {"max", sheet ? maxQty(cards) : 0}, {"rect", rectJson(look ? targets.rect("shop.ask.panel") : hits.sheet)},
                              {"ok", rectJson(placeOf("shop.ask.ok"))}, {"back", rectJson(placeOf("shop.ask.back"))}, {"minus", rectJson(placeOf("shop.ask.minus"))}, {"plus", rectJson(placeOf("shop.ask.plus"))}};
     if (look)
@@ -904,7 +914,7 @@ std::vector<UiPrompt> MenuShop::prompts() const
 
 void MenuShop::paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 {
-    UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep);
+    UiPage page(p, c.room(UiPage::Low), *look, data.rosa, targets, keep);
     const UiPrompts tips([&](int a) { return host.controlHint(a); }, prompts());
     if (data.part == PartMenu)
     {
@@ -934,10 +944,11 @@ void MenuShop::paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep
     constexpr int Columns = BagShapes::Columns;
     const std::vector<Card> cards = cardsNow();
     v.all = (int(cards.size()) + Columns - 1) / Columns;
-    sc.layout(BagShapes::RowStep * page.unit(), FilterLook::RowsOf(true), v.all);
+    const BagShapes::Places at = ShopLook::PlacesOf(page, v.all);
+    sc.layout(at.step * page.unit(), at.rows, v.all);
     sc.step();
     v.top = sc.top();
-    v.pushed = sc.offsetPx() / (BagShapes::RowStep * page.unit());
+    v.pushed = sc.offsetPx() / (at.step * page.unit());
     const bool gone = tells() && picked(cards) != data.lastItem;   // (all of it was sold: what stands there now isn't what is spoken of)
     for (int i = v.top * Columns; i < int(cards.size()) && i < (v.top + sc.drawCount()) * Columns; i++)
     {
@@ -968,9 +979,10 @@ void MenuShop::paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep
         v.ask.words = dealLines.first();
     }
     ShopLook::Paint(p, page, *look, data.rosa, v, tips);
+    if (!v.ask) more.paint(page, at.scroll, {qreal(v.all), qreal(at.rows), sc.at()}, host.shell() ? host.shell()->clock().nowMs() : 0, keep);
     if (!keep) return;
-    hits.grid = page.toWindow(FilterLook::ListAt(true));
-    hits.bar = page.toWindow(FilterLook::BarFeltAt(true));
+    hits.grid = page.toWindow(at.list);
+    hits.bar = at.barFelt.isEmpty() ? QRectF() : page.toWindow(at.barFelt);
 }
 }  // namespace ShopScreen
 

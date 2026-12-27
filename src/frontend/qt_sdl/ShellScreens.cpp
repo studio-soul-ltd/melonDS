@@ -146,7 +146,7 @@ bool AffixSummaryScreen::press(QPoint at)
 
 void AffixSummaryScreen::drag(QPoint at)
 {
-    if (affix.drag(at.x(), at.y())) host.redraw();   // a move held and dragged onto another (SummaryExtras.inl)
+    if (affix.drag(at.x(), at.y())) host.redraw();   // a move held and dragged onto another (SummaryExtras.cpp)
 }
 
 void AffixSummaryScreen::release(QPoint at, bool)
@@ -159,6 +159,8 @@ bool AffixSummaryScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
     mask = affix.pad(mask);   // on the summary L / R switch its tabs (the game never sees them)
     return false;
 }
+
+bool AffixSummaryScreen::scrollStick(float y) { return visible() && affix.scrollStick(y); }
 
 void AffixSummaryScreen::dsLayout(const AppDsLayout& l) { affix.setTopOnly(l.topAlone(), l.top, l.touch); }
 

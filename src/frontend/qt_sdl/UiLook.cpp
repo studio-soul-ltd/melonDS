@@ -16,7 +16,7 @@ namespace UiLook
 namespace
 {
 constexpr int Screens = int(Screen::Count);
-constexpr const char* Names[] = {"xmenu", "bag", "shop", "party", "options", "townmap", "newgame", "picker", "saves", "loading", "title", "firststart", "opening", "naming", "touch"};
+constexpr const char* Names[] = {"xmenu", "bag", "shop", "party", "options", "townmap", "routedex", "summary", "stats", "newgame", "picker", "saves", "loading", "title", "firststart", "opening", "naming", "touch"};
 static_assert(std::size(Names) == Screens, "every screen has a name");
 
 // The screens that are on: on a computer, and with a phone's layout

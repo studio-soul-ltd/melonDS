@@ -7,6 +7,7 @@
     "bag.next" (the arrows at the pocket's name), each row's own name, "bag.close" and "bag.back". While
     something is asked, only that: "bag.ask.say" and the answers. The filters over the list (MenuFilterLook.h)
     go by their own names; while a move's types are asked for they and the types can be tapped too.
+    The list's sign on a phone (UiScroll) is the screen's: it comes over the page, at BagShapes::Places::scroll.
 */
 #ifndef MENUBAGLOOK_H
 #define MENUBAGLOOK_H
@@ -44,6 +45,8 @@ struct BagView
 
 namespace BagLook
 {
+// The page's places for what `v` shows
+BagShapes::Places PlacesOf(const UiPage& page, const BagView& v);
 void Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const BagView& v, const UiPrompts& tips);
 }
 

@@ -294,7 +294,7 @@ TownMapView MenuTownMap::viewNow()
     v.caught = s->caught;
     v.all = int(s->kinds.size());
     if (s->visited && s->locked) v.shaking = QString("Shaking grass: %1 Trainer%2 left").arg(s->trainersLeft).arg(s->trainersLeft == 1 ? "" : "s");
-    for (int i = 0; i < v.all && i < TownMapLook::Kinds; i++) v.kinds.push_back({statusOf(s->kinds[i]) ? Db().monIcon({}, s->kinds[i]) : QImage()});
+    for (int i = 0; i < v.all && i < TownMapLook::Kinds; i++) v.kinds.push_back(statusOf(s->kinds[i]) ? Db().monIcon({}, s->kinds[i]) : QImage());
     return v;
 }
 
@@ -311,8 +311,8 @@ std::vector<UiPrompt> MenuTownMap::prompts() const
 void MenuTownMap::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     const TownMapView v = viewNow();
-    UiPage page(p, c.phone ? c.safe : c.window, *look, h.theme().rosa, targets, keep);
-    const QRectF onWindow = page.toWindow(TownMapLook::MapAt);
+    UiPage page(p, c.room(UiPage::Low), *look, h.theme().rosa, targets, keep);
+    const QRectF onWindow = page.toWindow(TownMapLook::Places(page.high()).map);
     map.placed(onWindow, v.map.shown);
     TownMapLook::Paint(page, *look, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts()));
     if (!keep) return;

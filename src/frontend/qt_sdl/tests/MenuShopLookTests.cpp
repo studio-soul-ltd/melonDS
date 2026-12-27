@@ -31,7 +31,7 @@ namespace
 {
 using Side = ShopView::Side;
 constexpr QRgb Map = 0xFF4A8A4A;
-constexpr int Rows = FilterLook::RowsOf(true);
+constexpr int Rows = 4;   // (as approved)
 const FilterNames Names = {"shop.kind.", "shop.ask."};
 
 struct Thing { const char* name; int price, have, icon; };
@@ -192,17 +192,58 @@ template <typename Paint> Drawn paintInto(QSize size, bool rosa, const Paint& dr
     return d;
 }
 
-Drawn paint(const ShopView& v, QSize size = {1920, 1080}, bool rosa = false)
+UiPrompts tips(const ShopView& v)
 {
     using namespace UiButton;
     using Tips = std::vector<UiPrompt>;
     const bool sells = v.side == Side::Pockets, number = v.ask.kind == BagAsk::Kind::Count;
-    const UiPrompts tips = prompts(v.ask.kind == BagAsk::Kind::Said ? Tips{{{A}, "NEXT"}}
-                                   : number ? Tips{{{Up, Down}, "BY 1"}, {{Left, Right}, "BY 10"}, {{Select}, sells ? "ALL" : "MOST"}, {{A}, "OK"}, {{B}, "BACK"}}
-                                   : v.ask ? Tips{{{A}, "CHOOSE"}, {{B}, "BACK"}}
-                                   : v.filters.at >= 0 ? Tips{{{A}, "ON / OFF"}, {{X}, "BACK TO THE LIST"}, {{B}, "LEAVE"}}
-                                   : sells ? Tips{{{A}, "SELL"}, {{L, R}, "POCKET"}, {{X}, "FILTER"}, {{B}, "BACK"}} : Tips{{{A}, "BUY"}, {{X}, "FILTER"}, {{B}, "LEAVE"}});
-    return paintInto(size, rosa, [&](QPainter& p, UiPage& page) { ShopLook::Paint(p, page, art(), rosa, v, tips); });
+    return prompts(v.ask.kind == BagAsk::Kind::Said ? Tips{{{A}, "NEXT"}}
+                   : number ? Tips{{{Up, Down}, "BY 1"}, {{Left, Right}, "BY 10"}, {{Select}, sells ? "ALL" : "MOST"}, {{A}, "OK"}, {{B}, "BACK"}}
+                   : v.ask ? Tips{{{A}, "CHOOSE"}, {{B}, "BACK"}}
+                   : v.filters.at >= 0 ? Tips{{{A}, "ON / OFF"}, {{X}, "BACK TO THE LIST"}, {{B}, "LEAVE"}}
+                   : sells ? Tips{{{A}, "SELL"}, {{L, R}, "POCKET"}, {{X}, "FILTER"}, {{B}, "BACK"}} : Tips{{{A}, "BUY"}, {{X}, "FILTER"}, {{B}, "LEAVE"}});
+}
+
+Drawn paint(const ShopView& v, QSize size = {1920, 1080}, bool rosa = false)
+{
+    return paintInto(size, rosa, [&](QPainter& p, UiPage& page) { ShopLook::Paint(p, page, art(), rosa, v, tips(v)); });
+}
+
+QStringList names(const ShopView& v)
+{
+    QStringList all;
+    if (!v.ask || !v.filters.types.empty()) all << targetsOf(v.filters);
+    if (v.ask.kind == BagAsk::Kind::Count) all << "shop.ask.plus" << "shop.ask.minus" << "shop.ask.ok";
+    else if (v.ask)
+    {
+        if (v.ask.kind == BagAsk::Kind::Said) all << "shop.ask.say";
+        for (const BagAsk::Answer& a : v.ask.answers) all << a.target;
+    }
+    else
+    {
+        all << "shop.close" << "shop.back";
+        for (const auto& [target, pocket] : v.pockets) all << target;
+        if (v.side == Side::Pockets) all << "shop.prev" << "shop.next";
+        for (const BagRow& row : v.rows) all << row.target;
+    }
+    return all;
+}
+
+void onPhones()
+{
+    const auto draw = [](QPainter& p, UiPage& page, const ShopView& v) { ShopLook::Paint(p, page, art(), false, v, tips(v)); };
+    const auto places = [](const UiPage& page, const ShopView& v) { return ShopLook::PlacesOf(page, v.all); };
+    listsOnPhones<ShopView>({{"mart", mart()}, {"five kinds", mart(13, 10444, true)}, {"dealer", dealer()}, {"how many", howMany(mart(5), 700, 11, true)}}, 3, draw, places, names, "shop");
+    listsOnPhones<ShopView>({{"sell", sell()}, {"how many to sell", howMany(sell(9), 100, 3)}}, 3, draw, places, names, "shop");
+    for (const Phone& phone : phones())
+    {
+        const auto clerks = [](QPainter& p, UiPage& page) {
+            using namespace UiButton;
+            ShopLook::PaintClerk(p, page, art(), clerk(), prompts({{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "LEAVE"}}));
+        };
+        onThePhone(phone, onPhone(phone, false, false, clerks), std::string(phone.name) + ", the clerk: ");
+        readable(phone, clerks, std::string(phone.name) + ", the clerk: ");
+    }
 }
 
 Drawn paint(const ClerkView& v, QSize size = {1920, 1080}, bool rosa = false)
@@ -233,25 +274,9 @@ void taps()
         for (const auto& [what, v] : pages)
         {
             const UiTargets at = paint(v, size).targets;
-            QStringList names;
             const bool asksTypes = !v.filters.types.empty(), phone = size.height() == 400;
             if (asksTypes && v.filters.phone != phone) continue;
-            if (v.ask.kind == BagAsk::Kind::Count) names << "shop.ask.plus" << "shop.ask.minus" << "shop.ask.ok";
-            else if (v.ask)
-            {
-                if (v.ask.kind == BagAsk::Kind::Said) names << "shop.ask.say";
-                for (const BagAsk::Answer& a : v.ask.answers) names << a.target;
-                if (asksTypes) names << targetsOf(v.filters);
-            }
-            else
-            {
-                names << "shop.close" << "shop.back";
-                names << targetsOf(v.filters);
-                for (const auto& [target, pocket] : v.pockets) names << target;
-                if (v.side == Side::Pockets) names << "shop.prev" << "shop.next";
-                for (const BagRow& row : v.rows) names << row.target;
-            }
-            there(at, names, size, in + what + ": ", !asksTypes || phone);   // (a mouse has the types as close as they are drawn)
+            there(at, names(v), size, in + what + ": ", !asksTypes || phone);   // (a mouse has the types as close as they are drawn)
             check(bool(v.ask) == at.rect("shop.window").isEmpty() && bool(v.ask) == at.rect(v.rows[0].target).isEmpty(), in + what + ": the page's own only while nothing is asked");
         }
     }
@@ -288,36 +313,17 @@ void window()
 
 void kept()
 {
-    auto within = [](const std::string& what, const std::function<void()>& draw) {
-        MenuPictures::ClearThisThread();
-        draw();
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
-    };
-    within("the clerk", [] { paint(clerk()); });
-    within("the shop", [] { paint(mart()); });
-    within("how many", [] { paint(howMany(mart(), 200, 11, true)); });
-    within("is that OK", [] { paint(sure(howMany(mart(), 200, 11, true))); });
-    within("selling", [] { paint(sell()); });
-    within("after a deal", [] { paint(told(mart(), Thanks)); });
-    within("the types", [] { paint(types()); });
+    piecesOf("the clerk", [] { paint(clerk()); });
+    piecesOf("the shop", [] { paint(mart()); });
+    piecesOf("how many", [] { paint(howMany(mart(), 200, 11, true)); });
+    piecesOf("is that OK", [] { paint(sure(howMany(mart(), 200, 11, true))); });
+    piecesOf("selling", [] { paint(sell()); });
+    piecesOf("after a deal", [] { paint(told(mart(), Thanks)); });
+    piecesOf("the types", [] { paint(types()); });
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
-template <typename View> struct Fact { const char* what; std::function<void(View&)> change; bool game = false; };   // game: only with the ROM's letters
-template <typename View> void differ(const View& v, const std::vector<Fact<View>>& all, const std::string& where)
-{
-    const Drawn before = paint(v);
-    for (const Fact<View>& f : all)
-    {
-        if (f.game && !art().whole()) continue;
-        View now = v;
-        f.change(now);
-        check(!changed(before.picture, paint(now).picture).isNull(), where + f.what);
-    }
-}
+template <typename View> using Fact = FactOf<View>;
+template <typename View> void differ(const View& v, const std::vector<Fact<View>>& facts, const std::string& where) { eachShows(v, facts, where, [](const View& v) { return paint(v).picture; }); }
 
 void facts()
 {
@@ -376,9 +382,15 @@ void moves()
     half.rows.push_back(more);
     half.pushed = 0.5;
     const Drawn at = paint(half), rest = paint(still);
-    const QRect way = changed(at.picture, rest.picture), list = FilterLook::ListAt(true).adjusted(0, 0, 1, 1) | FilterLook::BarFeltAt(true);
+    const QRect way = changed(at.picture, rest.picture), list = QRect(702, 238, 1127, 357) | QRect(1832, 238, 20, 356);   // (the approved picture's)
     check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("shop.item.3").y() < rest.targets.rect("shop.item.3").y() && !at.targets.rect("shop.item.900").isEmpty(), "and its rows are felt where they are");
+    // asked how many while the list is still on its way: the rows behind the question and their bar stand whole
+    ShopView asked = howMany(mart(1), 600, 2), going = asked;
+    going.pushed = 0.3;
+    const QImage stands = paint(asked).picture;
+    MenuPictures::ClearThisThread();   // (drawn anew: the key is the same)
+    check(changed(stands, paint(going).picture).isNull(), "behind a question the list stands still");
 }
 
 void words()
@@ -405,6 +417,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     taps();
     prompted();
+    onPhones();
     window();
     kept();
     facts();

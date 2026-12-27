@@ -28,6 +28,7 @@
 #define UNOVAMAP_H
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <QColor>
@@ -112,6 +113,9 @@ public:
     // W x H: the game's picture and its roads and marks where the places not hidden are, grey everywhere else (the
     // edge between them in dots, as the DS mixes two pictures). The same image until a mark changes
     const QImage& gameMap(const std::vector<Mark>& marks);
+    // A route's line on it, to lay over it: `colour` on the line and round it, fainter on its shadow. W x H, clear
+    // elsewhere; null: this place has none. The same image until another one is asked for
+    const QImage& lineOf(int place, QRgb colour);
     // A place's own mark on it (a town's ring), 16 x 16 with its point at (8, 8): for a page's legend
     QImage markOf(int place) const;
     // What a close-up of `size` map pixels shows, its top left: the middle of `area` (reachedArea()), or round `focus`
@@ -143,6 +147,8 @@ private:
     std::vector<melonDS::s16> roadOf;            // W x H: the place a pixel of it belongs to (a town's ring, a cave's square, a route's line and shadow), -1 none
     QImage game;                                 // the last gameMap
     std::vector<bool> gameOf;                    // ... which places it shows
+    QImage line;                                 // the last lineOf
+    std::pair<int, QRgb> lineFor{-1, 0};         // ... and what was asked
     QImage composed;                             // the last flat picture (W x H)
     std::vector<melonDS::u32> composedKey;
     QPointF origin;                              // painter position of map pixel (0, 0) at the last paint

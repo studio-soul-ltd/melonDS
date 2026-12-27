@@ -54,7 +54,7 @@ BagView page(Pocket pocket, const std::vector<Thing>& things, int picked)
     v.money = "₽10,444";
     v.all = (int(things.size()) + 1) / 2;
     v.filters = nothingOn(pocket);
-    const int rows = FilterLook::RowsOf(!v.filters.row.empty());
+    const int rows = v.filters.row.empty() ? 5 : 4;
     v.top = std::max(0, picked / 2 - rows + 1);
     for (int i = v.top * 2; i < int(things.size()) && i < (v.top + rows) * 2; i++)
     {
@@ -194,6 +194,12 @@ BagView filtered(BagView v, const std::vector<const char*>& buttons, bool phone 
 }
 const std::vector<const char*> ToTypes = {"x", "a", "right", "right", "right", "a"};   // PHYSICAL on, and the types asked for
 
+UiPrompts tips()
+{
+    using namespace UiButton;
+    return prompts({{{A}, "CHOOSE"}, {{L, R}, "POCKET"}, {{Select}, "MOVE"}, {{Y}, "SORT"}, {{B}, "BACK"}});
+}
+
 struct Drawn { QImage picture; UiTargets targets; };
 
 Drawn paint(const BagView& v, QSize size = {1920, 1080}, bool rosa = false)
@@ -202,8 +208,7 @@ Drawn paint(const BagView& v, QSize size = {1920, 1080}, bool rosa = false)
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
     UiPage page(p, QRectF(QPointF(), size), art(), rosa, d.targets, true);
-    using namespace UiButton;
-    BagLook::Paint(p, page, art(), rosa, v, prompts({{{A}, "CHOOSE"}, {{L, R}, "POCKET"}, {{Select}, "MOVE"}, {{Y}, "SORT"}, {{B}, "BACK"}}));
+    BagLook::Paint(p, page, art(), rosa, v, tips());
     return d;
 }
 
@@ -265,6 +270,30 @@ void asks()
     }
 }
 
+QStringList names(const BagView& v)
+{
+    QStringList all;
+    if (!v.ask || !v.filters.types.empty()) all << targetsOf(v.filters);   // (the types and the toggles over them are felt together)
+    if (v.ask.kind == BagAsk::Kind::Count) all << "bag.ask.plus" << "bag.ask.minus" << "bag.ask.ok";
+    else if (v.ask)
+        for (const BagAsk::Answer& a : v.ask.answers) all << a.target;
+    else
+    {
+        all << "bag.prev" << "bag.next" << "bag.close" << "bag.back";
+        for (const BagView::Side& s : v.pockets) all << "bag.pocket." + s.key;
+        for (const BagRow& row : v.rows) all << row.target;
+    }
+    return all;
+}
+
+void onPhones()
+{
+    const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"key items", keyItems()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
+                                                  {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())}};
+    listsOnPhones(pages, 3, [](QPainter& p, UiPage& page, const BagView& v) { BagLook::Paint(p, page, art(), false, v, tips()); },
+                  [](const UiPage& page, const BagView& v) { return BagLook::PlacesOf(page, v); }, names, "bag");
+}
+
 void taps()
 {
     const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
@@ -277,18 +306,7 @@ void taps()
             if (types) v = filtered(tms(), ToTypes, phone);
             const UiTargets at = paint(v, size).targets;
             const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", " + what + ": ";
-            QStringList names;
-            if (!v.ask)
-            {
-                names << "bag.prev" << "bag.next" << "bag.close" << "bag.back";
-                for (const BagView::Side& s : v.pockets) names << "bag.pocket." + s.key;
-                for (const BagRow& row : v.rows) names << row.target;
-            }
-            else if (v.ask.kind == BagAsk::Kind::Count) names << "bag.ask.plus" << "bag.ask.minus" << "bag.ask.ok";
-            else
-                for (const BagAsk::Answer& a : v.ask.answers) names << a.target;
-            if (!v.ask || types) names << targetsOf(v.filters);
-            for (const QString& name : names)
+            for (const QString& name : names(v))
             {
                 const QRectF r = at.rect(name);
                 check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
@@ -302,31 +320,14 @@ void taps()
 
 void kept()
 {
-    for (const auto& [what, v] : std::map<std::string, BagView>{{"a page", materials()}, {"what is asked", with(tms(), sorting())}, {"the types", filtered(tms(), ToTypes)}})
-    {
-        MenuPictures::ClearThisThread();
-        paint(v);
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
-    }
+    for (const auto& one : std::map<std::string, BagView>{{"a page", materials()}, {"what is asked", with(tms(), sorting())}, {"the types", filtered(tms(), ToTypes)}})
+        piecesOf(one.first, [&] { paint(one.second); });
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
 void facts()
 {
-    struct Fact { const char* what; std::function<void(BagView&)> change; bool game = false; };   // game: only with the ROM's parts
-    const auto differ = [](const BagView& v, const std::vector<Fact>& all, const std::string& where) {
-        const Drawn before = paint(v);
-        for (const Fact& f : all)
-        {
-            if (f.game && !art().whole()) continue;
-            BagView now = v;
-            f.change(now);
-            check(!changed(before.picture, paint(now).picture).isNull(), where + f.what);
-        }
-    };
+    using Fact = FactOf<BagView>;
+    const auto differ = [](const BagView& v, const std::vector<Fact>& facts, const std::string& where) { eachShows(v, facts, where, [](const BagView& v) { return paint(v).picture; }); };
     const std::vector<Fact> both = {
         {"the player's name", [](BagView& v) { v.name = "Rai"; }, true}, {"the money", [](BagView& v) { v.money = "₽9"; }, true},
         {"the pocket's name", [](BagView& v) { v.pocketName = "MEDICINE"; }, true}, {"which pocket is open", [](BagView& v) { v.pocket = Pocket::Medicine; }, true},
@@ -375,9 +376,17 @@ void moves()
     still.rows.pop_back();
     half.pushed = 0.5;
     const Drawn at = paint(half), rest = paint(still);
-    const QRect way = changed(at.picture, rest.picture), list = FilterLook::ListAt(true).adjusted(0, 0, 1, 0) | FilterLook::BarAt(true).adjusted(-4, 0, 4, 0);
+    const QRect way = changed(at.picture, rest.picture), list = QRect(702, 238, 1127, 356) | QRect(1832, 238, 20, 356);   // (under the filters, as approved)
     check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("bag.item.3").y() < rest.targets.rect("bag.item.3").y() && !at.targets.rect("bag.item.900").isEmpty(), "and its rows are felt where they are");
+
+    // asked something while the list is still on its way: the rows behind the question and their bar stand whole, or what is
+    // kept of them would be another picture than a new one
+    BagView asked = with(items(), actions()), going = asked;
+    going.pushed = 0.3;
+    const QImage stands = paint(asked).picture;
+    MenuPictures::ClearThisThread();   // (drawn anew: the key is the same)
+    check(changed(stands, paint(going).picture).isNull(), "behind a question the list stands still");
 }
 
 // What the filters show, and how they are turned on
@@ -496,6 +505,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     asks();
     taps();
+    onPhones();
     kept();
     facts();
     moves();

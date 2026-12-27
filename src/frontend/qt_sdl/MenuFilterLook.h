@@ -3,7 +3,7 @@
     Shop's. Duotone docs/UI_LOOK_BUILD.md "The filters"; the approved pictures: the mock-ups' groupA/bag.html
     and shop.html.
 
-    A row of toggles, the list a row shorter under it, and the page that asks for a move's types: 18 more
+    A row of toggles, the list a row shorter under it (BagShapes::Places: `under`), and the page that asks for a move's types: 18 more
     toggles in the list's place. Only drawing and places; what they do is MenuFilters.h's.
 */
 #ifndef MENUFILTERLOOK_H
@@ -40,20 +40,12 @@ struct FilterView
 
 namespace FilterLook
 {
-// The list, with the filters over it or without
-constexpr int Lower = 84;                    // it begins so much lower under them
-constexpr int RowsOf(bool filters) { return filters ? 4 : BagShapes::Rows; }
-QRect RowAt(bool filters, int i);
-QRect ListAt(bool filters);
-QRect BarAt(bool filters);
-QRect BarFeltAt(bool filters);               // where a finger takes hold of the bar
+// The page's places with a list of `all` rows, the filters over it or not
+BagShapes::Places PlacesOf(const UiPage& page, int all, bool filters);
 
-std::vector<QRect> Places(const std::vector<FilterToggle>& row);
-QRect TypePlace(int i, bool phone);
-
-void DrawRow(UiPainter& ui, const FilterView& v);   // into a piece that has more in it
-void Paint(UiPage& page, const FilterView& v);      // each a piece of its own, with what can be tapped
-void PaintTypes(UiPage& page, const FilterView& v); // over the dimmed page: the row once more, bright, and the types
+void DrawRow(UiPainter& ui, const FilterView& v, const BagShapes::Places& at);     // into a piece that has more in it
+void Paint(UiPage& page, const FilterView& v, const BagShapes::Places& at);        // each a piece of its own, with what can be tapped
+void PaintTypes(UiPage& page, const FilterView& v, const BagShapes::Places& at);   // over the dimmed page: the row once more, bright, and the types in the list's place
 }
 
 #endif

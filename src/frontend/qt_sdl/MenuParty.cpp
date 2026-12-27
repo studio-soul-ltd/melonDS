@@ -43,6 +43,7 @@
 #include <utility>
 
 #include "AffixScreens.h"
+#include "AppScreen.h"
 #include "DsRam.h"
 #include "MenuDressing.h"
 #include "MenuTownMap.h"
@@ -86,6 +87,8 @@ bool g_partyWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_PARTY");
 u16 R16(const u8* p) { return u16(p[0] | p[1] << 8); }
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
+
+qint64 NowMs(MenuHost& h) { return h.shell() ? h.shell()->clock().nowMs() : 0; }   // (what moves by itself; a test may stop it)
 }  // namespace
 
 // The X menu and the Bag ask: is the party screen ours? (MenuXMenu.cpp, MenuBag.cpp)
@@ -99,6 +102,7 @@ void PartyDb::loadRom(const u8* r, u32 len)
     GameBag::Items().loadRom(r, len);   // (first: another screen may have let go of them, this ROM's or not)
     if (r == rom) return;
     rom = r;
+    romLen = len;
     tmCompat.clear(); evolutions.clear(); text.clear();
     if (!r) return;
     PokeSprite ps;
@@ -141,6 +145,7 @@ void MenuParty::cartGoes()
 {
     Db().loadRom(nullptr, 0);
     outfits.setRom(nullptr, 0);
+    evPage.cartGoes();
 }
 
 // ---- reading (emulator thread) -------------------------------------------------------------
@@ -149,6 +154,7 @@ bool MenuParty::read(const MenuReader& r)
     const u32 party = r.d32(PartyData::OffParty);
     if (!g_partyWanted || !MenuReader::ram(party)) return false;
     look = UiLook::For(UiLook::Screen::Party, TouchControls::PhoneLayout());
+    statsLook = UiLook::For(UiLook::Screen::Stats, TouchControls::PhoneLayout());
     PartyDb& db = Db();
     if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
     {
@@ -205,18 +211,18 @@ bool MenuParty::read(const MenuReader& r)
         if (monUse) monUse->read(source);
         evPage.read(source, d.allows & AllowsEvs);
     }
-    // the bag's holdable items (for Give)
+    // the bag's holdable items (for Give), and how many there are of the pick's item (a key item, a TM: every pocket)
     if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
     {
         std::vector<u8> raw(BagBytes);
         r.read(bag, raw.data(), int(raw.size()));
-        for (int p : {0, 1, 3})
+        for (int p = 0; p < GameBag::Pockets; p++)
             for (int i = 0; i < PocketSlots[p]; i++)
             {
                 const u8* e = &raw[PocketOffset[p] + 4 * i];
                 const int item = R16(e), count = R16(e + 2);
                 if (item == d.item) d.itemCount += count;
-                if (item == 0 || count == 0 || !holdable(item)) continue;
+                if (p == GameBag::PocketTMs || p == GameBag::PocketKey || item == 0 || count == 0 || !holdable(item)) continue;
                 d.bag.push_back({item, count});
             }
     }
@@ -274,6 +280,7 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
         if (p.start || p.x) { h.close(); return; }
         if (p.b) evPage.close();
         else sendEvs(h, evPage.pad(p));
+        if (p.dy && evScrolls()) evScroll.go(evScroll.end() * evPage.row() / 5);   // (every row shows, the last one with the page's end)
         if (p.any()) h.redraw();
         return;
     }
@@ -342,7 +349,8 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
 void MenuParty::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     host = &h;
-    if (inLook()) paintLook(p, c, h, keep);
+    if (inLook() && evPage.up()) paintEvLook(p, c, h, keep);
+    else if (inLook()) paintLook(p, c, h, keep);
     else paintToday(p, c, h, keep);
 }
 
@@ -351,7 +359,8 @@ void MenuParty::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 void MenuParty::press(MenuHost& h, QPointF at)
 {
     targets.press(at);
-    if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw();
+    if (evScrolls() && evView.contains(at)) evScroll.press(at, NowMs(h));
+    if (modal == GivePick && giveScroll.press(at, lastHits.giveArea, lastHits.giveBar)) h.redraw();
     letGoAffixes(true);
     onAffixes = lastHits.affixCard.contains(at);
     if (pick == PickIsDone) { onResult = monUse && monUse->pressResult(at); if (onResult) h.redraw(); return; }
@@ -361,6 +370,7 @@ void MenuParty::press(MenuHost& h, QPointF at)
 void MenuParty::drag(MenuHost& h, QPointF from, QPointF to)
 {
     targets.drag(to);
+    if (evScrolls() && evScroll.drag(to, NowMs(h))) { targets.lost(); h.redraw(); return; }
     if (giveScroll.drag(to)) { targets.lost(); h.redraw(); }   // (the list follows the finger: no tap)
     // (moved: a drag onto another card, not a hold)
     if (!cardHeld && QLineF(from, to).length() > lastHits.panel.height() * 0.03) cards.release(true, AffixLines::NowMs());
@@ -370,8 +380,25 @@ void MenuParty::lost(MenuHost& h)
 {
     targets.lost();
     giveScroll.letGo();
+    evScroll.letGo();
     letGoAffixes(true);
     h.redraw();
+}
+
+void MenuParty::wheel(MenuHost& h, int steps)
+{
+    if (evScrolls()) evScroll.wheel(steps);
+    else if (modal == GivePick) giveScroll.wheel(steps);
+    else return;
+    h.redraw();
+}
+
+bool MenuParty::scrollStick(MenuHost& h, float y)
+{
+    const bool gives = inLook() && modal == GivePick && giveScroll.maxTop() > 0;
+    if (!evScrolls() && !gives) return false;
+    if (gives ? giveScroll.stick(y, NowMs(h)) : evScroll.stick(y, NowMs(h))) h.redraw();
+    return true;
 }
 
 void MenuParty::tick(MenuHost& h)
@@ -392,10 +419,14 @@ void MenuParty::lift(MenuHost& h, QPointF from, QPointF to)
     // (the affix card is no button, and hides those under it. onAffixes: it may be gone by now)
     if (std::exchange(onAffixes, false) || lastHits.affixCard.contains(to)) return;
     if (giveScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
+    if (evScrolls() && evScroll.lift(to, NowMs(h))) { h.redraw(); return; }
     if (evPage.up())
     {
-        if (tapped.name == "party.close") evPage.close();
-        else if (const QString key = evPage.keyAt(from, to); !key.isEmpty()) sendEvs(h, evPage.press(key));
+        // (the look's cross leaves the menus, as on every page of it; its arrow and today's button lead to the party)
+        if (tapped.name == "party.close" && statsLook) { h.close(); return; }
+        const QString key = statsLook ? (tapped.name.startsWith(EvPageLook::Target) ? tapped.name.mid(int(qstrlen(EvPageLook::Target))) : QString()) : evPage.keyAt(from, to);
+        if (tapped.name == "party.close" || tapped.name == "party.back") evPage.close();
+        else if (!key.isEmpty()) sendEvs(h, evPage.press(key));
         h.redraw();
         return;
     }
@@ -561,18 +592,18 @@ QJsonObject MenuParty::state() const
     static const char* modes[] = {"", "give", "use", "teach", "evolve"};
     QJsonObject result;   // a MonUse's result card, while it shows
     if (pick == PickIsDone && monUse) { result = monUse->resultJson(); result["ok_rect"] = RectJson(lastHits.usedOk); }
-    return QJsonObject{{"mode", monUse ? monUse->key() : QString(modes[std::clamp(data.mode, 0, 4)])}, {"item", data.item}, {"mons", mons}, {"cursor", cursor},
+    return QJsonObject{{"mode", monUse ? monUse->key() : QString(modes[std::clamp(data.mode, 0, 4)])}, {"item", data.item}, {"item_count", data.itemCount}, {"mons", mons}, {"cursor", cursor},
                        {"zone", zone == Actions ? "actions" : "cards"}, {"actions", acts}, {"action_focus", actionFocus},
                        {"moving", moving}, {"sharing", sharing},
                        {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
                        {"bag", bag}, {"message", message}, {"strip", stripText()}, {"results", int(data.results)},
                        {"last_result", lastResult}, {"last_line", lastLine}, {"last_refusal", lastRefusal},
-                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"checks", checks},
+                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"ev_scroll", evScroll.json()}, {"ev_view", RectJson(evView)}, {"ev_more", evMore.state()}, {"checks", checks},
                        {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                        {"texts", int(db.text.size())}, {"player", data.player},
                        {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
                        {"tier_rect", RectJson(lastHits.tier)}, {"affix_card", affixCardJson()},
-                       {"look", inLook()}, {"give_focus", giveFocus}, {"give_moving", giveScroll.moving()}, {"held", targets.pressed()}, {"back", RectJson(look ? targets.rect("party.back") : QRectF())},
+                       {"look", inLook()}, {"give_focus", giveFocus}, {"give_moving", giveScroll.moving()}, {"give_scroller", giveScroll.json()}, {"give_more", giveMore.state()}, {"give_bar", RectJson(lastHits.giveBar)}, {"held", targets.pressed()}, {"back", RectJson(inLook() ? targets.rect("party.back") : QRectF())},
                        {"affix_help", anyAffixes() ? AffixLines::HelpFor(affixKey, "a Pokémon", "affixes").full() : QString()}};
 }
 
@@ -785,7 +816,7 @@ void MenuParty::perform(MenuHost& h, const QString& key)
         h.redraw();
         return;
     }
-    if (key == "stats") { if (!m->egg) evPage.open(cursor); h.redraw(); return; }
+    if (key == "stats") { if (!m->egg) { evPage.open(cursor); evScroll.reset(); evMore.opened(); } h.redraw(); return; }
     if (key == "dress")
     {
         message = Dressing::Open(h, data.party, cursor, m->egg, GameRam::PlayerStateOf(data.gameData));
@@ -796,7 +827,7 @@ void MenuParty::perform(MenuHost& h, const QString& key)
     if (key == "item") { itemMenu = true; actionFocus = 0; h.redraw(); return; }
     if (key == "item_back") { itemMenu = false; actionFocus = 0; h.redraw(); return; }
     if (key == "take") { h.answer(CmdPartyTake, u32(cursor)); return; }
-    if (key == "give") { modal = GivePick; giveFocus = 0; giveScroll.reset(); h.redraw(); return; }
+    if (key == "give") { modal = GivePick; giveFocus = 0; giveScroll.reset(); giveMore.opened(); h.redraw(); return; }
     if (key == "game") { h.showGameScreen(); h.answer(CmdPartyLeave, 0, u32(CodeGame)); return; }
     for (const Skill& s : Skills)
         if (key == s.key)
@@ -1172,7 +1203,7 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     affixKey = h.affixKey();
     if (monUse) monUse->setAffixKey(affixKey);
-    UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep);
+    UiPage page(p, c.room(UiPage::Low), *look, data.rosa, targets, keep);
     const Mon* m = selected();
     const bool done = pick == PickIsDone && monUse;
     PartyView v;
@@ -1230,16 +1261,38 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
         v.ask.picked = confirmYes ? 0 : 1;
     }
     PartyLook::Paint(p, page, *look, data.rosa, v, UiPrompts(hint, prompts()), asking);
+    if (v.give.open) giveMore.paint(page, PartyLook::GivePlaces(page, v.give.all).scroll, {qreal(v.give.all), qreal(PartyLook::GiveRows), giveScroll.at()}, NowMs(h), keep);
     if (keep) keepPlaces(page, v);
+}
+
+void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+{
+    using namespace UiButton;
+    UiPage page(p, c.room(UiPage::Low), *statsLook, data.rosa, targets, keep);
+    const Mon* m = selected();
+    EvPageView v = evPage.view(m ? monName(*m) : QString(), Db().rom, Db().romLen);
+    v.phone = c.phone;
+    std::vector<UiPrompt> tips;
+    if (evPage.changes()) tips = {{{Left, Right}, "LESS, MORE"}, {{L}, "NONE"}, {{R}, "MAX"}};
+    tips.push_back({{B}, "BACK"});
+    QRectF view;
+    if (c.phone) view = EvPageLook::PaintPhone(p, page, *statsLook, data.rosa, v, evScroll, evMore, NowMs(h), keep);
+    else EvPageLook::Paint(page, *statsLook, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
+    if (!keep) return;
+    evView = view;
+    evPage.drew(targets);
+    lastHits = {};
+    lastHits.close = targets.rect("party.close");
+    lastHits.panel = targets.rect("party.window");
 }
 
 // What the rest of the page asks of the last paint, from the look's targets
 void MenuParty::keepPlaces(const UiPage& page, const PartyView& v)
 {
     Hits hits;
-    hits.panel = page.toWindow(BagShapes::Window);
+    hits.panel = page.toWindow(BagShapes::Frame(page).window);
     hits.close = targets.rect("party.close");
-    hits.tier = v.tier.known ? page.toWindow(PartyLook::TierAt) : QRectF();
+    hits.tier = v.tier.known ? page.toWindow(PartyLook::TierAt(page)) : QRectF();
     std::vector<QRectF> cardPlaces(data.mons.size());
     for (int i = 0; i < int(data.mons.size()); i++)
         if (const QRectF r = targets.rect(QString("party.mon.%1").arg(i)); !r.isEmpty())
@@ -1253,7 +1306,9 @@ void MenuParty::keepPlaces(const UiPage& page, const PartyView& v)
     if (v.give.open)
     {
         hits.modalBox = targets.rect("party.give.window");
-        hits.giveArea = page.toWindow(PartyLook::GiveListOf(v.give.all));
+        const PartyLook::GivePlaces places(page, v.give.all);
+        hits.giveArea = page.toWindow(places.list);
+        if (!places.barFelt.isEmpty()) hits.giveBar = page.toWindow(places.barFelt);
         for (const PartyView::Give::Item& item : v.give.items)
             if (const QRectF r = targets.rect(item.target); !r.isEmpty()) hits.modal.push_back({item.target.mid(int(qstrlen("party.give."))), r});
         hits.modal.push_back({"cancel", targets.rect("party.give.back")});
@@ -1269,7 +1324,7 @@ void MenuParty::keepPlaces(const UiPage& page, const PartyView& v)
     if (pick == PickIsDone && monUse)
     {
         hits.usedOk = hits.close;   // (the look has no button for it: any tap)
-        monUse->placeAffixes(affixes, PartyLook::Fits(*look, monUse->outcome(true), v.finger));
+        monUse->placeAffixes(affixes, PartyLook::Fits(page, *look, monUse->outcome(true), v.finger));
     }
     else if (v.whole)
     {

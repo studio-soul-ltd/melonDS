@@ -509,14 +509,15 @@ void MenuOptions::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
 {
     const std::vector<Row> rs = rows(tab);
     const int n = int(rs.size());
-    UiPage page(p, c.phone ? c.safe : c.window, *look, false, targets, keep);   // (the game's Options are the same for Nate and Rosa)
-    sc.layout(OptionsLook::RowStep * page.unit(), OptionsLook::Rows, n);
+    UiPage page(p, c.room(UiPage::Low), *look, false, targets, keep);   // (the game's Options are the same for Nate and Rosa)
+    const OptionsLook::List list(page.high());
+    sc.layout(list.step * page.unit(), list.rows, n);
     sc.step();
     OptionsView v;
     v.tab = tab;
     v.all = n;
     v.top = sc.top();
-    v.pushed = sc.offsetPx() / (OptionsLook::RowStep * page.unit());
+    v.pushed = sc.offsetPx() / (list.step * page.unit());
     for (int i = v.top; i < n && i < v.top + sc.drawCount(); i++)
     {
         if (i == focus) v.picked = int(v.rows.size());
@@ -524,6 +525,7 @@ void MenuOptions::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
     }
     v.help = helpNow(rs);
     OptionsLook::Paint(p, page, *look, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts(rs)));
+    more.paint(page, list.at(n) | list.bar(), {qreal(n), qreal(list.rows), sc.at()}, h.shell() ? h.shell()->clock().nowMs() : 0, keep);
     if (keep) keepPlaces(page, rs);
 }
 
@@ -534,8 +536,9 @@ void MenuOptions::keepPlaces(const UiPage& page, const std::vector<Row>& rs)
     for (int i = 0; i < TabCount; i++) H.tabs[i] = targets.rect(QString("options.tab.") + TabKeys[i]);
     H.close = targets.rect("options.close");
     H.panel = targets.rect("options.window");
-    H.body = page.toWindow(OptionsLook::ListOf(int(rs.size())));
-    if (int(rs.size()) > OptionsLook::Rows) H.bar = page.toWindow(OptionsLook::BarFelt());
+    const OptionsLook::List list(page.high());
+    H.body = page.toWindow(list.at(int(rs.size())));
+    if (int(rs.size()) > list.rows) H.bar = page.toWindow(list.bar());
     H.rowStep = sc.rowPx();
     H.rowRects.resize(rs.size());
     for (int i = 0; i < int(rs.size()); i++)
@@ -564,6 +567,13 @@ void MenuOptions::drag(MenuHost& h, QPointF, QPointF to)
     if (!sc.drag(to)) return;
     targets.lost();   // (the list follows the finger: no tap)
     h.redraw();
+}
+
+bool MenuOptions::scrollStick(MenuHost& h, float y)
+{
+    if (!look || !h.shell() || sc.maxTop() <= 0) return false;
+    if (sc.stick(y, h.shell()->clock().nowMs())) h.redraw();
+    return true;
 }
 
 QString MenuOptions::targetOf(const Row& r, int seg)
@@ -692,7 +702,7 @@ QJsonObject MenuOptions::state() const
                        {"save_before_ir", GameValue(bits, OptSaveBeforeIR)}, {"settings", int(settings)}, {"results", int(results)},
                        {"busy", pendingSet}, {"message", message}, {"name", name}, {"panel", RectJson(lastHits.panel)},
                        {"close", RectJson(lastHits.close)}, {"back", RectJson(look ? targets.rect("options.back") : lastHits.close)},
-                       {"look", look != nullptr}, {"held", targets.pressed()}, {"help", look ? helpNow(rs) : QString()}};
+                       {"look", look != nullptr}, {"held", targets.pressed()}, {"help", look ? helpNow(rs) : QString()}, {"more", more.state()}};
 }
 
 // menu_act: {"act": "tab", "to": n | key}, {"act": "set", "key": row key, "value": index | label |

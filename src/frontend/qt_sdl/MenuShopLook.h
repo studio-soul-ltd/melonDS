@@ -55,6 +55,10 @@ struct ShopView
 
 namespace ShopLook
 {
+// The page's places with a list of `all` rows, the filters always over it. On a phone its sign (UiScroll) is the screen's,
+// at Places::scroll, unless something is asked
+BagShapes::Places PlacesOf(const UiPage& page, int all);
+
 void PaintClerk(QPainter& p, UiPage& page, const RomArt& art, const ClerkView& v, const UiPrompts& tips);
 void Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const ShopView& v, const UiPrompts& tips);
 }

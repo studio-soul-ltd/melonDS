@@ -20,6 +20,7 @@
 
 #include "UiPage.h"
 #include "UiPrompts.h"
+#include "UiScroll.h"
 
 // An item in the list
 struct BagRow
@@ -65,18 +66,46 @@ constexpr QRect Tips(196, 72, 1254, UiPrompts::High);       // between the title
 constexpr QRect Plate(78, 910, 608, 96);                    // the pocket's name, or the money
 constexpr QRect Box(702, 650, 1148, 250), Message(702, 918, 950, 86);
 constexpr QRect Close(1668, 918, 86, 86), Back(1762, 918, 86, 86);
-constexpr QRect List(702, 154, 1126, 448), Bar(1836, 154, 12, 448), BarFelt(1826, 144, 54, 468);
-constexpr int Columns = 2, Rows = 5, RowStep = 92;
-constexpr QRect RowAt(int i) { return QRect(704 + i % Columns * 570, 154 + i / Columns * RowStep, 552, 80); }
+constexpr int Columns = 2;
+
+// The window, its head and its foot: on 1080 rows as approved. On a phone's low page (UiPage::high) the head stands higher
+// up and the foot at its end
+struct Frame
+{
+    explicit Frame(const UiPage& page);
+    QRect window = Window, message = Message, close = Close, back = Back;
+    bool low = false;
+    int lifted = 0;                // the head is so much higher than on 1080
+    int raised = 0;                // ... and the foot (on a page nearly as high as that: lower): what is asked too (Ask)
+    int top = 154;                 // where the part between them begins
+};
+
+// ... and between them the Bag's parts and the Shop's, at the size they have on 1080, with as many rows of the list as fit.
+// all: the list's rows; most: how many it shows at once on 1080; under: what stands over the list takes so much
+struct Places : Frame
+{
+    Places(const UiPage& page, int all, int most = 5, int under = 0);
+    QRect rowAt(int i) const { return QRect(704 + i % Columns * (rowWide + 18), list.y() + i / Columns * step, rowWide, RowHigh); }
+    QRect plateLeft() const { return QRect(plate.x(), plate.y(), 200, plate.height()); }   // the arrows at the pocket's name
+    QRect plateRight() const { return plateLeft().translated(plate.width() - 200, 0); }
+
+    static constexpr int RowHigh = 80;
+    QRect tips = Tips, plate = Plate, box = Box;
+    int pockets = 0;               // the pockets are so much higher (Pockets)
+    QRect list;                    // the rows; where a finger pulls them
+    int rows, step = 92, rowWide = 552;
+    bool sign = false;             // on a phone, and there are more: the rows make room for UiScroll's column, `scroll`
+    QRect scroll;                  // the list and its bar or sign
+    QRect bar, barFelt;            // a computer's bar (on a phone only behind a question: the sign is in its place), and where it is taken hold of
+};
 
 // The window with its title, the player's name (it may have signs of its own) and money (none: no words)
-void Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money);
-QRect TipsAt(const RomArt& art, const QString& title);   // the prompts beside that title: further right after a long one
+void Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money, const QRect& window = Window);
+QRect TipsAt(const RomArt& art, const QString& title, const QRect& tips = Tips);   // the prompts beside that title: further right after a long one. tips: Places::tips
 // The pockets as the game has them on its Bag's left side, `open` standing open. materials: ours among them; empty: that
-// one, with nothing in it
-void Pockets(UiPainter& ui, const RomArt& art, bool rosa, BagPocket open, bool materials = false, bool empty = false);
-QRect PocketAt(BagPocket pocket);   // where a finger opens it; none lies over another
-constexpr QRect PlateLeft(Plate.x(), Plate.y(), 200, Plate.height()), PlateRight(Plate.x() + Plate.width() - 200, Plate.y(), 200, Plate.height());   // its arrows
+// one, with nothing in it. raised: Places::pockets
+void Pockets(UiPainter& ui, const RomArt& art, bool rosa, BagPocket open, int raised, bool materials = false, bool empty = false);
+QRect PocketAt(BagPocket pocket, int raised);   // where a finger opens it; none lies over another
 void MoneyPlate(UiPainter& ui, const QRect& r, const QString& money);   // the plate as the shop has it: "Money", and how much
 void Row(UiPainter& ui, const QRect& r, const BagRow& row, bool picked);
 // A type's sign with its word in the middle, 36 x 12: in the game's own, 32 wide, the long words touch the right end
@@ -96,11 +125,11 @@ constexpr int ArrowWide = 10;
 void Arrow(UiPainter& ui, QPoint line, QRgb colour);
 
 // The dimming, the white box and the answers over it. The page asks with its picked row bright: draw that
-// between Dim and Ask
-void Dim(UiPainter& ui);
-QRect SayAt(const RomArt& art, const BagAsk& ask);
-std::vector<QRect> AnswersAt(const BagAsk& ask);
-void Ask(UiPage& page, const RomArt& art, const BagAsk& ask);   // its pieces and what can be tapped
+// between Dim and Ask. raised: Frame::raised
+void Dim(UiPainter& ui, const QRect& window = Window);
+QRect SayAt(const RomArt& art, const BagAsk& ask, int raised = 0);
+std::vector<QRect> AnswersAt(const BagAsk& ask, int raised = 0);
+void Ask(UiPage& page, const RomArt& art, const BagAsk& ask, int raised = 0);   // its pieces and what can be tapped
 }
 
 #endif

@@ -15,9 +15,9 @@ constexpr QRgb MoreEdge = 0xFF000000, More = 0xFFC8C8C8;   // the sign that ther
 
 namespace
 {
-constexpr int Top = 154, High = 60, RowGap = 20, Ring = 4;    // Ring: the cursor's line, all round
+constexpr int High = 60, Lower = 84, RowGap = 20, Ring = 4;    // Lower: the list begins so much lower under them. Ring: the cursor's line, all round
 constexpr int WideOfFour = 272, WideOfFive = 224;              // of four and fewer, of more
-constexpr int TypeColumns = 4, TypesTop = 238, TypeStep = 80, TypeStepPhone = UiTargets::Least;
+constexpr int TypeColumns = 4, TypeStep = 80, TypeStepPhone = UiTargets::Least;
 
 void Draw(UiPainter& ui, const QRect& r, const FilterToggle& t, bool picked)
 {
@@ -37,6 +37,30 @@ void Draw(UiPainter& ui, const QRect& r, const FilterToggle& t, bool picked)
     if (t.opens && !t.on)
         ui.pixels(QPoint(r.x() + r.width() - 52, r.y() + 22), 2, {"....###....", "....#w#....", "#####w#####", ".#wwwwwww#.", "..#wwwww#..", "...#www#...", "....#w#....", ".....#....."},
                   {{'#', FilterColours::MoreEdge}, {'w', FilterColours::More}});
+}
+
+// As wide as the item's box under them: what is left is shared between them. Three and fewer stand as four do
+std::vector<QRect> TogglesAt(const std::vector<FilterToggle>& row, int top)
+{
+    const int count = int(row.size());
+    std::vector<int> wide;
+    for (const FilterToggle& t : row) wide.push_back(t.wide ? t.wide : count > 4 ? WideOfFive : WideOfFour);
+    const int left = Box.width() - std::accumulate(wide.begin(), wide.end(), 0);
+    std::vector<QRect> at;
+    int before = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const int gaps = count < 4 ? i * RowGap : qRound(i * left / qreal(2 * (count - 1))) * 2;   // (on the game's pixels, two of the grid's)
+        at.emplace_back(Box.x() + before + gaps, top, wide[i], High);
+        before += wide[i];
+    }
+    return at;
+}
+
+// The types stand where the list does
+QRect TypeAt(int i, const Places& at, bool phone)
+{
+    return QRect(Box.x() + i % TypeColumns * (WideOfFour + RowGap), at.list.y() + i / TypeColumns * (phone ? TypeStepPhone : TypeStep), WideOfFour, High);
 }
 
 void PaintOne(UiPage& page, const QRect& r, const FilterToggle& t, bool picked)
@@ -60,49 +84,23 @@ void FilterView::add(PictureKey& key) const
     for (const FilterToggle& t : row) t.add(key);
 }
 
-QRect FilterLook::RowAt(bool filters, int i) { return BagShapes::RowAt(i).translated(0, filters ? Lower : 0); }
-QRect FilterLook::ListAt(bool filters) { return filters ? QRect(List.x(), List.y() + Lower, List.width(), (RowsOf(true) - 1) * RowStep + BagShapes::RowAt(0).height()) : List; }
-QRect FilterLook::BarAt(bool filters) { const QRect list = ListAt(filters); return QRect(Bar.x(), list.y(), Bar.width(), list.height()); }
-QRect FilterLook::BarFeltAt(bool filters) { return BarAt(filters).adjusted(BarFelt.x() - Bar.x(), -10, BarFelt.x() + BarFelt.width() - Bar.x() - Bar.width(), 10); }
+BagShapes::Places FilterLook::PlacesOf(const UiPage& page, int all, bool filters) { return filters ? BagShapes::Places(page, all, 4, Lower) : BagShapes::Places(page, all); }
 
-// As wide as the item's box under them: what is left is shared between them. Three and fewer stand as four do
-std::vector<QRect> FilterLook::Places(const std::vector<FilterToggle>& row)
+void FilterLook::DrawRow(UiPainter& ui, const FilterView& v, const Places& at)
 {
-    const int count = int(row.size());
-    std::vector<int> wide;
-    for (const FilterToggle& t : row) wide.push_back(t.wide ? t.wide : count > 4 ? WideOfFive : WideOfFour);
-    const int left = Box.width() - std::accumulate(wide.begin(), wide.end(), 0);
-    std::vector<QRect> at;
-    int before = 0;
-    for (int i = 0; i < count; i++)
-    {
-        const int gaps = count < 4 ? i * RowGap : qRound(i * left / qreal(2 * (count - 1))) * 2;   // (on the game's pixels, two of the grid's)
-        at.emplace_back(Box.x() + before + gaps, Top, wide[i], High);
-        before += wide[i];
-    }
-    return at;
+    const std::vector<QRect> row = TogglesAt(v.row, at.top);
+    for (size_t i = 0; i < row.size(); i++) Draw(ui, row[i], v.row[i], int(i) == v.at);
 }
 
-QRect FilterLook::TypePlace(int i, bool phone)
+void FilterLook::Paint(UiPage& page, const FilterView& v, const Places& at)
 {
-    return QRect(Box.x() + i % TypeColumns * (WideOfFour + RowGap), TypesTop + i / TypeColumns * (phone ? TypeStepPhone : TypeStep), WideOfFour, High);
+    const std::vector<QRect> row = TogglesAt(v.row, at.top);
+    for (size_t i = 0; i < row.size(); i++) PaintOne(page, row[i], v.row[i], int(i) == v.at);
 }
 
-void FilterLook::DrawRow(UiPainter& ui, const FilterView& v)
+void FilterLook::PaintTypes(UiPage& page, const FilterView& v, const Places& at)
 {
-    const std::vector<QRect> at = Places(v.row);
-    for (size_t i = 0; i < at.size(); i++) Draw(ui, at[i], v.row[i], int(i) == v.at);
-}
-
-void FilterLook::Paint(UiPage& page, const FilterView& v)
-{
-    const std::vector<QRect> at = Places(v.row);
-    for (size_t i = 0; i < at.size(); i++) PaintOne(page, at[i], v.row[i], int(i) == v.at);
-}
-
-void FilterLook::PaintTypes(UiPage& page, const FilterView& v)
-{
-    const std::vector<QRect> at = Places(v.row);
-    for (size_t i = 0; i < at.size(); i++) PaintOne(page, at[i], v.row[i], false);   // (the cursor's line stays dimmed round the one it came from)
-    for (size_t i = 0; i < v.types.size(); i++) PaintOne(page, TypePlace(int(i), v.phone), v.types[i], int(i) == v.typeAt);
+    const std::vector<QRect> row = TogglesAt(v.row, at.top);
+    for (size_t i = 0; i < row.size(); i++) PaintOne(page, row[i], v.row[i], false);   // (the cursor's line stays dimmed round the one it came from)
+    for (size_t i = 0; i < v.types.size(); i++) PaintOne(page, TypeAt(int(i), at, v.phone), v.types[i], int(i) == v.typeAt);
 }

@@ -134,12 +134,22 @@ void UiPainter::picture(QPoint at, int scale, const QImage& img, const QRect& fr
     p.drawImage(QRect(at, piece.size() * scale), img, piece);
 }
 
-void UiPainter::icon(QPoint middle, int scale, const QImage& img, qreal opacity)
+namespace
+{
+// The part of a picture with something on it
+QRect DrawnOf(const QImage& img)
 {
     QRect drawn;
     for (int y = 0; y < img.height(); y++)
         for (int x = 0; x < img.width(); x++)
             if (qAlpha(img.pixel(x, y))) drawn |= QRect(x, y, 1, 1);
+    return drawn;
+}
+}
+
+void UiPainter::icon(QPoint middle, int scale, const QImage& img, qreal opacity)
+{
+    const QRect drawn = DrawnOf(img);
     if (drawn.isEmpty()) return;
     p.save();
     p.setOpacity(p.opacity() * opacity);
@@ -156,6 +166,12 @@ void UiPainter::photo(const QRect& r, const QImage& img, const QRectF& from)
     if (from.width() > shown.width()) p.drawImage(r, img.copy(from.toAlignedRect()).scaled(shown, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
     else p.drawImage(QRectF(r), img, from);
     p.restore();
+}
+
+void UiPainter::standing(QPoint foot, int scale, const QImage& img)
+{
+    const QRect drawn = DrawnOf(img);
+    if (!drawn.isEmpty()) picture(foot - QPoint(drawn.width() * scale / 2, drawn.height() * scale), scale, img, drawn);
 }
 
 void UiPainter::pixels(QPoint at, int scale, const std::vector<const char*>& rows, const std::vector<std::pair<char, QRgb>>& colours)
@@ -452,7 +468,8 @@ void UiPainter::plate(const QRect& r, const QString& word, bool arrows)
         for (int x = 0; x < img.width(); x++)
             if (img.pixel(x, y) == Face) img.setPixel(x, y, y >= First && y < First + int(std::size(UiColours::Plate)) ? UiColours::Plate[y - First] : y < First ? UiColours::Plate[0] : UiColours::Black);
     p.drawImage(r, img);
-    text(QRect(r.x() + 32 * dot, r.y() + 4 * dot, r.width() - 64 * dot, UiText::High({UiType::Capitals.face, dot})), word, UiInks::Plate, {UiType::Capitals.face, dot}, Centre);
+    // (the dialogue's letters, as the game has them on its Bag's bar: a capital six rows from the top)
+    text(QRect(r.x() + 32 * dot, r.y() + 4 * dot, r.width() - 64 * dot, UiText::High(UiType::Large)), word, UiInks::Plate, UiType::Large, Centre);
     if (!arrows) return;
     part(r.topLeft() + QPoint(12, 4) * dot, dot, "sign.left");
     part(QPoint(r.x() + r.width() - 25 * dot, r.y() + 4 * dot), dot, "sign.right");

@@ -29,8 +29,7 @@ struct TownMapView
     QStringList there;                    // what is there, short lines (more than fit: "+2" says so)
     QString shaking;                      // how to see its shaking grass' Pokemon; empty: nothing hidden
     enum class Wild { None, Some, NotYet } wild = Wild::None;   // NotYet: the player hasn't been there
-    struct Kind { QImage picture; };      // null: not seen yet
-    std::vector<Kind> kinds;              // the first TownMapLook::Kinds of them; `all` says there are more, as in the approved pictures
+    std::vector<QImage> kinds;            // the first TownMapLook::Kinds of them, null: not seen yet; `all` says there are more, as in the approved pictures
     int caught = 0, all = 0;
     QString youAre, been;                 // "You're on Route 19", "Been to 7 places"
     QString said;                         // on the bar: what is asked, or why something wasn't done
@@ -39,7 +38,15 @@ struct TownMapView
 namespace TownMapLook
 {
 constexpr int Kinds = 6;
-constexpr QRect MapAt(78, 156, 1024, 672);
+// On 1080 rows as approved. On a phone's low page (UiPage::high) all of the map still shows, a pixel of it 3 of ours, and
+// the legend stands beside it; the lens is as high as there is room
+struct Places
+{
+    explicit Places(int high);
+    bool low;
+    int up, down;                         // the head stands so much higher, what is at the foot too
+    QRect window, map, lens;
+};
 void Paint(UiPage& page, const RomArt& art, const TownMapView& v, const UiPrompts& tips);
 }
 

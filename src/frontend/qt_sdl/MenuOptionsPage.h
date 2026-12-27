@@ -13,6 +13,7 @@
 #include "MenuOptionsLook.h"
 #include "MenuScroll.h"
 #include "UiLook.h"
+#include "UiScroll.h"
 
 // the Options page's own names (only its files include this header; what the rest of the emulator
 // needs of it: MenuOptions.h)
@@ -58,7 +59,7 @@ public:
     bool read(const MenuReader& r) override;
 
     // (also after each change of the game's: a new question follows it; keep the place)
-    void opened() override { pendingSet = false; }
+    void opened() override { pendingSet = false; more.opened(); }
 
     // ---- the rows ------------------------------------------------------------------------------
     std::vector<Row> rows(int tab) const;
@@ -106,8 +107,9 @@ public:
     // volume bar is not a scroll)
     void press(MenuHost& h, QPointF at) override { targets.press(at); if (!pendingSet && sc.press(at, lastHits.body, lastHits.bar)) h.redraw(); }
     void drag(MenuHost& h, QPointF, QPointF to) override;
-    void lost(MenuHost&) override { targets.lost(); sc.letGo(); }
+    void lost(MenuHost& h) override { targets.lost(); sc.letGo(); h.redraw(); }
     void wheel(MenuHost& h, int steps) override { sc.wheel(steps); h.redraw(); }
+    bool scrollStick(MenuHost& h, float y) override;   // the new look, where there is more than shows
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
     bool key(MenuHost& h, int qtKey, const QString&) override;
@@ -125,6 +127,7 @@ private:
     QString name, message;
     int tab = TabGame, focus = 0;
     MenuScroll sc;   // the rows' scroll (rows)
+    UiScroll more;   // on a phone: the sign that they scroll
     const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read()), the answer for all of the page
     bool buttonsNew = false;        // the on-screen buttons have their new look: their row is Button look, else Stick look. Asked with `look`
     UiTargets targets;              // the new look's, as last painted

@@ -23,6 +23,7 @@
 #include "BagShapesTests.h"
 #include "MenuOptionsLook.h"
 #include "MenuPictures.h"
+#include "UiScroll.h"
 
 namespace
 {
@@ -71,13 +72,14 @@ Page controlsPage(bool phone = false)
 }
 const Page MorePage = {More, {action("debug_report", "DEBUG REPORT", "SAVE"), action("battle_log", "BATTLE LOG", "SAVE"), action("credits", "CREDITS", "OPEN")}};
 
-OptionsView view(const Page& page, int picked = 0, const QString& help = "Fast prints a whole box at once.")
+OptionsView view(const Page& page, int picked = 0, const QString& help = "Fast prints a whole box at once.", int high = PixelCanvas::High)
 {
     OptionsView v;
     v.tab = page.tab;
     v.all = int(page.rows.size());
-    v.top = std::max(0, picked - OptionsLook::Rows + 1);
-    for (int i = v.top; i < v.all && i < v.top + OptionsLook::Rows; i++) v.rows.push_back(page.rows[i]);
+    const int rows = OptionsLook::List(high).rows;
+    v.top = std::max(0, picked - rows + 1);
+    for (int i = v.top; i < v.all && i < v.top + rows; i++) v.rows.push_back(page.rows[i]);
     v.picked = picked - v.top;
     v.help = help;
     return v;
@@ -133,37 +135,67 @@ void taps()
                 const QRectF r = at.rect("options.row." + row.key);
                 check(at.at(QPointF(r.left() + r.width() / 5, r.center().y())) == "options.row." + row.key, where + "a row's name is the row's own: " + row.key.toStdString());
             }
+            for (const char* name : {"options.close", "options.back"}) check(at.rect("options.window").contains(at.rect(name)), where + name + " stands on the page");
             check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
             check(at.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
         }
 }
 
-void kept()
+// On a phone all is larger, on fewer rows: the rows whole, in order, over the foot; every word can be read
+void onPhones()
 {
-    for (const auto& [what, v] : pages())
-    {
-        MenuPictures::ClearThisThread();
-        paint(v);
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
-    }
+    const std::pair<const char*, std::function<OptionsView(int)>> tabs[] = {
+        {"game", [](int high) { return view(GamePage, 6, "Chosen when the game was started, kept for this save.", high); }},
+        {"sound", [](int high) { return view(SoundPage, 1, "The game's music.", high); }},
+        {"video", [](int high) { return view(videoPage(), 0, "OpenGL draws at a higher resolution and shows Duotone's effects.", high); }},
+        {"video, its end", [](int high) { return view(videoPage(), 11, "Rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects.", high); }},
+        {"video, no world effects", [](int high) { return view(videoPage(true, false), 11, "Rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects.", high); }},
+        {"video, no OpenGL", [](int high) { return view(videoPage(false), 2, "Cleaner edges (OpenGL).", high); }},
+        {"controls", [](int high) { return view(controlsPage(true), 7, "The D-pad, a stick where your thumb lands, or a stick that stays put.", high); }},
+        {"more", [](int high) { return view(MorePage, 0, "Saves what happened for a bug report.", high); }}};
+    for (const Phone& phone : phones())
+        for (const auto& [name, make] : tabs)
+        {
+            OptionsView v;
+            UiScroll more;
+            const auto draw = [&, &tab = make](QPainter& p, UiPage& page) {
+                v = tab(page.high());
+                const OptionsLook::List list(page.high());
+                OptionsLook::Paint(p, page, art(), v, prompts({}));
+                more.paint(page, list.at(v.all) | list.bar(), {qreal(v.all), qreal(list.rows), qreal(v.top)}, 0, true);
+            };
+            const OnPhone was = onPhone(phone, false, true, draw), now = onPhone(phone, false, false, draw);
+            const OptionsLook::List list(now.high);
+            const std::string where = std::string(phone.name) + ", " + name + ": ";
+            onThePhone(phone, now, where);
+            readable(phone, draw, where);
+            check(list.rows == (!phone.larger ? 7 : now.high < WideRows ? 5 : 6), where + std::to_string(list.rows) + " rows of the list");
+            check(more.state()["shown"].toBool() == (v.all > list.rows), where + "the sign that it scrolls");
+            for (const QString& target : namesOf(v))
+            {
+                const QRectF r = now.targets.rect(target);
+                check(!r.isEmpty() && phone.room.contains(r) && now.targets.at(r.center()) == target, where + target.toStdString());
+            }
+            qreal end = now.targets.rect("options.tab.game").bottom();
+            for (const OptionRow& row : v.rows)
+            {
+                const QRectF r = now.targets.rect("options.row." + row.key);
+                check(r.top() >= end && r.bottom() <= now.targets.rect("options.close").top(), where + row.key.toStdString() + " under the one before, over the foot");
+                end = r.bottom();
+                if (const QRectF old = was.targets.rect("options.row." + row.key); phone.larger && !old.isEmpty()) check(r.width() > old.width() * (now.high < WideRows ? 1.12 : 1), where + row.key.toStdString() + " is larger");
+            }
+            if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty()) check(now.picture.save(dir + "/options-" + QString(name).remove(',').replace(' ', '-') + "-" + QString(phone.name).remove(' ').remove(',') + ".png"), where + "its picture");
+        }
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
-struct Fact { const char* what; std::function<void(OptionsView&)> change; bool game = false; };   // game: only with the ROM's letters
-void differ(const OptionsView& v, const std::vector<Fact>& all, const std::string& where)
+void kept()
 {
-    const Drawn before = paint(v);
-    for (const Fact& f : all)
-    {
-        if (f.game && !art().whole()) continue;
-        OptionsView now = v;
-        f.change(now);
-        check(!changed(before.picture, paint(now).picture).isNull(), where + f.what);
-    }
+    for (const auto& one : pages())
+        piecesOf(one.first, [&] { paint(one.second); });
 }
+
+using Fact = FactOf<OptionsView>;
+void differ(const OptionsView& v, const std::vector<Fact>& facts, const std::string& where) { eachShows(v, facts, where, [](const OptionsView& v) { return paint(v).picture; }); }
 
 void facts()
 {
@@ -203,7 +235,9 @@ void moves()
     auto arrow = [](const OptionsView& v, int y) { return paint(v).picture.copy(1828, y, 32, 32); };
     if (art().whole())
         check(arrow(from, 152) != arrow(end, 152) && arrow(from, 768) != arrow(end, 768) && arrow(from, 768) != arrow(from, 152), "a list that scrolls shows which way there is more");
-    const QRect list = OptionsLook::ListOf(12) | OptionsLook::BarFelt();   // (the arrow over it comes when it leaves its start)
+    const OptionsLook::List seven(PixelCanvas::High);
+    check(seven.rows == 7 && seven.step == 96, "the approved page has seven rows");
+    const QRect list = seven.at(12) | seven.bar();   // (the arrow over it comes when it leaves its start)
     check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("options.row.vsync").y() < a.targets.rect("options.row.vsync").y() && !at.targets.rect("options.row.selection_colour").isEmpty(), "and its rows are felt where they are");
 }
@@ -229,6 +263,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    onPhones();
     kept();
     facts();
     moves();

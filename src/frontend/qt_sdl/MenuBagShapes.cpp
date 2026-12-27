@@ -31,12 +31,13 @@ constexpr QRect Counter(1372, 818, 508, 192), CounterUp(1780, 822, 96, 92), Coun
 // OK stands over what is under the number, clear of it
 QRect OkAt(const BagAsk& ask) { return ask.under.isEmpty() ? CounterOk : CounterOkHigh; }
 
-void DrawCounter(UiPainter& ui, const BagAsk& ask)
+void DrawCounter(UiPainter& ui, const BagAsk& ask, const QRect& at)
 {
     constexpr int Cut = 5;
-    const int rows = Counter.height() / Large;
-    auto row = [&](int y, int from, QRgb colour) { ui.fill(QRect(Counter.x() + from * Large, Counter.y() + y * Large, Counter.width() - from * Large, Large), colour); };
-    auto dot = [&](int x, int y, QRgb colour) { ui.fill(QRect(Counter.x() + x * Large, Counter.y() + y * Large, Large, Large), colour); };
+    const int rows = at.height() / Large;
+    const QRect ok = OkAt(ask).translated(at.topLeft() - Counter.topLeft());
+    auto row = [&](int y, int from, QRgb colour) { ui.fill(QRect(at.x() + from * Large, at.y() + y * Large, at.width() - from * Large, Large), colour); };
+    auto dot = [&](int x, int y, QRgb colour) { ui.fill(QRect(at.x() + x * Large, at.y() + y * Large, Large, Large), colour); };
     auto in = [&](int y, int cut) { return std::max({0, cut - y, cut - (rows - 1 - y)}); };
     for (int y = 0; y < rows; y++) row(y, in(y, Cut), PanelEdge);
     for (int y = 1; y + 1 < rows; y++) row(y, 1 + in(y - 1, Cut - 1), PanelLine);
@@ -45,12 +46,12 @@ void DrawCounter(UiPainter& ui, const BagAsk& ask)
     for (int y : {Cut, rows - 1 - Cut}) dot(1, y, PanelSoft);
     for (int y : {3, rows - 4}) dot(3, y, PanelDot);
     UiPainter four = ui.at(Large);
-    const QRect words(Counter.x() + 32, Counter.y() + (ask.under.isEmpty() ? 40 : 24), OkAt(ask).x() - Counter.x() - 40, UiText::High(UiType::Large));
+    const QRect words(at.x() + 32, at.y() + (ask.under.isEmpty() ? 40 : 24), ok.x() - at.x() - 40, UiText::High(UiType::Large));
     four.text(words, ask.count, Said, UiType::Large);
     if (!ask.under.isEmpty()) four.text(words.translated(0, 76).adjusted(0, 0, CounterOkHigh.width(), 0), ask.under, Said, UiType::Large);
-    four.part(Counter.topLeft() + QPoint(107, 4) * Large, Large, "sign.up");
-    four.part(Counter.topLeft() + QPoint(107, 26) * Large, Large, "sign.down");
-    four.pill(OkAt(ask), "OK", UiState::Plain);
+    four.part(at.topLeft() + QPoint(107, 4) * Large, Large, "sign.up");
+    four.part(at.topLeft() + QPoint(107, 26) * Large, Large, "sign.down");
+    four.pill(ok, "OK", UiState::Plain);
 }
 
 // ---- the pockets, as the game has them on its Bag's left side -------------------------------------
@@ -65,6 +66,7 @@ constexpr Side Sides[] = {   // from the back to the front
     {BagPocket::Tms, "bag.tms", {33, 34}, {30, 31}, {33, 34}, {30, 31}, {33, 34, 34, 38}},
     {BagPocket::Berries, "bag.berries", {68, 24}, {67, 26}, {68, 22}, {67, 25}, {68, 26, 36, 34}},
 };
+constexpr int GroupTop = 244, GroupHigh = 544;   // all of them, open and shut, his and hers
 constexpr QPoint CrateShut(484, 484), CrateOpen(484, 456);
 constexpr QRect CrateFelt(484, 484, 180, 160);
 
@@ -80,44 +82,92 @@ int SayWide(const BagAsk& ask)
 }
 }
 
-QRect BagShapes::TipsAt(const RomArt& art, const QString& title)
+BagShapes::Frame::Frame(const UiPage& page)
+{
+    const int less = PixelCanvas::High - page.high();
+    if (less <= 0) return;
+    low = true;
+    constexpr int Margin = 16;     // on so few rows the margins are smaller too, round the window and in it
+    window = QRect(Window.x(), Margin, Window.width(), page.high() - 2 * Margin);
+    lifted = Window.y() - Margin;
+    raised = less - 42;
+    for (QRect* r : {&message, &close, &back}) r->translate(0, -raised);
+    top = window.y() + 106;
+}
+
+BagShapes::Places::Places(const UiPage& page, int all, int most, int under) : Frame(page), rows(most)
+{
+    if (low)
+    {
+        constexpr int Gap = 8, NearestStep = RowHigh + 4;
+        tips.translate(0, -lifted);
+        plate.translate(0, -raised);
+        box.translate(0, 10 - raised);
+        pockets = GroupTop - top - (plate.y() - Gap - top - GroupHigh) / 2;
+        if (under > 0) under = std::max(under - 14, page.finger());   // (what stands there is felt by a finger too)
+        const int room = box.y() - Gap - top - under;
+        rows = std::clamp((room - RowHigh) / NearestStep + 1, 2, most);
+        step = std::min(step, (room - RowHigh) / (rows - 1) / 2 * 2);
+    }
+    const int first = top + under;
+    const int high = (rows - 1) * step + RowHigh;
+    scroll = QRect(Box.x(), first, Box.width(), high);
+    list = QRect(Box.x(), first, 1126, high);
+    if (!page.onPhone())
+    {
+        bar = QRect(1836, first, 12, high);
+        barFelt = bar.adjusted(-10, -10, 32, 10);
+    }
+    else if (all > rows)
+    {
+        sign = true;
+        list.setWidth(Box.width() - UiScroll::Wide);
+        rowWide = (list.width() - 24) / 2;
+        barFelt = QRect(list.x() + list.width(), first, UiScroll::Wide, high);
+        bar = QRect(barFelt.x() + (UiScroll::Wide - 12) / 2, first, 12, high);
+    }
+}
+
+QRect BagShapes::TipsAt(const RomArt& art, const QString& title, const QRect& tips)
 {
     constexpr int Gap = 20;
     const int after = (TitleLeft + UiText::Width(art, title, UiType::Note) + Gap + 1) / 2 * 2;   // (on the game's pixels, two of the grid's)
-    return Tips.adjusted(std::max(0, after - Tips.x()), 0, 0, 0);
+    return tips.adjusted(std::max(0, after - tips.x()), 0, 0, 0);
 }
 
-void BagShapes::Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money)
+void BagShapes::Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money, const QRect& window)
 {
     const UiInk ink = UiInks::OnDots(rosa);
-    ui.window(Window, UiGround::Dots(rosa), UiColours::DotsRim(rosa));
-    const QRect line(TitleLeft, 86, Window.x() + Window.width() - 36 - TitleLeft, 30);
+    ui.window(window, UiGround::Dots(rosa), UiColours::DotsRim(rosa));
+    const QRect line(TitleLeft, window.y() + 52, Window.x() + Window.width() - 36 - TitleLeft, 30);
     ui.text(line, title, ink, UiType::Note);
     const int wide = money.isEmpty() ? 0 : ui.text(line, money, UiInks::White, UiType::Note, UiPainter::Right) + 20;
     ui.text(line.adjusted(Tips.x() + Tips.width() - line.x(), 0, -wide, 0), UiLine{{name, ink, true}}, UiType::Note, UiPainter::Right);
-    ui.fill(QRect(78, 132, 1772, 2), TitleRule);
+    ui.fill(QRect(78, window.y() + 98, 1772, 2), TitleRule);
 }
 
-void BagShapes::Pockets(UiPainter& ui, const RomArt& art, bool rosa, BagPocket open, bool materials, bool empty)
+void BagShapes::Pockets(UiPainter& ui, const RomArt& art, bool rosa, BagPocket open, int raised, bool materials, bool empty)
 {
+    const QPoint up(0, -raised);
     using Crate = BagArt::Crate;
     const bool crate = open == BagPocket::Materials;
-    if (materials) ui.picture(crate ? CrateOpen : CrateShut, Large, BagArt::MaterialCrate(!crate ? Crate::Shut : empty ? Crate::Empty : Crate::Open, rosa));
+    if (materials) ui.picture((crate ? CrateOpen : CrateShut) + up, Large, BagArt::MaterialCrate(!crate ? Crate::Shut : empty ? Crate::Empty : Crate::Open, rosa));
     for (const Side& s : Sides)
     {
         const bool on = s.pocket == open;
         const QPoint at = rosa ? on ? s.rosaOpen : s.rosa : on ? s.nateOpen : s.nate;
         const QImage picture = art.part((std::string(s.part) + (on ? ".open" : "") + (rosa ? ".rosa" : ".nate")).c_str());
         const int cut = std::max(0, -at.x());
-        ui.picture(Group + QPoint(at.x() + cut, at.y()) * Large, Large, picture, QRect(cut, 0, picture.width() - cut, picture.height()));
+        ui.picture(Group + up + QPoint(at.x() + cut, at.y()) * Large, Large, picture, QRect(cut, 0, picture.width() - cut, picture.height()));
     }
 }
 
-QRect BagShapes::PocketAt(BagPocket pocket)
+QRect BagShapes::PocketAt(BagPocket pocket, int raised)
 {
+    const QPoint up(0, -raised);
     for (const Side& s : Sides)
-        if (s.pocket == pocket) return QRect(Group + s.felt.topLeft() * Large, s.felt.size() * Large);
-    return CrateFelt;
+        if (s.pocket == pocket) return QRect(Group + up + s.felt.topLeft() * Large, s.felt.size() * Large);
+    return CrateFelt.translated(up);
 }
 
 void BagShapes::MoneyPlate(UiPainter& ui, const QRect& r, const QString& money)
@@ -130,7 +180,7 @@ void BagShapes::MoneyPlate(UiPainter& ui, const QRect& r, const QString& money)
 
 void BagShapes::Row(UiPainter& ui, const QRect& r, const BagRow& row, bool picked)
 {
-    constexpr int Foot = 2, Ends = 18, Name = 166, Have = 418;   // Name: a TM's, behind its number; Have: what stands before a price ends there
+    constexpr int Foot = 2, Ends = 18, Name = 166, Have = 134, Mark = 56;   // Name: a TM's, behind its number. From the row's end: what stands before a price ends at Have, a mark begins at Mark
     const UiState state = picked ? UiState::Picked : UiState::Plain;
     const UiInk ink = UiInks::Item(state);
     ui.itemRow(r, state, row.icon);
@@ -138,7 +188,7 @@ void BagShapes::Row(UiPainter& ui, const QRect& r, const BagRow& row, bool picke
     int end = words.x() + words.width();
     if (row.mark != BagRow::Mark::None)
     {
-        const QRect mark(r.x() + 496, r.y() + 20, 40, 40);
+        const QRect mark(r.x() + r.width() - Mark, r.y() + 20, 40, 40);
         constexpr int Cut = 5;
         if (row.mark == BagRow::Mark::On)
         {
@@ -151,7 +201,7 @@ void BagShapes::Row(UiPainter& ui, const QRect& r, const BagRow& row, bool picke
     else if (!row.price.isEmpty())
     {
         ui.text(words, row.price, row.pay == BagRow::Pay::TooDear ? TooDear : row.pay == BagRow::Pay::NotSold ? NotSold : ink, UiType::Note, UiPainter::Right);
-        const QRect have(words.x(), words.y(), r.x() + Have - words.x(), words.height());
+        const QRect have(words.x(), words.y(), r.x() + r.width() - Have - words.x(), words.height());
         const int wide = row.tag == BagRow::Tag::New ? ui.text(have, "NEW", TagNew, UiType::Note, UiPainter::Right) : row.tag == BagRow::Tag::Today ? ui.text(have, "TODAY", TagToday, UiType::Note, UiPainter::Right)
                          : row.value.isEmpty() ? 0 : ui.text(have, row.value, ink, UiType::Note, UiPainter::Right);
         end = have.x() + have.width() - wide - (wide ? 12 : 0);
@@ -236,24 +286,24 @@ void BagShapes::Arrow(UiPainter& ui, QPoint line, QRgb colour)
     ui.pixels(line + QPoint(0, 8), 2, {"##...", ".##..", "..##.", "...##", "..##.", ".##..", "##..."}, {{'#', colour}});
 }
 
-void BagShapes::Dim(UiPainter& ui) { ui.fill(Window.adjusted(6, 6, -6, -6), Dimmed); }
+void BagShapes::Dim(UiPainter& ui, const QRect& window) { ui.fill(window.adjusted(6, 6, -6, -6), Dimmed); }
 
-QRect BagShapes::SayAt(const RomArt& art, const BagAsk& ask)
+QRect BagShapes::SayAt(const RomArt& art, const BagAsk& ask, int raised)
 {
     const int wide = SayWide(ask), high = 32 + SayLine * std::max(1, int(Lines(art, ask, wide).size()));
-    return QRect(Message.x(), FootOfSay - high, wide, high - 4);
+    return QRect(Message.x(), FootOfSay - raised - high, wide, high - 4);
 }
 
-std::vector<QRect> BagShapes::AnswersAt(const BagAsk& ask)
+std::vector<QRect> BagShapes::AnswersAt(const BagAsk& ask, int raised)
 {
     if (ask.kind == BagAsk::Kind::Count) return {};
-    return UiPainter::Stack(QPoint(1850, FootOfSay), int(ask.answers.size()), QSize(ask.kind == BagAsk::Kind::YesNo ? 240 : 432, 96));
+    return UiPainter::Stack(QPoint(1850, FootOfSay - raised), int(ask.answers.size()), QSize(ask.kind == BagAsk::Kind::YesNo ? 240 : 432, 96));
 }
 
-void BagShapes::Ask(UiPage& page, const RomArt& art, const BagAsk& ask)
+void BagShapes::Ask(UiPage& page, const RomArt& art, const BagAsk& ask, int raised)
 {
     if (!ask) return;
-    const QRect say = SayAt(art, ask);
+    const QRect say = SayAt(art, ask, raised);
     page.piece(say.adjusted(0, 0, 0, 4), PictureKey("bag.say") << ask.words << say.width(), [&](UiPainter& ui) {
         ui.message(say);
         const QStringList lines = Lines(art, ask, say.width());
@@ -263,14 +313,15 @@ void BagShapes::Ask(UiPage& page, const RomArt& art, const BagAsk& ask)
     page.touch(ask.name + ".say", say);
     if (ask.kind == BagAsk::Kind::Count)
     {
-        page.piece(Counter, PictureKey("bag.count") << ask.count << ask.under, [&](UiPainter& ui) { DrawCounter(ui, ask); });
-        page.touch(ask.name + ".panel", Counter);
-        page.touch(ask.name + ".plus", CounterUp);
-        page.touch(ask.name + ".minus", CounterDown);
-        page.touch(ask.name + ".ok", OkAt(ask));
+        const QRect counter = Counter.translated(0, -raised);
+        page.piece(counter, PictureKey("bag.count") << ask.count << ask.under, [&](UiPainter& ui) { DrawCounter(ui, ask, counter); });
+        page.touch(ask.name + ".panel", counter);
+        page.touch(ask.name + ".plus", CounterUp.translated(0, -raised));
+        page.touch(ask.name + ".minus", CounterDown.translated(0, -raised));
+        page.touch(ask.name + ".ok", OkAt(ask).translated(0, -raised));
         return;
     }
-    const std::vector<QRect> at = AnswersAt(ask);
+    const std::vector<QRect> at = AnswersAt(ask, raised);
     for (size_t i = 0; i < at.size(); i++)
     {
         const BagAsk::Answer& a = ask.answers[i];

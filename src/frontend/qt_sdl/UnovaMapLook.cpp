@@ -1,8 +1,10 @@
 #include "UnovaMapLook.h"
 
+#include <cmath>
+
 namespace UnovaMapColours
 {
-constexpr QRgb Nothing = 0xFF202028, Picked = 0xFFFF2040;
+constexpr QRgb Nothing = 0xFF202028, Picked = 0xFFFF2040, Line = 0xFFFB497D, Spot = 0xFFEB385A, SpotEdge = 0xFFA22038;
 // our dungeons' mark: the game's square for a place in a green of its own, in a dotted diamond; the Rift's tear
 constexpr QRgb Edge = 0xFF181818, Light = 0xFFB6FF7A, Green = 0xFF2FAE4A, Diamond = 0xFF8CF05A;
 constexpr QRgb Tear = 0xFFC88CFF, TearIn = 0xFF3A1060;
@@ -56,12 +58,19 @@ Stamp StampOf(const GameMapView::Mark& m, bool picked)
 }
 
 void DrawDungeon(UiPainter& ui, QPoint at, int scale) { ui.pixels(at + DungeonFrom * scale, scale, Dungeon, {{'a', Diamond}, {'b', Edge}, {'c', Light}, {'d', Green}}); }
+// A picked place that has no mark of the game's to turn red
+void DrawSpot(UiPainter& ui, QPoint at, int scale)
+{
+    for (int y = -4; y <= 4; y++)
+        for (int x = -4; x <= 4; x++)
+            if (const double from = std::hypot(x, y); from < 4.4) ui.fill(QRect(at + QPoint(x, y) * scale, QSize(scale, scale)), from < 3.4 ? Spot : SpotEdge);
+}
 void DrawRift(UiPainter& ui, QPoint at, int scale) { ui.pixels(at, scale, Rift, {{'t', Tear}, {'k', TearIn}}); }
 }
 
 void GameMapView::add(PictureKey& key) const
 {
-    key << map.cacheKey() << town.cacheKey() << shown.x() << shown.y() << shown.width() << shown.height() << picked << youThere << you.x() << you.y();
+    key << map.cacheKey() << town.cacheKey() << red << line.cacheKey() << shown.x() << shown.y() << shown.width() << shown.height() << picked << youThere << you.x() << you.y();
     for (const Mark& m : marks) key << m.at.x() << m.at.y() << m.kind << m.ours << m.fly << m.rift;
 }
 
@@ -74,6 +83,7 @@ void UnovaMapLook::Draw(UiPainter& ui, const RomArt& art, const QRect& at, const
     const int scale = at.width() / v.shown.width();
     auto on = [&](QPoint place) { return (place - v.shown.topLeft()) * scale; };
     own.picture(QPoint(), scale, v.map, v.shown);
+    if (v.red && !v.line.isNull()) own.picture(QPoint(), scale, v.line, v.shown);
     for (int i = 0; i < int(v.marks.size()); i++)
     {
         const GameMapView::Mark& m = v.marks[i];
@@ -81,7 +91,8 @@ void UnovaMapLook::Draw(UiPainter& ui, const RomArt& art, const QRect& at, const
         if (const Stamp s = StampOf(m, i == v.picked); s.part) own.part(on(m.at) + s.from * scale, scale, s.part);
         if (m.rift) DrawRift(own, on(m.at) + RiftFrom * scale, scale);
     }
-    const bool picked = v.picked >= 0 && v.picked < int(v.marks.size());
+    const bool any = v.picked >= 0 && v.picked < int(v.marks.size()), picked = any && !v.red;
+    if (any && v.red && (v.marks[v.picked].ours || (v.marks[v.picked].kind == UnovaMap::Route && v.line.isNull()))) DrawSpot(own, on(v.marks[v.picked].at), scale);
     if (picked)
     {
         const QPoint place = on(v.marks[v.picked].at);
@@ -93,6 +104,8 @@ void UnovaMapLook::Draw(UiPainter& ui, const RomArt& art, const QRect& at, const
     p.end();
     ui.picture(at.topLeft(), 1, img);
 }
+
+const QImage& UnovaMapLook::LineOf(UnovaMap& map, int place) { return map.lineOf(place, Line); }
 
 void UnovaMapLook::DrawSign(UiPainter& ui, QPoint middle, Sign sign, const GameMapView& v)
 {

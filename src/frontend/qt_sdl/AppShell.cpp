@@ -1078,6 +1078,14 @@ AppShell::AppShell()
         return moves.rom.readBytes(record, len, m) ? moves.rom.newMoves(m, fromLevel) : std::vector<int>{};
     };
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
+    affixScreens.controlHint = [this](int action) { return controlHint(action); };
+    affixScreens.learnable = [this](int species, int form, int level) {
+        MovesMon m;
+        m.species = species;
+        m.form = form;
+        m.level = level;
+        return moves.rom.learnable(m, 0, MovesPage::HitRows);
+    };
 }
 
 QJsonObject AppShell::controlState(NDS* nds)

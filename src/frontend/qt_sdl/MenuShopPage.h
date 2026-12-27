@@ -52,6 +52,7 @@ public:
     void press(MenuHost& host, QPointF at) override;
     void drag(MenuHost& host, QPointF, QPointF to) override;
     void wheel(MenuHost& host, int steps) override;
+    bool scrollStick(MenuHost& host, float y) override;   // the new look, where there is more than shows
     bool animating() override { return data.part != PartMenu && sc.moving(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override;
     void lost(MenuHost& host) override;
@@ -166,6 +167,7 @@ private:
     bool wantSell = false, selling = false, visited = false;
     int menuFocus = 0, tab = 0, focus = 0, gridCols = 6;
     MenuScroll sc;   // the grid's scroll (rows)
+    UiScroll more;   // on a phone: the sign that it scrolls
     bool sheet = false, padShown = false, flashBad = false;
     bool sure = false, yes = true;   // over the sheet, the new look's: YES or NO, and which is picked
     QStringList dealLines;           // after a deal in the new look: what the clerk has still to say, a page each. Only NEXT until then

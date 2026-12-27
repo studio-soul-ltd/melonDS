@@ -42,6 +42,7 @@ using GameBag::ItemFacts;
 struct PartyDb
 {
     const u8* rom = nullptr;
+    u32 romLen = 0;
     std::vector<std::array<u8, 13>> tmCompat;
     std::vector<std::vector<std::array<u16, 3>>> evolutions;   // per species: (method, param, target)
     std::vector<std::vector<u16>> text;                        // system text 178, as units (expand fills its codes)
@@ -80,8 +81,9 @@ public:
     // ---- touch (GUI thread) --------------------------------------------------------------------
     void press(MenuHost& h, QPointF at) override;
     void drag(MenuHost& h, QPointF from, QPointF to) override;
-    void wheel(MenuHost& h, int steps) override { if (modal == GivePick) { giveScroll.wheel(steps); h.redraw(); } }
-    bool animating() override { return modal == GivePick && giveScroll.moving(); }
+    void wheel(MenuHost& h, int steps) override;
+    bool scrollStick(MenuHost& h, float y) override;
+    bool animating() override { return (modal == GivePick && giveScroll.moving()) || (statsLook && evPage.up()); }
     void tick(MenuHost& h) override;
     void lost(MenuHost& h) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
@@ -127,6 +129,7 @@ private:
     struct Hits
     {
         QRectF close, panel, modalBox, giveArea, tier, usedOk;
+        QRectF giveBar;                      // the new look's, on a computer
         QRectF affixCard;                    // over what is under it: a touch on it is its own
         std::vector<QRectF> affixPlaces;     // ... each affix on it
         std::vector<std::pair<int, QRectF>> cards;
@@ -153,7 +156,9 @@ private:
     // onto: the card a finger went to from the card `name`
     struct Tap { QString name, onto; };
     static inline const QString Beside = "beside";
-    bool inLook() const { return look && !evPage.up(); }   // (the Stats page has today's look)
+    // (the Stats page is a screen of its own: each has its switch)
+    bool evScrolls() const { return statsLook && evPage.up() && evScroll.scrolls(); }
+    bool inLook() const { return evPage.up() ? statsLook != nullptr : look != nullptr; }
     std::vector<std::pair<QString, QRectF>> todaysTargets() const;
     Tap tappedToday(QPointF from, QPointF to) const;
     Tap tappedInLook(QPointF from, QPointF to);
@@ -162,6 +167,7 @@ private:
 
     // ---- the new look (MenuPartyLook.h) ---------------------------------------------------------
     void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    void paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
     PartyCard cardOf(int i) const;
     PartyView::Tier tierNow() const;
     PartyView::Held heldNow() const;
@@ -224,11 +230,15 @@ private:
 
     MenuHost* host = nullptr;
     const RomArt* look = nullptr;   // the new look's parts, or none: today's look
-    UiTargets targets;              // ... what can be tapped on it
+    const RomArt* statsLook = nullptr;   // ... the Stats page's
+    UiTargets targets;              // what can be tapped on either
     Data data;
     CurrencyPick currency;
     CandyPick candy;
     ExpPick expCandy;
+    PageScroll evScroll;                       // ... on a phone in the new look: how far down it is, and the sign for that
+    UiScroll evMore;
+    QRectF evView;                             // what scrolls, as last painted
     EvPage evPage;                             // the picked Pokemon's Stats page, over the cards while it is up
     MonUse* monUse = nullptr;                  // the pick's item in mode PickMonUse: one of the three above; else none
     // A pick carried out here (a Give, a MonUse): open, sent to the game, done (its line or
@@ -244,6 +254,7 @@ private:
     std::vector<int> tmMoves;
     int cursor = 0, actionFocus = 0, moving = -1, sharing = -1, giveFocus = 0, askItem = 0;
     mutable MenuScroll giveScroll;   // the Give list's scroll (rows; moved by the const paint)
+    UiScroll giveMore;               // on a phone: the sign that it scrolls
     int flyFrom = -1;   // Fly: the Pokemon using it while our Town Map is open over this screen
     QString flyTo;      // ... and the place last sent to the game (state "fly_to")
     Zone zone = Cards;

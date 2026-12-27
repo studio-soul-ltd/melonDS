@@ -66,6 +66,8 @@ public:
     void icon(QPoint middle, int scale, const QImage& img, qreal opacity = 1);
     // a picture that isn't pixel art (our logo, the 3D behind a page), smooth; from: a piece of it, in its own pixels
     void photo(const QRect& r, const QImage& img, const QRectF& from);
+    // ... with its feet on `foot`, the drawn part's middle over it (a Pokemon's picture)
+    void standing(QPoint foot, int scale, const QImage& img);
     // pixel art of ours: rows of characters, each a colour or nothing
     void pixels(QPoint at, int scale, const std::vector<const char*>& rows, const std::vector<std::pair<char, QRgb>>& colours);
 
