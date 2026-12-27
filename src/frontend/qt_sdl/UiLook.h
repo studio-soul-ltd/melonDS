@@ -35,7 +35,7 @@
 namespace UiLook
 {
 // The screens that have the new look; a screen's branch adds its own, and its name in UiLook.cpp
-enum class Screen { XMenu, Bag, Count };
+enum class Screen { XMenu, Bag, Credits, Count };
 
 // The game's file, whenever a window loads one (it is only noted)
 void SetGame(const QString& romFile);

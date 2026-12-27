@@ -219,6 +219,7 @@ void approved(const QString& art, const RomArt& rom)
         {"card of a save", "groupC/saves-nate", QRect(78, 154, 652, 116), [](UiPainter& ui, const QRect& r) { ui.card(r, 42, UiState::Plain); }, {{0, 0, 22, 116}, {620, 0, 32, 116}}, 396},
         {"scroll bar, long handle", "groupC/setup-more", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
         {"scroll bar, long handle, down", "groupC/setup-more-down", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 3, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
+        {"scroll bar, bare", "groupC/credits2-licences", QRect(1852, 156, 16, 768), [](UiPainter& ui, const QRect& r) { ui.at(4).scrollBar(r, 0, 14, 192, UiColours::ScrollTeal); }, {{0, 0, 16, 768}}, 5696},
         // (not their words: the mock-up has them half a pixel of the game's too high. The game: 8 rows from the top. Nor
         // the right end: the mock-up's is a column of the game's short)
         {"pill at 4, picked", "groupA/bag-confirm", yes, [](UiPainter& ui, const QRect& r) { ui.at(4).pill(r, "Y", UiState::Picked, UiPainter::Left); }, {{0, 0, 30, 96}, {160, 0, 48, 96}}, 992},

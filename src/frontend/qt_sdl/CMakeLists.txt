@@ -258,6 +258,8 @@ set(SOURCES_QT_SDL
 
     LANDialog.cpp
     NetplayDialog.cpp
+    MenuCreditsLook.cpp
+    MenuCreditsPage.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
@@ -703,6 +705,11 @@ if (NOT ANDROID)
     endforeach()
     target_compile_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread)
+    # the Credits page in the new look (tests/MenuCreditsLookTests.cpp; Duotone: make emulator-look-test)
+    add_executable(duotone-creditslook-tests EXCLUDE_FROM_ALL tests/MenuCreditsLookTests.cpp MenuCreditsLook.cpp UiPage.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-creditslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-creditslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),
