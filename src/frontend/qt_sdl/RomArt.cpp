@@ -86,14 +86,16 @@ RomArt::Letter OurLetter(int face, char32_t c, DuoGlyph& out)
     return found->second.how;
 }
 
+QRgb ToneOf(const RomArt::Tones& tones, const char* role, QRgb own)
+{
+    for (const auto& [name, colour] : tones) if (!strcmp(name, role)) return colour;
+    return own;
+}
+
 // The game's button as its approved picture has it: a frame of three lines round its face, the corners cut
 QImage OurPill(QSize size, const RomArt::Tones& tones)
 {
-    auto tone = [&](const char* role, QRgb own) {
-        for (const auto& [name, colour] : tones) if (!strcmp(name, role)) return colour;
-        return own;
-    };
-    const QRgb edge = tone("edge", 0xFF202028), rim = tone("rim", 0xFF9A9AAA), face = tone("face", 0xFF383851);
+    const QRgb edge = ToneOf(tones, "edge", 0xFF202028), rim = ToneOf(tones, "rim", 0xFF9A9AAA), face = ToneOf(tones, "face", 0xFF383851);
     QImage img(size, QImage::Format_ARGB32);
     img.fill(0);
     const int cut = std::clamp(size.height() / 2 - 2, 0, 6);
@@ -106,6 +108,18 @@ QImage OurPill(QSize size, const RomArt::Tones& tones)
             img.setPixel(x, y, deep == 1 ? rim : deep <= 2 ? edge : face);
         }
     }
+    return img;
+}
+
+// There is more this way: a triangle of 8 x 4 with its edge, in the middle of 8 x 8
+QImage OurArrow(bool down, const RomArt::Tones& tones)
+{
+    const QRgb edge = ToneOf(tones, "edge", 0xFF202028), face = ToneOf(tones, "face", 0xFFF8F8F8);
+    QImage img(8, 8, QImage::Format_ARGB32);
+    img.fill(0);
+    for (int row = 0; row < 4; row++)   // (from its broad end to its tip)
+        for (int x = row; x < 8 - row; x++)
+            img.setPixel(x, down ? 2 + row : 5 - row, row == 0 || x == row || x == 7 - row ? edge : face);
     return img;
 }
 
@@ -154,6 +168,7 @@ QImage RomArt::part(const char* name, QSize size, const Tones& tones) const
     {
         if (!strcmp(name, "pill")) return OurPill(size == QSize() ? QSize(22, 24) : size, tones);
         if (!strncmp(name, "badge.", 6) && name[6] >= '0' && name[6] <= '7') return OurBadge(name[6] - '0');
+        if (!strcmp(name, "more.up") || !strcmp(name, "more.down")) return OurArrow(!strcmp(name, "more.down"), tones);
         Mistake(QString("there is no \"%1\" of ours").arg(name));
         return Plate(size);
     }
