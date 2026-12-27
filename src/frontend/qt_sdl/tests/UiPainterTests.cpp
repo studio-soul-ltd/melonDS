@@ -543,6 +543,7 @@ void letters(const RomArt& art)
     const QStringList cut = UiText::Wrap(art, "Wwwwwwwwwwwwwwwwwwwwwww", 100, UiType::Body);
     check(cut.size() > 1 && cut.join("") == "Wwwwwwwwwwwwwwwwwwwwwww", "a word too wide is cut");
     check(UiText::Wrap(art, "A\n\nB", wide, UiType::Body) == QStringList({"A", "", "B"}), "its own line ends stay");
+    check(UiText::Wrap(art, "", wide, UiType::Body).isEmpty(), "no words take no line");
     check(!UiText::Wrap(art, QString::fromUtf8("\xF0\x9F\x98\x80\xF0\x9F\x98\x80"), 1, UiType::Body).isEmpty(), "no room at all ends too");
 
     const UiInk one = {0xFF112233, 0xFF445566}, other = {0xFFAA0000, 0xFF00BB00};
