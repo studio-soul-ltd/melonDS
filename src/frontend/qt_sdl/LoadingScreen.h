@@ -61,7 +61,7 @@ public:
 private:
     friend class LoadingFade;
     void paintFade(QPainter& p, int winW, int winH);   // the same cover at falling opacity (0.7 s, eased)
-    void paintCover(QPainter& p, int winW, int winH);
+    void paintCover(QPainter& p, int winW, int winH);   // LoadingScreenPaint.cpp
     AppShellHost& host;
     bool isUp = false;
     int frameCount = 0, onMapFrames = 0;

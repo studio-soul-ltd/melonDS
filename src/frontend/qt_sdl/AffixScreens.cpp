@@ -921,7 +921,7 @@ QJsonObject AffixScreens::state() const
         for (int id : m.prefixes) names.append(affixName(m, id));
         for (int id : m.suffixes) names.append(affixName(m, id));
         j["affixes"] = names;
-        const AffixStats with = AffixStats::Of(m.record);
+        const AffixStats with = AffixStats::Of(m.record, affixesOn);
         j["stats"] = with.shownJson();   // (tests: the Stats tab's numbers and the affix's line under each)
         j["stat_lines"] = with.linesJson();
         j["name"] = fullName(m);
@@ -1243,7 +1243,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     {
         int evTotal = 0;
         const int inc = m.nature / 5, dec = m.nature % 5;
-        const AffixStats with = AffixStats::Of(m.record);   // (the battle's numbers)
+        const AffixStats with = AffixStats::Of(m.record, affixesOn);   // (the battle's numbers)
         for (int k : ShowOrder)
         {
             evTotal += m.evs[k];
