@@ -12,14 +12,15 @@
 
     The ROM's file is read once, by the thread that first paints a screen that is on (some milliseconds),
     into memory of our own: the running cart isn't touched (no CartLease). A file that is gone, half
-    written or another game's gives today's look and one line in the log; it is tried again when a game is
-    next loaded. Once every part was read, that one set is the whole program's for good, whatever any
+    written or another game's gives today's look and one line in the log, unless another window's game can
+    be used; it is tried again when a game is next loaded. Once every part was read, that one set is the whole program's for good, whatever any
     window loads later: a whole set is always the same pictures. (So a foreign ROM loaded after Duotone in
     the same run is given them too. Only Duotone's own screens ask.)
 
     A screen is on for players when Released names it. Developers have a switch (not in a player build):
-        IRON_UI_LOOK=xmenu,bag:phone,-party   changes Released: on; on with a phone's layout; today's look
+        IRON_UI_LOOK=xmenu,bag:phone,-bag     changes Released: on; on with a phone's layout; today's look
         control ui_look {"on": [...]}         exactly these are on, while running (without "on": how it is)
+    (-bag: today's look on a computer; -bag:phone: with a phone's layout.)
     A name that isn't in the list of screens is refused with a message, and nothing changes.
 */
 #ifndef UILOOK_H
