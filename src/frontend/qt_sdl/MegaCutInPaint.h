@@ -20,6 +20,7 @@ namespace MegaCutInPaint
 struct Trainer { QRgb colour; QPointF eyes, hand; double ball; };
 
 constexpr double Seconds = 1.52;   // from the first line to the last
+constexpr double OpenSeconds = 0.28;   // the band is open
 
 // The cut-in `t` seconds after it began, over the game's picture at `screen`
 void Draw(QPainter& p, const QRectF& screen, const Trainer& trainer, const QImage& picture, double t);

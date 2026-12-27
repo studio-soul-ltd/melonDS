@@ -30,10 +30,11 @@ public:
     explicit MegaCutIn(AppShellHost& host) : host(host) {}
     const char* name() const override { return "mega_cut_in"; }
     void frame(const AppFrame& f) override;
-    bool visible() const override { return shown; }
-    bool hidesControls(const AppView&) const override { return shown; }
+    bool visible() const override { return shown || scene; }
+    bool covers() const override { return scene; }   // the Pokemon alone on the screen: no HP boxes, message or buttons
+    bool hidesControls(const AppView&) const override { return visible(); }
     void paint(QPainter& p, const AppView& v) override;
-    // control port state.mega_cut_in: known (this battle has the scene), shown, frame, scenes (how many were drawn)
+    // control port state.mega_cut_in: known (this battle has the scene), shown, scene, frame, scenes (how many were drawn)
     QJsonObject state() const override;
 
     // A trainer with a VS picture: its tiles and its palette in that archive, and how it is shown
@@ -44,7 +45,8 @@ private:
     MailboxWatch watch;
     const Trainer* trainer = nullptr;
     QImage picture;
-    bool shown = false;
+    bool shown = false;   // the band is drawn
+    bool scene = false;   // the battle's boxes are away: from when the band has covered them until the camera is back
     int now = 0, scenes = 0;
 };
 

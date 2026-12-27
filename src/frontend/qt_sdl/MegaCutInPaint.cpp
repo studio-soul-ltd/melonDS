@@ -16,7 +16,7 @@ namespace
 constexpr double Pi = 3.14159265358979;
 
 constexpr double BandTilt = 0.12, BladeTilt = -0.07;   // radians
-constexpr double OpenEnd = 0.28, ShutFrom = 1.22, ShutEnd = 1.52;
+constexpr double ShutFrom = 1.22, ShutEnd = 1.52;
 constexpr double WideFrom = 0.46, WideEnd = 0.68;      // from the eyes to the whole of them
 constexpr double StoneFrom = 0.62, StoneFull = 0.84, StoneFlash = 0.86;
 constexpr double Reach = 1.4;                          // further than any screen's edge, sideways
@@ -33,7 +33,7 @@ QColor Dark(QRgb c, double k) { const QColor q(c); return QColor::fromRgbF(q.red
 struct Band
 {
     double in, out, open;
-    explicit Band(double t) : in(RushIn(0, OpenEnd, t)), out(RushOut(ShutFrom, ShutEnd, t)), open(in * (1 + 0.05 * t) * (1 - out)) {}
+    explicit Band(double t) : in(RushIn(0, MegaCutInPaint::OpenSeconds, t)), out(RushOut(ShutFrom, ShutEnd, t)), open(in * (1 + 0.05 * t) * (1 - out)) {}
     double top(double x) const { return 0.31 * open + (0.035 * Ridge(x * 0.9 + 0.2) + 0.02 * (Fract(x * 1.7) >= 0.5)) * (1 - out); }
     double bottom(double x) const { return -0.29 * open - (0.045 * Ridge(x * 0.7 + 0.6) + 0.02 * (Fract(x * 1.3 + 0.3) >= 0.6)) * (1 - out); }
     static double Ridge(double x) { return std::abs(Fract(x) - 0.5) * 2; }

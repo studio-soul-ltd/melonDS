@@ -18,6 +18,7 @@ namespace
 {
 constexpr double FramesPerSecond = 60;
 const int Frames = int(std::ceil(MegaCutInPaint::Seconds * FramesPerSecond));
+const int BandOpen = int(std::ceil(MegaCutInPaint::OpenSeconds * FramesPerSecond));
 
 // The game's pictures from before a battle with a leader: an archive of tiles and palettes.
 const char* const VsPictures = "a/2/6/7";
@@ -57,8 +58,8 @@ QImage VsPicture(melonDS::NDS* nds, const MegaCutIn::Trainer& who)
 
 void MegaCutIn::frame(const AppFrame& f)
 {
-    const bool was = shown;
-    shown = false;
+    const bool was = visible();
+    shown = scene = false;
     if (!f.game.battleLoaded)   // the game's side comes with each battle
     {
         watch = {};
@@ -79,14 +80,11 @@ void MegaCutIn::frame(const AppFrame& f)
             scenes++;
         }
     }
-    if (!watch.box || picture.isNull() || Rd8(f.nds, watch.box + Mega::OffPart) != Mega::MegaCutIn)
-    {
-        if (was) host.redraw();
-        return;
-    }
-    shown = true;
-    now = int(Rd32(f.nds, watch.box + Mega::OffFrame));
-    host.redraw();
+    const int part = watch.box ? Rd8(f.nds, watch.box + Mega::OffPart) : 0;
+    now = watch.box ? int(Rd32(f.nds, watch.box + Mega::OffFrame)) : 0;
+    shown = part == Mega::MegaCutIn && !picture.isNull();
+    scene = part != 0 && (part != Mega::MegaCutIn || (shown && now >= BandOpen));
+    if (visible() || was) host.redraw();
 }
 
 void MegaCutIn::paint(QPainter& p, const AppView& v)
@@ -97,5 +95,5 @@ void MegaCutIn::paint(QPainter& p, const AppView& v)
 
 QJsonObject MegaCutIn::state() const
 {
-    return {{"known", watch.box != 0}, {"shown", shown}, {"frame", now}, {"scenes", scenes}};
+    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}};
 }
