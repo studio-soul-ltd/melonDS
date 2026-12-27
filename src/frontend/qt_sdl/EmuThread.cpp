@@ -215,6 +215,7 @@ void EmuThread::run()
                 fin.playerState = mc.playerState;
                 const bool stick = emuInstance->ironStickValid;
                 const bool taken = emuInstance->appShell.takeStick(stick ? emuInstance->ironStickX : 0, stick ? emuInstance->ironStickY : 0);
+                emuInstance->ironScrollTaken = emuInstance->appShell.takeScrollStick(emuInstance->ironScroll);
                 fin.stickValid = stick && !taken;
                 fin.sx = emuInstance->ironStickX;
                 fin.sy = emuInstance->ironStickY;

@@ -11,7 +11,12 @@
               it (the grid is as much bigger than the design)
       soft    anything between (Playwright's choice, 2026-12-27: nothing is cut off and the window is full):
               drawn at the next whole number, made smaller once, smoothly. A phone with 1080 rows, whose
-              clear area has some 1045 (s = 0.97), is one of those
+              clear area has 980 to 1045 (s = 0.90 to 0.97), is one of those
+
+    A phone's glass is small, and most are wider than 16:9: a page that can be laid out on fewer rows says how few
+    (`low`), and there the grid's 1920 fill the width, or as much of it as leaves those rows. All on it is larger
+    and it has from `low` to 1080 rows, a multiple of LowStep. Always soft: a sharp grid would take the gain back.
+    Where it would grow by less than LowGain (a 16:9 phone) the page is what it is without a `low`
 
     paint() draws a piece of the grid through a kept picture (MenuPictures.h), so a repaint that changes
     nothing in it is one copy, and the smoothing is done once. The picture goes by itself a moment after
@@ -52,19 +57,22 @@ public:
 class PixelCanvas
 {
 public:
-    static constexpr qreal SharpRoom = 0.12;
+    static constexpr qreal SharpRoom = 0.12, LowGain = 0.05;
+    static constexpr int LowStep = 4;                // (the look is drawn in steps of 2 and 4)
     static constexpr int Wide = 1920, High = 1080;   // the design's
     // What the pieces of one paint may cover together, in whole screens of the design, and how many they
     // may be: more doesn't stay kept beside each other (MenuPictures::MaxBytes, MaxKept) at 4K or on a
     // phone with 1440 rows, and is drawn anew at every paint. A screen's test counts its own
+    // against this (a low page has a smaller screen: 1920 x its rows)
     static constexpr qreal MostCovered = 1.5;
     static constexpr int MostPieces = 40;
 
     // room: where the screen may draw, in window units (the whole window; a phone's clear area);
-    // density: screen pixels per window unit (PanelStyle::DeviceScale of the painter)
-    PixelCanvas(const QRectF& room, qreal density);
+    // density: screen pixels per window unit (PanelStyle::DeviceScale of the painter);
+    // low: the fewest rows the page can be laid out on. The design's own: the whole design always fits
+    PixelCanvas(const QRectF& room, qreal density, int low = High);
 
-    QSize size() const { return grid; }      // never less than the design's; one side or both may be more
+    QSize size() const { return grid; }      // never less than Wide x low; one side or both may be more
     bool soft() const { return pixel != drawn; }
 
     // A grid rectangle in window units (tap areas, what the camera makes room for)

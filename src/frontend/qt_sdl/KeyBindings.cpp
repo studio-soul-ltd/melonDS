@@ -483,6 +483,22 @@ int AsPlayed(int code, const PadLayout& layout) { return layout.pad == PadLayout
 
 // --- the bindings -------------------------------------------------------------------------------
 
+bool HasOwnStick(const Codes& pad, int action)
+{
+    // (a controller SDL doesn't know has the default without ByLayout: AsRead)
+    return IsDirection(action) && HasAxis(pad[action]) && (pad[action] & 0x0FF00000) == (Table[action].pad & 0x0FF00000);
+}
+
+bool StickGiven(const Codes& pad, int axis, int own, bool negative)
+{
+    for (int i = 0; i < Actions; i++)
+    {
+        if (HasOwnStick(pad, i) || !HasAxis(pad[i])) continue;
+        if ((pad[i] >> 24 & 0xF) == ((pad[i] & ByLayout) ? axis : own) && (pad[i] >> 20 & 0xF) == (negative ? 1 : 0)) return true;
+    }
+    return false;
+}
+
 Bindings Bindings::Defaults()
 {
     Bindings b;

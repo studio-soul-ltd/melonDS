@@ -6,6 +6,9 @@
     or higher than that (PixelCanvas.h); a piece keeps to the place its screen says (UiPlace), so no screen
     works anything out for a window's shape.
 
+    On a phone a page may be larger, on fewer rows (`low`): it asks high() how many it has and lays itself out
+    on those. What it can't do without never gets smaller for it; a list shows fewer rows.
+
         UiPage page(p, room, art, rosa, targets, keep);
         page.back(UiColours::Shade);
         page.piece(List, PictureKey("bag.list") << first << names, [&](UiPainter& ui) { ... });
@@ -30,6 +33,7 @@
 #include "PixelCanvas.h"
 #include "RomArt.h"
 #include "UiPainter.h"
+#include "UiRoom.h"
 
 // What can be tapped or clicked on a screen, as it was last painted; window units. The screen keeps
 // it, under the lock its paint and its input share
@@ -37,7 +41,7 @@ class UiTargets
 {
 public:
     // A finger needs 44 pixels of a 576 high window: a smaller target is felt that far around it
-    static constexpr int Least = 84;   // grid pixels (1080 high)
+    static constexpr int Least = 84;   // grid pixels, on a page 1080 high (UiPage::finger: on this one)
 
     // What is under a finger at `at`: the target it is in, else the nearest it is near enough to; one that
     // lies in another (a list's button) goes before that, for as far as it is felt. Empty: none
@@ -67,7 +71,8 @@ private:
     qreal least = 0;   // Least in window units
 };
 
-// Where a piece stays when the window is wider or higher than the design
+// Where a piece stays when the window is wider or higher than the design. On a page of fewer rows a piece at the
+// Foot keeps its distance to the foot; the others count from the top, on high() rows
 struct UiPlace
 {
     enum Across { Left, Middle, Right } across = Middle;
@@ -80,17 +85,24 @@ public:
     static constexpr UiPlace Left{UiPlace::Left, UiPlace::Centre}, Middle{UiPlace::Middle, UiPlace::Centre}, Right{UiPlace::Right, UiPlace::Centre},
                              Top{UiPlace::Middle, UiPlace::Top}, Foot{UiPlace::Middle, UiPlace::Foot};   // (a corner: {UiPlace::Right, UiPlace::Foot})
 
-    // room: where the screen may draw (the window; a phone's clear area), in the painter's units.
+    // room: where the screen may draw, and on how few rows (UiRoom.h; a menu page: c.room(UiPage::Low)); it asks high() then.
     // targets, keep: emptied and filled by touch() when this paint is the window's own. A screen is painted for
     // videos, screenshots and tests too, at other sizes: `keep` is what the screen's paint() was told
     // (MenuScreen's keep, AppView::keeps()), and without it the targets stay the window's (the page has its own then,
-    // for ui_audit)
-    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets& targets, bool keep) : UiPage(p, room, art, rosa, keep ? &targets : nullptr, true) {}
+    // for ui_audit).
+    UiPage(QPainter& p, const UiRoom& room, const RomArt& art, bool rosa, UiTargets& targets, bool keep) : UiPage(p, room, art, rosa, keep ? &targets : nullptr, true) {}
     // A picture nobody taps
-    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa) : UiPage(p, room, art, rosa, nullptr, false) {}
+    UiPage(QPainter& p, const UiRoom& room, const RomArt& art, bool rosa) : UiPage(p, room, art, rosa, nullptr, false) {}
     ~UiPage();   // (the tests' ui_audit hears of the targets)
     UiPage(const UiPage&) = delete;
     UiPage& operator=(const UiPage&) = delete;
+
+    static constexpr int Low = 840;   // a room's `low`, for a page that fills the width: the widest phones' rows
+    // The rows to lay the page out on: the design's 1080, on a phone from `low` up
+    int high() const;
+    bool onPhone() const { return room.phone; }
+    // What a finger needs on this page, in its pixels: the same on the glass, so fewer where all is larger
+    int finger() const;
 
     // The whole grid in the design's coordinates: it starts left of 0 on a wide window
     QRect all() const;
@@ -101,14 +113,16 @@ public:
     // shift: moved by so many grid pixels (a page sliding in); at rest it is 0, and only then sharp for sure
     void piece(const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw, UiPlace place = Middle, QPointF shift = {});
     void touch(const QString& name, const QRect& r, UiPlace place = Middle, QPointF shift = {});
+    // Something in `r` moves by itself: only that is painted again meanwhile (MovingParts.h). It is drawn as a piece, with a shift
+    void moves(const QRect& r, UiPlace place = Middle);
     QRectF toWindow(const QRect& r, UiPlace place = Middle) const;
     qreal unit() const;             // window units per grid pixel
 
 private:
-    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped);
+    UiPage(QPainter& p, const UiRoom& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped);
     QPoint move(UiPlace place) const;   // from the design's coordinates to the grid's
     QPainter& p;
-    const QRectF room;
+    const UiRoom room;
     const RomArt& art;
     const bool rosa, tapped;
     UiTargets own;         // this paint's, when they aren't the window's

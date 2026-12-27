@@ -23,6 +23,7 @@
 #include <QString>
 #include <vector>
 
+#include "duo_engine.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -38,12 +39,18 @@ struct MovesMon
     int slot = 0, species = 0, form = 0, level = 0;
     QString name;
     MoveKnown known[4];
+    int taught = 0;                     // the move Mew taught it, known now or not (0 none)
     bool knows(int move) const { for (const MoveKnown& k : known) if (k.move == move) return true; return false; }
 };
 
-// one "Can learn" row (duo_learnable): the move, the level (-1 = asked for, not in its list; 0 = on
-// evolving), the earlier evolution it comes from (0 its own)
-struct MoveRow { int move = 0, level = 0, from = 0; };
+// one "Can learn" row (duo_learnable): the move, the level (0 = on evolving), the earlier evolution
+// it comes from (0 its own)
+struct MoveRow
+{
+    // levels of rows that are not in its list
+    static constexpr int Asked = -1, ByMew = -2;   // asked for; "Taught by Mew" gave it
+    int move = 0, level = 0, from = 0;
+};
 
 class MovesRom
 {
@@ -63,7 +70,8 @@ public:
     // a record held outside main RAM (a stored Pokemon's 136 bytes, or a party record's 220); false
     // as readMon. Only the Pokemon's own fields are set: who holds it is the caller's.
     bool readBytes(const melonDS::u8* bytes, size_t len, MovesMon& m) const;
-    // "Can learn" for `m`, newest first, at most `max` rows; `pick` (a move, 0 none) goes first
+    // "Can learn" for `m`, newest first, at most `max` rows; before them the move asked for (`pick`,
+    // 0 none), then the one Mew taught it: known or not, so it can always be put back
     std::vector<MoveRow> learnable(const MovesMon& m, int pick, int max) const;
     // The moves `m` came to by levelling from `fromLevel` up to its level and doesn't know: its
     // own level-up moves above fromLevel, lowest level first (the Pocket Dimension's "!": Q19d;

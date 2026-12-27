@@ -48,6 +48,7 @@ public:
     void wheel(MenuHost& host, int steps) override;
     bool animating() override { return data.part != PartMenu && sc.moving(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override;
+    void lost(MenuHost& host) override { sc.letGo(); host.redraw(); }
     bool key(MenuHost& host, int qtKey, const QString&) override;
     bool numberKey(MenuHost& host, int digit) override;
     void refused(int why) override;
