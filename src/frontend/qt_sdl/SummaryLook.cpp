@@ -31,19 +31,20 @@ using Tab = SummaryView::Tab;
 namespace
 {
 // ---- where things stand ----------------------------------------------------------------------------
-constexpr QRect Window(34, 34, 1852, 1012);
-constexpr QRect Head(34, 34, 1852, 102), Left(34, 136, 588, 864), Body(622, 136, 1264, 864), Foot(34, 1000, 1852, 46);
+constexpr int High = 1080, FootTop = High - 68;   // the page's height, and where its foot starts: what stands low hangs on it
+constexpr QRect Window(34, 34, 1852, High - 68);
+constexpr QRect Head(34, 34, 1852, 102), Left(34, 136, 588, FootTop - 136), Body(622, 136, 1264, FootTop - 136), Foot(34, FootTop, 1852, 34);
 constexpr QRect Tips(224, 98 - UiPrompts::High / 2, 988, UiPrompts::High);
 constexpr QRect TabAt[] = {Units(614, 24, 86, 38), Units(708, 24, 87, 38), Units(803, 24, 122, 38)};
 constexpr QRect ButtonAt(int i) { return QRect(944 + 92 * i, 48, 84, 76); }
-constexpr QRect Column(78, 136, 524, 864);     // where a swipe steps through the party
-constexpr QRect PartyAt(int i) { return QRect(88 + 84 * i, 926, 64, 64); }
+constexpr QRect Column(78, 136, 524, FootTop - 136);     // where a swipe steps through the party
+constexpr QRect PartyAt(int i) { return QRect(88 + 84 * i, FootTop - 86, 64, 64); }
 constexpr QRect FactsAt = Units(317, 77, 296, 308), ExpAt = Units(317, 409, 296, 98), StatsAt = Units(629, 77, 296, 308), MarksAt = Units(629, 409, 296, 98);
 constexpr int Labels = 200;                    // a table's dark side
 constexpr int FactHigh = 60, StatHigh = 68, StatMore = 32;
 constexpr QRect LearnAt = Units(629, 96, 296, 172), NumbersAt = Units(317, 280, 296, 175), WordsAt = Units(629, 280, 296, 175);
 constexpr QRect MoveAt(int i) { return Units(317, 96 + 44 * i, 296, 40); }
-constexpr QRect Said(634, 926, 1216, 80), SaidBeside(634, 926, 944, 80), Change(1594, 928, 256, 76);
+constexpr QRect Said(634, FootTop - 86, 1216, 80), SaidBeside(634, FootTop - 86, 944, 80), Change(1594, FootTop - 84, 256, 76);
 
 QRect MarkAt(int i, bool finger) { return finger ? QRect(1270 + 96 * i, 896, 72, 72) : Units(738 + 30 * i, 430, 28, 28); }
 
@@ -63,8 +64,8 @@ void DrawColumn(UiPainter& ui, const SummaryView& v)
     const int under = BlockUnder(ui, QPoint(78, 612), {"Ability", v.ability, {}, does}, step, 2);
     BlockUnder(ui, QPoint(78, step == Wide ? 756 : under + 12), {"Item", v.item.isEmpty() ? QString("None") : v.item, v.itemPicture, item}, step, 2);
 
-    const QRect words(88, 904, 504, 20);
-    if (!v.place.isEmpty()) { ui.text(QRect(88, 940, 504, Line), v.place, Dim, UiType::Note); return; }
+    const QRect words(88, FootTop - 108, 504, 20);
+    if (!v.place.isEmpty()) { ui.text(QRect(88, FootTop - 72, 504, Line), v.place, Dim, UiType::Note); return; }
     ui.text(words, "▲▼ Pokémon", Dim, Fine);
     ui.text(words, QString("%1 / %2").arg(v.shown + 1).arg(v.count), Dim, Fine, UiPainter::Right);
     for (int i = 0; i < int(v.party.size()); i++)
@@ -301,7 +302,7 @@ constexpr AffixRows Roomy = {24, 80, 40, 34, UiType::Note}, Tight = {12, 50, 34,
 struct AffixTable { QRect at; int column = 0; bool rarity = false; std::vector<QRect> rows; };
 struct AffixPage { AffixRows how = Roomy; std::vector<AffixTable> tables; std::vector<std::pair<int, int>> where; };   // where: an affix's table and row
 
-constexpr int AffixTop = 24, RarityHigh = 80, AffixLeast = 616, AffixMost = 850;
+constexpr int AffixTop = 24, RarityHigh = 80, AffixLeast = 616, AffixMost = FootTop - 162;
 
 int AffixHigh(const RomArt& art, const SummaryView::Affix& a, const AffixRows& how, int wide)
 {
@@ -407,7 +408,7 @@ void DrawHead(UiPainter& ui, const SummaryView& v, const UiPrompts& tips)
 
 void DrawFoot(UiPainter& ui, const SummaryView& v)
 {
-    const QRect at(88, 1008, 1762, Line);
+    const QRect at(88, FootTop - 2, 1762, Line);
     const int foot = v.foot.isEmpty() ? 0 : ui.text(at, v.foot, v.done ? UiInks::White : UiInks::Violet, UiType::Note, UiPainter::Right) + 40;
     Fitting(ui, at.adjusted(0, 0, -foot, 0), UiLine{{v.credit, Dim, true}});
 }

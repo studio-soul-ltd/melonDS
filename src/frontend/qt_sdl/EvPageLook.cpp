@@ -23,11 +23,12 @@ using namespace StatsColours;
 namespace
 {
 // ---- where things stand ----------------------------------------------------------------------------
-constexpr QRect Head(34, 34, 1852, 102), Left(34, 136, 588, 768), Middle(622, 136, 826, 768), Side(1448, 136, 438, 768), Foot(34, 904, 1852, 142);
-constexpr QRect Say(78, 918, 808, 86), Prompts(900, 934, 744, UiPrompts::High);
-constexpr QRect FactsAt = Units(39, 306, 262, 141), StatsAt = Units(317, 77, 404, 370), AffixesAt = Units(729, 77, 196, 370);
-constexpr int FactColumn = 200, FactHigh = 84, StatColumn = 168, StatHigh = 102;
-constexpr int AffixFrom = AffixesAt.y() + 64, AffixRoom = 664, AffixWide = AffixesAt.width() - 48;
+constexpr int High = 1080, FootTop = High - 176, Between = FootTop - 136;   // the page's height, where its foot starts, the room over it
+constexpr QRect Head(34, 34, 1852, 102), Left(34, 136, 588, Between), Middle(622, 136, 826, Between), Side(1448, 136, 438, Between), Foot(34, FootTop, 1852, 142);
+constexpr QRect Say(78, FootTop + 14, 808, 86), Prompts(900, FootTop + 30, 744, UiPrompts::High);
+constexpr QRect FactsAt = Units(39, 306, 262, 141), StatsAt(634, 154, 808, FootTop - 164), AffixesAt(1458, 154, 392, FootTop - 164);
+constexpr int FactColumn = 200, FactHigh = 84, StatColumn = 168, StatHigh = (StatsAt.height() - 128) / 12 * 2;   // (six stats)
+constexpr int AffixFrom = AffixesAt.y() + 64, AffixRoom = AffixesAt.height() - 76, AffixWide = AffixesAt.width() - 48;
 constexpr int AffixHigh = 156, AffixLow = 82, AffixWords = 46, AffixStep = 20, AffixFoot = 34, FineHigh = 18;
 
 constexpr QRect RowAt(int i) { return QRect(StatsAt.x(), StatsAt.y() + 64 + i * StatHigh, StatsAt.width(), StatHigh); }
