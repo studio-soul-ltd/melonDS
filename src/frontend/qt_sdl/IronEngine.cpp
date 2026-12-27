@@ -607,7 +607,7 @@ std::string SyncedJson(melonDS::NDS* nds)
     return takeJson(duo_link_synced(g->link));
 }
 
-int MadeRoom(melonDS::NDS* nds, melonDS::u32 pid)
+int MadeRoom(melonDS::NDS* nds, unsigned pid)
 {
     std::shared_ptr<Game> g = game(nds, false);
     if (!g) return 0;
