@@ -1,6 +1,6 @@
 #include "UiKeys.h"
 
-namespace
+namespace KeyColours
 {
 // a key's edge from top to foot, its corners, the face
 struct Tones { QRgb top, middle, foot, corner, dot, face; };
@@ -9,11 +9,13 @@ constexpr Tones Sea = {0xFF20B29A, 0xFF189282, 0xFF186961, 0xFF184949, 0xFF38516
                 Lit = {0xFFF3F3F3, 0xFFDBDBDB, 0xFFBABABA, 0xFF797979, 0xFF8A92A2, 0xFF616979},    // Shift, on
                 Nate = {0xFFA8D8FF, 0xFF7AB8F8, 0xFF3A8CFF, 0xFF1C4F9C, 0xFF3A78C8, 0xFF1C5AA8},   // picked
                 Rosa = {0xFFFFB8C8, 0xFFFF8AA4, 0xFFFF4A6E, 0xFF9C2440, 0xFFD05070, 0xFFB02848};
-const std::vector<const char*> EnterArt = {"........##", "........##", "..#.....##", ".##.....##", "##########", ".##.......", "..#......."};
 }
+
+namespace { const std::vector<const char*> EnterArt = {"........##", "........##", "..#.....##", ".##.....##", "##########", ".##.......", "..#......."}; }
 
 void UiKeys::Draw(UiPainter& ui, const QRect& r, const QString& label, Kind kind, State state, bool rosa)
 {
+    using namespace KeyColours;
     const Tones& t = state.lit ? (rosa ? Rosa : Nate) : state.on ? Lit : kind == Kind::Sign ? Sea : Pale;
     // (the edge's tone changes 13 and 15 of the game's 22 rows down, on a key of any height)
     const int rows = r.height() / Dot, bend = r.y() + qRound(rows * 13 / 22.0) * Dot, low = r.y() + qRound(rows * 15 / 22.0) * Dot;
@@ -32,4 +34,4 @@ void UiKeys::Draw(UiPainter& ui, const QRect& r, const QString& label, Kind kind
     ui.text(r, label, !state.can ? Dead : kind == Kind::Sign || state.lit || state.on ? Letter : Word, UiType::Large, UiPainter::Centre);
 }
 
-void UiKeys::Enter(UiPainter& ui, QPoint at) { ui.pixels(at, Dot, EnterArt, {{'#', Word.letter}}); }
+void UiKeys::Enter(UiPainter& ui, QPoint at) { ui.pixels(at, Dot, EnterArt, {{'#', KeyColours::Word.letter}}); }

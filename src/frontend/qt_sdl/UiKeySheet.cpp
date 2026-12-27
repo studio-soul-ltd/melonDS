@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
-#include <limits>
 
 #include <QJsonArray>
 
@@ -40,12 +39,10 @@ void UiKeySheet::open(const RomArt& parts, std::function<bool()> owner, Field f)
     up = true;
     shown = field.letters == Letters::Address ? Signs : Alphabet;
     capitals = field.letters == Letters::Code || startsName();
-    pad = host.padInUse();
-    pickedAt = QPoint(0, 0);
+    cursor.start(host.padInUse());
     last = {};
     targets.lost();
     targets.slides = true;
-    heldFor = 0;
     slide.aim(1, PerSecond, host.clock().nowMs());
     changed();
 }
@@ -80,7 +77,7 @@ std::vector<UiKeySheet::Key> UiKeySheet::keys() const
     auto add = [&](Key::What what, const QString& label, int row, qreal from, qreal wide, int shows = Alphabet) {
         const int x = Left + qRound(from * Step), end = Left + qRound((from + wide) * Step) - Gap;
         const bool can = what == Key::Sign ? takes(label[0]) : what != Key::Space || takes(' ');
-        all.push_back({what, label, row, QRect(x, row * RowStep, end - x, KeyHigh), shows, can});
+        all.push_back({what, label, QRect(x, row * RowStep, end - x, KeyHigh), shows, can});
     };
     const bool name = field.letters == Letters::Name, small = shown == Alphabet && field.letters != Letters::Code;
     const Page& now = shown == Alphabet ? LetterPage : !name ? SignPage : shown == Signs ? NameSignPage : NamePicturePage;
@@ -104,35 +101,20 @@ std::vector<UiKeySheet::Key> UiKeySheet::keys() const
 
 QString UiKeySheet::nameOf(const Key& k) { return "keys." + k.label; }
 
-const UiKeySheet::Key* UiKeySheet::picked(const std::vector<Key>& all) const
+namespace
 {
-    const Key* best = nullptr;
-    int nearest = std::numeric_limits<int>::max();
-    for (const Key& k : all)
-    {
-        // (in its row first, then across: a wide key is as near as its nearest part)
-        const QPoint middle = k.at.center();
-        const int across = std::max({0, k.at.left() - pickedAt.x(), pickedAt.x() - k.at.right()}), far = std::abs(middle.y() - pickedAt.y()) * 16 + across;
-        if (far < nearest) { best = &k; nearest = far; }
-    }
-    return best;
+template <typename Key> std::vector<QRect> Places(const std::vector<Key>& keys)
+{
+    std::vector<QRect> all;
+    for (const Key& k : keys) all.push_back(k.at);
+    return all;
+}
 }
 
-void UiKeySheet::move(int dx, int dy)
+const UiKeySheet::Key* UiKeySheet::picked(const std::vector<Key>& all) const
 {
-    const std::vector<Key> all = keys();
-    const Key* now = picked(all);
-    if (!pad || !now) { pad = true; changed(); return; }   // (the first press only shows where it is)
-    if (dy) pickedAt = QPoint(pickedAt.x(), (now->row + dy + 4) % 4 * RowStep + KeyHigh / 2);
-    if (dx)
-    {
-        std::vector<const Key*> row;
-        for (const Key& k : all) if (k.row == now->row) row.push_back(&k);
-        std::sort(row.begin(), row.end(), [](const Key* a, const Key* b) { return a->at.x() < b->at.x(); });
-        const int at = int(std::find(row.begin(), row.end(), now) - row.begin()), n = int(row.size());
-        pickedAt = row[(at + dx + n) % n]->at.center();
-    }
-    changed();
+    const int i = cursor.picked(Places(all));
+    return i < 0 ? nullptr : &all[i];
 }
 
 // (each of the field's functions may close the sheet, or open it for the next field: a copy runs, close() drops the field's)
@@ -187,16 +169,13 @@ bool UiKeySheet::buttons(const AppFrame&, melonDS::u32&, const AppButtons& b)
         leaving = leaving && b.held;
         return leaving;
     }
-    constexpr melonDS::u32 Ways = DsButton::Up | DsButton::Down | DsButton::Left | DsButton::Right, Repeats = Ways | DsButton::B;
-    constexpr int Wait = 20, Every = 5;                // frames before a held one goes on, and between its steps
-    heldFor = b.held & Repeats && !(b.pressed & Repeats) ? heldFor + 1 : 0;
-    const melonDS::u32 again = heldFor >= Wait && (heldFor - Wait) % Every == 0 ? b.held & Repeats : 0, go = b.pressed | again;
-    if (go & Ways) move(go & DsButton::Left ? -1 : go & DsButton::Right ? 1 : 0, go & DsButton::Up ? -1 : go & DsButton::Down ? 1 : 0);
+    const melonDS::u32 go = cursor.heard(b), ways = go & (DsButton::Up | DsButton::Down | DsButton::Left | DsButton::Right);
+    if (ways) { cursor.move(Places(keys()), ways); changed(); }
     if (b.pressed & DsButton::A)
     {
         const std::vector<Key> all = keys();
         const Key* k = picked(all);
-        if (!pad) move(0, 0);
+        if (!cursor.shown()) { cursor.move(Places(all), 0); changed(); }
         else if (k) use(*k);
     }
     else if (go & DsButton::B)
@@ -217,7 +196,7 @@ bool UiKeySheet::buttons(const AppFrame&, melonDS::u32&, const AppButtons& b)
 bool UiKeySheet::press(QPoint at)
 {
     if (!up) return false;
-    pad = false;
+    cursor.hide();
     targets.press(at);
     if (targets.pressed().isEmpty() && at.y() < covered.top() && !field.stays) close();
     changed();
@@ -277,23 +256,23 @@ void UiKeySheet::paint(QPainter& p, const AppView& v)
     const QRectF there = page.toWindow(QRect(0, top, PixelCanvas::Wide, high), UiPage::Foot);
     const QPointF down(0, (1 - slide.paint(host.clock().nowMs(), v.keeps())) * (v.winH - there.top()) / page.unit());
     const QRectF at = there.translated(0, down.y() * page.unit());
-    p.fillRect(QRectF(0, at.top(), v.winW, v.winH - at.top()), QColor::fromRgba(UiKeys::Behind));
+    p.fillRect(QRectF(0, at.top(), v.winW, v.winH - at.top()), QColor::fromRgba(KeyColours::Behind));
     auto line = [&](int y, QRgb colour) { p.fillRect(QRectF(0, at.top() + y * page.unit(), v.winW, Dot * page.unit()), QColor::fromRgba(colour)); };
     line(0, UiColours::Black);
-    line(Dot, UiKeys::Top);
-    if (band) line(BandHigh - Dot, UiKeys::Band);
+    line(Dot, KeyColours::Top);
+    if (band) line(BandHigh - Dot, KeyColours::Band);
     if (v.keeps()) covered = at;
 
     if (band)
     {
         const QRect r(Left, top + 2 * Dot, PixelCanvas::Wide - 2 * Left, BandHigh - 3 * Dot);
         page.piece(r, PictureKey("keys.band") << field.label << text, [&](UiPainter& ui) {
-            const int from = ui.text(r, field.label, UiKeys::Word) + 32;
+            const int from = ui.text(r, field.label, KeyColours::Word) + 32;
             const QRect room = r.adjusted(from, 0, -14 * Dot, 0);
             QString end = text;   // (a long one: its end, where the next letter goes)
             for (int cut = 1; ui.width(end, UiType::Large) > room.width() && cut < text.size(); cut++) end = QStringLiteral("\u2026") + text.mid(cut);
-            ui.text(room, UiLine{{end, UiKeys::Letter, true}}, UiType::Large);
-            ui.fill(QRect(room.x() + ui.width(end, UiType::Large) + Dot, r.y() + 88, 12 * Dot, Dot), UiKeys::Top);
+            ui.text(room, UiLine{{end, KeyColours::Letter, true}}, UiType::Large);
+            ui.fill(QRect(room.x() + ui.width(end, UiType::Large) + Dot, r.y() + 88, 12 * Dot, Dot), KeyColours::Top);
         }, UiPage::Foot, down);
     }
 
@@ -310,7 +289,7 @@ void UiKeySheet::paint(QPainter& p, const AppView& v)
         page.touch(nameOf(k), k.at.translated(from).adjusted(-Gap / 2, -Gap / 2, Gap / 2, Gap / 2), UiPage::Foot, down);
     }
     page.piece(area, key, [&](UiPainter& ui) { for (const Key& k : all) drawKey(ui, k, from, false, rosa); }, UiPage::Foot, down);
-    const Key* chosen = pad && up ? picked(all) : nullptr;
+    const Key* chosen = cursor.shown() && up ? picked(all) : nullptr;
     for (const Key& k : all)
         if (targets.pressed() == nameOf(k) || &k == chosen)
             page.piece(k.at.translated(from), PictureKey("keys.lit") << k.label << capitals << k.can, [&](UiPainter& ui) { drawKey(ui, k, from, true, rosa); }, UiPage::Foot, down);
@@ -326,7 +305,7 @@ QJsonObject UiKeySheet::state() const
         const QRectF r = targets.rect(nameOf(k));
         at.append(QJsonObject{{"key", k.label}, {"r", QJsonArray{r.x(), r.y(), r.width(), r.height()}}, {"can", k.can}});
     }
-    const Key* now = pad ? picked(all) : nullptr;
+    const Key* now = cursor.shown() ? picked(all) : nullptr;
     return QJsonObject{{"open", up}, {"up", slide.value(host.clock().nowMs())}, {"capitals", capitals}, {"page", shown},
                        {"text", up ? field.text() : last.text}, {"picked", now ? now->label : QString()}, {"keys", at}};
 }

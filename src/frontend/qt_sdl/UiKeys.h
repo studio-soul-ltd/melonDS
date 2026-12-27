@@ -8,12 +8,16 @@
 
 #include "UiPainter.h"
 
-namespace UiKeys
+namespace KeyColours
 {
 // behind the keys, and the lines there
 inline constexpr QRgb Behind = 0xFF081828, Top = 0xFFCBFBFB, Band = 0xFF41798A;
 // on a key: a sign, a word, one that can't be used; a count beside a name
 inline constexpr UiInk Letter = {0xFFF3F3F3, 0xFF797979}, Word = {0xFFCBEBE3, 0xFF182838}, Dead = {0xFF486070, 0xFF182838}, Count = {0xFFAACBCB, 0xFF081828};
+}
+
+namespace UiKeys
+{
 inline constexpr int Dot = 4;          // a key's own pixel, grid pixels
 
 enum class Kind { Sign, Word };        // what is on it: a sign it types, or what it does

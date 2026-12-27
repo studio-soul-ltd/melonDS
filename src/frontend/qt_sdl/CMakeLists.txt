@@ -66,6 +66,7 @@ set(SOURCES_QT_SDL
     UiPrompts.cpp
     UiKeySheet.cpp
     UiKeys.cpp
+    UiKeyCursor.cpp
     UiNamePage.cpp
     NamingScreen.cpp
     TextAudit.cpp
@@ -621,11 +622,11 @@ if (NOT ANDROID)
     target_include_directories(duotone-uiprompts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-uiprompts-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # ... the keyboard that slides up (tests/UiKeySheetTests.cpp)
-    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiKeys.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiKeyCursor.cpp UiKeys.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-uikeysheet-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-uikeysheet-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # ... the page with all the keys, for a name (tests/UiNamePageTests.cpp)
-    add_executable(duotone-uinamepage-tests EXCLUDE_FROM_ALL tests/UiNamePageTests.cpp UiNamePage.cpp UiKeySheet.cpp UiKeys.cpp UiPrompts.cpp KeyBindings.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-uinamepage-tests EXCLUDE_FROM_ALL tests/UiNamePageTests.cpp UiNamePage.cpp UiKeySheet.cpp UiKeyCursor.cpp UiKeys.cpp UiPrompts.cpp KeyBindings.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-uinamepage-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-uinamepage-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # ... the pages before the game (tests/BeforeGameLookTests.cpp)

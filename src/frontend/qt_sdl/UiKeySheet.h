@@ -29,6 +29,7 @@
 
 #include "AppScreen.h"
 #include "OverlayClock.h"
+#include "UiKeyCursor.h"
 #include "UiPage.h"
 
 class UiKeySheet : public AppScreen
@@ -92,7 +93,6 @@ private:
     {
         enum What { Sign, Space, Shift, Page, Erase, Ok } what = Sign;
         QString label;                                 // what is on it; a Sign: what it types
-        int row = 0;
         QRect at;                                      // grid pixels, from the keys' top left
         int page = Alphabet;                           // a Page: the one it shows
         bool can = true;                               // the field takes it now
@@ -105,7 +105,6 @@ private:
     void type(QChar sign);
     void erase();
     bool startsName() const { return field.letters == Letters::Name && field.text().isEmpty(); }
-    void move(int dx, int dy);
     const Key* picked(const std::vector<Key>& all) const;
     void drawKey(UiPainter& ui, const Key& k, QPoint from, bool lit, bool rosa) const;
     void changed() { ver++; host.redraw(); }
@@ -118,9 +117,7 @@ private:
     bool leaving = false;                              // closed, and a button is still held: it isn't the page's
     int shown = Alphabet;                              // the page of keys
     struct { QString text; std::vector<Key> keys; } last;   // as last painted: what it goes down with
-    bool pad = false;                                  // a controller moves on it: its key is lit
-    QPoint pickedAt;                                   // ... that key's middle
-    int heldFor = 0;                                   // frames a direction, or B, has been held
+    UiKeyCursor cursor;                                // a controller's key: it is lit
     OverlayClock::Ramp slide;                          // 0 down, 1 up
     UiTargets targets, savedTargets;
     QRectF covered;                                    // the window under the sheet, as last painted (window units)
