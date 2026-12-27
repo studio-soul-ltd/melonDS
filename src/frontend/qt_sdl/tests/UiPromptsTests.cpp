@@ -149,10 +149,20 @@ int main(int argc, char** argv)
     for (const auto& kind : kinds)
         for (int i = 0; i < 4; i++) check(art(pad(KeyBindings::ByLayout | i, kind.style)) == kind.on[i], std::string(kind.name) + "'s button " + std::to_string(i) + ": " + art(pad(KeyBindings::ByLayout | i, kind.style)));
     check(art(prompts(b, true, PadStyle::Xbox, one(UiButton::Up))) == up && art(prompts(b, true, PadStyle::Xbox, one(UiButton::Down))) == down, "the D-pad's ways");
-    // every name the controllers' pictures have is a button of ours: no two alike, none by its number
+    // every name the controllers' pictures have is a button of ours: no two alike, none written out by its name
+    // (what a name without a row comes out as; A to Y read the same either way, and are above)
+    std::vector<int> buttons;
+    for (int code = 0; code < 16; code++) buttons.push_back(KeyBindings::ByLayout | code);
+    for (int trigger : {4, 5}) buttons.push_back(KeyBindings::ByLayout | KeyBindings::Axis | KeyBindings::NoButton | trigger << 24);
     std::set<std::string> known;
-    for (int code = 0; code < 16; code++) known.insert(pad(KeyBindings::ByLayout | code).key().isEmpty() ? "" : art(pad(KeyBindings::ByLayout | code), 0, 20));
-    check(known.size() == 16, "sixteen buttons, sixteen pictures: " + std::to_string(known.size()));
+    for (int code : buttons)
+    {
+        known.insert(art(pad(code), 0, 20));
+        const QString name = KeyBindings::PadName(code, PadStyle::Xbox);
+        const UiPrompts written([=](int) { return KeyBindings::Hint{KeyBindings::Controller, name, {}, PadStyle::Xbox, code}; }, {{{0}, ""}});
+        if ((code & 0xFFFF) > 3) check(drawn(pad(code)) != drawn(written), name.toStdString() + " has a button of its own");
+    }
+    check(known.size() == buttons.size(), "eighteen buttons, eighteen pictures: " + std::to_string(known.size()));
 
     // a stick alone: which one and its way, not the press of it
     auto stick = [](int axis, int way) { return KeyBindings::ByLayout | KeyBindings::Axis | KeyBindings::NoButton | axis << 24 | way << 20; };
@@ -175,7 +185,8 @@ int main(int argc, char** argv)
     const int width = strange.width(m.ui, true);
     check(!strange.empty() && width <= 744 && width <= xbox.width(m.ui, true) + 60, "an unknown controller's row is as short as the others': " + std::to_string(width));
     check(Room.contains(used(drawn(strange))), "... and is drawn");
-    check(drawn(strange) != drawn(xbox), "... with its numbers, no letters");
+    const std::string first = ".#./##./.#./.#./###/";
+    check(art(UiPrompts([&](int a) { return KeyBindings::HintFor(b, facts, true, a); }, one(UiButton::A)), 5, 3) == first, "... with its numbers: A is its first button, 1");
 
     // too many for the room: whole prompts go, the last first
     b = Bindings::Defaults();
