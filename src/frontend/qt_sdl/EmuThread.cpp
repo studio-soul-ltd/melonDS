@@ -213,7 +213,9 @@ void EmuThread::run()
                 IronStick::FrameIn fin;
                 fin.context = mc.context;
                 fin.playerState = mc.playerState;
-                fin.stickValid = emuInstance->ironStickValid;
+                const bool stick = emuInstance->ironStickValid;
+                const bool taken = emuInstance->appShell.takeStick(stick ? emuInstance->ironStickX : 0, stick ? emuInstance->ironStickY : 0);
+                fin.stickValid = stick && !taken;
                 fin.sx = emuInstance->ironStickX;
                 fin.sy = emuInstance->ironStickY;
                 fin.touch = emuInstance->ironStickTouch;
@@ -234,10 +236,15 @@ void EmuThread::run()
             if (emuInstance->appShell.takeTouchScreenToggle()) emit menuButtonPressed();
             if (emuInstance->appShell.takeTouchScreenClose()) emit touchScreenClose();
         }
+        else if (emuActive) IronControl::Paused(emuInstance->instanceID, emuInstance, emuInstance->nds);
 
         // (Duotone, 2026-12-03: the DS X button no longer brings up the touch screen: X is the
         // game's X button (on the map our X menu takes it); the touch screen has its own button
         // (the phone's TOUCH SCREEN, L2 on a controller, the swap hotkey on the PC))
+
+        // Duotone's pages on a controller's button, or on Shift, Ctrl ... (other keys: MainWindow::keyPressEvent)
+        for (int page = 0; page < HK_MAX; page++)
+            if (KeyBindings::IsPage(page) && emuInstance->hotkeyPressed(page)) emuInstance->appShell.openPage(page);
 
         if (emuInstance->hotkeyPressed(HK_FrameLimitToggle)) emit windowLimitFPSChange();
 

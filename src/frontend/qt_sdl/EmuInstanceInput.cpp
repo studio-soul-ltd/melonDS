@@ -24,51 +24,11 @@
 #include "SDL_sensor.h"
 #include "main.h"
 #include "Config.h"
+#include <algorithm>
+#include <cmath>
 #include "IronStickGame.h"
 
 using namespace melonDS;
-
-const char* EmuInstance::buttonNames[12] =
-{
-    "A",
-    "B",
-    "Select",
-    "Start",
-    "Right",
-    "Left",
-    "Up",
-    "Down",
-    "R",
-    "L",
-    "X",
-    "Y"
-};
-
-const char* EmuInstance::hotkeyNames[HK_MAX] =
-{
-    "HK_Lid",
-    "HK_Mic",
-    "HK_Pause",
-    "HK_Reset",
-    "HK_FastForward",
-    "HK_FrameLimitToggle",
-    "HK_FullscreenToggle",
-    "HK_SwapScreens",
-    "HK_SwapScreenEmphasis",
-    "HK_SolarSensorDecrease",
-    "HK_SolarSensorIncrease",
-    "HK_FrameStep",
-    "HK_PowerButton",
-    "HK_VolumeUp",
-    "HK_VolumeDown",
-    "HK_SlowMo",
-    "HK_FastForwardToggle",
-    "HK_SlowMoToggle",
-    "HK_GuitarGripGreen",
-    "HK_GuitarGripRed",
-    "HK_GuitarGripYellow",
-    "HK_GuitarGripBlue"
-};
 
 std::shared_ptr<SDL_mutex> EmuInstance::joyMutexGlobal = nullptr;
 
@@ -116,24 +76,174 @@ void EmuInstance::inputLoadConfig()
 {
     SDL_LockMutex(joyMutex.get());
 
-    Config::Table keycfg = localCfg.GetTable("Keyboard");
-    Config::Table joycfg = localCfg.GetTable("Joystick");
-
-    for (int i = 0; i < 12; i++)
-    {
-        keyMapping[i] = keycfg.GetInt(buttonNames[i]);
-        joyMapping[i] = joycfg.GetInt(buttonNames[i]);
-    }
-
-    for (int i = 0; i < HK_MAX; i++)
-    {
-        hkKeyMapping[i] = keycfg.GetInt(hotkeyNames[i]);
-        hkJoyMapping[i] = joycfg.GetInt(hotkeyNames[i]);
-    }
-
+    inputLoadBindings();
     setJoystick(localCfg.GetInt("JoystickID"));
     IronStick::Load(globalCfg);   // Duotone: the analog stick's settings (Settings page, Controls)
     SDL_UnlockMutex(joyMutex.get());
+}
+
+void EmuInstance::inputLoadBindings()
+{
+    Config::Table keycfg = localCfg.GetTable("Keyboard");
+    Config::Table joycfg = localCfg.GetTable("Joystick");
+
+    SDL_LockMutex(joyMutex.get());
+    for (int i = 0; i < KeyBindings::Actions; i++)
+    {
+        keyCodes[i] = keycfg.GetInt(KeyBindings::Info(i).config);
+        joyStored[i] = joycfg.GetInt(KeyBindings::Info(i).config);
+    }
+    padChanged();
+    SDL_UnlockMutex(joyMutex.get());
+    keyReleaseAll();   // (a key held now may be another button's when it comes up)
+}
+
+void EmuInstance::padChanged()
+{
+    const KeyBindings::PadLayout layout = padLayout();
+    for (int i = 0; i < KeyBindings::Actions; i++)
+    {
+        joyCodes[i] = KeyBindings::AsPlayed(joyStored[i], layout);
+        joyRead[i] = KeyBindings::AsRead(joyStored[i], layout);
+    }
+    padNow = readPadFacts();
+    hintTicks++;
+}
+
+KeyBindings::Bindings EmuInstance::inputBindings()
+{
+    KeyBindings::Bindings b;
+    Config::Table keycfg = localCfg.GetTable("Keyboard");
+    Config::Table joycfg = localCfg.GetTable("Joystick");
+    SDL_LockMutex(joyMutex.get());
+    const KeyBindings::PadLayout layout = padLayout();
+    SDL_UnlockMutex(joyMutex.get());
+    for (int i = 0; i < KeyBindings::Actions; i++)
+    {
+        b.codes[KeyBindings::Keyboard][i] = keycfg.GetInt(KeyBindings::Info(i).config);
+        b.codes[KeyBindings::Controller][i] = KeyBindings::AsRead(joycfg.GetInt(KeyBindings::Info(i).config), layout);
+    }
+    return b;
+}
+
+void EmuInstance::inputChangeBindings(const KeyBindings::Bindings& from, const KeyBindings::Bindings& to)
+{
+    for (int d = 0; d < KeyBindings::Devices; d++)
+    {
+        Config::Table cfg = localCfg.GetTable(d == KeyBindings::Keyboard ? "Keyboard" : "Joystick");
+        for (int i = 0; i < KeyBindings::Actions; i++)
+            if (from.codes[d][i] != to.codes[d][i]) cfg.SetInt(KeyBindings::Info(i).config, to.codes[d][i]);
+    }
+    QMetaObject::invokeMethod(mainWindow, [this]() { Config::Save(); inputLoadBindings(); }, Qt::QueuedConnection);
+}
+
+static_assert(SDL_CONTROLLER_TYPE_XBOX360 == 1 && SDL_CONTROLLER_TYPE_XBOXONE == 2 && SDL_CONTROLLER_TYPE_PS3 == 3
+              && SDL_CONTROLLER_TYPE_PS4 == 4 && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO == 5 && SDL_CONTROLLER_TYPE_PS5 == 7
+              && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT == 11 && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT == 12
+              && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR == 13, "KeyBindings::StyleOf's numbers are SDL's");
+static_assert(SDL_CONTROLLER_BUTTON_DPAD_UP == 11 && SDL_CONTROLLER_AXIS_TRIGGERLEFT == 4 && SDL_CONTROLLER_BUTTON_MAX == 21 && SDL_CONTROLLER_AXIS_MAX == 6,
+              "KeyBindings::ParseMapping's numbers are SDL's");
+static_assert(SDL_CONTROLLER_BUTTON_MISC1 == KeyBindings::Extra && SDL_CONTROLLER_BUTTON_TOUCHPAD == KeyBindings::TouchPad);
+
+EmuInstance::PadFacts EmuInstance::padFacts()
+{
+    SDL_LockMutex(joyMutex.get());
+    const PadFacts f = padNow;
+    SDL_UnlockMutex(joyMutex.get());
+    return f;
+}
+
+EmuInstance::PadFacts EmuInstance::readPadFacts()
+{
+    PadFacts f;
+    if (joystick)
+    {
+        const SDL_GameControllerType type = controller ? SDL_GameControllerGetType(controller) : SDL_CONTROLLER_TYPE_UNKNOWN;
+        f.there = true;
+        f.id = SDL_JoystickInstanceID(joystick);
+        f.name = QString::fromUtf8(SDL_JoystickName(joystick));
+        f.style = padStyle();
+        // (PlayStation and Switch are only ever answered for a type or a vendor we know)
+        f.known = f.style != KeyBindings::PadStyle::Xbox || type == SDL_CONTROLLER_TYPE_XBOX360 || type == SDL_CONTROLLER_TYPE_XBOXONE
+               || SDL_JoystickGetVendor(joystick) == 0x045E;
+        if (controller)
+        {
+            f.buttons = 0;
+            for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+                if (SDL_GameControllerHasButton(controller, SDL_GameControllerButton(b))) f.buttons |= 1u << KeyBindings::ButtonNumber(b, f.style);
+        }
+    }
+    return f;
+}
+
+// (joyMutex held)
+KeyBindings::PadStyle EmuInstance::padStyle()
+{
+    return KeyBindings::StyleOf(controller ? SDL_GameControllerGetType(controller) : SDL_CONTROLLER_TYPE_UNKNOWN, joystick ? SDL_JoystickGetVendor(joystick) : 0);
+}
+
+void EmuInstance::padCapture(bool on)
+{
+    SDL_LockMutex(joyMutex.get());
+    padCaught = KeyBindings::None;
+    if (on) padWait.start();
+    else padWait.stop();
+    SDL_UnlockMutex(joyMutex.get());
+}
+
+KeyBindings::Hint EmuInstance::controlHint(int action)
+{
+    SDL_LockMutex(joyMutex.get());
+    const KeyBindings::Hint h = KeyBindings::HintFor({{keyCodes, joyRead}}, padNow, padInUse, action);
+    SDL_UnlockMutex(joyMutex.get());
+    return h;
+}
+
+int EmuInstance::takePadCapture() { return padCaught.exchange(KeyBindings::None); }
+
+// (joyMutex held)
+KeyBindings::PadLayout EmuInstance::padLayout()
+{
+    using KeyBindings::PadLayout;
+    PadLayout none;
+    none.pad = joystick ? PadLayout::Unknown : PadLayout::NoPad;
+    if (!controller) return none;
+    KeyBindings::SdlPad pad;
+    if (char* mapping = SDL_GameControllerMapping(controller))
+    {
+        pad.mapping = QString::fromUtf8(mapping);
+        SDL_free(mapping);
+    }
+    pad.type = SDL_GameControllerGetType(controller);
+    pad.style = padStyle();
+    SDL_version sdl;
+    SDL_GetVersion(&sdl);
+    pad.overSdl3 = sdl.patch >= 50;   // (sdl2-compat: 2.32.50 on; SDL2 itself ends at 2.32.10)
+    pad.dpadIsHat = SDL_GameControllerGetBindForButton(controller, SDL_CONTROLLER_BUTTON_DPAD_UP).bindType == SDL_CONTROLLER_BINDTYPE_HAT;
+    return KeyBindings::KnownLayout(pad);
+}
+
+// (joyMutex held; walkX / walkY: the walking stick's axes, by the numbers this reading has)
+KeyBindings::PadReading EmuInstance::readPad(int walkX, int walkY)
+{
+    KeyBindings::PadReading r;
+    r.byLayout = controller != nullptr;
+    r.walkX = walkX;
+    r.walkY = walkY;
+    if (controller)
+    {
+        const KeyBindings::PadStyle style = padStyle();
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+            if (SDL_GameControllerGetButton(controller, SDL_GameControllerButton(b))) r.buttons |= 1ull << KeyBindings::ButtonNumber(b, style);
+        for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++)
+            r.axes[a] = SDL_GameControllerGetAxis(controller, SDL_GameControllerAxis(a));
+        return r;
+    }
+    for (int b = 0; b < std::min(64, SDL_JoystickNumButtons(joystick)); b++)
+        if (SDL_JoystickGetButton(joystick, b)) r.buttons |= 1ull << b;
+    for (int a = 0; a < std::min(int(r.axes.size()), SDL_JoystickNumAxes(joystick)); a++) r.axes[a] = SDL_JoystickGetAxis(joystick, a);
+    for (int h = 0; h < std::min(int(r.hats.size()), SDL_JoystickNumHats(joystick)); h++) r.hats[h] = SDL_JoystickGetHat(joystick, h);
+    return r;
 }
 
 void EmuInstance::inputRumbleStart(melonDS::u32 len_ms)
@@ -223,25 +333,28 @@ void EmuInstance::setJoystick(int id)
 
 void EmuInstance::openJoystick()
 {
-    if (controller) SDL_GameControllerClose(controller);
-
-    if (joystick) SDL_JoystickClose(joystick);
+    closeJoystick();   // Duotone: the next one may be no GameController: nothing of the last one stays
 
     int num = SDL_NumJoysticks();
-    if (num < 1)
-    {
-        controller = nullptr;
-        joystick = nullptr;
-        hasRumble = false;
-        hasAccelerometer = false;
-        hasGyroscope = false;
-        return;
-    }
+    if (num < 1) return;
 
     if (joystickID >= num)
         joystickID = 0;
 
+#ifndef IRON_RELEASE
+    // tests: only a pad a test attached (IronControl's virtual_pad), whatever is plugged into the machine
+    static const bool testPads = qEnvironmentVariableIntValue("IRON_TEST_PADS") != 0;
+    if (testPads && !SDL_JoystickIsVirtual(joystickID))
+    {
+        int id = 0;
+        while (id < num && !SDL_JoystickIsVirtual(id)) id++;
+        if (id == num) return;
+        joystickID = id;
+    }
+#endif
+
     joystick = SDL_JoystickOpen(joystickID);
+    if (!joystick) return;   // Duotone: inputProcess tries again each frame: nothing changed (closeJoystick said so if it did)
 
     if (SDL_IsGameController(joystickID))
     {
@@ -263,10 +376,12 @@ void EmuInstance::openJoystick()
             hasGyroscope = SDL_GameControllerSetSensorEnabled(controller, SDL_SENSOR_GYRO, SDL_TRUE) == 0;
         }
     }
+    padChanged();
 }
 
 void EmuInstance::closeJoystick()
 {
+    if (!controller && !joystick) return;
     if (controller)
     {
         SDL_GameControllerClose(controller);
@@ -280,6 +395,7 @@ void EmuInstance::closeJoystick()
         SDL_JoystickClose(joystick);
         joystick = nullptr;
     }
+    padChanged();
 }
 
 
@@ -301,75 +417,89 @@ bool isRightModKey(QKeyEvent* event)
 #endif
 }
 
-int getEventKeyVal(QKeyEvent* event)
+// Duotone: a key event as the keyboard's logic takes it (KeyboardInput.h)
+static KeyBindings::KeyboardInput::Key keyOf(QKeyEvent* event)
 {
-    int key = event->key();
-    int mod = event->modifiers();
-    bool ismod = (key == Qt::Key_Control ||
-                  key == Qt::Key_Alt ||
-                  key == Qt::Key_AltGr ||
-                  key == Qt::Key_Shift ||
-                  key == Qt::Key_Meta);
-
-    if (!ismod)
-        key |= mod;
-    else if (isRightModKey(event))
-        key |= (1<<31);
-
-    return key;
-}
-
-
-u32 EmuInstance::buttonsOnKey(QKeyEvent* event) const
-{
-    int keyKP = getEventKeyVal(event);
-    if (event->modifiers() != Qt::KeypadModifier)
-        keyKP &= ~event->modifiers();
-
-    u32 buttons = 0;
-    for (int i = 0; i < 12; i++)
-        if (keyKP == keyMapping[i])
-            buttons |= 1 << i;
-    return buttons;
+#ifdef __APPLE__
+    const quint32 native = event->nativeVirtualKey();   // (0 is its A too, a letter: the same with Shift)
+#else
+    const quint32 native = event->nativeScanCode();
+#endif
+    return {event->key(), int(event->modifiers()), isRightModKey(event), native};
 }
 
 bool EmuInstance::playsButton(QKeyEvent* event) const
 {
-    const u32 Select = 1 << 2, Start = 1 << 3;   // (buttonNames' order)
+    const u32 Select = 1 << 2, Start = 1 << 3;   // (the actions' order: KeyBindings.cpp's Table)
     const int key = event->key();
-    const u32 usual = key == Qt::Key_Backspace ? Select : key == Qt::Key_Return ? Start : 0;   // tools/configure_melonds.py LAYOUT
-    return (buttonsOnKey(event) & ~usual) != 0;
+    const u32 usual = key == Qt::Key_Backspace ? Select : key == Qt::Key_Return ? Start : 0;   // the defaults (KeyBindings.cpp)
+    return (keyboard.on(keyCodes, keyOf(event)).buttons & ~usual) != 0;
+}
+
+int EmuInstance::pageOnKey(QKeyEvent* event) const
+{
+    if (KeyBindings::IsModifier(event->key())) return -1;   // (when it is let go: onKeyRelease)
+    const u32 hotkeys = keyboard.on(keyCodes, keyOf(event)).hotkeys;
+    for (int i = 0; i < HK_MAX; i++)
+        if (KeyBindings::IsPage(i) && hotkeys >> i & 1) return i;
+    return -1;
+}
+
+bool EmuInstance::hotkeyOnKey(QKeyEvent* event) const { return keyboard.on(keyCodes, keyOf(event)).hotkeys != 0; }
+
+int EmuInstance::plainKey(QKeyEvent* event) const { return keyboard.plainKey(keyOf(event)); }
+
+int EmuInstance::keyCode(QKeyEvent* event) const { return KeyBindings::KeyCode(plainKey(event), event->modifiers(), isRightModKey(event)); }
+
+void EmuInstance::onKeyHeard(QKeyEvent* event)
+{
+    keyboard.heard(keyOf(event));
+    playsOnPad(false);
+}
+
+void EmuInstance::forgetTap() { keyboard.forgetTap(); }
+
+void EmuInstance::keysChanged()
+{
+    const KeyBindings::KeyboardInput::Does down = keyboard.down();
+    keyInputMask = ~down.buttons & 0xFFF;
+    keyHotkeyMask = down.hotkeys;
 }
 
 void EmuInstance::onKeyPress(QKeyEvent* event)
 {
-    int keyHK = getEventKeyVal(event);
-    keyInputMask &= ~buttonsOnKey(event);
-
-    for (int i = 0; i < HK_MAX; i++)
-        if (keyHK == hkKeyMapping[i])
-            keyHotkeyMask |= (1<<i);
+    // (Duotone's pages are the window's: MainWindow::keyPressEvent)
+    keyboard.press(keyCodes, keyOf(event));
+    keysChanged();
 }
 
 void EmuInstance::onKeyRelease(QKeyEvent* event)
 {
-    int keyHK = getEventKeyVal(event);
-    keyInputMask |= buttonsOnKey(event);
-
-    for (int i = 0; i < HK_MAX; i++)
-        if (keyHK == hkKeyMapping[i])
-            keyHotkeyMask &= ~(1<<i);
+    keyTaps |= keyboard.release(keyCodes, keyOf(event));
+    keysChanged();
 }
 
 void EmuInstance::keyReleaseAll()
 {
-    keyInputMask = 0xFFF;
-    keyHotkeyMask = 0;
+    keyboard.releaseAll();
+    keyTaps = 0;
+    keysChanged();
 }
 
 bool EmuInstance::joystickButtonDown(int val)
 {
     if (val == -1) return false;
+
+    if (val & KeyBindings::ByLayout)   // Duotone: by SDL's layout (joyCodes has none for a controller SDL doesn't know: AsPlayed)
+    {
+        if (!controller) return false;
+        const int button = (val & 0xFFFF) == KeyBindings::NoButton ? KeyBindings::NoButton : KeyBindings::ButtonNumber(val & 0xFFFF, padStyle());
+        if (button != KeyBindings::NoButton && SDL_GameControllerGetButton(controller, SDL_GameControllerButton(button))) return true;
+        if (!(val & KeyBindings::Axis)) return false;
+        const int at = SDL_GameControllerGetAxis(controller, SDL_GameControllerAxis((val >> 24) & 0xF));
+        const int way = (val >> 20) & 0xF;
+        return way == 1 ? at < -16384 : at > (way == 2 ? 8192 : 16384);
+    }
 
     bool hasbtn = ((val & 0xFFFF) != 0xFFFF);
 
@@ -430,11 +560,7 @@ void EmuInstance::inputProcess()
 
     if (joystick)
     {
-        if (!SDL_JoystickGetAttached(joystick))
-        {
-            SDL_JoystickClose(joystick);
-            joystick = nullptr;
-        }
+        if (!SDL_JoystickGetAttached(joystick)) closeJoystick();
     }
     if (!joystick && (SDL_NumJoysticks() > 0))
     {
@@ -526,21 +652,36 @@ void EmuInstance::inputProcess()
         ironStickY = ironTestStickY / 1000.f;
     }
 
+    // Duotone: the Keys and buttons page waits for a button: the controller plays nothing meanwhile
+    const int walkAxis = stickCfg.side ? SDL_CONTROLLER_AXIS_RIGHTX : SDL_CONTROLLER_AXIS_LEFTX;   // (its Y is the next)
+    if (padWait.busy())
+    {
+        const int x = !stickCfg.stick ? -1 : controller ? walkAxis : stickAxis[0];
+        const int y = !stickCfg.stick ? -1 : controller ? walkAxis + 1 : stickAxis[1];
+        if (!joystick) padWait.lost();
+        else if (const std::optional<int> code = padWait.feed(readPad(x, y))) padCaught = *code;
+        ironStickValid = false;
+    }
+    const bool playsPad = joystick && !padWait.busy();
+
     joyInputMask = 0xFFF;
-    if (joystick)
+    if (playsPad)
     {
         for (int i = 0; i < 12; i++)
         {
-            int val = joyMapping[i];
+            int val = joyCodes[i];
             if (i >= 4 && i <= 7 && ironStickValid && val != -1 && (val & 0x10000))
             {
                 const int axisnum = (val >> 24) & 0xF;
-                if (axisnum == stickAxis[0] || axisnum == stickAxis[1]) val &= ~0x10000;   // (the stick's: IronStick)
+                const bool layout = controller && (val & KeyBindings::ByLayout);
+                const int x = layout ? walkAxis : stickAxis[0], y = layout ? walkAxis + 1 : stickAxis[1];
+                if (axisnum == x || axisnum == y) val &= ~0x10000;   // (the stick's: IronStick)
             }
             if (joystickButtonDown(val))
                 joyInputMask &= ~(1 << i);
         }
     }
+    const bool padHeld = joyInputMask != 0xFFF || (playsPad && ironStickValid && !ironStickTouch && std::hypot(ironStickX, ironStickY) > stickCfg.deadzone);
     joyInputMask &= ~(ironTestPad.load() & 0xFFF);   // tests: keys as a player holds them
 #ifdef __ANDROID__
     joyInputMask &= ~(padDS & 0xFFF);   // Duotone: the Android controller's buttons (above)
@@ -557,14 +698,16 @@ void EmuInstance::inputProcess()
     }
 
     joyHotkeyMask = 0;
-    if (joystick)
+    if (playsPad)
     {
         for (int i = 0; i < HK_MAX; i++)
-            if (joystickButtonDown(hkJoyMapping[i]))
+            if (joystickButtonDown(joyCodes[KeyBindings::Buttons + i]))
                 joyHotkeyMask |= (1 << i);
     }
 
-    hotkeyMask = keyHotkeyMask | joyHotkeyMask;
+    if (padHeld || joyHotkeyMask) playsOnPad(true);   // (controlHint)
+
+    hotkeyMask = keyHotkeyMask | joyHotkeyMask | keyTaps.exchange(0);   // (a tap: down for this one frame)
     hotkeyPress = hotkeyMask & ~lastHotkeyMask;
     hotkeyRelease = lastHotkeyMask & ~hotkeyMask;
     lastHotkeyMask = hotkeyMask;

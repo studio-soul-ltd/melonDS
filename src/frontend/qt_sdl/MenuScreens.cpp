@@ -1242,8 +1242,10 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     const u16 st = le16(mb + OffState);
     const u32 ask = le32(mb + OffAsk), done = le32(mb + OffDone);
 
-    // a new question: attach (our screen) or decline (the game's own)
-    if (st == StateAsk && ask && ask != attachedAsk && ask != declinedAsk)
+    // a new question: attach (our screen) or decline (the game's own). One attached already, but not by us:
+    // a save state made with one of our screens up, which the game still waits for.
+    const bool waitsForOurs = st == StateAttached;
+    if ((st == StateAsk || waitsForOurs) && ask && ask != asks.attached && ask != asks.declined)
     {
         Menu* s = enabled ? screenFor(id) : nullptr;
         if (!under.empty()) { screen = under.front().first; screenId = under.front().second; under.clear(); }
@@ -1252,10 +1254,10 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         if (s && s->read(asking))
         {
             write32(nds, OffAttach, ask);
-            attachedAsk = ask;
+            asks.attached = ask;
             if (under.empty())   // (else its read() opened a page over it: openOver)
             {
-                if (s != screen || phase != Shown) s->opened();
+                if (s != screen || phase != Shown || waitsForOurs) s->opened();
                 screen = s;
                 screenId = id;
             }
@@ -1263,14 +1265,14 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
             pending.on = false;
             ver++;
         }
-        else
+        else if (!waitsForOurs)   // (that one can't be left to the game any more: asked again next frame)
         {
             write32(nds, OffAttach, ~ask);
-            declinedAsk = ask;
+            asks.declined = ask;
         }
     }
     // the game shows our screen and waits
-    if (st == StateAttached && ask == attachedAsk && screen)
+    if (st == StateAttached && ask == asks.attached && screen)
     {
         if (gameScreenUp) { gameScreenUp = false; touchWant = -1; }   // back from the game's own screen
         if (phase == Hidden) { phase = Shown; ver++; }
@@ -1279,19 +1281,19 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         if (!screen->read(asking) && !pending.on)
             answer(CmdClose, 0, 0, 0);   // (it changed into something we can't draw: close it the game's way)
         else if (!pending.on) screen->tick(*this);
-        if (pending.on && sentAsk != ask)
+        if (pending.on && asks.sent != ask)
         {
             flushRamWrites(nds);   // (the tick above may have asked for some with this answer)
             for (u32 i = 0; i < ArgsCount; i++) write32(nds, OffArgs + 4 * i, pending.args[i]);
             write16(nds, OffCmd, pending.cmd);
             write32(nds, OffAnswer, ask);   // (last: the game reads cmd / args once this matches)
-            sentAsk = ask;
+            asks.sent = ask;
             answersSent++;
             ver++;
         }
     }
     // the game's verdict on our answer
-    if (sentAsk && sentAsk == ask && pending.on)
+    if (asks.sent && asks.sent == ask && pending.on)
     {
         // A close carried out: the field menu's own close still has a few frames to run (the
         // buttons' exit puts the top screen back: its dimmed "look at the touch screen" band
@@ -1332,7 +1334,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
             const int why = le16(mb + OffWhy);
             pending.on = false;
             gameScreenNext = false;
-            sentAsk = 0;   // (the same question may be answered again)
+            asks.sent = 0;   // (the same question may be answered again)
             // the refusal has been seen: clear the answer AND the game's verdict, or the next answer
             // to this same question would read as refused at once (done is still ~ask). Every
             // screen's game side leaves a refused answer alone until then (done == ~answer).
@@ -1346,7 +1348,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     if (phase == Waiting && screen && screen->keepWhileWaiting() && (le16(mb + OffScreen)) == screenId)
         if (screen->read(MenuReader(nds, mb + OffData, levelCapNow))) ver++;
     // the screen went away without us (the game closed it, the module reloaded)
-    if (phase == Shown && !closeHold && (st == StateIdle || st == StateFallback || ask != attachedAsk))
+    if (phase == Shown && !closeHold && (st == StateIdle || st == StateFallback || ask != asks.attached))
     {
         phase = Hidden;
         ver++;
@@ -1407,6 +1409,27 @@ MenuPad MenuPadRepeat::step(u32 mask)
     pad.start = edge & Start;
     pad.select = edge & Select;
     return pad;
+}
+
+bool MenuScreens::stick(float x, float y)
+{
+    return shown() && !pending.on && screen->stick(*this, x, y);
+}
+
+void MenuScreens::forgetGame()
+{
+    for (auto& [id, s] : screens) s->forgetGame();
+    asks = {};
+    // (what was on its way to the game before: an answer, bytes for its memory)
+    pending = {};
+    closeHold = 0;
+    gameScreenNext = false;
+    ramWrites.clear();
+}
+
+void MenuScreens::cartGoes()
+{
+    for (auto& [id, s] : screens) s->cartGoes();
 }
 
 void MenuScreens::pad(u32 mask)
@@ -1542,7 +1565,7 @@ QJsonObject MenuScreens::state() const
     o["icons"] = MenuIcons::LogJson();
     o["local"] = local;
     o["over"] = int(under.size());   // pages over the screen (the one shown is the top one)
-    o["attached_ask"] = int(attachedAsk);
+    o["attached_ask"] = int(asks.attached);
     o["pending"] = pending.on;
     o["answers_sent"] = answersSent;
     o["refusals"] = refusals;
