@@ -8,17 +8,24 @@
 
 #include "EmuInstance.h"
 #include "IronDebug.h"
+#include "NDS.h"
+#include "PokeSprite.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 
 void LoadingScreen::frame(const AppFrame& f)
 {
     if (!isUp) return;
+    chooseLook();
+    readRunner(f);
     frameCount++;
     if (f.game.field) onMapFrames++;   // (field: on the map, its zone known, not in a battle)
     else onMapFrames = 0;
     if (onMapFrames > 20 || frameCount > 5400 || f.game.inBattle)
     {
+        lastStep = stepNow();
         isUp = false;
         fadeClock.start();   // fade into the game: the cover fades out (paint), the sound fades in from silence
         if (f.inst) f.inst->ironFadeInStart = QDateTime::currentMSecsSinceEpoch();   // (real time: the sound plays in it)
@@ -27,6 +34,20 @@ void LoadingScreen::frame(const AppFrame& f)
         IronDebug::Event(f.instance, "panel", "quick start: %s after %d frames", why, frameCount);
         printf("Duotone: quick start %s after %d frames\n", why, frameCount);
     }
+}
+
+void LoadingScreen::chooseLook() { art = UiLook::ForAny(UiLook::Screen::Loading, TouchControls::PhoneLayout()); }
+
+void LoadingScreen::readRunner(const AppFrame& f)
+{
+    if (!art || runnerRead || !f.nds) return;
+    auto* cart = f.nds->NDSCartSlot.GetCart();
+    if (!cart) return;
+    runnerRead = true;
+    rosa = f.game.rosa;
+    PokeSprite rom;
+    rom.setRom(cart->GetROM(), cart->GetROMLength());
+    runs = PlayerArt::Runs(rom, rosa);
 }
 
 // No button at all, the player's own included (card gst1wl17, 2026-12-08). The A presses this used to
@@ -60,7 +81,13 @@ void LoadingScreen::paintFade(QPainter& p, int winW, int winH)
 
 QJsonObject LoadingScreen::state() const
 {
-    return QJsonObject{{"name", "loading"}, {"up", isUp}, {"fading", fadeClock.isValid()}, {"frames", frameCount}, {"on_map", onMapFrames}};
+    QJsonObject o{{"name", "loading"}, {"up", isUp}, {"fading", fadeClock.isValid()}, {"frames", frameCount}, {"on_map", onMapFrames}, {"look", art ? "new" : "today"}};
+    if (art)
+    {
+        o["runner"] = runs.empty() ? "" : rosa ? "Rosa" : "Nate";
+        o["step"] = stepNow();
+    }
+    return o;
 }
 
 QString LoadingScreen::act(const QJsonObject& args)

@@ -59,10 +59,13 @@ public:
     // a part of the game's (Duotone's src/ui/parts.json) stretched over `r`; at its own size from `at`, at a scale
     void part(const QRect& r, const char* name, const RomArt::Tones& tones = {});
     void part(QPoint at, int scale, const char* name, const RomArt::Tones& tones = {}) { picture(at, scale, art.part(name, tones)); }
+    QImage part(const char* name) const { return art.part(name); }   // ... as a picture, for a screen that makes another of it
     // a picture of the app's (a Pokemon, an item, a type's sign); from: a piece of it
     void picture(QPoint at, int scale, const QImage& img, const QRect& from = QRect());
     // the same, the drawn part of it with its middle on `middle` (an item's picture has an empty border)
     void icon(QPoint middle, int scale, const QImage& img, qreal opacity = 1);
+    // a picture that isn't pixel art (our logo, the 3D behind a page), smooth; from: a piece of it, in its own pixels
+    void photo(const QRect& r, const QImage& img, const QRectF& from);
     // pixel art of ours: rows of characters, each a colour or nothing
     void pixels(QPoint at, int scale, const std::vector<const char*>& rows, const std::vector<std::pair<char, QRgb>>& colours);
 

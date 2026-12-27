@@ -11,11 +11,13 @@
 #define TOUCHCONTROLS_H
 
 #include <QImage>
+#include <QJsonObject>
 #include <QPainter>
 #include <QPointF>
 
 #include "types.h"
 #include "IronStick.h"
+#include "TouchControlsLook.h"
 
 class TouchControls
 {
@@ -27,8 +29,12 @@ public:
     static constexpr melonDS::u32 KeyTouchScreen = 1 << 17;   // not a DS key: shows / hides the touch screen
     // `held` = DS key bits currently held through the controls (drawn pressed)
     // menuX = X stands in for the round menu button (AppShell::menuKeyX): drawn in its colours
-    // Draws a cached image of the controls (redrawn only when one of these changes)
-    void paint(QPainter& p, int w, int h, melonDS::u32 held, bool faceButtons, bool fastForward, bool menuX);
+    // rosa = the player is Rosa: what is held is pink in the new look (TouchControlsLook.h), else blue
+    // Today's look draws a cached image of the controls (redrawn only when one of these changes)
+    void paint(QPainter& p, int w, int h, melonDS::u32 held, bool faceButtons, bool fastForward, bool menuX, bool rosa);
+    // tests: which look they have now, and the place of each button that can be tapped
+    // {"look": "new" | "today", "buttons": {"L": [x, y, w, h], ...}}
+    QJsonObject state(int w, int h, bool faceButtons) const;
     // the part of the window no control covers (between the D-pad / L / Select column on the
     // left and the A B X Y / R / Start column on the right, under the top centre button):
     // overlays lay themselves out in it so they never sit under a button
@@ -101,6 +107,8 @@ private:
     // every frame (it moves with the finger), not cached
     void draw(QPainter& p, int w, int h, melonDS::u32 held, bool faceButtons, bool fastForward, bool menuX) const;
     void drawStick(QPainter& p, int w, int h) const;
+    // the new look's (TouchControlsLook.h), held sideways: its parts, or null: today's
+    static const RomArt* LookArt(int w, int h);
     QImage cache;
     int cacheW = 0, cacheH = 0;
     melonDS::u32 cacheHeld = ~0u;
@@ -119,7 +127,12 @@ private:
         QRectF l, r, select, start, ff, touchScreen;
         QRectF stickArea;   // a floating stick starts where a finger lands in it (the left column)
     };
-    Layout layout(int w, int h) const;
+    // newLook: some buttons have the approved picture's size (TouchControlsLook.h). What is drawn is what is tapped
+    Layout layout(int w, int h, bool newLook = false) const;
+    // the stick as it is to be drawn: where it is and what the game gets of it
+    struct StickShown { bool on; QPointF base, knob; int dir; bool run; qreal runAt; };   // base: its middle; knob: from there, in radii; runAt: in radii
+    static StickShown ShownStick(const Layout& L);
+    static TouchControlsView ButtonsOf(const Layout& L, melonDS::u32 held, bool faceButtons);   // the new look's, without the stick
 };
 
 #endif

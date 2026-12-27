@@ -6,6 +6,7 @@
 #include <QJsonArray>
 
 #include "IRONNEWG_reader.h"
+#include "CharacterPickerLook.h"
 #include "NewGameSetup.h"
 
 using namespace melonDS;
@@ -15,7 +16,6 @@ void CharacterPicker::open()
 {
     pick = GenderBoy;
     confirmed = false;
-    pressTarget = HitNone;
     ver++;
 }
 
@@ -41,25 +41,18 @@ void CharacterPicker::pad(u32 edge)
     if (edge & (BtnA | Start)) confirm();
 }
 
-int CharacterPicker::hit(int x, int y) const
+QString CharacterPicker::nameAt(QPointF at) const
 {
-    const QPointF pt(x, y);
-    if (cards[0].contains(pt)) return HitNate;
-    if (cards[1].contains(pt)) return HitRosa;
-    return startRect.contains(pt) ? HitStart : HitNone;
+    if (cards[0].contains(at)) return Nate;
+    if (cards[1].contains(at)) return Rosa;
+    return startRect.contains(at) ? Start : QString();
 }
 
-void CharacterPicker::press(int x, int y) { pressTarget = hit(x, y); }
-
-// a tap (decided on lift, on the card it began on): Nate / Rosa picks, Start confirms
-void CharacterPicker::lift(int x, int y)
+// Nate / Rosa picks, Start confirms
+void CharacterPicker::act(const QString& name)
 {
-    const int t = x < 0 || y < 0 ? HitNone : hit(x, y);   // (a lost touch acts on nothing)
-    const int was = pressTarget;
-    pressTarget = HitNone;
-    if (t == HitNone || t != was) return;
-    if (t == HitStart) confirm();
-    else move(t == HitNate ? -1 : 1);
+    if (name == Start) confirm();
+    else if (name == Nate || name == Rosa) move(name == Nate ? -1 : 1);
 }
 
 bool CharacterPicker::typeKey(int qtKey)
@@ -85,10 +78,17 @@ void CharacterPicker::paint(QPainter& p, int winW, int winH, bool keepRects)
     if (!keepRects) { cards[0] = keep[0]; cards[1] = keep[1]; startRect = keep[2]; }
 }
 
-// state.new_game.picker: the choice and where Nate, Rosa and Start are
-QJsonObject CharacterPicker::state() const
+void CharacterPicker::paintLook(UiPage& page, PickerView& v, const UiPrompts& tips) const
 {
+    v.rosa = pick == GenderGirl;
+    v.starting = confirmed;
+    PickerLook::Paint(page, v, tips);
+}
+
+// state.new_game.picker: the choice and where Nate, Rosa and Start are
+QJsonObject CharacterPicker::state(const UiTargets* look) const
+{
+    auto at = [&](const QString& name, const QRectF& today) { return NewGamePage::RectJson(look ? look->rect(name) : today); };
     return QJsonObject{{"choice", pick == GenderGirl ? "girl" : "boy"}, {"done", confirmed},
-                       {"nate", NewGamePage::RectJson(cards[0])}, {"rosa", NewGamePage::RectJson(cards[1])},
-                       {"start", NewGamePage::RectJson(startRect)}};
+                       {"nate", at(Nate, cards[0])}, {"rosa", at(Rosa, cards[1])}, {"start", at(Start, startRect)}};
 }

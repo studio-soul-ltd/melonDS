@@ -39,7 +39,12 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "UiPage.h"
+
 class EmuInstance;
+class SaveSelectScript;
+class UiPrompts;
+struct SaveView;
 
 struct SaveInfo
 {
@@ -81,6 +86,7 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void keyPressEvent(QKeyEvent* e) override;
     void mousePressEvent(QMouseEvent* e) override;
+    void mouseMoveEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
     bool eventFilter(QObject* o, QEvent* e) override;
 
@@ -97,6 +103,13 @@ private:
     void paintScreen(QPainter& p);   // SaveSelectPaint.cpp, as portrait and placeVolume: the cards over the backdrop
     const QImage& portrait(int gender, QSize size);
     QString place(int zone) const;
+    // the new look, and the taps of both by name (SaveSelectView.cpp; the drawing: SaveSelectLook.h)
+    void chooseLook();
+    SaveView view();
+    UiPrompts prompts() const;
+    void paintLook(QPainter& p, QSizeF size, qreal cards, bool keep);   // cards: how much of all but the volume shows
+    QString nameAt(QPointF at) const;
+    void act(const QString& name, int was);
 
     EmuInstance* inst;
     QString romPath;
@@ -109,8 +122,14 @@ private:
 
     // layout of the last paint, for taps (window coordinates)
     QRectF rowRect[Slots], playRect, deleteRect, keepRect;
-    int pressedRow = -1;
-    bool pressedSelected = false;
+    QString pressed;              // what a finger went down on (today's look; the new one's: targets)
+    int selWas = -1;              // ... and the save that was picked then
+    const RomArt* art = nullptr;  // the screen is in the new look, with these parts; null: today's
+    UiTargets targets;            // the new look's places, and its touch
+    bool sliding = false;         // a finger is on its volume
+    friend class SaveSelectScript;
+    SaveSelectScript* script = nullptr;   // a test operates the screen (SaveSelectScript.h)
+    QElapsedTimer volumeUsed;     // since a key or a button changed the volume
 
     QTimer timer;   // the controller, ~60 Hz
     unsigned lastMask = 0x1000;   // 0x1000: not read yet (buttons held at the start don't count)
@@ -135,6 +154,7 @@ private:
     void setMasterVolume(int v, bool done);
     void toggleMute();
     void nudgeVolume(int dir);
+    void volumeChanged();
     class IronSaveMusic* music = nullptr; // the title screen's music (IronSaveMusic.h; null: none / muted)
     QElapsedTimer pickedAt;               // since Play (the cards fade out over Kyurem's close-up)
 };

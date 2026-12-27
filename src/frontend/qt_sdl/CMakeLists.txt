@@ -66,6 +66,10 @@ set(SOURCES_QT_SDL
     UiPage.cpp
     UiPrompts.cpp
     UiKeySheet.cpp
+    UiKeys.cpp
+    UiKeyCursor.cpp
+    UiNamePage.cpp
+    NamingScreen.cpp
     TextAudit.cpp
     UiLook.cpp
     CoopPage.cpp
@@ -140,6 +144,7 @@ set(SOURCES_QT_SDL
     PlaceBanner.cpp
     OverlayClock.cpp
     TextUI.cpp
+    TextUINaming.cpp
     IntroDream.cpp
     NameKeyboard.cpp
     PhoneNameCard.cpp
@@ -191,6 +196,7 @@ set(SOURCES_QT_SDL
     OffscreenGl.cpp
     OffscreenView.cpp
     OpeningScreen.cpp
+    OpeningScreenPaint.cpp
     sseq/Channel.cpp
     sseq/FATSection.cpp
     sseq/INFOEntry.cpp
@@ -280,6 +286,22 @@ set(SOURCES_QT_SDL
     SaveSelectPaint.cpp
     FirstStartPaint.cpp
     LoadingScreenPaint.cpp
+    PlayerArt.cpp
+    NewGameSetupView.cpp
+    BeforeGameLook.cpp
+    NewGameSetupLook.cpp
+    CharacterPickerLook.cpp
+    SaveSelectView.cpp
+    SaveSelectLook.cpp
+    LoadingLook.cpp
+    TitleLook.cpp
+    KyuremStage.cpp
+    SaveSelectScript.cpp
+    PageScript.cpp
+    FirstStartLook.cpp
+    FirstStartScript.cpp
+    OpeningLook.cpp
+    TouchControlsLook.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
@@ -624,7 +646,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-uiprompts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-uiprompts-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # ... the keyboard that slides up (tests/UiKeySheetTests.cpp)
-    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiKeyCursor.cpp UiKeys.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-uikeysheet-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-uikeysheet-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # ... the Bag's page (tests/MenuBagLookTests.cpp)
@@ -647,6 +669,18 @@ if (NOT ANDROID)
     add_executable(duotone-townmaplook-tests EXCLUDE_FROM_ALL tests/MenuTownMapLookTests.cpp MenuTownMapLook.cpp UnovaMapLook.cpp UnovaMap.cpp PokeSprite.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
     target_include_directories(duotone-townmaplook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-townmaplook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the page with all the keys, for a name (tests/UiNamePageTests.cpp)
+    add_executable(duotone-uinamepage-tests EXCLUDE_FROM_ALL tests/UiNamePageTests.cpp UiNamePage.cpp UiKeySheet.cpp UiKeyCursor.cpp UiKeys.cpp UiPrompts.cpp KeyBindings.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    target_include_directories(duotone-uinamepage-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-uinamepage-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the pages before the game (tests/BeforeGameLookTests.cpp)
+    add_executable(duotone-beforegamelook-tests EXCLUDE_FROM_ALL tests/BeforeGameLookTests.cpp BeforeGameLook.cpp NewGameSetupLook.cpp CharacterPickerLook.cpp SaveSelectLook.cpp LoadingLook.cpp TitleLook.cpp FirstStartLook.cpp OpeningLook.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
+    target_include_directories(duotone-beforegamelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-beforegamelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the on-screen DS buttons (tests/TouchControlsLookTests.cpp)
+    add_executable(duotone-touchcontrolslook-tests EXCLUDE_FROM_ALL tests/TouchControlsLookTests.cpp TouchControls.cpp TouchControlsPaint.cpp TouchControlsLook.cpp UiLook.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp)
+    target_include_directories(duotone-touchcontrolslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-touchcontrolslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)

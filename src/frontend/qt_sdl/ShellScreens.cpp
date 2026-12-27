@@ -40,27 +40,38 @@ void TextBoxScreen::paint(QPainter& p, const AppView& v)
     // (a phone's layout on a PC, IRON_PHONE_LAYOUT: the start's area as on the phone, for tests)
     const QRectF safe = v.phone && text.introStage() ? TouchControls::IntroArea(winW, winH) : QRectF(0, 0, winW, winH);
 #endif
+    naming.willPaint(v);
     text.paint(p, winW, winH, safe);
 }
 
 bool TextBoxScreen::wantsPoint(QPoint at) const { return text.wantsPoint(at.x(), at.y()); }
 bool TextBoxScreen::press(QPoint at)
 {
+    if (naming.on()) { naming.press(at); return true; }
     const bool message = text.messageAt(at.x(), at.y());
     if (!text.click(at.x(), at.y())) return false;
     if (message) host.messageTaps().tapped();
     return true;
 }
 
-void TextBoxScreen::drag(QPoint at) { text.drag(at.x(), at.y()); }
-void TextBoxScreen::release(QPoint at, bool) { text.release(at.x(), at.y()); }   // (lost: -1, -1)
+void TextBoxScreen::drag(QPoint at)
+{
+    if (naming.on()) naming.drag(at);
+    else text.drag(at.x(), at.y());
+}
+void TextBoxScreen::release(QPoint at, bool lost)
+{
+    if (naming.on()) naming.release(at, lost);
+    else text.release(at.x(), at.y());   // (lost: -1, -1)
+}
 bool TextBoxScreen::wheel(int steps) { text.wheel(steps); return false; }
 bool TextBoxScreen::typing() const { return text.typing(); }
-bool TextBoxScreen::key(int qtKey, const QString& typed) { return text.typeKey(typed, qtKey); }
+bool TextBoxScreen::key(int qtKey, const QString& typed) { return naming.on() ? naming.key(qtKey, typed) : text.typeKey(typed, qtKey); }
 bool TextBoxScreen::numberKey(int digit) { return text.key(digit); }
 
-bool TextBoxScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
+bool TextBoxScreen::buttons(const AppFrame&, u32& mask, const AppButtons& b)
 {
+    if (naming.on()) naming.buttons(mask, b);
     text.gamepad(mask);   // presses for clicks / number keys on the text overlay
     return false;
 }

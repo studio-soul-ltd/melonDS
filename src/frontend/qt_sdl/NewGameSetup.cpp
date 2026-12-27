@@ -183,6 +183,19 @@ QString NewGameSetup::Describe(u16 bits, bool shortNames)
 
 bool NewGameSetup::update(NDS* nds, bool inField)
 {
+    const bool changed = follows(nds, inField);
+    // which look the page has, once a frame: its paint, its taps and state() go by it
+    const RomArt* now = shown() ? look() : nullptr;
+    if (now == art) return changed;
+    art = now;
+    targets.lost();
+    pressed.clear();
+    ver++;
+    return true;
+}
+
+bool NewGameSetup::follows(NDS* nds, bool inField)
+{
     // IRON_NEW_GAME_SETUP=0 (scripted tests that play a new game's introduction): never answer, so
     // the game goes on without the page after its ~1.5 s wait (everything on)
     // (the skip-intro boot, IRON_SKIP_INTRO=1, still looks: its unseen question carries the start)
@@ -200,6 +213,7 @@ bool NewGameSetup::update(NDS* nds, bool inField)
         changed = true;
     }
     if (waiting) return ask(nds);
+    readArt(nds);
     if (phase == Showing) changed |= follow(nds);
     else if (phase == Prologue) changed |= prologueOver(nds);
     else if (phase == Picking) changed |= picking(nds);
@@ -260,7 +274,7 @@ bool NewGameSetup::ask(NDS* nds)
     phase = Showing;
     gender = GenderNone;
     prologuePlayed = false;
-    preset = PresetDuotone; customOff = 0; startPressed = false; area = AreaPresets; row = 0; padShown = false; pressTarget = HitNone;
+    preset = PresetDuotone; customOff = 0; startPressed = false; area = AreaPresets; row = 0; padShown = false; pressed.clear();
     Wr32(nds, watch.box + OffAttach, 1);   // the page is up: the game waits as long as it takes
     ver++;
     return true;
@@ -517,49 +531,69 @@ void NewGameSetup::pad(u32 mask)
     if (edge & Start) start();
 }
 
-int NewGameSetup::hit(int x, int y) const
+// ---- taps: both looks name what is tapped, and act() does it ----
+
+std::vector<NewGameSetup::Place> NewGameSetup::places() const
 {
-    const QPointF pt(x, y);
-    for (int i = 0; i < Presets; i++) if (presetRects[i].contains(pt)) return HitPreset + i;
-    for (int i = 0; i < Features; i++) if (rowRects[i].contains(pt)) return HitRow + i;
-    if (pocketRect.contains(pt)) return HitPocket;
-    if (startRect.contains(pt)) return HitStart;
-    for (int r = 0; r < 3; r++)
-        for (int i = 0; i < 3; i++)
-            if (modeRects[r][i].contains(pt)) return (r == 0 ? HitMode : r == 1 ? HitStarter : HitPartner) + i;
-    return HitNone;
+    std::vector<Place> all;
+    for (int i = 0; i < Presets; i++) all.push_back({Named(PresetText[i].key), presetRects[i]});
+    for (int i = 0; i < Features; i++) all.push_back({Named(::Features[i].key), rowRects[i]});
+    all.push_back({Named("pocket"), pocketRect});
+    all.push_back({Named("start"), startRect});
+    for (int i = 0; i < 3; i++)
+    {
+        all.push_back({Named(ModeText[i].key), modeRects[0][i]});
+        all.push_back({Named(Starters[i].key), modeRects[1][i]});
+        all.push_back({Named(Partners[i].key), modeRects[2][i]});
+    }
+    return all;
 }
 
-void NewGameSetup::act(int t)
+QString NewGameSetup::nameAt(QPointF at) const
 {
-    if (t >= HitPreset && t < HitPreset + Presets) { area = AreaPresets; choose(t - HitPreset); }
-    else if (t >= HitRow && t < HitRow + Features) { if (preset == PresetCustom) { area = AreaRows; row = t; toggle(t); } }
-    else if (t == HitPocket) { area = AreaPocket; togglePocket(); }
-    else if (t == HitStart) { area = AreaStart; start(); }
-    else if (t >= HitMode && t < HitPartner + 3)
+    if (phase == Picking) return picker.nameAt(at);
+    for (const Place& place : places()) if (place.rect.contains(at)) return place.name;
+    return QString();
+}
+
+QRectF NewGameSetup::rectOf(const char* key) const
+{
+    const QString name = Named(key);
+    if (art) return targets.rect(name);
+    for (const Place& place : places()) if (place.name == name) return place.rect;
+    return QRectF();
+}
+
+void NewGameSetup::act(const QString& name)
+{
+    if (phase == Picking) { picker.act(name); return; }
+    padShown = false;   // a touch: the controller's highlight hides until it's used again
+    for (int i = 0; i < Presets; i++) if (name == Named(PresetText[i].key)) { area = AreaPresets; choose(i); }
+    for (int i = 0; i < Features; i++) if (name == Named(::Features[i].key) && preset == PresetCustom) { area = AreaRows; row = i; toggle(i); }
+    if (name == Named("pocket")) { area = AreaPocket; togglePocket(); }
+    if (name == Named("start")) { area = AreaStart; start(); }
+    for (int i = 0; i < 3; i++)
     {
-        const int r = t >= HitPartner ? 2 : t >= HitStarter ? 1 : 0;
-        area = AreaMode; modeRow = r;
-        pickIn(r, t - (r == 0 ? HitMode : r == 1 ? HitStarter : HitPartner));
+        const char* keys[3] = {ModeText[i].key, Starters[i].key, Partners[i].key};
+        for (int r = 0; r < 3; r++) if (name == Named(keys[r])) { area = AreaMode; modeRow = r; pickIn(r, i); }
     }
     ver++;
 }
 
 void NewGameSetup::press(int x, int y)
 {
-    if (phase == Picking) { picker.press(x, y); return; }
-    pressTarget = hit(x, y);
+    if (art) targets.press(QPointF(x, y));
+    else pressed = nameAt(QPointF(x, y));
 }
 
+// A tap: lifted on what it went down on. A lost touch (below 0) acts on nothing
 void NewGameSetup::lift(int x, int y)
 {
-    if (phase == Picking) { picker.lift(x, y); return; }
-    const int t = x < 0 || y < 0 ? HitNone - 1 : hit(x, y);   // (a lost touch acts on nothing)
-    const int was = pressTarget;
-    pressTarget = HitNone;
-    if (t < 0 || t != was) return;
-    padShown = false;   // a touch: the controller's highlight hides until it's used again
-    act(t);
+    const QPointF at(x, y);
+    const QString was = std::exchange(pressed, QString());
+    if (x < 0 || y < 0) { targets.lost(); return; }
+    const QString name = art ? targets.lift(at) : nameAt(at) == was ? was : QString();
+    if (!name.isEmpty()) act(name);
 }
 
 bool NewGameSetup::typeKey(const QString&, int qtKey)
@@ -653,6 +687,7 @@ QString NewGameSetup::explanation() const
 void NewGameSetup::paint(QPainter& p, int winW, int winH, bool keepRects)
 {
     if (!shown()) return;
+    if (art) { paintLook(p, winW, winH, keepRects); return; }
     if (phase == Picking) { picker.paint(p, winW, winH, keepRects); return; }
     if (keepRects) { paintScreen(p, winW, winH); return; }
     QRectF rows[Features], pres[Presets], st = startRect, cr = cardRect, pk = pocketRect, modes[3][3];
@@ -673,7 +708,7 @@ QJsonObject NewGameSetup::state() const
     o["shown"] = shown();
     o["phase"] = phase == Looking ? "looking" : phase == Showing ? "showing" : phase == Prologue ? "prologue"
                : phase == Flight ? "flight" : phase == Picking ? "picking" : "answered";
-    if (phase == Picking) o["picker"] = picker.state();
+    if (phase == Picking) o["picker"] = picker.state(art ? &targets : nullptr);
     o["gender"] = GenderName(gender);         // the answer's character (none before it, or none chosen)
     o["prologue"] = prologuePlayed;           // the answer said the prologue played
     o["mailbox"] = int(watch.box);
@@ -683,14 +718,14 @@ QJsonObject NewGameSetup::state() const
     for (int i = 0; i < Features; i++)
     {
         if (bits() & (1 << i)) offKeys.append(::Features[i].key);
-        rows.append(QJsonObject{{"key", ::Features[i].key}, {"on", !(bits() & (1 << i))}, {"rect", RectJson(rowRects[i])}});
+        rows.append(QJsonObject{{"key", ::Features[i].key}, {"on", !(bits() & (1 << i))}, {"rect", RectJson(rectOf(::Features[i].key))}});
     }
-    for (int i = 0; i < Presets; i++) pres.append(QJsonObject{{"key", PresetText[i].key}, {"rect", RectJson(presetRects[i])}});
+    for (int i = 0; i < Presets; i++) pres.append(QJsonObject{{"key", PresetText[i].key}, {"rect", RectJson(rectOf(PresetText[i].key))}});
     o["off"] = offKeys;
     o["rows"] = rows;
     o["presets"] = pres;
-    if (pocketOffered) o["pocket"] = QJsonObject{{"on", pocket}, {"rect", RectJson(pocketRect)}};
-    o["start"] = RectJson(startRect);
+    if (pocketOffered) o["pocket"] = QJsonObject{{"on", pocket}, {"rect", RectJson(rectOf("pocket"))}};
+    o["start"] = RectJson(rectOf("start"));
     o["started"] = startPressed;
     o["explanation"] = explanation();
     o["cursor"] = QJsonObject{{"area", area}, {"row", row}, {"mode_row", modeRow}, {"shown", padShown}};
@@ -700,10 +735,12 @@ QJsonObject NewGameSetup::state() const
     QJsonArray mrects;
     for (int r = 0; r < 3; r++)
         for (int i = 0; i < 3; i++)
-            if (!modeRects[r][i].isEmpty())
-                mrects.append(QJsonObject{{"row", r}, {"key", r == 0 ? ModeText[i].key : r == 1 ? Starters[i].key : Partners[i].key},
-                                          {"rect", RectJson(modeRects[r][i])}});
+        {
+            const char* key = r == 0 ? ModeText[i].key : r == 1 ? Starters[i].key : Partners[i].key;
+            const QRectF at = rectOf(key);
+            if (!at.isEmpty()) mrects.append(QJsonObject{{"row", r}, {"key", key}, {"rect", RectJson(at)}});
+        }
     o["modes"] = mrects;
-    o["upright"] = upright;
+    o["upright"] = !art && upright;
     return o;
 }

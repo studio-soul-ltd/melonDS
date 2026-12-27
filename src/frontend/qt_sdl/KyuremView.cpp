@@ -39,7 +39,9 @@ public:
     static bool Available(const QString& dir);
     void startPick(float cryVolume);
     void setSize(QSize pixels) { pixelSize = pixels; }
+    void stand() { stands = true; }
     const QImage& frame() const { return image; }
+    bool works() const { return ok && glReady; }
 
 signals:
     void pickDone();
@@ -169,6 +171,7 @@ private:
     QOpenGLVertexArrayObject* vao = nullptr;
     QElapsedTimer clock, pickClock;
     QTimer ticker;
+    bool stands = false;             // the camera doesn't circle
     bool picking = false, pickSignalled = false;
     // the pick (user, 2026-11-25: "zoom into his face, on the right so you can see it", his cry):
     // the orbit where Play was pressed, eased from there to a three-quarter view of his head
@@ -1292,8 +1295,8 @@ void KyuremView::paintGL()
     const float size = (boundsMax - boundsMin).length();
     const float aspect = h > 0 ? float(w) / h : 1.f;
     const float twoPi = 2 * float(M_PI);
-    const float lap = t / 50.f;
-    float dist = size * (0.78f + 0.25f * smooth(t / 9.f) + 0.08f * std::sin(lap * twoPi * 2.f))
+    const float circled = stands ? 0.f : t, lap = circled / 50.f;
+    float dist = size * (0.78f + 0.25f * smooth(circled / 9.f) + 0.08f * std::sin(lap * twoPi * 2.f))
                * (aspect < 1.f ? 1.f / std::max(0.45f, aspect) : 1.f);
     float yaw = twoPi * lap - 0.30f * std::sin(twoPi * lap);
     float pitch = 0.10f + 0.12f * std::sin(twoPi * lap * 1.5f + 0.6f);
@@ -1785,11 +1788,18 @@ namespace Kyurem
 bool Available(const QString& dir) { return KyuremView::Available(dir); }
 QObject* Create(const QString& dir, QWidget* screen)
 {
-    auto* k = new KyuremView(dir, screen);
-    QObject::connect(k, &KyuremView::frameReady, screen, [screen]() { screen->update(); });
+    return Create(dir, screen, [screen]() { screen->update(); });
+}
+QObject* Create(const QString& dir, QObject* parent, std::function<void()> drew)
+{
+    auto* k = new KyuremView(dir, parent);
+    QObject::connect(k, &KyuremView::frameReady, parent, std::move(drew));
     return k;
 }
+bool Works(QObject* view) { return static_cast<KyuremView*>(view)->works(); }
+QImage Frame(QObject* view) { return static_cast<KyuremView*>(view)->frame(); }
 void SetSize(QObject* view, QSize pixels) { static_cast<KyuremView*>(view)->setSize(pixels); }
+void Stand(QObject* view) { static_cast<KyuremView*>(view)->stand(); }
 void Paint(QObject* view, QPainter& p, const QRectF& target)
 {
     const QImage& im = static_cast<KyuremView*>(view)->frame();
@@ -1799,9 +1809,13 @@ void Paint(QObject* view, QPainter& p, const QRectF& target)
     p.drawImage(target, im);
     p.restore();
 }
+namespace { QImage g_still; }   // (the GUI thread's, as all of this)
+QImage Still() { return g_still; }
 void StartPick(QObject* view, std::function<void()> done, float cryVolume)
 {
     auto* k = static_cast<KyuremView*>(view);
+    const QImage& now = k->frame();
+    if (!now.isNull()) g_still = now.width() > 1280 ? now.scaledToWidth(1280, Qt::SmoothTransformation) : now.copy();
     QObject::connect(k, &KyuremView::pickDone, k, [done]() { done(); }, Qt::SingleShotConnection);
     k->startPick(cryVolume);
 }

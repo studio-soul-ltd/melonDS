@@ -4,6 +4,7 @@
       - a name has every sign of the game's own keyboard, and no other; an address opens on the digits; how many
         a field takes; what isn't for a video;
       - the button that closes it isn't one for the page behind; a screen that is gone is never called again;
+      - a field that stays is ended by OK alone;
       - a key acts where the finger is lifted; a tap above the sheet, B with nothing typed, OK and
         close() end it; what it takes from the screens below while it is up, and that it takes
         nothing before and after;
@@ -437,6 +438,36 @@ void fields()
     }
 }
 
+// A field that is all its screen is there for: only OK ends it; and its own player's colours
+void stays()
+{
+    for (bool rosa : {false, true})
+    {
+        Typing t;
+        UiKeySheet::Field f;
+        f.text = [&t] { return t.text; };
+        f.type = [&t](const QString& s) { t.text += s; };
+        f.erase = [&t] { t.text.chop(1); };
+        f.done = [&t] { t.done++; };
+        f.letters = UiKeySheet::Letters::Name;
+        f.stays = true;
+        f.rosa = rosa;
+        t.sheet.open(t.art, [] { return true; }, f);
+        t.frames(30);
+        t.paint();
+        check(t.sheet.press({900, 100}) && t.sheet.isOpen(), "stays: a tap above it doesn't close it");
+        t.sheet.release({900, 100}, false);
+        check(t.button(DsButton::B) && t.sheet.isOpen(), "stays: nor B with nothing typed");
+        check(!t.sheet.key(Qt::Key_Escape, "\x1b") && !t.sheet.key(Qt::Key_Back, "") && t.sheet.isOpen(), "stays: nor Esc and Back, which aren't its then");
+        t.button(DsButton::Right);   // (shows the picked key)
+        const QImage seen = t.paint();
+        const QPoint edge = t.at(t.picked()).topLeft().toPoint() + QPoint(40, 6);
+        check(seen.pixel(edge) == (rosa ? 0xFFFFB8C8 : 0xFFA8D8FF), "a field says whose colours it has");
+        t.button(DsButton::Start);
+        check(!t.sheet.isOpen() && t.done == 1, "stays: OK does");
+    }
+}
+
 void sizes()
 {
     g_phone = true;
@@ -495,6 +526,7 @@ int main(int argc, char** argv)
     gone();
     closedInside();
     fields();
+    stays();
     sizes();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES") && qEnvironmentVariableIsSet("DUO_ROM"))   // to look at
     {

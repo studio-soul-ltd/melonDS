@@ -682,6 +682,34 @@ QImage PokeSprite::BtxTexture(const u8* btx, u32 len)
     return Tex0Image(t, tlen, InfoFind(t, tlen, Rd16(t + 0x0E), nullptr), InfoFind(t, tlen, Rd32(t + 0x34), nullptr), true);
 }
 
+std::vector<QImage> PokeSprite::mapSprite(int model) const
+{
+    std::vector<QImage> out;
+    u32 tableLen = 0, setsLen = 0;
+    const u8* table = romFile("a/0/4/7", tableLen);
+    const u8* sets = romFile("a/0/4/8", setsLen);
+    if (!table || !sets) return out;
+    // u32 count, then 28 bytes a model: its id, and at +16 its file (u16 each; Duotone docs/FOLLOWERS_PLAN.md)
+    constexpr u32 Entry = 28, Id = 0, File = 16;
+    const std::vector<u8> models = NarcMember(table, tableLen, 0);
+    for (u32 at = 4; at + Entry <= models.size(); at += Entry)
+    {
+        if (Rd16(models.data() + at + Id) != model) continue;
+        const std::vector<u8> set = NarcMember(sets, setsLen, Rd16(models.data() + at + File));
+        const u32 tex = Tex0Block(set.data(), u32(set.size()), "BTX0");
+        if (!tex) return out;
+        const u8* t = set.data() + tex;
+        const u32 tlen = u32(set.size()) - tex, names = Rd16(t + 0x0E), palette = InfoFind(t, tlen, Rd32(t + 0x34), nullptr);
+        for (int i = 0;; i++)   // ("t4x4x24.0", "t4x4x24.1", ...)
+        {
+            const QImage img = Tex0Image(t, tlen, InfoFind(t, tlen, names, ("t4x4x24." + std::to_string(i)).c_str()), palette, true);
+            if (img.isNull()) return out;
+            out.push_back(img);
+        }
+    }
+    return out;
+}
+
 QImage PokeSprite::Trim(const QImage& img)
 {
     if (img.isNull()) return img;

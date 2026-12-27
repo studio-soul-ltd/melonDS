@@ -1,0 +1,67 @@
+#include "SaveSelectScript.h"
+
+#ifdef IRON_RELEASE
+void SaveSelectScript::Start(SaveSelect*) {}
+#else
+#include <QJsonArray>
+
+#include "SaveSelect.h"
+#include "SaveSelectLook.h"
+
+namespace
+{
+QJsonArray Json(const QRectF& r) { return {r.x(), r.y(), r.width(), r.height()}; }
+}
+
+void SaveSelectScript::Start(SaveSelect* screen)
+{
+    if (const auto lines = Lines("IRON_SAVE_SELECT_ACTS")) screen->script = new SaveSelectScript(screen, *lines);
+}
+
+SaveSelectScript::SaveSelectScript(SaveSelect* screen, const QStringList& lines) : PageScript(screen, "saves", lines), s(screen)
+{
+    connect(s, &SaveSelect::chosen, this, [this](int slot) { end(QString("plays %1").arg(slot)); });
+}
+
+bool SaveSelectScript::still() const { return s->uiAlpha == (s->uiHidden ? 0.f : 1.f); }
+void SaveSelectScript::buttons() { s->gamepad(); }
+
+bool SaveSelectScript::paintNew(QPainter& p, QSize size)
+{
+    if (s->art) s->paintLook(p, size, 1, false);
+    return s->art;
+}
+
+// (today's volume box is a widget of its own)
+QWidget* SaveSelectScript::under(QPointF at) const
+{
+    if (!s->art && s->volume->geometry().contains(at.toPoint())) return s->volume;
+    return s;
+}
+
+QRectF SaveSelectScript::rectOf(const QString& name) const
+{
+    if (s->art) return s->targets.rect(name);
+    if (name == SaveNames::Play) return s->playRect;
+    if (name == SaveNames::Keep) return s->keepRect;
+    if (name == SaveNames::Delete || name == SaveNames::DeleteYes) return s->deleteRect;
+    for (int i = 0; i < SaveSelect::Slots; i++) if (name == SaveNames::Slot(i)) return s->rowRect[i];
+    return QRectF();
+}
+
+QJsonObject SaveSelectScript::state() const
+{
+    QJsonArray saves;
+    for (const SaveInfo& save : s->saves) saves << (save.valid ? QString(save.name) : save.exists ? QString("file") : QString("empty"));
+    QJsonObject places;
+    for (const char* name : {SaveNames::Play, SaveNames::Delete, SaveNames::Keep, SaveNames::DeleteYes, SaveNames::Mute, SaveNames::Volume, SaveNames::Hide})
+        if (const QRectF r = rectOf(name); !r.isEmpty()) places[name] = Json(r);
+    for (int i = 0; i < SaveSelect::Slots; i++)
+        if (const QRectF r = rectOf(SaveNames::Slot(i)); !r.isEmpty()) places[SaveNames::Slot(i)] = Json(r);
+    QJsonObject o{{"picked", s->sel + 1}, {"asks", s->confirming}, {"on_delete", s->confirmDelete}, {"hidden", s->uiHidden}, {"plays", s->picked},
+                  {"volume", s->masterVolume()}, {"notice", s->notice}, {"saves", saves}, {"places", places}, {"crowded", QJsonArray::fromStringList(s->targets.crowded())},
+                  {"look", !s->art ? "today" : s->art->ours() ? "ours" : "game"}, {"volume_box", s->volume->isVisible()}};
+    if (s->art) o["mistakes"] = s->art->report()["mistakes"];
+    return o;
+}
+#endif

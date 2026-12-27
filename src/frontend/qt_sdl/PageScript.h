@@ -1,0 +1,70 @@
+/*
+    Duotone: a page before the game operated by a test (GPL-3.0, same as melonDS): the save screen
+    (SaveSelectScript.h), the first start (FirstStartScript.h). The control port answers only once a game runs,
+    and these are up before that. Developers only: a player build leaves it out.
+
+    A file with a line each, done one after the other, each once what the one before changed was painted and
+    the page is still():
+        tap NAME              a finger down and up on what has that name
+        tap NAME X Y          ... let go at X, Y (-1 -1: the touch is taken away)
+        tap NAME at PART      ... on that part of its width, 0 to 100
+        key KEY               a key of the keyboard, as QKeySequence writes it
+        pad A|B|SELECT|START|RIGHT|LEFT|UP|DOWN|R|L|X|Y
+        look today|new        the page in one look or the other (UiLook::Switch)
+        size W H              the window's
+        picture FILE W H D    the page's new look painted at another size and density, on black
+    and a page's own. After each line it prints "Duotone page acts: N {state}" on stderr, and "done" at the end.
+    Duotone tools/debug/page_acts.py writes the file and listens.
+*/
+#ifndef PAGESCRIPT_H
+#define PAGESCRIPT_H
+
+#include <optional>
+
+#include <QEvent>
+#include <QJsonObject>
+#include <QObject>
+#include <QPainter>
+#include <QPointF>
+#include <QRectF>
+#include <QStringList>
+#include <QTimer>
+#include <QWidget>
+
+class PageScript : public QObject
+{
+public:
+    static constexpr const char* Said = "Duotone page acts: ";
+    unsigned pad = 0;        // the DS buttons it holds (a bit each)
+    unsigned paints = 0;     // the page counts them here
+
+protected:
+    // look: the page's name in UiLook
+    PageScript(QWidget* page, const char* look, const QStringList& lines);
+    static std::optional<QStringList> Lines(const char* variable);   // of the file it names; none: it isn't set
+    void end(const QString& how);                                    // no more lines; says so
+
+    virtual bool still() const = 0;                         // nothing fades and nothing is being worked at
+    virtual void buttons() = 0;                             // the page reads the pad now
+    virtual QRectF rectOf(const QString& name) const = 0;   // where what has that name is, in either look
+    virtual QJsonObject state() const = 0;
+    virtual bool paintNew(QPainter& p, QSize size) = 0;     // the new look at another size; false: it isn't on
+    virtual bool also(const QStringList&) { return false; } // a line of the page's own; false: it doesn't know it
+    virtual QWidget* under(QPointF) const { return page; }  // what a mouse there would be told to
+
+private:
+    void step();
+    void perform(const QStringList& words);
+    void picture(const QString& file, QSize size, qreal density);
+    void mouse(QEvent::Type type, QPointF at);
+
+    QWidget* page;
+    const QString look;
+    QStringList lines;
+    QJsonObject pictured;   // what the last picture wrote and what can be tapped in it
+    int next = 0;
+    unsigned waitedFor = 0;
+    QTimer timer;
+};
+
+#endif

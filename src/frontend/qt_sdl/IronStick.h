@@ -56,6 +56,7 @@ struct Settings
     // buttons' white see-through), 1 Duo (dark panel, blue-to-pink rim)
     int touchStick = 0;
     int touchLook = 0;
+    bool touchSolid = false;    // every on-screen button solid instead of see-through (TouchControlsLook.h; today's look hasn't got it)
 };
 
 // ---- the stick -> a direction --------------------------------------------------------------
