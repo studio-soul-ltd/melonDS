@@ -27,8 +27,8 @@ using namespace MenuStyle;
 
 namespace
 {
-// Every job's words (DRAFT: Playwright's to settle). %n = how many affixes it has, %who = the
-// Pokemon, %r = its new rarity.
+// Every job's words (DRAFT: Playwright's to settle; the Startled Heart's are settled, 2026-12-27).
+// %n = how many affixes it has, %who = the Pokemon, %r = its new rarity.
 struct JobWords
 {
     int job;
@@ -48,6 +48,7 @@ const JobWords Words[] = {
     {DUO_CURRENCY_STEP_GIFTED, "It becomes Gifted. It keeps its affixes and may gain more.", "Only a Trained Pokémon can take it.", "%who is now %r!"},
     {DUO_CURRENCY_STEP_CHAMPION, "It becomes a Champion. It keeps its affixes and may gain more.", "Only a Gifted Pokémon can take it.", "%who is now %r!"},
     {DUO_CURRENCY_STEP_LEGENDARY, "It becomes Legendary. It keeps its affixes and may gain more.", "Only a Champion Pokémon can take it.", "%who is now %r!"},
+    {DUO_CURRENCY_RAISE_GRADE, "One of its affixes (%n now) becomes one grade stronger. Which one is luck.", "", "One of %who's affixes is stronger."},
 };
 const JobWords* WordsOf(int job)
 {
@@ -169,6 +170,7 @@ QString CurrencyPick::whyNot(int code, const Affixed& mon) const
     case DUO_CURRENCY_FULL: return QString("It's full: %1 is the most for %2.").arg(mon.affixes.size()).arg(tier);
     case DUO_CURRENCY_AT_FEWEST: return QString("It can't lose one: %1 is the fewest for %2.").arg(mon.affixes.size()).arg(tier);
     case DUO_CURRENCY_ONLY_MOVE: return QString("It could forget %1, the only move it knows. Teach it another first.").arg(mon.taught);
+    case DUO_CURRENCY_AT_TOP: return "Its affixes can't get any stronger.";
     default: return "It can't be used right now.";
     }
 }
@@ -181,6 +183,10 @@ QString CurrencyPick::says(int slot) const
     if (!w) return {};
     QString words = QString(w->does).replace("%n", QString::number(mon.affixes.size()));
     if (w->takes && !mon.taught.isEmpty()) words += QString(" Without Taught by Mew it forgets %1.").arg(mon.taught);
+    // (Mew teaches a move of the affix's grade: a stronger one teaches another)
+    const bool mewCanRise = std::any_of(mon.affixes.begin(), mon.affixes.end(), [](const AffixLines::Line& l) { return l.taught && l.grade < l.grades; });
+    if (job == DUO_CURRENCY_RAISE_GRADE && mewCanRise && !mon.taught.isEmpty())
+        words += QString(" If Taught by Mew gets stronger, another move takes %1's place.").arg(mon.taught);
     return words;
 }
 
