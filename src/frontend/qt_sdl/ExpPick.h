@@ -27,6 +27,8 @@ public:
     std::optional<Command> use(int slot, const QString& who, QString& why) override;
     void paintOnCard(const Paint& on, const QRectF& card, int slot) const override;
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
+    OnCard onCard(int slot) const override;
+    MonPaper target(int slot, const QString& who) const override;
     QJsonObject monJson(int slot) const override;
 
 private:

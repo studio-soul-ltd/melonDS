@@ -1,7 +1,8 @@
 /*
     Duotone: the route Pokedex, its page's class (GPL-3.0, same as melonDS). One class with its data, input and
-    state in MenuRouteDex.cpp (what the page is and does: its head) and today's look in MenuRouteDexPaint.cpp.
-    paint() is the one way into a look. This header is these files' alone.
+    state in MenuRouteDex.cpp (what the page is and does: its head), today's look in MenuRouteDexPaint.cpp, the
+    new one in MenuRouteDexLook.h. paint() is the one way into a look, tap() the one way out of both. This header is
+    these files' alone.
 */
 #pragma once
 
@@ -12,10 +13,12 @@
 #include <string>
 #include <vector>
 
+#include "MenuRouteDexLook.h"
 #include "MenuScroll.h"
 #include "PartyTierView.h"
 #include "PokeSprite.h"
 #include "RouteDexTier.h"
+#include "UiScroll.h"
 #include "UnovaMap.h"
 
 class RouteDex;
@@ -32,6 +35,7 @@ using namespace MenuStyle;
 enum Group { GGrass = 0, GShaking, GSurf, GFish, GroupCount };
 const int GroupOf[7] = {GGrass, GGrass, GShaking, GSurf, GSurf, GFish, GFish};
 inline const char* MethodChip[7] = {"", "dark grass", "", "", "ripples", "", "ripples"};
+inline constexpr const char* SeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
 
 class MenuRouteDex : public Menu
 {
@@ -70,13 +74,21 @@ public:
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override;
     // ---- today's look (MenuRouteDexPaint.cpp) ----------------------------------------
     void paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    // ---- the new look (MenuRouteDexLook.h) -----------------------------------------------------
+    void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+
+    // ---- touch: what is tapped, by name, the one thing the two looks tell the rest of the page ----
+    // "routedex.place.<i>" (the list's, a place of the map), "routedex.map" (a place on it, or none), "routedex.open",
+    // "routedex.zoom", "routedex.tab.<group>", "routedex.card.<i>", "routedex.back" (a place's page: to the map),
+    // "routedex.close" (the page), "routedex.away" (beside it)
     void press(MenuHost& h, QPointF at) override;
     void drag(MenuHost& h, QPointF, QPointF to) override;
+    void lost(MenuHost& h) override { targets.lost(); scroller().letGo(); h.redraw(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
-    void lost(MenuHost& h) override { sc.letGo(); h.redraw(); }
     void wheel(MenuHost& h, int steps) override;
+    bool scrollStick(MenuHost& h, float y) override;   // the new look, where there is more than shows
 
-    bool animating() override { return (level == LvArea && sc.moving()) || spriteShown; }
+    bool animating() override { return (level == LvArea && sc.moving()) || (look && level == LvMap && list.moving()) || spriteShown; }
     bool key(MenuHost& h, int qtKey, const QString&) override;
 
     // ---- control port ---------------------------------------------------------------------------
@@ -115,6 +127,10 @@ private:
     void keepCardInView() { sc.show(cardFocus / std::max(1, lastCols)); }   // (the view moves only when the focus would leave it)
     QString groupName(const Spot& s, int g) const;
     static QString kindName(const Spot& s, const UnovaMap::Place& pl);
+    MenuScroll& scroller() { return look && level == LvMap ? list : sc; }   // the list in view
+    QString tappedToday(QPointF from, QPointF to) const;
+    QString tappedInLook(QPointF from, QPointF to);
+    void tap(MenuHost& h, const QString& name, QPointF at);
     QJsonObject areaJson(const Spot& s, bool full) const;
     // 2 caught, 1 seen, 0 not seen
     int statusOf(int sp) const { return sp <= 0 || sp >= 2048 ? 0 : dexCaught[sp] ? 2 : dexSeen[sp] ? 1 : 0; }
@@ -139,6 +155,20 @@ private:
     void paintCard(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const Card& cd, const Spot& s, bool focus, int maxChance);
     void paintDetail(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const Card* cd, const Spot& s);
     void paintSprite(QPainter& p, const QRectF& box, int species);
+    // its frame now, and the part of it all its frames stay in; null: this species has none
+    const QImage* spriteNow(int species, QRect& from);
+
+    // ---- the new look ------------------------------------------------------------------------------------
+    RouteDexMapView mapNow(const RouteDexLook::Places& places);
+    RouteDexPlaceView placeNow(const Spot& s);
+    std::vector<RouteDexMapView::Line> linesOf(const Spot& s) const;
+    RouteDexPlaceView::Cell cellOf(const Spot& s, int i) const;
+    void pickedNow(const Spot& s, const Card& cd, RouteDexPlaceView& v);
+    void padLook(MenuHost& h, const MenuPad& p);
+    void listInOrder(const RouteDex& rd);
+    int listRow() const;                   // the picked place's in the list, -1: it has no wild Pokemon
+    void stepList(int by);
+    std::vector<UiPrompt> prompts() const;
 
     // ---- state -------------------------------------------------------------------------------------------
     MenuHost* hostNow = nullptr;
@@ -164,6 +194,7 @@ private:
     size_t visitedCount = 0, seenCount = 0;
     u32 saveBox = 0;
     int saveScan = 0;
+    std::vector<int> order;            // the new look's list: the places reached that have wild Pokemon, as the game's Habitat List has them
     // the player's place in the page
     Level level = LvMap;
     int cursor = -1, viewFocus = -1;   // the place picked; the place the close-up is centred on
@@ -171,9 +202,14 @@ private:
     int group = 0, cardFocus = 0, lastCols = 3;
     bool railFocus = false, showFocus = true;
     MenuScroll sc;   // the area's cards (rows; MenuScroll.h)
+    MenuScroll list;   // the new look's list of places
+    int listShows = -1;   // the place it last came to
+    UiScroll moreList, moreCells;   // on a phone: the signs that they scroll
     QString message;
     std::string wantPlace;   // the place to open at (asked by the Town Map), taken once the map is built
     Hits hits;
+    const RomArt* look = nullptr;   // the new look's parts while the page has it (UiLook::For)
+    UiTargets targets;              // the new look's, as last painted
     // the sprite in the details
     PokeSprite sprites;
     PokeSprite::Anim spriteFront;

@@ -96,13 +96,15 @@ int gradeOf(const std::vector<AffixLines::Line>& affixes, const QString& name)
     return 0;
 }
 
+QString RarityWord(int rarity) { return rarity > 0 ? AffixScreens::TierName(rarity) : QString(NoRarity); }
+
 // the tier's word on its colour, or "No rarity"
 void PaintRarity(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int rarity)
 {
     QColor fill = rarity > 0 ? AffixScreens::TierColor(rarity) : t.textDim;
     const QColor ink = fill;
     fill.setAlphaF(0.18);
-    MenuGadgets::Chip(p, c, r, rarity > 0 ? AffixScreens::TierName(rarity).toUpper() : QString(NoRarity), fill, ink);
+    MenuGadgets::Chip(p, c, r, rarity > 0 ? RarityWord(rarity).toUpper() : QString(NoRarity), fill, ink);
 }
 }  // namespace
 
@@ -257,6 +259,64 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     }
 }
 
+QString CurrencyPick::headline() const
+{
+    const JobWords* w = WordsOf(job);
+    return w ? QString(w->done).replace("%who", result.who).replace("%r", AffixScreens::TierName(result.after.rarity)) : QString();
+}
+
+// ---- the new look: the words on its paper -----------------------------------------------------------
+MonPaper CurrencyPick::target(int slot, const QString& who) const
+{
+    const Affixed& mon = this->mon(slot);
+    QStringList names;
+    for (const AffixLines::Line& l : mon.affixes) names << l.shown(affixKey.held).name;
+    MonPaper paper{PaperPart::Who(who, RarityWord(mon.rarity)), PaperPart::Words(says(slot), able(slot) ? PaperPart::Tone::Plain : PaperPart::Tone::Alarm)};
+    if (!names.isEmpty()) paper.push_back(PaperPart::Words(names.join(", "), PaperPart::Tone::Now));
+    return paper;
+}
+
+// BEFORE: the affixes that are gone; AFTER: first the new ones, then those that are stronger or weaker, then the rest
+MonPaper CurrencyPick::outcome(bool every) const
+{
+    using Tone = PaperPart::Tone;
+    const bool risen = result.before.rarity != result.after.rarity;
+    MonPaper paper{PaperPart::Who(result.who, RarityWord(risen ? result.before.rarity : result.after.rarity), risen ? RarityWord(result.after.rarity) : QString())};
+    MonPaper gone, parts[3];
+    for (const AffixLines::Line& l : result.before.affixes)
+        if (Changed(l, result.after) == Change::Whole) gone.push_back(PaperPart::Affix(l.shown(every || affixKey.held).name, Tone::Gone));
+    if (result.before.affixes.empty()) gone.push_back(PaperPart::Words("No affixes"));
+    if (!gone.empty())
+    {
+        paper.push_back(PaperPart::Section("BEFORE", Tone::Gone));
+        paper.insert(paper.end(), gone.begin(), gone.end());
+    }
+    paper.push_back(PaperPart::Section("AFTER", Tone::Now));
+    if (result.after.affixes.empty()) paper.push_back(PaperPart::Words("No affixes"));
+    for (size_t i = 0; i < result.after.affixes.size(); i++)
+    {
+        const AffixLines::Line& l = result.after.affixes[i];
+        const AffixLines::Shown& shown = l.shown(every || asked.numbers(int(i)));
+        const Change change = Changed(l, result.before);
+        PaperPart part = PaperPart::Affix(shown.name, l.prefix ? Tone::Prefix : Tone::Suffix);
+        part.affix = int(i);
+        if (change == Change::None) part.behind = "stays.";
+        if (change == Change::Grade) part.behind = gradeOf(result.before.affixes, l.plain.name) < l.grade ? "is stronger." : "is weaker.";
+        if (change != Change::None || shown.numbers) { part.text = shown.text; part.split = shown.split; }
+        parts[change == Change::Whole ? 0 : change == Change::Grade ? 1 : 2].push_back(part);
+    }
+    for (const MonPaper& some : parts) paper.insert(paper.end(), some.begin(), some.end());
+    return paper;
+}
+
+void CurrencyPick::placeAffixes(const std::vector<std::pair<int, QRectF>>& at, bool fits)
+{
+    std::vector<QRectF> places(result.after.affixes.size());
+    for (const auto& [affix, r] : at) if (affix >= 0 && affix < int(places.size())) places[affix] = r;
+    asked.setPlaces(std::move(places));
+    cut.assign(result.after.affixes.size(), !fits);
+}
+
 // A phone's words have a smallest size, so from four affixes on the card takes nearly the whole page
 QRectF CurrencyPick::resultBox(const Canvas& c, const QRectF& usual, const QRectF& page) const
 {
@@ -273,9 +333,7 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
     // the headline
     const QRectF pic(box.left() + pad, box.top() + c.u(14), c.u(40), c.u(40));
     MenuIcons::Draw(p, pic, GameData::ItemIcon(result.item));
-    const JobWords* w = WordsOf(job);
-    QString head = w ? QString(w->done) : QString();
-    head.replace("%who", result.who).replace("%r", AffixScreens::TierName(result.after.rarity));
+    const QString head = headline();
     // (what became of its moves under it, when something did)
     const QRectF said(pic.right() + c.u(12), pic.top() - c.u(2), box.right() - pic.right() - pad, pic.height() + c.u(6));
     const qreal headH = result.moves.isEmpty() ? said.height() : said.height() * 0.55;

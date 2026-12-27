@@ -16,7 +16,7 @@ namespace UiLook
 namespace
 {
 constexpr int Screens = int(Screen::Count);
-constexpr const char* Names[] = {"xmenu", "bag"};
+constexpr const char* Names[] = {"xmenu", "bag", "shop", "party", "options", "townmap", "routedex", "summary", "stats", "newgame", "picker", "saves", "loading", "title", "firststart", "opening", "naming", "touch"};
 static_assert(std::size(Names) == Screens, "every screen has a name");
 
 // The screens that are on: on a computer, and with a phone's layout
@@ -49,7 +49,7 @@ QString Apply(const QStringList& words, Chosen& to)
 
 constexpr int MostRoms = 4;   // (one a window, and more windows than anybody plays with)
 
-std::atomic<bool> AnyOn{false};   // (For is asked in every paint: with nothing on it stops here)
+std::atomic<bool> AnyOn{false};   // All() sets it: who asks takes that first. (For is asked in every paint: with nothing on it stops here)
 
 struct Looks
 {
@@ -104,8 +104,8 @@ void SetGame(const QString& romFile)
 
 const RomArt* For(Screen screen, bool phone)
 {
-    if (!AnyOn) return nullptr;
     Looks& l = All();
+    if (!AnyOn) return nullptr;
     std::lock_guard<std::mutex> lock(l.mutex);
     if (l.roms.isEmpty() || !(phone ? l.on.phone : l.on.computer)[int(screen)]) return nullptr;
     if (!l.art)
@@ -116,6 +116,25 @@ const RomArt* For(Screen screen, bool phone)
             if (l.art->whole()) { l.roms = {rom}; break; }
         }
     return l.art->whole() ? l.art.get() : nullptr;
+}
+
+const RomArt* ForAny(Screen screen, bool phone)
+{
+#ifndef IRON_RELEASE
+    static const bool ours = qEnvironmentVariableIsSet("IRON_UI_STAND_IN");
+#else
+    constexpr bool ours = false;
+#endif
+    if (const RomArt* art = ours ? nullptr : For(screen, phone)) return art;
+    return Ours(screen, phone);
+}
+
+const RomArt* Ours(Screen screen, bool phone)
+{
+    Looks& l = All();
+    if (!AnyOn) return nullptr;
+    std::lock_guard<std::mutex> lock(l.mutex);
+    return (phone ? l.on.phone : l.on.computer)[int(screen)] ? &RomArt::StandIn() : nullptr;
 }
 
 QString Switch(const QStringList& screens)

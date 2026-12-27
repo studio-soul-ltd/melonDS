@@ -4,9 +4,12 @@
       - a name has every sign of the game's own keyboard, and no other; an address opens on the digits; how many
         a field takes; what isn't for a video;
       - the button that closes it isn't one for the page behind; a screen that is gone is never called again;
+      - a field that stays is ended by OK alone;
       - a key acts where the finger is lifted; a tap above the sheet, B with nothing typed, OK and
         close() end it; what it takes from the screens below while it is up, and that it takes
         nothing before and after;
+      - a question: its letters, its two answers by finger, controller and keys; the second only once it is ready, and
+        whatever else closes the sheet is the first;
       - it slides on the overlay clock and then stands still; no key too near another for a finger,
         at every window's size; a computer's own keys type too.
 
@@ -439,6 +442,139 @@ void fields()
     }
 }
 
+// A field that is all its screen is there for: only OK ends it; and its own player's colours
+void stays()
+{
+    for (bool rosa : {false, true})
+    {
+        Typing t;
+        UiKeySheet::Field f;
+        f.text = [&t] { return t.text; };
+        f.type = [&t](const QString& s) { t.text += s; };
+        f.erase = [&t] { t.text.chop(1); };
+        f.done = [&t] { t.done++; };
+        f.letters = UiKeySheet::Letters::Name;
+        f.stays = true;
+        f.rosa = rosa;
+        t.sheet.open(t.art, [] { return true; }, f);
+        t.frames(30);
+        t.paint();
+        check(t.sheet.press({900, 100}) && t.sheet.isOpen(), "stays: a tap above it doesn't close it");
+        t.sheet.release({900, 100}, false);
+        check(t.button(DsButton::B) && t.sheet.isOpen(), "stays: nor B with nothing typed");
+        check(!t.sheet.key(Qt::Key_Escape, "\x1b") && !t.sheet.key(Qt::Key_Back, "") && t.sheet.isOpen(), "stays: nor Esc and Back, which aren't its then");
+        t.button(DsButton::Right);   // (shows the picked key)
+        const QImage seen = t.paint();
+        const QPoint edge = t.at(t.picked()).topLeft().toPoint() + QPoint(40, 6);
+        check(seen.pixel(edge) == (rosa ? 0xFFFFB8C8 : 0xFFA8D8FF), "a field says whose colours it has");
+        t.button(DsButton::Start);
+        check(!t.sheet.isOpen() && t.done == 1, "stays: OK does");
+    }
+}
+
+// Something confirmed by typing it: `go` waits for the word, everything else that closes the sheet is `keep`
+struct Confirms : Typing
+{
+    std::vector<bool> answers;
+    int most = 4;
+    void ask()
+    {
+        text.clear();
+        UiKeySheet::Field f;
+        f.text = [this] { asked++; return text; };
+        f.type = [this](const QString& s) { text += s; };
+        f.erase = [this] { text.chop(1); };
+        f.letters = UiKeySheet::Letters::Name;
+        f.most = most;
+        f.asks.emplace();
+        f.asks->words = [this] { asked++; return UiLine{{text == "Nate" ? "Delete it?" : "Write Nate.", UiInks::White}}; };
+        f.asks->keep = "KEEP IT";
+        f.asks->go = "DELETE";
+        f.asks->ready = [this] { asked++; return text == "Nate"; };
+        f.asks->answer = [this](bool go) { answers.push_back(go); };
+        sheet.open(art, [this] { return there; }, f);
+        frames(30);
+        paint();
+    }
+    void write(const char* word) { for (const char* c = word; *c; c++) tap(QString(QChar(*c))); }
+    // what it answered since the last call, and the sheet is gone; "": nothing, and it is still there
+    std::string said()
+    {
+        std::string all;
+        for (bool go : answers) all += go ? "go " : "keep ";
+        answers.clear();
+        return all.empty() == sheet.isOpen() ? all : all + "(the sheet is wrong)";
+    }
+};
+
+void questions()
+{
+    g_phone = true;
+    Confirms t;
+    t.ask();
+    check(t.at("OK").isEmpty() && !t.at("KEEP IT").isEmpty() && !t.at("DELETE").isEmpty() && t.can("KEEP IT") && !t.can("DELETE"), "a question: two answers over the keys, no OK, the second off");
+    check(!t.at("KEEP IT").intersects(t.at("DELETE")) && t.at("DELETE").bottom() < t.at("P").top(), "... they stand apart from each other and from the keys");
+    const QImage none = t.paint();
+    t.tap("DELETE");
+    check(t.said().empty(), "off, a tap on it does nothing");
+    t.write("Natr");
+    t.tap("DELETE");
+    check(t.said().empty() && t.text == "Natr", "... nor with another word of its length");
+    t.tap("ERASE");
+    t.tap("e");
+    check(t.can("DELETE") && t.said().empty(), "the word: it can be given, and isn't by itself");
+    check(t.paint() != none, "... and that shows");
+    t.tap("x");
+    check(t.text == "Nate", "a letter more than it has places does nothing");
+    t.tap("DELETE");
+    check(t.said() == "go ", "... a tap gives it");
+    t.asked = 0;
+    t.paint();
+    t.tap("q");
+    check(t.asked == 0 && t.answers.empty(), "then nothing of the screen's is called again");
+
+    for (const bool ready : {false, true})
+    {
+        const std::string what = ready ? "the word is there, " : "nothing typed, ";
+        auto again = [&] { t.frames(30); t.paint(); t.ask(); if (ready) t.write("Nate"); };
+        again(); t.tap("KEEP IT");
+        check(t.said() == "keep ", what + "KEEP IT keeps");
+        again(); t.sheet.press({900, 100});
+        check(t.said() == "keep ", what + "a tap above the sheet keeps");
+        again(); t.sheet.key(Qt::Key_Back, "");
+        check(t.said() == "keep ", what + "a phone's Back keeps");
+        again(); t.sheet.key(Qt::Key_Return, "\r");
+        check(t.said() == (ready ? "go " : ""), what + "Enter gives it only when it can");
+        again(); t.button(DsButton::Start);
+        check(t.said() == (ready ? "go " : ""), what + "Start too");
+        again(); t.sheet.close();
+        check(t.answers.empty() && !t.sheet.isOpen(), what + "the screen itself closes it: no answer");
+    }
+
+    // a controller goes up to them
+    t.frames(30);
+    t.paint();
+    t.shell.controller = true;
+    t.ask();
+    check(t.picked() == "Q", "a controller begins on the keys");
+    t.button(DsButton::Up);
+    check(t.picked() == "KEEP IT", "up from the first row: the answers");
+    t.button(DsButton::Right); t.button(DsButton::A);
+    check(t.picked() == "DELETE" && t.said().empty(), "off, A on it does nothing");
+    t.text = "Nate";
+    const QImage on = t.paint();
+    t.button(DsButton::Down);
+    check(t.paint() != on, "it shows whether the controller is on it");
+    t.button(DsButton::Up); t.button(DsButton::A);
+    check(t.said() == "go ", "ready, A gives it: " + t.picked().toStdString());
+    t.frames(30); t.paint(); t.ask();
+    t.text = "Na";
+    t.button(DsButton::B); t.button(DsButton::B);
+    check(t.text.isEmpty() && t.said().empty(), "B erases");
+    t.button(DsButton::B);
+    check(t.said() == "keep ", "... and with nothing left keeps");
+}
+
 void sizes()
 {
     g_phone = true;
@@ -526,6 +662,8 @@ int main(int argc, char** argv)
     gone();
     closedInside();
     fields();
+    stays();
+    questions();
     sizes();
     overLowPages();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES") && qEnvironmentVariableIsSet("DUO_ROM"))   // to look at

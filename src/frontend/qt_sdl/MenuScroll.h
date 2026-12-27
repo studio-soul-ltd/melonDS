@@ -52,9 +52,18 @@ public:
         if (!held) pos = std::clamp(pos, 0.0, maxTop());
         if (target >= 0) target = std::clamp(target, 0.0, maxTop());
     }
-    // set by MenuScreens::paint: true while painting the window itself (keepRects), false for a
-    // recording's or screenshot's paint at another size
-    static inline bool PaintLive = true;
+    // For as long as it lives: is this the window's own paint (keepRects), or a recording's or a screenshot's at another
+    // size? Then it is again what it was. Each thread has its own (the recorder paints on the emulator's)
+    class Painting
+    {
+    public:
+        explicit Painting(bool window) : before(std::exchange(PaintLive, window)) {}
+        ~Painting() { PaintLive = before; }
+        Painting(const Painting&) = delete;
+        Painting& operator=(const Painting&) = delete;
+    private:
+        const bool before;
+    };
 
     qreal at() const { return pos; }                                            // where it is, in rows, whatever the paint's size (UiScroll::Length)
     qreal maxTop() const { return std::max(0, total - shown); }
@@ -273,6 +282,7 @@ private:
         vel = 0; target = -1;
     }
 
+    static inline thread_local bool PaintLive = true;   // Painting sets it
     qreal row = 1;       // the window's row height (finger pixels -> rows)
     qreal drawRow = 1;   // the row height of the paint being drawn (offsetPx)
     int shown = 1, total = 0;

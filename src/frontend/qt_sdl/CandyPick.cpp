@@ -134,14 +134,44 @@ void CandyPick::paintOnCard(const Paint& on, const QRectF& card, int slot) const
          QString("%1 EVs %2 → %3\n%1 %4 → %5").arg(StatNames[stat]).arg(o.now.evs).arg(o.then.evs).arg(o.now.stat).arg(o.then.stat), t.textDim);
 }
 
+std::array<CandyPick::Count, 3> CandyPick::counts(const Numbers& before, const Numbers& after) const
+{
+    return {{{QString("%1 EVs").arg(StatNames[stat]), before.evs, after.evs},
+             {stat == DUO_EV_HP ? QString("Max. HP") : QString(StatNames[stat]), before.stat, after.stat},
+             {QString("All EVs (of %1)").arg(duo_ev_total_max()), before.total, after.total}}};
+}
+
+// ---- the new look: the words on its paper -----------------------------------------------------------
+void CandyPick::addCounts(MonPaper& paper, const std::array<Count, 3>& counts)
+{
+    for (const Count& n : counts) paper.push_back(n.to > n.from ? PaperPart::Number(n.label, QString::number(n.from), QString::number(n.to)) : PaperPart::Number(n.label, QString::number(n.to)));
+}
+
+MonUse::OnCard CandyPick::onCard(int slot) const { return {-1, able(slot) ? QString("+%1 EVs").arg(offers[slot].gain) : QString()}; }
+
+MonPaper CandyPick::target(int slot, const QString& who) const
+{
+    MonPaper paper{PaperPart::Who(who), PaperPart::Words(says(slot), able(slot) ? PaperPart::Tone::Plain : PaperPart::Tone::Alarm)};
+    if (slot >= 0 && slot < int(offers.size()) && offers[slot].why != DUO_CANDY_EGG) addCounts(paper, counts(offers[slot].now, offers[slot].then));
+    return paper;
+}
+
+QString CandyPick::headline() const
+{
+    return QString(Done).replace("%n", QString::number(result.gain)).replace("%s", StatNames[stat]).replace("%who", result.who);
+}
+
+MonPaper CandyPick::outcome(bool) const
+{
+    MonPaper paper{PaperPart::Who(result.who)};
+    addCounts(paper, counts(result.before, result.after));
+    return paper;
+}
+
 void CandyPick::paintNumbers(const Paint& on, const QRectF& r, const Numbers& before, const Numbers& after, qreal size) const
 {
     auto& [p, c, t] = on;
-    const struct { QString label; int from, to; } rows[] = {
-        {QString("%1 EVs").arg(StatNames[stat]), before.evs, after.evs},
-        {stat == DUO_EV_HP ? QString("Max. HP") : QString(StatNames[stat]), before.stat, after.stat},
-        {QString("All EVs (of %1)").arg(duo_ev_total_max()), before.total, after.total},
-    };
+    const std::array<Count, 3> rows = counts(before, after);
     const qreal h = std::min(r.height() / 3, c.u(size * 2.2)), half = r.width() * 0.52;
     for (int i = 0; i < 3; i++)
     {
@@ -178,8 +208,7 @@ QRectF CandyPick::paintResult(const Paint& on, const QRectF& whole, bool) const
     const qreal pad = c.u(22);
     const QRectF pic(box.left() + pad, box.top() + c.u(14), c.u(40), c.u(40));
     MenuIcons::Draw(p, pic, GameData::ItemIcon(result.item));
-    QString head = Done;
-    head.replace("%n", QString::number(result.gain)).replace("%s", StatNames[stat]).replace("%who", result.who);
+    const QString head = headline();
     Font(p, c, 17);
     Text(p, QRectF(pic.right() + c.u(12), pic.top(), box.right() - pic.right() - c.u(12) - pad, pic.height()), Qt::AlignLeft | Qt::AlignVCenter, head, t.title);
     const QRectF ok(box.right() - pad - c.u(140), box.bottom() - c.u(62), c.u(140), c.u(46));

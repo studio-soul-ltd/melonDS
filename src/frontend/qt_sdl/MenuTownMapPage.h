@@ -1,7 +1,7 @@
 /*
     Duotone: the Town Map, its page's class (GPL-3.0, same as melonDS). One class with its data, input and
-    state in MenuTownMap.cpp (what the page is and does: its head) and today's look in MenuTownMapPaint.cpp.
-    paint() is the one way into a look. This header is these files' alone.
+    state in MenuTownMap.cpp (what the page is and does: its head), today's look in MenuTownMapPaint.cpp, the
+    new one in MenuTownMapLook.h. paint() is the one way into a look, tap() the one way out of both. This header is these files' alone.
 */
 #pragma once
 
@@ -16,6 +16,7 @@
 
 #include "GameData.h"
 #include "MenuTownMap.h"
+#include "MenuTownMapLook.h"
 #include "UnovaMap.h"
 
 class RouteDex;
@@ -88,6 +89,15 @@ public:
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override;
     // ---- today's look (MenuTownMapPaint.cpp) ----------------------------------------
     void paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    // ---- the new look (MenuTownMapLook.h) --------------------------------------------------------
+    void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+
+    // ---- touch: what is tapped, by name, the one thing the two looks tell the rest of the page ----
+    // "townmap.map" (a place on it, or none), "townmap.wild", "townmap.fly", "townmap.zoom", "townmap.back" and
+    // "townmap.close" (both leave the page, as every way out of it), "townmap.away" (beside it)
+    void press(MenuHost& h, QPointF at) override { targets.press(at); if (look) h.redraw(); }
+    void drag(MenuHost&, QPointF, QPointF to) override { targets.drag(to); }
+    void lost(MenuHost&) override { targets.lost(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
     void wheel(MenuHost& h, int steps) override;
     bool key(MenuHost& h, int qtKey, const QString&) override;
@@ -121,8 +131,15 @@ private:
     const Spot* spot() const { return cursor >= 0 && cursor < int(spots.size()) ? &spots[cursor] : nullptr; }
     bool wild(MenuHost& h);
     bool fly(MenuHost& h);
+    QString tappedToday(QPointF from, QPointF to) const;
+    QString tappedInLook(QPointF from, QPointF to);
+    void tap(MenuHost& h, const QString& name, QPointF at);
     QJsonObject spotJson(int i, const Spot& s) const;
     static QString kindName(const Spot& s);
+
+    // ---- the new look ------------------------------------------------------------------------------------
+    TownMapView viewNow();
+    std::vector<UiPrompt> prompts() const;
 
     // ---- drawing ---------------------------------------------------------------------------------------
     static QRectF At(const Hits& H, const Canvas& c, qreal x, qreal y, qreal w, qreal h);
@@ -140,6 +157,7 @@ private:
     UnovaMap map;
     bool mapTexture = qEnvironmentVariableIsSet("IRON_MAP_TEXTURE");
     std::vector<Spot> spots;   // one per place of the map
+    QImage townMark;           // a town's ring on the game's map, for the legend
     int here = -1;
     std::string lastHere;
     bool built = false;
@@ -162,5 +180,7 @@ private:
     bool zoom = true;
     QString message;
     Hits hits;
+    const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read()), the answer for all of the page
+    UiTargets targets;              // the new look's, as last painted
 };
 }  // namespace TownMapScreen

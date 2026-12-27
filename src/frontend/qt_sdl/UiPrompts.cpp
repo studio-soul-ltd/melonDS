@@ -205,7 +205,7 @@ UiPrompts::UiPrompts(const std::function<KeyBindings::Hint(int action)>& hint, c
             if (h.name.isEmpty() || (h.device == KeyBindings::Keyboard && TouchControls::PhoneLayout())) continue;
             s.buttons.push_back(std::move(h));
         }
-        if (!s.buttons.empty()) shown.push_back(std::move(s));
+        if (!s.buttons.empty() || (prompt.actions.empty() && !TouchControls::PhoneLayout())) shown.push_back(std::move(s));
     }
 }
 
@@ -237,7 +237,7 @@ UiPrompts::Row UiPrompts::row(const UiPainter& ui, int room) const
     for (const Shown& s : shown)
     {
         Row next = all;
-        int x = all.buttons.empty() ? 0 : all.wide + BetweenPrompts;
+        int x = all.wide ? all.wide + BetweenPrompts : 0;
         for (const KeyBindings::Hint& h : s.buttons)
         {
             const Button b(h, ui);
@@ -245,11 +245,11 @@ UiPrompts::Row UiPrompts::row(const UiPainter& ui, int room) const
             next.buttons.push_back({b, x});
             x += b.wide * Scale + BetweenButtons;
         }
-        if (next.buttons.size() == all.buttons.size()) continue;
+        if (next.buttons.size() == all.buttons.size() && !s.buttons.empty()) continue;
         if (s.words.isEmpty()) x -= BetweenButtons;
         else
         {
-            const QString said = ": " + s.words;
+            const QString said = s.buttons.empty() ? s.words : ": " + s.words;
             next.words.push_back({said, x, ui.width(said, UiType::Note)});
             x += next.words.back().wide;
         }

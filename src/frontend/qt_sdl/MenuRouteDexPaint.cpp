@@ -24,8 +24,6 @@ using PanelStyle::Duo::Green;
 
 namespace
 {
-const char* SeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
-
 QColor Mix(const QColor& a, const QColor& b, qreal t)
 {
     return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t, a.blueF() + (b.blueF() - a.blueF()) * t);
@@ -803,7 +801,7 @@ void MenuRouteDex::paintDetail(QPainter& p, const Canvas& c, const Theme& t, con
 }
 
 // the Pokemon's battle sprite, its idle loop (from the ROM, as the summary card's)
-void MenuRouteDex::paintSprite(QPainter& p, const QRectF& box, int species)
+const QImage* MenuRouteDex::spriteNow(int species, QRect& from)
 {
     if (rom && (species != spriteSpecies || rom != spriteRom))
     {
@@ -813,17 +811,25 @@ void MenuRouteDex::paintSprite(QPainter& p, const QRectF& box, int species)
         PokeSprite::Anim back;
         spriteOk = sprites.render(species, 0, false, false, false, spriteFront, back);
     }
-    if (!rom || !spriteOk || spriteFront.frames.empty())
+    if (!rom || !spriteOk || spriteFront.frames.empty()) return nullptr;
+    spriteShown = true;
+    const int frame = spriteFront.frameAt(QDateTime::currentMSecsSinceEpoch() * 60 / 1000);
+    const QImage& img = spriteFront.frames[std::clamp(frame, 0, int(spriteFront.frames.size()) - 1)];
+    from = spriteFront.box.translated(PokeSprite::OriginX, PokeSprite::OriginY).intersected(img.rect());
+    if (from.isEmpty()) from = img.rect();
+    return &img;
+}
+
+void MenuRouteDex::paintSprite(QPainter& p, const QRectF& box, int species)
+{
+    QRect src;
+    const QImage* img = spriteNow(species, src);
+    if (!img)
     {
         MenuIcons::Draw(p, box, GameData::MonIcon(species));
         return;
     }
-    spriteShown = true;
-    const int frame = spriteFront.frameAt(QDateTime::currentMSecsSinceEpoch() * 60 / 1000);
-    const QImage& img = spriteFront.frames[std::clamp(frame, 0, int(spriteFront.frames.size()) - 1)];
     // the loop's own box (DS pixels from the origin), at the largest whole scale that fits
-    QRect src = spriteFront.box.translated(PokeSprite::OriginX, PokeSprite::OriginY).intersected(img.rect());
-    if (src.isEmpty()) src = img.rect();
     const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1;
     const qreal fit = std::min(box.width() * dpr / src.width(), box.height() * dpr / src.height());
     const qreal sc = (fit >= 1 ? std::floor(fit) : fit) / dpr;
@@ -831,7 +837,7 @@ void MenuRouteDex::paintSprite(QPainter& p, const QRectF& box, int species)
                      src.width() * sc, src.height() * sc);
     p.save();
     p.setRenderHint(QPainter::SmoothPixmapTransform, fit < 1);
-    p.drawImage(dst, img, src);
+    p.drawImage(dst, *img, src);
     p.restore();
 }
 }  // namespace RouteDexScreen

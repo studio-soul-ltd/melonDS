@@ -28,6 +28,7 @@
 #include "MenuOptions.h"
 
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
 
@@ -38,6 +39,7 @@
 #include "KeyBindingsPage.h"
 #include "NewGameSetup.h"
 #include "SettingsPage.h"
+#include "TouchControls.h"
 
 using namespace melonDS;
 using namespace MenuStyle;
@@ -85,6 +87,8 @@ namespace OptionsScreen
 // ---- reading (emulator thread) -------------------------------------------------------------
 bool MenuOptions::read(const MenuReader& r)
 {
+    look = UiLook::For(UiLook::Screen::Options, TouchControls::PhoneLayout());
+    buttonsNew = TouchControls::NewLook();
     const u32 config = r.d32(OptionsData::OffConfig);
     if (!g_optionsWanted || !MenuReader::ram(config)) return false;
     bits = r.rd16(config);
@@ -125,7 +129,7 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
     auto locked = [&](const char* key, const char* label, const char* help, u16 offBit) {
         Row r;
         r.key = key; r.label = label; r.help = help; r.kind = Locked; r.opts = {"On", "Off"};
-        r.value = settings & offBit ? 1 : 0; r.enabled = false;
+        r.value = settings & offBit ? 1 : 0; r.enabled = false; r.tag = "SET AT NEW GAME";
         out.push_back(r);
     };
     auto level = [&](const char* key, const char* label, const char* help, int oldRow, const char* cfgKey) {
@@ -157,6 +161,7 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
               "Skip the title: a saved game starts on the map, with no logos, title or menu.", OldGame, 0, cfg.GetBool("Duotone.SkipTitle"));
         game("save_before_ir", "Save before connecting", "game option (\"Save before IR\")",
              "Save before connecting: the game saves before the C-Gear's infrared link starts.", OptSaveBeforeIR, {"Save", "Don't"}, {1, 0});
+        out.back().capsOpts = QStringList{"SAVE", "NO SAVE"};
         if (MenuOptionsBridge::followers)   // (the save's own: a play bit, AppShell::applySetting)
             onOff("follower", "Follower", "Duotone · your first Pokémon walks with you",
                   "Follower: the first Pokémon of your party walks behind you. Face it and press A, or tap it, to see how it feels.",
@@ -192,6 +197,7 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
                  "Battle style: Duotone's battles run on its battle engine, which never asks to switch after a knockout.",
                  OptBattleStyle, {"Shift", "Set"}, {0, 1});
             out.back().enabled = false;
+            out.back().tag = "ALWAYS SET";
         }
         onOff("direct_battle", "Direct battle controls", "Duotone",
               "Direct battle controls: the battle screen's choices go straight into the battle.", OldGame, 2, cfg.GetBool("Duotone.DirectBattle"));
@@ -208,6 +214,7 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
             onOff("engine_battles", "Battles on the engine (developer)", "Duotone · developers",
                   "Battles on the engine: off = the game's own battle code (developers only).", OldGame, SettingsPage::GameEngineRow,
                   cfg.GetBool("Duotone.EngineBattles"), true);
+        if (IronEngine::DevSwitches()) out.back().caps = "ENGINE BATTLES (DEV)";
 #endif
     }
     else if (tab == TabSound)
@@ -220,6 +227,7 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
     else if (tab == TabVideo)
     {
         const bool gl = cfg.GetInt("3D.Renderer") != 0;
+        const QString needsGl = gl ? QString() : QString("OPENGL ONLY");
         step("renderer", "3D renderer", "Duotone", "3D renderer: OpenGL draws at a higher resolution and shows Duotone's effects.",
              OldVideo, 0, {"Software", "OpenGL"}, gl ? 1 : 0);
         out.back().toggle = true;
@@ -228,9 +236,11 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
             for (int s = 1; s <= 8; s++) res << QString("%1x (%2 × %3)").arg(s).arg(256 * s).arg(192 * s);
             step("resolution", "Internal resolution", gl ? "Duotone" : "Duotone · OpenGL only", "Internal resolution: the 3D's size (OpenGL).",
                  OldVideo, 1, res, std::clamp(cfg.GetInt("3D.GL.ScaleFactor"), 1, 8) - 1, gl);
+            out.back().tag = needsGl;
         }
         onOff("better_polygons", "Improved polygon splitting", gl ? "Duotone" : "Duotone · OpenGL only",
               "Improved polygon splitting: fewer seams in the 3D (OpenGL).", OldVideo, 2, cfg.GetBool("3D.GL.BetterPolygons"), gl);
+        out.back().tag = needsGl;
         {
             static const double speeds[4] = {120, 180, 240, 1000};
             const double ff = cfg.GetDouble("FastForwardFPS");
@@ -249,10 +259,12 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
         step("selection_colour", "Selection colour", "Duotone", "Selection colour: your character's colours, or the game's steel blue.",
              OldVideo, FxRow + 2, {"My character", "Classic"}, cfg.GetBool("Duotone.SelectionClassic") ? 1 : 0);
         out.back().toggle = true;
+        out.back().caps = "SELECTION COLOR";
         step("world_effects", "World effects", gl ? "Duotone · light on the map" : "Duotone · OpenGL only",
              "World effects: light and weather drawn over the map.", OldVideo, SettingsPage::WorldRow,
              QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
              gl ? EffectsStepDown::Now(cfg) : WorldLooks::Off, gl);
+        out.back().tag = needsGl;
         // its pieces with a setting of their own
         static constexpr struct { const char* key; const char* help; } pieces[] = {
             {"window_light", "Window light: the sunbeams through a room's windows and the light on its floor. Same: as strong as World effects."},
@@ -266,6 +278,7 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
             step(pieces[row - SettingsPage::WorldRow - 1].key, SettingsPage::PieceNames[piece], note, pieces[row - SettingsPage::WorldRow - 1].help,
                  OldVideo, row, QStringList {"Same"} + QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
                  EffectsStepDown::Choice(cfg, piece) - WorldLooks::Same, matters);
+            if (!matters) out.back().tag = gl ? QString("WORLD EFFECTS IS OFF") : needsGl;
         }
     }
     else if (tab == TabControls)
@@ -298,6 +311,7 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
         out.back().toggle = true;
         onOff("pad_hides_touch", "Hide on-screen buttons with a controller", "Duotone", "A controller in use hides the on-screen buttons.",
               OldControls, 6, st.padHidesTouch);
+        out.back().caps = "HIDE BUTTONS WITH A CONTROLLER";
         constexpr int touchRow = 7;   // (SettingsPage::ControlsTouchRow: after the 5 stick rows + Android's 2)
 #else
         constexpr int touchRow = 5;
@@ -309,8 +323,13 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
             step("touch_stick", "On-screen left", "Duotone · the phone's controls",
                  "On-screen left: the D-pad, a stick where your thumb lands, or a stick that stays put.", OldControls, touchRow,
                  {"D-pad", "Stick", "Fixed stick"}, std::clamp(st.touchStick, 0, 2));
-            step("touch_look", "Stick look", "Duotone", "Stick look: see-through glass, or Duotone's dark card with a blue-to-pink rim.",
-                 OldControls, touchRow + 1, {"Glass", "Duo"}, st.touchLook ? 1 : 0, st.touchStick != 0);
+            // (the look of the on-screen buttons themselves decides, not this page's: a row that changes nothing isn't shown)
+            if (buttonsNew)
+                step("touch_solid", "Button look", "Duotone", "Button look: see-through buttons show the game behind them, solid ones are easier to find.",
+                     OldControls, touchRow + 1, {"See-through", "Solid"}, st.touchSolid ? 1 : 0);
+            else
+                step("touch_look", "Stick look", "Duotone", "Stick look: see-through glass, or Duotone's dark card with a blue-to-pink rim.",
+                     OldControls, touchRow + 1, {"Glass", "Duo"}, st.touchLook ? 1 : 0, st.touchStick != 0);
             out.back().toggle = true;
         }
     }
@@ -318,14 +337,20 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
     {
         action("debug_report", "Debug report (for a bug report)", "Save", "Debug report: saves what happened for a bug report.", 0, InPlace);
         out.back().done = "Debug report saved.";
+        out.back().caps = "DEBUG REPORT";
         action("battle_log", "Battle log (the last engine battles)", "Save", "Battle log: saves the last battles on the engine.", 1, InPlace);
         out.back().done = "Battle log saved.";
+        out.back().caps = "BATTLE LOG";
         action("credits", "Credits (sprites, code, licences)", "Open", "Credits: who made the sprites, the code and the licences.", 2,
                ShellPage::Credits);
+        out.back().caps = "CREDITS";
 #ifndef IRON_RELEASE
         action("test_battles", "Test battles (developer)", "Open", "Test battles (developer).", 3, ShellPage::TestBattles);
+        out.back().caps = "TEST BATTLES (DEV)";
         action("dev_room", "Dev room (developer)", "Go", "Dev room / leave it (developer).", 4, ShellPage::DevRoom);
+        out.back().caps = "DEV ROOM";
         action("capture", "Capture 2 s of frames (developer)", "Start", "Capture 2 s of frames (developer).", 5, ShellPage::CaptureFrames);
+        out.back().caps = "CAPTURE 2 S OF FRAMES (DEV)";
 #endif
     }
     return out;
@@ -394,9 +419,9 @@ void MenuOptions::pad(MenuHost& h, const MenuPad& p)
     const std::vector<Row> rs = rows(tab);
     const int n = int(rs.size());
     if (n == 0) return;
-    focus = std::clamp(focus, 0, n);   // n = the Close button (desk)
+    focus = std::clamp(focus, 0, look ? n - 1 : n);   // n = the Close button (desk)
     if (p.dy && focus < n && !sc.visible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); sc.show(focus); h.redraw(); return; }   // (a drag left it out of view)
-    if (p.dy) { focus = std::clamp(focus + p.dy, 0, phoneLayout ? n - 1 : n); if (focus < n) sc.show(focus); h.redraw(); return; }
+    if (p.dy) { focus = std::clamp(focus + p.dy, 0, lastFocus(n)); if (focus < n) sc.show(focus); h.redraw(); return; }
     if (focus == n) { if (p.a) h.answer(CmdOptionsBack); return; }
     const Row& r = rs[focus];
     if (p.dx)
@@ -420,47 +445,213 @@ void MenuOptions::setTab(int t)
 void MenuOptions::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     phoneLayout = c.phone;
-    paintToday(p, c, h, keep);
+    if (look) paintLook(p, c, h, keep);
+    else paintToday(p, c, h, keep);
 }
 
-void MenuOptions::lift(MenuHost& h, QPointF from, QPointF to)
+// ---- the new look (MenuOptionsLook.cpp) ------------------------------------------------------
+namespace
 {
-    if (sc.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
-    if (pendingSet) return;
+// Capitals, but a number of times stays "4x" as the game writes it
+QString Caps(const QString& words)
+{
+    QString s = words.toUpper();
+    s.replace(QChar(0xD7), 'x');
+    static const QRegularExpression times("(?<=[0-9])X");
+    return s.replace(times, "x");
+}
+
+// A row's help as the well has it: without the row's name before it, which stands over it in capitals
+QString HelpOf(const MenuOptions::Row& r)
+{
+    const QString name = r.label + ": ";
+    if (!r.help.startsWith(name, Qt::CaseInsensitive)) return r.help;
+    QString words = r.help.mid(name.size());
+    if (!words.isEmpty()) words[0] = words[0].toUpper();
+    return words;
+}
+}
+
+OptionRow MenuOptions::rowOf(const Row& r)
+{
+    using Shape = OptionRow::Kind;
+    OptionRow o;
+    o.kind = r.kind == Level ? Shape::Level : r.kind == Step ? Shape::Step : r.kind == Action ? Shape::Action : Shape::Choice;
+    o.key = r.key;
+    o.name = r.caps.isEmpty() ? Caps(r.label) : r.caps;
+    o.tag = r.tag;
+    if (!r.capsOpts.isEmpty()) o.values = r.capsOpts;
+    else for (const QString& v : r.opts) o.values << Caps(v);
+    o.value = r.value;
+    o.on = r.enabled;
+    return o;
+}
+
+QString MenuOptions::helpNow(const std::vector<Row>& rs) const
+{
+    const int i = std::clamp(focus, 0, std::max(0, int(rs.size()) - 1));
+    if (rs.empty()) return message;
+    return message.isEmpty() || message == rs[i].help ? HelpOf(rs[i]) : message;
+}
+
+std::vector<UiPrompt> MenuOptions::prompts(const std::vector<Row>& rs) const
+{
+    using namespace UiButton;
+    std::vector<UiPrompt> tips = {{{Up, Down}, "CHOOSE"}};
+    if (focus >= 0 && focus < int(rs.size()) && rs[focus].enabled)
+        tips.push_back(rs[focus].kind == Action ? UiPrompt{{A}, rowOf(rs[focus]).values.value(0)} : UiPrompt{{Left, Right}, "CHANGE"});   // (what its button says: SAVE, OPEN)
+    tips.push_back({{L, R}, "TABS"});
+    tips.push_back({{B}, "BACK"});
+    return tips;
+}
+
+void MenuOptions::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+{
+    const std::vector<Row> rs = rows(tab);
+    const int n = int(rs.size());
+    UiPage page(p, c.room(UiPage::Low), *look, false, targets, keep);   // (the game's Options are the same for Nate and Rosa)
+    const OptionsLook::List list(page.high());
+    sc.layout(list.step * page.unit(), list.rows, n);
+    sc.step();
+    OptionsView v;
+    v.tab = tab;
+    v.all = n;
+    v.top = sc.top();
+    v.pushed = sc.offsetPx() / (list.step * page.unit());
+    for (int i = v.top; i < n && i < v.top + sc.drawCount(); i++)
+    {
+        if (i == focus) v.picked = int(v.rows.size());
+        v.rows.push_back(rowOf(rs[i]));
+    }
+    v.help = helpNow(rs);
+    OptionsLook::Paint(p, page, *look, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts(rs)));
+    more.paint(page, list.at(n) | list.bar(), {qreal(n), qreal(list.rows), sc.at()}, h.shell() ? h.shell()->clock().nowMs() : 0, keep);
+    if (keep) keepPlaces(page, rs);
+}
+
+// Where everything is, as today's look leaves it: for the control port and a finger that pulls the list
+void MenuOptions::keepPlaces(const UiPage& page, const std::vector<Row>& rs)
+{
+    Hits H;
+    for (int i = 0; i < TabCount; i++) H.tabs[i] = targets.rect(QString("options.tab.") + TabKeys[i]);
+    H.close = targets.rect("options.close");
+    H.panel = targets.rect("options.window");
+    const OptionsLook::List list(page.high());
+    H.body = page.toWindow(list.at(int(rs.size())));
+    if (int(rs.size()) > list.rows) H.bar = page.toWindow(list.bar());
+    H.rowStep = sc.rowPx();
+    H.rowRects.resize(rs.size());
+    for (int i = 0; i < int(rs.size()); i++)
+    {
+        const Row& r = rs[i];
+        H.rowRects[i] = targets.rect("options.row." + r.key);
+        auto hit = [&](int seg, const QString& name) { if (const QRectF at = targets.rect(name); !at.isEmpty()) H.controls.push_back({i, seg, at}); };
+        if (r.kind == Choice || r.kind == Locked)
+            for (int s = 0; s < int(r.opts.size()); s++) hit(s, targetOf(r, s));
+        else if (r.kind == Action) hit(0, targetOf(r, 0));
+        else
+        {
+            for (int seg : {-1, 1}) hit(seg, targetOf(r, seg));
+            if (r.kind == Step) hit(0, targetOf(r, 0));
+            else hit(100, "options.bar." + r.key);
+        }
+    }
+    lastHits = H;
+    lastRows = rs;
+}
+
+// ---- touch (GUI thread) -----------------------------------------------------------------------
+void MenuOptions::drag(MenuHost& h, QPointF, QPointF to)
+{
+    targets.drag(to);
+    if (!sc.drag(to)) return;
+    targets.lost();   // (the list follows the finger: no tap)
+    h.redraw();
+}
+
+bool MenuOptions::scrollStick(MenuHost& h, float y)
+{
+    if (!look || !h.shell() || sc.maxTop() <= 0) return false;
+    if (sc.stick(y, h.shell()->clock().nowMs())) h.redraw();
+    return true;
+}
+
+QString MenuOptions::targetOf(const Row& r, int seg)
+{
+    const char* what = r.kind == Action ? "do" : seg < 0 ? "less" : seg > 0 ? "more" : "next";
+    return r.kind == Choice || r.kind == Locked ? QString("options.set.%1.%2").arg(r.key).arg(seg) : QString("options.%1.%2").arg(what, r.key);
+}
+
+namespace
+{
+// The level under a finger let go along a volume's bar, in tens
+int LevelAt(const QRectF& bar, QPointF at) { return int(std::round(std::clamp((at.x() - bar.left()) / bar.width(), 0.0, 1.0) * 10)) * 10; }
+}
+
+QString MenuOptions::tappedToday(QPointF from, QPointF to) const
+{
     const Hits& H = lastHits;
     auto same = [&](const QRectF& r) { return r.contains(from) && r.contains(to); };
     // (a row half scrolled out: only its part inside the list takes taps)
     auto inList = [&](const QRectF& r) { return same(r) && (H.bar.isEmpty() || (H.body.contains(from) && H.body.contains(to))); };
-    message.clear();
     for (int i = 0; i < TabCount; i++)
-        if (same(H.tabs[i])) { setTab(i); h.redraw(); return; }
-    if (same(H.close)) { h.answer(CmdOptionsBack); return; }
+        if (same(H.tabs[i])) return QString("options.tab.") + TabKeys[i];
+    if (same(H.close)) return "options.back";
     // a drag along a volume bar sets the level where it's let go
     for (const Hit& hit : H.controls)
-    {
-        if (hit.seg != 100 || !hit.r.contains(from) || (!H.bar.isEmpty() && !H.body.contains(from)) || hit.row >= int(lastRows.size())) continue;
-        focus = hit.row;
-        const int v = int(std::round(std::clamp((to.x() - hit.r.left()) / hit.r.width(), 0.0, 1.0) * 10)) * 10;
-        set(h, lastRows[hit.row], v);
-        h.redraw();
-        return;
-    }
+        if (hit.seg == 100 && hit.r.contains(from) && (H.bar.isEmpty() || H.body.contains(from)) && hit.row < int(lastRows.size()))
+            return QString("options.level.%1.%2").arg(lastRows[hit.row].key).arg(LevelAt(hit.r, to));
     for (const Hit& hit : H.controls)
+        if (inList(hit.r) && hit.row < int(lastRows.size())) return targetOf(lastRows[hit.row], hit.seg);
+    for (size_t i = 0; i < H.rowRects.size() && i < lastRows.size(); i++)
+        if (inList(H.rowRects[i])) return "options.row." + lastRows[i].key;
+    return !H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to) ? "options.away" : QString();
+}
+
+QString MenuOptions::tappedInLook(QPointF from, QPointF to)
+{
+    const QString down = targets.at(from);
+    const bool beside = down.isEmpty() && targets.at(to).isEmpty();
+    const QString tapped = targets.lift(to);
+    if (down.startsWith("options.bar.")) return QString("options.level.%1.%2").arg(down.section('.', 2)).arg(LevelAt(targets.rect(down), to));
+    return beside ? "options.away" : tapped;
+}
+
+void MenuOptions::lift(MenuHost& h, QPointF from, QPointF to)
+{
+    const bool scrolled = sc.lift(to);
+    const QString tapped = look ? tappedInLook(from, to) : tappedToday(from, to);
+    if (scrolled) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
+    if (pendingSet) return;
+    message.clear();
+    if (!tapped.isEmpty()) tap(h, tapped);
+}
+
+// A tap, by its name, whichever look it was on
+void MenuOptions::tap(MenuHost& h, const QString& name)
+{
+    const QString what = name.section('.', 1, 1), key = name.section('.', 2, 2);
+    if (what == "back" || what == "away") { h.answer(CmdOptionsBack); return; }
+    if (what == "close") { h.close(); return; }
+    if (what == "tab")
     {
-        if (!inList(hit.r) || hit.row >= int(lastRows.size())) continue;
-        const Row& r = lastRows[hit.row];
-        focus = hit.row;
-        if (!r.enabled) { message = r.help; h.redraw(); return; }
-        if (r.kind == Choice) set(h, r, hit.seg);
-        else if (r.kind == Level) set(h, r, r.value + 10 * hit.seg);
-        else if (r.kind == Step) set(h, r, hit.seg == 0 ? (r.value + 1) % int(r.opts.size()) : r.value + hit.seg);
-        else if (r.kind == Action) activate(h, r);
+        for (int i = 0; i < TabCount; i++) if (key == TabKeys[i]) setTab(i);
         h.redraw();
         return;
     }
-    for (size_t i = 0; i < H.rowRects.size(); i++)
-        if (inList(H.rowRects[i])) { focus = int(i); if (i < lastRows.size() && !lastRows[i].enabled) message = lastRows[i].help; h.redraw(); return; }
-    if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.answer(CmdOptionsBack);
+    const std::vector<Row> rs = rows(tab);
+    const auto it = std::find_if(rs.begin(), rs.end(), [&](const Row& r) { return r.key == key; });
+    if (it == rs.end()) return;
+    const Row& r = *it;
+    const int step = r.kind == Level ? 10 : 1, n = name.section('.', 3, 3).toInt();
+    focus = int(it - rs.begin());
+    if (!r.enabled) message = r.help;
+    else if (what == "set" || what == "level") set(h, r, n);
+    else if (what == "less") set(h, r, r.value - step);
+    else if (what == "more") set(h, r, r.value + step);
+    else if (what == "next") set(h, r, (r.value + 1) % int(r.opts.size()));
+    else if (what == "do") activate(h, r);
+    h.redraw();
 }
 
 bool MenuOptions::key(MenuHost& h, int qtKey, const QString&)
@@ -510,7 +701,8 @@ QJsonObject MenuOptions::state() const
                        {"battle_style", GameValue(bits, OptBattleStyle)}, {"sound", GameValue(bits, OptSound)},
                        {"save_before_ir", GameValue(bits, OptSaveBeforeIR)}, {"settings", int(settings)}, {"results", int(results)},
                        {"busy", pendingSet}, {"message", message}, {"name", name}, {"panel", RectJson(lastHits.panel)},
-                       {"close", RectJson(lastHits.close)}};
+                       {"close", RectJson(lastHits.close)}, {"back", RectJson(look ? targets.rect("options.back") : lastHits.close)},
+                       {"look", look != nullptr}, {"held", targets.pressed()}, {"help", look ? helpNow(rs) : QString()}, {"more", more.state()}};
 }
 
 // menu_act: {"act": "tab", "to": n | key}, {"act": "set", "key": row key, "value": index | label |

@@ -821,7 +821,10 @@ void AppShell::applySetting(int tab, int row, int dir)
         case 6: st.padHidesTouch = !st.padHidesTouch; break;
 #endif
         case SettingsPage::ControlsTouchRow: st.touchStick = (st.touchStick + (dir < 0 ? 2 : 1)) % 3; break;   // D-pad / stick / stick that stays put
-        case SettingsPage::ControlsTouchRow + 1: st.touchLook ^= 1; break;
+        case SettingsPage::ControlsTouchRow + 1:   // Button look (see-through / solid), or in today's look the stick's
+            if (TouchControls::NewLook()) st.touchSolid = !st.touchSolid;
+            else st.touchLook ^= 1;
+            break;
         default: return;
         }
         IronStick::Save(cfg, st);
@@ -1075,6 +1078,14 @@ AppShell::AppShell()
         return moves.rom.readBytes(record, len, m) ? moves.rom.newMoves(m, fromLevel) : std::vector<int>{};
     };
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
+    affixScreens.controlHint = [this](int action) { return controlHint(action); };
+    affixScreens.learnable = [this](int species, int form, int level) {
+        MovesMon m;
+        m.species = species;
+        m.form = form;
+        m.level = level;
+        return moves.rom.learnable(m, 0, MovesPage::HitRows);
+    };
 }
 
 QJsonObject AppShell::controlState(NDS* nds)
@@ -1146,6 +1157,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["coop_page_open"] = coopPage.isOpen();
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
     o["key_sheet"] = keys.state();   // (UiKeySheet.h)
+    o["name_page"] = textBox.namingState();   // (NamingScreen.h)
     o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)
     QJsonObject hints;   // (what a screen would say to press now)
     for (int hotkey : {HK_SwapScreens, HK_AffixNumbers})
@@ -1612,6 +1624,12 @@ bool AppShell::controlsShown()
 {
     std::lock_guard<ShellMutex> lock(mutex);
     return buttonsOnScreen();
+}
+
+bool AppShell::playerIsRosa()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return placeBanner.playerIsRosa();
 }
 
 bool AppShell::menuKeyX()

@@ -165,6 +165,7 @@ void SpriteForms(PokeSprite& sprites);
 // sheet is 32 x 64), an item's bag icon, a type's icon (type_N.png).
 QImage MonIcon(int species);
 QImage ItemIcon(int item);
+QImage BallIcon(int ball);                       // ... of the ball a Pokemon is in (its record's number for it)
 QImage TypeIcon(int type);
 QImage MonIconSheet(int species);                // both frames of the PC icon (32 x 64: the game's animation)
 int EggIcon(int species);                       // the number of an Egg's own PC icon for the two above (Manaphy's has one of its own); 0 = not known
