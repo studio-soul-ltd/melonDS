@@ -64,6 +64,7 @@ public:
     void picture(QPoint at, int scale, const QImage& img, const QRect& from = QRect());
     // the same, the drawn part of it with its middle on `middle` (an item's picture has an empty border)
     void icon(QPoint middle, int scale, const QImage& img, qreal opacity = 1);
+    static QRect DrawnOf(const QImage& img);   // the part of a picture with something on it
     // a picture that isn't pixel art (our logo, the 3D behind a page), smooth; from: a piece of it, in its own pixels
     void photo(const QRect& r, const QImage& img, const QRectF& from);
     // ... with its feet on `foot`, the drawn part's middle over it (a Pokemon's picture)

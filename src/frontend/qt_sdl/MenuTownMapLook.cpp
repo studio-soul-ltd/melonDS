@@ -116,11 +116,8 @@ void DrawKind(UiPainter& ui, const QRect& box, const TownMapView::Kind& kind)
     ui.fill(box.adjusted(4, 4, -4, -4), kind.seen ? Seen : Unseen);
     if (!kind.seen) { ui.text(box.adjusted(0, 0, Dot, 0), "?", UnseenSign, UiType::Large, UiPainter::Centre); return; }
     // (the highest of the game's icons would not fit a low page's box at 4)
-    int top = kind.picture.height(), end = 0;
-    for (int y = 0; y < kind.picture.height(); y++)
-        for (int x = 0; x < kind.picture.width(); x++)
-            if (qAlpha(kind.picture.pixel(x, y))) { top = std::min(top, y); end = y + 1; }
-    ui.standing(QPoint(box.x() + box.width() / 2, box.y() + box.height() - 4), (end - top) * Dot <= box.height() - 8 ? Dot : 3, kind.picture);
+    const int high = UiPainter::DrawnOf(kind.picture).height() * Dot;
+    ui.standing(QPoint(box.x() + box.width() / 2, box.y() + box.height() - 4), high <= box.height() - 8 ? Dot : 3, kind.picture);
     if (kind.caught) ui.part(QPoint(box.x() + box.width() - 40, box.y() + 8), Dot, "dex.ball");
 }
 
