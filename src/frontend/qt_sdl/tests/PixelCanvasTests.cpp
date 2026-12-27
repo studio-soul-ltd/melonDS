@@ -155,7 +155,7 @@ void theSwitch()
 
 void audit()
 {
-    QJsonArray texts;
+    QJsonArray texts, targets;
     const PixelCanvas c(QRectF(0, 0, 1920, 1080), 2);
     QImage img(3840, 2160, QImage::Format_ARGB32_Premultiplied);
     img.setDevicePixelRatio(2);
@@ -166,7 +166,7 @@ void audit()
     for (int i = 0; i < 3; i++) write();
     check(texts.isEmpty(), "nobody listens: nothing is written down");
     {
-        const TextAudit listen(texts);
+        const TextAudit listen(texts, targets);
         write();
     }
     write();

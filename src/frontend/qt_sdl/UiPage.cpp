@@ -1,0 +1,113 @@
+#include "UiPage.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "PanelStyle.h"
+#include "TextAudit.h"
+
+// ---- targets -------------------------------------------------------------------------------------
+
+namespace
+{
+// How far `p` is outside `r`, sideways and up or down
+QPointF Outside(const QRectF& r, QPointF p)
+{
+    return {std::max({0.0, r.left() - p.x(), p.x() - r.right()}), std::max({0.0, r.top() - p.y(), p.y() - r.bottom()})};
+}
+}
+
+QString UiTargets::at(QPointF finger) const
+{
+    const Target* best = nullptr;
+    qreal nearest = 0;
+    for (const Target& t : all)
+    {
+        const QPointF off = Outside(t.drawn, finger);
+        if (off.x() > std::max(0.0, (least - t.drawn.width()) / 2) || off.y() > std::max(0.0, (least - t.drawn.height()) / 2)) continue;
+        const qreal far = std::hypot(off.x(), off.y());
+        if (!best || far <= nearest) { best = &t; nearest = far; }   // (of two it is in, the later: it lies on top)
+    }
+    return best ? best->name : QString();
+}
+
+QRectF UiTargets::rect(const QString& name) const
+{
+    for (const Target& t : all)
+        if (t.name == name) return t.drawn;
+    return QRectF();
+}
+
+QStringList UiTargets::crowded() const
+{
+    QStringList names;
+    for (const Target& t : all)
+    {
+        // the room it is felt in reaches halfway to each neighbour beside or over it
+        QRectF felt = t.drawn;
+        const qreal x = std::max(0.0, (least - felt.width()) / 2), y = std::max(0.0, (least - felt.height()) / 2);
+        felt.adjust(-x, -y, x, y);
+        for (const Target& o : all)
+        {
+            if (&o == &t || o.drawn.intersects(t.drawn)) continue;   // (one lying on another is meant)
+            const bool beside = o.drawn.top() < t.drawn.bottom() && o.drawn.bottom() > t.drawn.top(),
+                       over = o.drawn.left() < t.drawn.right() && o.drawn.right() > t.drawn.left();
+            if (beside && o.drawn.left() >= t.drawn.right()) felt.setRight(std::min(felt.right(), (o.drawn.left() + t.drawn.right()) / 2));
+            if (beside && o.drawn.right() <= t.drawn.left()) felt.setLeft(std::max(felt.left(), (o.drawn.right() + t.drawn.left()) / 2));
+            if (over && o.drawn.top() >= t.drawn.bottom()) felt.setBottom(std::min(felt.bottom(), (o.drawn.top() + t.drawn.bottom()) / 2));
+            if (over && o.drawn.bottom() <= t.drawn.top()) felt.setTop(std::max(felt.top(), (o.drawn.bottom() + t.drawn.top()) / 2));
+        }
+        const qreal hair = 0.01;
+        if (felt.width() < least - hair || felt.height() < least - hair) names << t.name;
+    }
+    return names;
+}
+
+// ---- the page ------------------------------------------------------------------------------------
+
+UiPage::UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets)
+    : p(p), room(room), art(art), rosa(rosa), targets(targets), canvas(room, PanelStyle::DeviceScale(p))
+{
+    if (!targets) return;
+    targets->all.clear();
+    targets->least = UiTargets::Least * unit();
+}
+
+UiPage::~UiPage()
+{
+    if (!targets || !TextAudit::Listening()) return;
+    const QStringList crowded = targets->crowded();
+    for (const UiTargets::Target& t : targets->all) TextAudit::Target(p, t.name, t.drawn, crowded.contains(t.name));
+}
+
+QPoint UiPage::move(Side side) const
+{
+    const int wider = canvas.size().width() - PixelCanvas::Wide, higher = canvas.size().height() - PixelCanvas::High;
+    return QPoint(side == Left ? 0 : side == Right ? wider : wider / 2, side == Foot ? higher : higher / 2);
+}
+
+qreal UiPage::unit() const { return canvas.toWindow(QRect(0, 0, PixelCanvas::Wide, 1)).width() / PixelCanvas::Wide; }
+
+QRect UiPage::all() const { return QRect(-move(Middle), canvas.size()); }
+
+void UiPage::back(QRgb colour) { p.fillRect(room, QColor::fromRgba(colour)); }
+
+QRectF UiPage::toWindow(const QRect& r, Side side) const { return canvas.toWindow(r.translated(move(side))); }
+
+void UiPage::piece(const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw, Side side, QPointF shift)
+{
+    const QPoint by = move(side);
+    PictureKey whole = key;
+    whole << rosa << quintptr(&art) << by.x() << by.y();
+    canvas.paint(p, r.translated(by), whole, [&](QPainter& into) {
+        into.translate(by);
+        UiPainter ui(into, art, rosa);
+        draw(ui);
+    }, shift * unit());
+}
+
+void UiPage::touch(const QString& name, const QRect& r, Side side, QPointF shift)
+{
+    if (!targets) return;
+    targets->all.push_back({name, toWindow(r, side).translated(shift * unit())});
+}

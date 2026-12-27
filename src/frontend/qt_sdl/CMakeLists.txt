@@ -58,6 +58,9 @@ set(SOURCES_QT_SDL
     PadPictures.cpp
     RomArt.cpp
     PixelCanvas.cpp
+    UiText.cpp
+    UiPainter.cpp
+    UiPage.cpp
     TextAudit.cpp
     UiLook.cpp
     CoopPage.cpp
@@ -576,6 +579,10 @@ if (NOT ANDROID)
     add_executable(duotone-pixelcanvas-tests EXCLUDE_FROM_ALL tests/PixelCanvasTests.cpp PixelCanvas.cpp TextAudit.cpp UiLook.cpp RomArt.cpp MenuPictures.cpp)
     target_include_directories(duotone-pixelcanvas-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-pixelcanvas-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... what screens draw with (tests/UiPainterTests.cpp)
+    add_executable(duotone-uipainter-tests EXCLUDE_FROM_ALL tests/UiPainterTests.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp)
+    target_include_directories(duotone-uipainter-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-uipainter-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)

@@ -1917,18 +1917,19 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const bool ok = PanelStyle::TypeSheet(size).save(path);
             req->reply.set_value(ok ? answer({{"path", path}}) : failure("couldn't write " + path));
         }
-        else if (cmd == "ui_audit")   // tests: every text the overlays draw at w x h (window units): rect + pixel size;
+        else if (cmd == "ui_audit")   // tests: every text the overlays draw at w x h (window units): rect + pixel size; the new look's targets;
                                       // viewers: true = as a video paints them (AppAudience: what is left out)
         {
             const int w = c["w"].toInt(869), h = c["h"].toInt(400);
             AuditDevice dev(w, h);
+            QJsonArray targets;
             {
                 QPainter p(&dev);
-                const TextAudit pictured(dev.engine.texts);   // (the new look's letters)
+                const TextAudit pictured(dev.engine.texts, targets);   // (the new look's letters)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);
             }
             const QRectF safe = TouchControls::ContentArea(w, h);
-            req->reply.set_value(answer({{"texts", dev.engine.texts},
+            req->reply.set_value(answer({{"texts", dev.engine.texts}, {"targets", targets},
                                          {"safe", QJsonArray{safe.x(), safe.y(), safe.width(), safe.height()}},
                                          {"min_px", MenuStyle::PhoneTextMin()}}));
         }
