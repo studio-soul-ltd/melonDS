@@ -293,7 +293,8 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
             // "The on-screen stick")
             static const char* modes[3] = {"D-pad", "Stick (where you touch)", "Stick (stays put)"};
             rows.push_back({"On-screen left", modes[std::clamp(st.touchStick, 0, 2)], true, -1});
-            rows.push_back({"Stick look", st.touchLook ? "Duo" : "Glass", st.touchStick != 0, -1});
+            if (TouchControls::NewLook()) rows.push_back({"Button look", st.touchSolid ? "Solid" : "See-through", true, -1});
+            else rows.push_back({"Stick look", st.touchLook ? "Duo" : "Glass", st.touchStick != 0, -1});
         }
     }
     else

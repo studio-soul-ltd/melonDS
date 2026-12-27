@@ -126,6 +126,7 @@ private:
     int tab = TabGame, focus = 0;
     MenuScroll sc;   // the rows' scroll (rows)
     const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read()), the answer for all of the page
+    bool buttonsNew = false;        // the on-screen buttons have their new look: their row is Button look, else Stick look. Asked with `look`
     UiTargets targets;              // the new look's, as last painted
     bool pendingSet = false;
     bool phoneLayout = false, lastCanvasPhone = false;

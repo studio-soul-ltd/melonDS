@@ -90,6 +90,9 @@ public:
     // FullArea (a PC: the whole window, unchanged)
     static QRectF PageArea(int w, int h);
     static bool PhoneLayout();
+    // the buttons have their new look while the phone is held sideways: see-through or solid (Settings::touchSolid) in
+    // place of the stick's look (Settings::touchLook), which only today's have. Any thread
+    static bool NewLook();
     // portrait: the feature menu button's place (right of fast forward, on the Touch screen line)
     static QRectF PortraitMenuSpot(int w, int h);
 #ifdef __ANDROID__

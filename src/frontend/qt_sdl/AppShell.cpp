@@ -820,7 +820,10 @@ void AppShell::applySetting(int tab, int row, int dir)
         case 6: st.padHidesTouch = !st.padHidesTouch; break;
 #endif
         case SettingsPage::ControlsTouchRow: st.touchStick = (st.touchStick + (dir < 0 ? 2 : 1)) % 3; break;   // D-pad / stick / stick that stays put
-        case SettingsPage::ControlsTouchRow + 1: st.touchLook ^= 1; break;
+        case SettingsPage::ControlsTouchRow + 1:   // Button look (see-through / solid), or in today's look the stick's
+            if (TouchControls::NewLook()) st.touchSolid = !st.touchSolid;
+            else st.touchLook ^= 1;
+            break;
         default: return;
         }
         IronStick::Save(cfg, st);

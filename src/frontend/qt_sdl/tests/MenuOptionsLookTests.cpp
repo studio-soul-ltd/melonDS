@@ -65,7 +65,7 @@ Page controlsPage(bool phone = false)
     if (!phone) p.rows.insert(p.rows.begin(), action("key_bindings", "KEYS AND BUTTONS", "CHANGE"));
     else
         for (const OptionRow& row : {choice("pad_letters", "CONTROLLER A B X Y", {"BY PLACE", "BY LETTER"}, 0), onOff("pad_hides_touch", "HIDE BUTTONS WITH A CONTROLLER"),
-                                     choice("touch_stick", "ON-SCREEN LEFT", {"D-PAD", "STICK", "FIXED STICK"}, 1), choice("touch_look", "STICK LOOK", {"GLASS", "DUO"}, 0)})
+                                     choice("touch_stick", "ON-SCREEN LEFT", {"D-PAD", "STICK", "FIXED STICK"}, 1), choice("touch_solid", "BUTTON LOOK", {"SEE-THROUGH", "SOLID"}, 0)})
             p.rows.push_back(row);
     return p;
 }
@@ -218,7 +218,7 @@ void words()
                              "The sunbeams through a room's windows and the light on its floor. Same: as strong as World effects.",
                              "Soft ones on the floor, away from a room's windows. Same: as strong as World effects.",
                              "Rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects.",
-                             "See-through glass, or Duotone's dark card with a blue-to-pink rim."})
+                             "See-through buttons show the game behind them, solid ones are easier to find."})
         paint(view(GamePage, 0, QString::fromUtf8(help)));
     paint(view({Game, {locked(onOff("pocket", "POCKET DIMENSION (WIP)")), onOff("follower", "FOLLOWER"), step("resolution", "INTERNAL RESOLUTION", {"8x (2048 x 1536)"}, 0), step("hp_boxes", "HP BOX SIZE", {"EXTRA LARGE"}, 0)}}));
 }

@@ -240,6 +240,8 @@ u32 TouchControls::hit(QPointF pt, int w, int h, bool faceButtons) const
     return 0;
 }
 
+bool TouchControls::NewLook() { return UiLook::For(UiLook::Screen::Touch, PhoneLayout()) != nullptr; }
+
 const RomArt* TouchControls::LookArt(int w, int h)
 {
     return h > w ? nullptr : UiLook::For(UiLook::Screen::Touch, PhoneLayout());   // (upright has no approved picture; the touch screen is there instead)

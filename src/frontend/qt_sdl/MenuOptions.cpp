@@ -88,6 +88,7 @@ namespace OptionsScreen
 bool MenuOptions::read(const MenuReader& r)
 {
     look = UiLook::For(UiLook::Screen::Options, TouchControls::PhoneLayout());
+    buttonsNew = TouchControls::NewLook();
     const u32 config = r.d32(OptionsData::OffConfig);
     if (!g_optionsWanted || !MenuReader::ram(config)) return false;
     bits = r.rd16(config);
@@ -322,8 +323,13 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
             step("touch_stick", "On-screen left", "Duotone · the phone's controls",
                  "On-screen left: the D-pad, a stick where your thumb lands, or a stick that stays put.", OldControls, touchRow,
                  {"D-pad", "Stick", "Fixed stick"}, std::clamp(st.touchStick, 0, 2));
-            step("touch_look", "Stick look", "Duotone", "Stick look: see-through glass, or Duotone's dark card with a blue-to-pink rim.",
-                 OldControls, touchRow + 1, {"Glass", "Duo"}, st.touchLook ? 1 : 0, st.touchStick != 0);
+            // (the look of the on-screen buttons themselves decides, not this page's: a row that changes nothing isn't shown)
+            if (buttonsNew)
+                step("touch_solid", "Button look", "Duotone", "Button look: see-through buttons show the game behind them, solid ones are easier to find.",
+                     OldControls, touchRow + 1, {"See-through", "Solid"}, st.touchSolid ? 1 : 0);
+            else
+                step("touch_look", "Stick look", "Duotone", "Stick look: see-through glass, or Duotone's dark card with a blue-to-pink rim.",
+                     OldControls, touchRow + 1, {"Glass", "Duo"}, st.touchLook ? 1 : 0, st.touchStick != 0);
             out.back().toggle = true;
         }
     }
