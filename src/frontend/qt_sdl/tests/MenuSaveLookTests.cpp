@@ -169,7 +169,7 @@ void facts()
     differ(asks(), {{"what it asks", [](SaveView& v) { v.title = "Save?"; }, true}, {"the date", [](SaveView& v) { v.date = "1/1/2027"; }, true}, {"the clock", [](SaveView& v) { v.clock = "7:43"; }, true},
                     {"the place", [](SaveView& v) { v.place = "Virbank City"; }, true}, {"the badges", [](SaveView& v) { v.badges = "4"; }, true}, {"the Pokedex", [](SaveView& v) { v.dex = "22"; }, true},
                     {"the time", [](SaveView& v) { v.time = "4:13"; }, true}, {"one of the party", [](SaveView& v) { v.party[1] = v.party[0]; }}, {"one less in the party", [](SaveView& v) { v.party.pop_back(); }},
-                    {"who plays", [](SaveView& v) { v.player = asks(true).player; }}, {"a small picture of who plays", [](SaveView& v) { v.whole = false; }}, {"NO picked", [](SaveView& v) { v.picked = 1; }}, {"none picked", [](SaveView& v) { v.picked = -1; }},
+                    {"who plays", [](SaveView& v) { v.player = asks(true).player; }}, {"a small picture of who plays", [](SaveView& v) { v.whole = false; }}, {"NO picked", [](SaveView& v) { v.picked = 1; }, true}, {"none picked", [](SaveView& v) { v.picked = -1; }, true},
                     {"the game's no", [](SaveView& v) { v.refused = "The game didn't take that (reason 3)."; }, true}}, "asking: ");
     differ(saving(), {{"what goes with it", [](SaveView& v) { v.aside = "Wait."; }, true}, {"a warning", [](SaveView& v) { v.warns = true; }, true}, {"its reason", [](SaveView& v) { v.reason = "Is a directory"; }, true}}, "saving: ");
     differ(waits("Couldn't save the Pocket Dimension. Trying again…"), {{"its second line", [](SaveView& v) { v.title = "Couldn't save the Pocket Dimension. Trying more…"; }, true}}, "a long warning: ");
