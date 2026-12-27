@@ -700,9 +700,12 @@ std::vector<QImage> PokeSprite::mapSprite(int model) const
         if (!tex) return out;
         const u8* t = set.data() + tex;
         const u32 tlen = u32(set.size()) - tex, names = Rd16(t + 0x0E), palette = InfoFind(t, tlen, Rd32(t + 0x34), nullptr);
-        for (int i = 0;; i++)   // ("t4x4x24.0", "t4x4x24.1", ...)
+        if (names + 2 > tlen) return out;
+        // Named by how many there are: "t4x4x24.0" to "t4x4x24.23" the player's, "t4x4x17.0" ... Hugh's
+        const std::string each = "t4x4x" + std::to_string(t[names + 1]) + ".";
+        for (int i = 0;; i++)
         {
-            const QImage img = Tex0Image(t, tlen, InfoFind(t, tlen, names, ("t4x4x24." + std::to_string(i)).c_str()), palette, true);
+            const QImage img = Tex0Image(t, tlen, InfoFind(t, tlen, names, (each + std::to_string(i)).c_str()), palette, true);
             if (img.isNull()) return out;
             out.push_back(img);
         }
