@@ -321,7 +321,7 @@ void onPhones()
             UiScroll more;
             more.paint(page, dots(at.view()), {qreal(v.all), qreal(at.rows), 0}, 0, true);
             check(more.state()["shown"].toBool(), std::string(phone.name) + ", the list goes on");
-            check(at.rows == (phone.larger ? 5 : 7) || (phone.larger && at.rows == 6), std::string(phone.name) + ", " + std::to_string(at.rows) + " rows");
+            check(phone.larger && page.high() < WideRows ? at.rows == 5 : phone.larger ? at.rows >= 5 && at.rows <= 7 : at.rows == 7, std::string(phone.name) + ", " + std::to_string(at.rows) + " rows");
             return with(numbered("mon", at.rows), {"search", "mode", "mode.other", "page:-1", "page:1", "close", "back"});
         });
         look("info", [&](QPainter& p, UiPage& page) { of(tepig(PokedexPage::Info), info())(p, page, true); return with(entry, {"picture", "male", "female", "shiny", "flip"}); });
@@ -345,7 +345,7 @@ void onPhones()
             of(deerling(false), v)(p, page, true);
             UiScroll more;
             more.paint(page, dots(at.view()), {qreal(v.all), qreal(at.rows), 0}, 0, true);
-            return with(entry, with(numbered("look", at.rows), {"flip", "next"}));
+            return with(entry, with(numbered("look", int(v.rows.size())), {"flip", "next"}));
         });
         look("mega", [&](QPainter& p, UiPage& page) { of(charizard(PokedexPage::Mega), megas())(p, page, true); return with(mega, {"look:0", "flip", "next"}); });
         for (Search::Row row : SearchRows) look(SearchNames[row], [&](QPainter& p, UiPage& page) {
@@ -518,6 +518,7 @@ void lit()
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
+    if (qEnvironmentVariableIsSet("DUO_ROM")) check(art().whole(), "every part is read from the ROM: " + QString::fromUtf8(QJsonDocument(art().report()).toJson(QJsonDocument::Compact)).left(600).toStdString());
     QGuiApplication app(argc, argv);
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
         for (const Page& w : pages()) check(paint(w.draw).picture.save(dir + "/pokedex-" + QString::fromStdString(w.name) + ".png"), w.name + " is saved");
