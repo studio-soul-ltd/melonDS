@@ -263,6 +263,13 @@ set(SOURCES_QT_SDL
 
     LANDialog.cpp
     NetplayDialog.cpp
+    # Duotone: the player's account (Duotone docs/ACCOUNT_CLIENT.md; the key store is each system's own, below)
+    Account.cpp
+    AccountAddress.cpp
+    AccountMarks.cpp
+    AccountService.cpp
+    AccountVault.cpp
+
     MenuBagPaint.cpp
     MenuShopPaint.cpp
     MenuOptionsPaint.cpp
@@ -297,6 +304,19 @@ execute_process(COMMAND git rev-parse --short=12 HEAD WORKING_DIRECTORY "${CMAKE
 if(NOT DUOTONE_FORK_REV)
     set(DUOTONE_FORK_REV "unknown")
 endif()
+
+if (ANDROID)
+    set(ACCOUNT_KEYS AccountKeysAndroid.cpp)
+elseif (WIN32)
+    set(ACCOUNT_KEYS AccountKeysWin.cpp)
+    set(ACCOUNT_KEYS_LIBS advapi32)
+elseif (APPLE)
+    set(ACCOUNT_KEYS AccountKeysMac.cpp)
+    set(ACCOUNT_KEYS_LIBS "-framework Security" "-framework CoreFoundation")
+else()
+    set(ACCOUNT_KEYS AccountKeysLinux.cpp)
+endif()
+list(APPEND SOURCES_QT_SDL ${ACCOUNT_KEYS})
 
 option(USE_QT6 "Use Qt 6 instead of Qt 5" ON)
 
@@ -473,7 +493,7 @@ if (ANDROID)
 else()
     target_link_libraries(melonDS PRIVATE PkgConfig::SDL2 PkgConfig::LibArchive PkgConfig::Zstd PkgConfig::Faad)
 endif()
-target_link_libraries(melonDS PRIVATE ${QT_LINK_LIBS} ${CMAKE_DL_LIBS})
+target_link_libraries(melonDS PRIVATE ${QT_LINK_LIBS} ${CMAKE_DL_LIBS} ${ACCOUNT_KEYS_LIBS})
 
 target_compile_definitions(melonDS PRIVATE DUOTONE_APP_VERSION="${DUOTONE_VERSION_NAME}" DUOTONE_FORK_REV="${DUOTONE_FORK_REV}")
 
@@ -500,6 +520,16 @@ if (NOT ANDROID)
     target_include_directories(duotone-report-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 0 QT_CORE_LIB)   # (QtCore only: ReportPrivacy's regular expressions)
     target_link_libraries(duotone-report-tests PRIVATE ${QT_CORE_LIB})
+endif()
+
+# Duotone: the account (tests/AccountTests.cpp), against the real service's code (Duotone's tools/sync/standin) and one that
+# goes wrong on purpose. Not built by default (Duotone: make emulator-account-test)
+if (NOT ANDROID)
+    add_executable(duotone-account-tests EXCLUDE_FROM_ALL
+        tests/AccountTests.cpp Account.cpp AccountAddress.cpp AccountService.cpp AccountVault.cpp ${ACCOUNT_KEYS})
+    target_include_directories(duotone-account-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(duotone-account-tests PRIVATE DUOTONE_APP_VERSION="${DUOTONE_VERSION_NAME}")
+    target_link_libraries(duotone-account-tests PRIVATE ${QT_LINK_LIBS} ${ACCOUNT_KEYS_LIBS})
 endif()
 
 if (IRON_RELEASE)

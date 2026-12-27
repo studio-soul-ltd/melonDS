@@ -1,0 +1,126 @@
+/*
+    Duotone: the player's account (Duotone docs/ACCOUNT_CLIENT.md; the service: docs/ACCOUNT_SYNC.md). GPL-3.0, like
+    melonDS.
+
+    Who is connected, and what each answer of the service changes. It draws nothing and asks the player nothing: the
+    account page shows view() and calls the actions. Everything here is wanted by the player at that moment; nothing in
+    the game ever waits for it.
+
+    Threads: lives on the GUI thread. view() and the actions may be called from any; an action asked for elsewhere is
+    done on the GUI thread a moment later. An action that doesn't fit the phase does nothing.
+*/
+#ifndef ACCOUNT_H
+#define ACCOUNT_H
+
+#include <array>
+#include <functional>
+#include <memory>
+#include <mutex>
+
+#include <QByteArray>
+#include <QElapsedTimer>
+#include <QJsonObject>
+#include <QObject>
+#include <QString>
+#include <QTimer>
+#include <QUrl>
+
+#include "AccountAddress.h"
+#include "AccountKeys.h"
+#include "AccountMarks.h"
+#include "AccountService.h"
+
+class Account : public QObject
+{
+public:
+    enum class Phase
+    {
+        NotConnected,
+        Busy,        // the store or the service is being asked
+        Waiting,     // the player signs in in their browser (view().code)
+        Connected,
+        Failed,      // no answer: retry(), or visit() another time. A session there was is kept
+    };
+    // What ended the last sign-in or connection
+    enum class Ended
+    {
+        No,
+        Cancelled,   // the sign-in, on Discord's page
+        RanOut,      // the sign-in took too long
+        Deleted,     // Disconnect, and the service said yes: everything is deleted there too
+        SignedOut,   // the service doesn't know this session any more, also when Disconnect was asked for. The account may
+                     // still be there (an eleventh device signed this one out): never tell the player it is deleted
+    };
+    enum Switch { SyncTeam, Telemetry, ReportName, MayMessage, Switches };
+
+    struct View
+    {
+        Phase phase = Phase::NotConnected;
+        QString code;                          // Waiting: the four letters the browser's page shows too
+        Ended ended = Ended::No;               // NotConnected: why, until the next visit()
+        QString name;                          // Connected: the player's name at Discord
+        std::array<bool, Switches> on{};       // Connected
+        bool changing = false;                 // Connected: a switch is on its way; no other may be touched
+        bool changeFailed = false;             // Connected: the last one couldn't be changed
+        bool kept = true;                      // Connected: false = no key store took the session, it ends with the app
+    };
+
+    struct Parts
+    {
+        AccountAddress address;
+        std::unique_ptr<AccountKeys> keys;
+        std::unique_ptr<AccountMarks> marks;
+        std::function<void(const QUrl&)> browse;   // opens the player's browser
+        int pollMs = 2500, limitMs = AccountService::LimitMs;
+    };
+    explicit Account(Parts parts, QObject* parent = nullptr);
+
+    View view() const;
+    // Told on the GUI thread after each change of view()
+    void onChange(std::function<void()> told) { changed = std::move(told); }
+
+    void visit();                       // the page opens: is there a session, and does it still hold?
+    void connectAccount();              // NotConnected, Failed: a new sign-in
+    void openAgain();                   // Waiting: the browser's page once more
+    void cancel();                      // Waiting, or a sign-in just starting
+    void change(Switch s, bool on);     // Connected
+    void disconnectAccount();           // Connected: delete everything. Did it? NotConnected with ended = Deleted
+    void retry();                       // Failed: what failed, again
+
+private:
+    enum class Doing { Visiting, SigningIn, Leaving };
+
+    void here(std::function<void()> action);   // on the GUI thread
+    void show(View next);
+    void busy(Doing what);
+    void failed();
+    // Everything of the connection is forgotten here; `why`, Deleted or SignedOut, is what the player may be told
+    void forget(Ended why);
+    void connected(const QJsonObject& account, View next);
+    void askMe();
+    void signinStarted(const AccountService::Answer& a);
+    void poll();
+    void polled(const AccountService::Answer& a);
+    void leave();
+
+    const AccountAddress address;
+    const std::unique_ptr<AccountMarks> marks;
+    const std::function<void(const QUrl&)> browse;
+    AccountVault vault;
+    AccountService service;
+    std::function<void()> changed;
+
+    QByteArray session;        // empty: none, or not read from the store yet
+    bool kept = true;
+    Doing doing = Doing::Visiting;
+    QByteArray secret;         // the sign-in under way
+    QUrl signinPage;
+    QElapsedTimer signinFor;
+    qint64 signinMs = 0;       // how long it is worth asking
+    QTimer pollTimer;
+
+    mutable std::mutex mutex;  // `now`, which any thread may read; only the GUI thread writes it
+    View now;
+};
+
+#endif
