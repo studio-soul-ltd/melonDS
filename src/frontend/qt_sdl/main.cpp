@@ -65,6 +65,7 @@
 #include "ReportPage.h"
 #include "ReportSender.h"
 #include "IronEngine.h"
+#include "UiLook.h"
 #include <QFileInfo>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -726,7 +727,10 @@ int main(int argc, char** argv)
 #ifndef IRON_RELEASE
         if (qEnvironmentVariable("IRON_REPORT_PAGE") == "0") showPending = false;   // (test windows: not at start)
 #endif
-        // the last run's report first: the game starts when its page closes
+        // the last run's report first: the game starts when its page closes. (No game is loaded yet: its new look is
+        // read from the one that will be, when it is made already)
+        const QString nextGame = dsfile.isEmpty() ? FirstStart::RomPath(emuDirectory) : dsfile[0];
+        if (showPending && QFile::exists(nextGame)) UiLook::SetGame(nextGame);
         if (showPending) offers->offer(QString::fromStdString(pending.folder), QString::fromStdString(pending.kind), bootGame);
         else bootGame();
     }

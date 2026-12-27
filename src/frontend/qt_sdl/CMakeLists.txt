@@ -180,6 +180,9 @@ set(SOURCES_QT_SDL
     ReportSender.cpp
     ReportPage.cpp
     ReportPagePaint.cpp
+    ReportPageLook.cpp
+    ReportPagePort.cpp
+    ReportBox.cpp
     RunLock.cpp
     Watchdog.cpp
     IronControl.cpp
@@ -750,6 +753,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-pclook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-pclook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the report page (tests/ReportPageLookTests.cpp; the same make target)
+    add_executable(duotone-reportlook-tests EXCLUDE_FROM_ALL tests/ReportPageLookTests.cpp ReportPageLook.cpp UiPage.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-reportlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-reportlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
 endif()
 
 if (WIN32)

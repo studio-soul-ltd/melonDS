@@ -72,7 +72,7 @@ namespace IronControl
 // touches to `inputMask` (active low, DS key bits).
 void Frame(int instance, EmuInstance* inst, melonDS::NDS* nds, melonDS::u32& inputMask);
 // The emulator thread, each pass while the game is paused: answers window_state, window_key,
-// virtual_pad and stick_state, so a test can see the pause and end it. The others wait.
+// virtual_pad, stick_state, report_page and ui_look, so a test can see the pause and end it. The others wait.
 void Paused(int instance, EmuInstance* inst, melonDS::NDS* nds);
 
 // Any thread: save the next `frames` frames of the top screen (as the 3D renderer drew them, full
