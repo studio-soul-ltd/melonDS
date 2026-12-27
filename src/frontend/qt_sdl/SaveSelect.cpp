@@ -23,6 +23,7 @@
 #include "KyuremView.h"
 #include "IronSaveMusic.h"
 #include "EmuInstance.h"
+#include "Window.h"
 #include "PanelStyle.h"
 #include "GameData.h"
 #include "NewGameSetup.h"
@@ -271,14 +272,23 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
     }
     if (const int playMs = qEnvironmentVariableIntValue("IRON_SAVE_SELECT_PLAY_MS"); playMs > 0)
         QTimer::singleShot(playMs, this, [this]() { play(); });
-    // IRON_SAVE_SELECT_KEY=<key> presses that key of the PC keyboard here once (the control port only
-    // answers when a game runs: tools/debug/mapped_keys.py)
-    if (const QKeySequence k = QKeySequence::fromString(qEnvironmentVariable("IRON_SAVE_SELECT_KEY")); !k.isEmpty())
-        for (const auto& [ms, type] : {std::pair{2500, QEvent::KeyPress}, std::pair{2700, QEvent::KeyRelease}})
-            QTimer::singleShot(ms, this, [this, key = int(k[0].key()), type = type]() {
-                QKeyEvent e(type, key, Qt::NoModifier);
+    // IRON_SAVE_SELECT_KEY=<key>[,<key>...] presses these keys of the PC keyboard here, one after the other (the
+    // control port only answers when a game runs: tools/debug/mapped_keys.py, full_screen.py): "1", "Delete,Alt+Return"; "Return*": as a
+    // key held down sends it again
+    int at = 2500;
+    for (QString name : qEnvironmentVariable("IRON_SAVE_SELECT_KEY").split(',', Qt::SkipEmptyParts))
+    {
+        const bool again = name.endsWith('*');
+        if (again) name.chop(1);
+        const QKeySequence k = QKeySequence::fromString(name);
+        if (k.isEmpty()) continue;
+        for (const auto& [ms, type] : {std::pair{at, QEvent::KeyPress}, std::pair{at + 200, QEvent::KeyRelease}})
+            QTimer::singleShot(ms, this, [this, k = k[0], type = type, again]() {
+                QKeyEvent e(type, k.key(), k.keyboardModifiers(), QString(), again);
                 QCoreApplication::sendEvent(this, &e);
             });
+        at += 600;
+    }
 
     // tests / screenshots: IRON_SAVE_SELECT_SHOT=<prefix> saves <prefix>-<slot>.png for every slot
     // and <prefix>-delete.png (the delete question), then goes on as normal
@@ -580,7 +590,12 @@ void SaveSelect::gamepad()
 void SaveSelect::keyPressEvent(QKeyEvent* e)
 {
     if (picked) return;   // (the pick is running)
-    if (inst->playsButton(e)) { QWidget::keyPressEvent(e); return; }   // the player's own keys: gamepad(), by way of the window
+    if (auto* mw = qobject_cast<MainWindow*>(parentWidget()); mw && mw->takesKey(e))
+    {
+        QWidget::keyPressEvent(e);   // the player's own keys (gamepad(), by way of the window) and Alt+Enter
+        return;
+    }
+    if (MainWindow::isHeldPress(e)) { e->accept(); return; }
     if (e->key() == Qt::Key_H) { toggleUi(); e->accept(); return; }   // H: hide / show the menus
     // the volume (also with the menus hidden): M = mute, - / + = quieter / louder, Left / Right too
     if (e->key() == Qt::Key_M)

@@ -26,6 +26,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <utility>
 
 #include <QProcess>
 #include <QApplication>
@@ -727,6 +728,12 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         setWindowFlags(windowFlags() | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput | Qt::WindowStaysOnBottomHint);
         setWindowOpacity(0.0);
     }
+#ifndef __ANDROID__
+    // (before it is shown: on Wayland the first answer to a shown window would make it a window again; its
+    // size and place are known, to go back to)
+    fullScreen.emplace(isFirst() && globalCfg.GetBool("Duotone.FullScreen"));
+    if (fullScreen->atStart()) setFullScreen(true);
+#endif
     show();
 
     panel = nullptr;
@@ -738,7 +745,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
     // 256 x 192 once the game booted): 16:9 for the top-only layout, 1280 x 720 or 80 % of the
     // screen when that's smaller, centred. The second window of a pair (make coop-play) and
     // headless test windows keep their sizes.
-    if (geom.empty() && windowID == 0 && !(getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0))
+    if (geom.empty() && windowID == 0 && !isFullScreen() && !(getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0))
     {
         const QRect avail = screen()->availableGeometry();
         int w = std::min(1280, int(avail.width() * 0.8)), h = w * 9 / 16;
@@ -892,9 +899,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
     if (!emuInstance) return;
 
-    QByteArray geom = saveGeometry();
-    QByteArray enc = geom.toBase64(QByteArray::Base64Encoding);
-    windowCfg.SetString("Geometry", enc.toStdString());
+    keepGeometry();
     Config::Save();
 
     emuInstance->deleteWindow(windowID, false);
@@ -903,6 +908,11 @@ void MainWindow::closeEvent(QCloseEvent* event)
     // prevent use after free from us
     emuInstance = nullptr;
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::keepGeometry()
+{
+    windowCfg.SetString("Geometry", saveGeometry().toBase64(QByteArray::Base64Encoding).toStdString());
 }
 
 void MainWindow::createScreenPanel()
@@ -1094,6 +1104,11 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
         emuInstance->forgetTap();   // (Ctrl given to the touch screen there: letting it go shows nothing)
         return;
     }
+    if (fullScreenKeys(event))
+    {
+        if (!event->isAutoRepeat()) toggleFullscreen();
+        return;
+    }
     const bool typing = shell.typing();
     // (a debug report at any moment, also over a name being typed: on a key that writes nothing)
     if (event->key() >= Qt::Key_Escape && !event->isAutoRepeat() && emuInstance->pageOnKey(event) == HK_DebugReport
@@ -1114,6 +1129,26 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     //if (event->key() == Qt::Key_F11) emuInstance->getNDS()->debug(0);
 
     emuInstance->onKeyPress(event);
+}
+
+bool MainWindow::takesKey(QKeyEvent* event) const { return emuInstance->playsButton(event) || fullScreenKeys(event); }
+
+bool MainWindow::isHeldPress(const QKeyEvent* event)
+{
+    const int key = event->key();
+    return event->isAutoRepeat() && (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space);
+}
+
+// Alt+Enter, as games on Windows and Linux have it, beside the player's own key (KeyBindings.h); not when
+// they gave Enter another DS button than Start, or Alt+Enter itself a hotkey (one on Enter alone hears none with Alt)
+bool MainWindow::fullScreenKeys(QKeyEvent* event) const
+{
+#if defined(__APPLE__) || defined(__ANDROID__)
+    return false;
+#else
+    const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
+    return enter && (event->modifiers() & ~Qt::KeypadModifier) == Qt::AltModifier && !emuInstance->playsButton(event) && !emuInstance->hotkeyOnKey(event);
+#endif
 }
 
 // 1-9: the n-th row of the menu that is up, the n-th button in battle; Backspace: Back. true = taken
@@ -2481,24 +2516,57 @@ void MainWindow::onTitleUpdate(QString title)
     setWindowTitle(title);
 }
 
-void MainWindow::toggleFullscreen()
+void MainWindow::setFullScreen(bool on)
 {
-    if (!isFullScreen())
+#ifndef __ANDROID__   // (always full screen there)
+    // (the rest of its state stays: a window that filled the desktop does so again afterwards)
+    setWindowState(on ? windowState() | Qt::WindowFullScreen : windowState() & ~Qt::WindowFullScreen);
+#endif
+}
+
+bool MainWindow::isFirst() const { return emuInstance->getInstanceID() == 0 && windowID == 0; }
+
+// Whoever made the window full screen or a window again, us or the system: the menu bar, Options' row and
+// the setting follow
+void MainWindow::changeEvent(QEvent* event)
+{
+    QMainWindow::changeEvent(event);
+    // (none yet: restoreGeometry, of a window that was closed full screen, is no news. None on Android)
+    if (event->type() != QEvent::WindowStateChange || !emuInstance || !fullScreen || !fullScreen->windowIs(isFullScreen())) return;
+    const bool full = fullScreen->now();
+    if (hasMenu)
     {
-        showFullScreen();
-        if (hasMenu)
-            menuBar()->setFixedHeight(0); // Don't use hide() as menubar actions stop working
+        menuBar()->setMinimumHeight(0);
+        menuBar()->setMaximumHeight(full ? 0 : QWIDGETSIZE_MAX);   // (hide() would end its shortcuts. Back: its own height, as at the start)
     }
-    else
+    emuInstance->appShell.setFullScreen(full);
+#ifdef Q_OS_LINUX
+    if (full && QGuiApplication::platformName().startsWith("wayland")) sizeAsWindow = normalGeometry().size();   // (resizeEvent)
+#endif
+    if (!isFirst()) return;
+    if (const auto keep = fullScreen->toSave())
     {
-        showNormal();
-        if (hasMenu)
-        {
-            int menuBarHeight = menuBar()->sizeHint().height();
-            menuBar()->setFixedHeight(menuBarHeight);
-        }
+        globalCfg.SetBool("Duotone.FullScreen", *keep);
+        if (full) keepGeometry();   // (to go back to, however the app ends. On the way back the size may still be the screen's)
+        Config::Save();
     }
 }
+
+#ifdef Q_OS_LINUX
+// On Wayland, where Qt draws the window's frame itself, each way back from full screen took the frame off the
+// size once more. The size comes after the state, with the desktop's answer: its first one as a window.
+// Smaller by no more than that frame it is put right; any other size is the desktop's own wish
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    QMainWindow::resizeEvent(event);
+    if (!sizeAsWindow || isFullScreen()) return;
+    const QSize was = *std::exchange(sizeAsWindow, std::nullopt);
+    if (isMaximized()) return;   // (its size is the desktop's)
+    const QSize least = was.shrunkBy(windowHandle()->frameMargins());
+    if (size() != was && size().boundedTo(was) == size() && size().expandedTo(least) == size())
+        QMetaObject::invokeMethod(this, [this, was] { resize(was); }, Qt::QueuedConnection);
+}
+#endif
 
 void MainWindow::onFullscreenToggled()
 {
