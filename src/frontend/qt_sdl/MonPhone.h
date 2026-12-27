@@ -43,7 +43,7 @@ public:
     void bare(const QRect& r, const PictureKey& key, const Draw& draw);
 
     void fixed(const QString& name, const QRect& r);   // of the head
-    void felt(const QString& name, const QRect& r);    // of the sheet: where it shows, once half of it does
+    void felt(const QString& name, const QRect& r);    // of the sheet: where it shows, once a finger has room on what does
     void here(const QString& name, const QRect& r) { page.touch(name, r); }   // of the foot
 
     int bottom() const { return end; }

@@ -9,7 +9,7 @@
 
 namespace
 {
-constexpr int Up = 18, Under = Up + 100, Rim = 26;   // the window starts so much higher than the design's; the head's end; what the window's rim takes at the foot
+constexpr int Up = 18, Under = Up + 100, Rim = 26, Frame = 8;   // the window starts so much higher than the design's; the head's end; what the window's rim takes at the foot; its frame
 constexpr int From = 136;                            // where the design's sheet begins
 constexpr int SignRoom = 22;
 }
@@ -37,7 +37,7 @@ void MonPhone::Page::foot(PictureKey key, const Draw& draw)
 {
     page.piece(QRect(34, end, 1852, high - 16 - end), key << high << end, [&](UiPainter& ui) {
         ui.window(QRect(34, 16, 1852, high - 32), UiGround::Blueprint(), UiColours::RimViolet);
-        MonShapes::Beams(ui, QPoint(0, -Up));
+        MonShapes::Beams(ui, QPoint(0, -Up), high - 16 - Frame);
         draw(ui);
     });
 }
@@ -70,5 +70,5 @@ void MonPhone::Page::fixed(const QString& name, const QRect& r) { page.touch(nam
 void MonPhone::Page::felt(const QString& name, const QRect& r)
 {
     const QRect at = r.translated(across, qRound(by.y())), seen = at & shown;
-    if (seen.height() * 2 >= std::min(at.height(), shown.height())) page.touch(name, seen);
+    if (seen.height() >= std::min({at.height(), page.finger(), shown.height()})) page.touch(name, seen);
 }

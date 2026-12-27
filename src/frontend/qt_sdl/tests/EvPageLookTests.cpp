@@ -125,9 +125,9 @@ void taps()
         }
 }
 
-// A phone's page, at its top or its end
+// A phone's page, so many window units down
 struct PhoneDrawn : OnPhone { QJsonObject sign; qreal down = 0; };
-PhoneDrawn paintPhone(EvPageView v, const Phone& glass, bool end, bool rosa = false)
+PhoneDrawn paintPhone(EvPageView v, const Phone& glass, qreal down = 0, bool rosa = false)
 {
     PhoneDrawn d{};
     UiScroll more;
@@ -135,7 +135,7 @@ PhoneDrawn paintPhone(EvPageView v, const Phone& glass, bool end, bool rosa = fa
     v.phone = true;
     const auto draw = [&](QPainter& p, UiPage& page) { EvPageLook::PaintPhone(p, page, rosa, v, scroll, more, 0, true); };
     onPhone(glass, rosa, false, draw);   // (it says how long the page is)
-    if (end) { scroll.press({0, 1000}, 0); scroll.drag({0, 0}, 100); scroll.letGo(); }
+    if (down > 0) { scroll.press({0, 1000}, 0); scroll.drag({0, 1000 - down}, 100); scroll.letGo(); }
     static_cast<OnPhone&>(d) = onPhone(glass, rosa, false, draw);
     d.sign = more.state();
     d.down = scroll.at();
@@ -149,7 +149,7 @@ void onPhones()
         for (const auto& [what, v] : all())
         {
             const std::string where = std::string(glass.name) + ", " + what + ": ";
-            const PhoneDrawn top = paintPhone(v, glass, false), end = paintPhone(v, glass, true);
+            const PhoneDrawn top = paintPhone(v, glass), end = paintPhone(v, glass, 1000);
             onThePhone(glass, top, where + "its top: ");
             onThePhone(glass, end, where + "its end: ");
             check(top.sign["shown"].toBool() == glass.larger && (!glass.larger || (top.sign["under"].toBool() && !top.sign["over"].toBool() && end.sign["over"].toBool() && !end.sign["under"].toBool())), where + "the sign says which way it goes on");
@@ -170,10 +170,24 @@ void onPhones()
             check(top.picture.save(file + ".png") && (!glass.larger || end.picture.save(file + "-end.png")), where + "its pictures");
         }
     const Phone& glass = phones().front();
+    for (qreal down = 0; down < 120; down += 5)   // (wherever it stops, what is cut off is felt only where a finger has room)
+        check(paintPhone(tepig(), glass, down).targets.crowded().isEmpty(), "too near another, " + std::to_string(int(down)) + " down");
+    // the frame at its foot is one colour a row from corner to corner: nothing of the ground lies over it
+    const PhoneDrawn one = paintPhone(tepig(), glass);
+    const QRectF window = one.targets.rect("party.window");
+    const qreal grid = window.height() / one.high;
+    const int left = int((window.left() + 80 * grid) * glass.density), right = int((window.right() - 80 * grid) * glass.density);
+    bool whole = true;
+    for (int row = 1; row < 6; row++)
+    {
+        const int y = int((window.bottom() - (16 + row) * grid) * glass.density);
+        for (int x = left; x < right; x++) whole = whole && one.picture.pixel(x, y) == one.picture.pixel(left, y);
+    }
+    check(!window.isEmpty() && whole, "the frame at its foot is whole");
     EvPageView said = tepig();
     said.said = "It's too hurt for fewer HP EVs. Heal it first.";
-    check(!art().whole() || !changed(paintPhone(tepig(), glass, false).picture, paintPhone(said, glass, false).picture).isNull(), "a phone's white box");
-    check(!changed(paintPhone(tepig(1), glass, false).picture, paintPhone(tepig(2), glass, false).picture).isNull(), "a phone's picked stat");
+    check(!art().whole() || !changed(paintPhone(tepig(), glass).picture, paintPhone(said, glass).picture).isNull(), "a phone's white box");
+    check(!changed(paintPhone(tepig(1), glass).picture, paintPhone(tepig(2), glass).picture).isNull(), "a phone's picked stat");
 }
 
 void kept()

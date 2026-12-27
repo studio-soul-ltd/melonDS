@@ -44,12 +44,12 @@ void MonFigure::add(PictureKey& key) const
 
 void MonPlate::add(PictureKey& key) const { key << ball.cacheKey() << name << gender << shiny << before << species << behind << level << rarity; }
 
-void MonShapes::Beams(UiPainter& ui, QPoint by)
+void MonShapes::Beams(UiPainter& ui, QPoint by, int foot)
 {
     const QRect Box = Units(22, 22, 600, 497).translated(by);
     struct Beam { int from, wide; QRgb edge, inside; };
     for (const Beam& b : {Beam{-60, 84, BeamEdge, BeamIn}, Beam{40, 22, 0, BeamThin}})
-        for (int row = 0; row < Box.height() / Dot; row++)
+        for (int row = 0; row < std::min(Box.height(), foot - Box.y()) / Dot; row++)
         {
             const int from = std::max(0, b.from + row), to = std::min(Box.width() / Dot, b.from + row + b.wide);
             if (from >= to) continue;
