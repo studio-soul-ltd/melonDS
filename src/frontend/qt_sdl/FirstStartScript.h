@@ -24,6 +24,7 @@ private:
     FirstStartScript(FirstStart* page, const QStringList& lines);
     bool still() const override;
     void buttons() override;
+    void takeLook() override;
     QRectF rectOf(const QString& name) const override;
     QJsonObject state() const override;
     bool paintNew(QPainter& p, QSize size) override;

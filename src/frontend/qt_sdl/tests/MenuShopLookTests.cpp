@@ -335,7 +335,7 @@ void facts()
            Shop{{"the number", [](ShopView& v) { v.ask.count = "×4"; }, true}, {"what it comes to", [](ShopView& v) { v.ask.under = "₽800"; }, true}, {"what is asked", [](ShopView& v) { v.ask.words = "How many?"; }, true}, {"the Bag now", [](ShopView& v) { v.sums.bagNow = "7"; }, true},
                 {"the Bag then", [](ShopView& v) { v.sums.bagThen = "7"; }, true}, {"the money now", [](ShopView& v) { v.sums.moneyNow = "₽7"; }, true}, {"the money then", [](ShopView& v) { v.sums.moneyThen = "₽7"; }, true}, {"the bonus", [](ShopView& v) { v.sums.bonus = "Bonus: 1 Premier Ball"; }, true}, {"the most", [](ShopView& v) { v.sums.most = "MAX 7"; }, true}},
            "how many: ");
-    const Shop answers = {{"what is asked", [](ShopView& v) { v.ask.words = "OK?"; }, true}, {"the answer picked", [](ShopView& v) { v.ask.picked = 1; }, true}, {"the Bag then", [](ShopView& v) { v.sums.bagThen = "7"; }, true}, {"the money then", [](ShopView& v) { v.sums.moneyThen = "₽7"; }, true}};
+    const Shop answers = {{"what is asked", [](ShopView& v) { v.ask.words = "OK?"; }, true}, {"the answer picked", [](ShopView& v) { v.ask.picked = 1; }, true}, {"the Bag then", [](ShopView& v) { v.sums.bagThen = "99"; }, true}, {"the money then", [](ShopView& v) { v.sums.moneyThen = "₽7"; }, true}};
     differ(sure(howMany(mart(), 200, 11)), answers, "is that OK: ");
     differ(sure(howMany(sell(), 100, 3)), answers, "is that OK, selling: ");
     const Shop after = {{"what the clerk says", [](ShopView& v) { v.ask.words = Bonus; }, true}, {"what the item does", [](ShopView& v) { v.words = "Other words."; }, true}, {"how many are in the Bag now", [](ShopView& v) { v.corner = "In Bag: 99"; }, true},
