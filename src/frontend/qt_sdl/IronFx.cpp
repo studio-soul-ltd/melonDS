@@ -103,7 +103,7 @@ struct Leave
     float seed = 0;
 } leave;
 int leaveCount = 0;
-constexpr float SignY = 0.79f;   // (SignHeight - MegaLookHeight) / the picture's height there, from the middle
+constexpr float SignY = 0.82f;   // (SignHeight - MegaLookHeight) / the picture's height there, from the middle
 float glow = -1;            // SetMegaScene: the scene's clock, negative = nothing glows
 
 // the real-time cap on the rarity clock (RarityMaxSpeed): wall time banked between Ticks
