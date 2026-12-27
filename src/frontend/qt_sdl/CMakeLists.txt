@@ -253,6 +253,11 @@ set(SOURCES_QT_SDL
 
     LANDialog.cpp
     NetplayDialog.cpp
+    MenuBagPaint.cpp
+    MenuShopPaint.cpp
+    MenuOptionsPaint.cpp
+    MenuTownMapPaint.cpp
+    MenuRouteDexPaint.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer

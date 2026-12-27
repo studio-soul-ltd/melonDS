@@ -25,6 +25,8 @@
 
 namespace melonDS { class NDS; }
 class UnovaMap;
+namespace RouteDexScreen { class MenuRouteDex; }
+namespace TownMapScreen { class MenuTownMap; }
 
 class RouteDex
 {
@@ -100,8 +102,8 @@ public:
     int riftZone = -1;
 
 private:
-    friend class MenuRouteDex;   // the page (MenuRouteDex.cpp) reads all of this
-    friend class MenuTownMap;    // the Town Map (MenuTownMap.cpp): zones, wild tables, places walked through
+    friend class RouteDexScreen::MenuRouteDex;   // the page (MenuRouteDex.cpp) reads all of this
+    friend class TownMapScreen::MenuTownMap;    // the Town Map (MenuTownMap.cpp): zones, wild tables, places walked through
     struct Zone { int encFile = -1; std::string name; };
 
     int readZone(melonDS::NDS* nds);
