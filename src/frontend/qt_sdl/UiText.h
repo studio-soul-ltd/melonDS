@@ -30,8 +30,9 @@ struct UiType
     static const UiType Small;         // the small ones, for figures and short words
     static const UiType Capitals;      // the outlined capitals, for headings
     static const UiType Large;         // the dialogue's on a screen drawn at 4: titles, its rows, its buttons
+    static const UiType Speech;        // the dialogue's in the box somebody speaks in
 };
-inline constexpr UiType UiType::Body = {0, 3}, UiType::Note = {0, 2}, UiType::Small = {1, 3}, UiType::Capitals = {2, 2}, UiType::Large = {0, 4};
+inline constexpr UiType UiType::Body = {0, 3}, UiType::Note = {0, 2}, UiType::Small = {1, 3}, UiType::Capitals = {2, 2}, UiType::Large = {0, 4}, UiType::Speech = {0, 6};
 
 // A line in more than one ink (a type's word in its colour): its runs, one after the other
 // theirs: words we don't write (a player's name, a nickname): a sign the font lacks isn't our mistake there

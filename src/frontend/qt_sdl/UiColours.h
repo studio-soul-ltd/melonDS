@@ -32,7 +32,7 @@ constexpr UiInk OnPick = {0xFFD8E0F0, 0xFF203048};           // a second line on
 constexpr UiInk OnMap = {0xFFF8F8F8, 0xFF181818};            // straight on the map
 // on paper and in the message box
 constexpr UiInk Ink = {0xFF383838, 0xFFC8C8C8}, Soft = {0xFF595151, 0xFFA2A2AA}, Name = {0xFF0000D3, 0xFF7192FB}, Red = {0xFFE02010, 0xFFF8A8A0},
-                Green = {0xFF108020, 0xFFA0D8A0};
+                Green = {0xFF108020, 0xFFA0D8A0}, Speech = {0xFF484848, 0xFFD0D0D0};
 // on a control: its words, and a second line under them or beside them
 constexpr UiInk On(UiState s) { return IsLocked(s) ? Dim : White; }
 constexpr UiInk Second(UiState s) { return s == UiState::Picked ? OnPick : s == UiState::WarnPicked ? White : Dim; }
@@ -112,6 +112,8 @@ constexpr QRgb Divider = 0xFFBEC7CF;                         // between a table'
 constexpr QRgb Band = 0xFF828A92, BandLight = 0xFFAEB6BE, BandLines[2] = {0xFFA2AAB2, 0xFF8A929A};
 // The game's message box: its line is Duotone's ring here
 constexpr QRgb Box = 0xFFFBFBFB, BoxShadow = 0xFF515151;
+// The box somebody speaks in: its edge, and its face from light to dark downwards
+constexpr QRgb SpeechEdge = 0xFF202028, SpeechTop = 0xFFFAFAFA, SpeechFoot = 0xFFE5E3ED;
 // The scroll bar's groove and its handle
 constexpr QRgb Groove = 0xFF414141, GrooveIn = 0xFF202020, HandleEdge = 0xFF797979, HandleSoft = 0xFFBABABA, Handle = 0xFFE3E3E3;
 // The bar whose handle is as long as what is seen: its frame and groove; the handle, its first quarter lighter

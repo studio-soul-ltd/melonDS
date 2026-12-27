@@ -86,6 +86,7 @@ void shapes()
         {"octagon", [&](UiPainter& ui) { ui.octagon(r, 9, UiState::Picked); }, 0},
         {"plate", [&](UiPainter& ui) { ui.plate(r, QString(), false); }, 0},
         {"item's box", [&](UiPainter& ui) { ui.itemBox(r, QString()); }, 0},
+        {"speech box", [&](UiPainter& ui) { ui.speech(r); }, 0},
         {"dotted window", [&](UiPainter& ui) { ui.window(r, UiGround::Dots(false), UiColours::DotsRim(false)); }, 0},
         {"scroll bar", [&](UiPainter& ui) { ui.scrollBar(QRect(100, 20, 32, 120), 3, 5, 20); }, 0},
         {"bar", [&](UiPainter& ui) { ui.bar(r, 5, 9, UiColours::Healthy); }, 0},
@@ -128,7 +129,7 @@ void shapes()
             const QRect s(4, 4, side, side);
             ui.window(s, UiGround::Paper()); ui.sheet(s); ui.table(s, 4, {9, 9}); ui.band(s); ui.octagon(s, 9, UiState::Plain); ui.bar(s, 1, 2, UiColours::Hurt); ui.message(s);
             ui.card(s, 4, UiState::Plain); ui.row(s, UiState::Plain, 4); ui.row(s, UiState::Plain, 4, UiPainter::RowKind::Thin); ui.itemRow(s, UiState::Plain); ui.well(s);
-            ui.titleBar(s); ui.promptBar(s); ui.tabCard(s, 4, 2, UiState::Plain); ui.plate(s, QString(), true); ui.itemBox(s, QString(), true); ui.window(s, UiGround::Dots(true)); ui.message(s, QString(), UiPainter::BoxKind::Slanted); ui.scrollBar(s, 1, 2, 9, UiColours::ScrollBlue);
+            ui.titleBar(s); ui.promptBar(s); ui.tabCard(s, 4, 2, UiState::Plain); ui.plate(s, QString(), true); ui.itemBox(s, QString(), true); ui.speech(s, {UiPainter::Tail::ToLeft, 0}); ui.window(s, UiGround::Dots(true)); ui.message(s, QString(), UiPainter::BoxKind::Slanted); ui.scrollBar(s, 1, 2, 9, UiColours::ScrollBlue);
         });
     check(true, "tiny shapes");
     check(QColor::fromRgba(UiColours::RingBlue) == PanelStyle::Duo::Blue && QColor::fromRgba(UiColours::RingPink) == PanelStyle::Duo::Pink, "the ring is the Duotone look's own blue and pink");
@@ -224,6 +225,9 @@ void approved(const QString& art, const RomArt& rom)
         // (Kyurem's picture is black where the window is compared)
         {"window, seen through", "groupC/setup-duotone", window, [](UiPainter& ui, const QRect& r) { ui.fill(r, UiColours::Black); ui.window(r, UiGround::Blueprint().seeThrough(0.6), UiColours::RimViolet); }, {{8, 8, 500, 10}, {2, 8, 30, 300}}},
         {"message, slanted", "groupC/setup-duotone", asks, [](UiPainter& ui, const QRect& r) { ui.message(r, QString(), UiPainter::BoxKind::Slanted); }, {{0, 0, 652, 28}, {0, 0, 28, 90}, {0, 60, 652, 30}}, 592},
+        // (what is cut off, and beside the tail, is the map)
+        {"speech box", "groupA/shop-clerk", QRect(12, 776, 1896, 292), [](UiPainter& ui, const QRect& r) { ui.at(4).speech(r); }, {{0, 0, 60, 40}, {1836, 252, 60, 40}}, 1152},
+        {"speech box's tail", "groupA/shop-clerk", QRect(1280, 692, 104, 96), [](UiPainter& ui, const QRect&) { ui.at(4).speech(QRect(12, 776, 1896, 292), {UiPainter::Tail::ToLeft, 1268}); }, {{0, 0, 104, 96}}, 5984},
         {"tabbed card", "groupC/setup-duotone", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); }, {{0, 0, 1096, 36}, {0, 0, 16, 746}, {1080, 0, 16, 746}, {0, 722, 1096, 24}}, 20060},
         {"tabbed card, Nate's, picked", "groupC/picker-nate", him, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 472, 184, UiState::Picked, UiPainter::Stripes::Nate); }, {{0, 0, 872, 14}, {400, 0, 472, 36}, {840, 0, 32, 746}, {600, 722, 272, 24}}, 16088},
         {"tabbed card, Rosa's", "groupC/picker-nate", she, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 472, 184, UiState::Plain, UiPainter::Stripes::Rosa); }, {{0, 0, 872, 14}, {400, 0, 472, 36}, {840, 0, 32, 746}}, 15892},
