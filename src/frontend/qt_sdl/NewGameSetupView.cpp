@@ -134,9 +134,10 @@ void NewGameSetup::paintLook(QPainter& p, int winW, int winH, bool keep)
     v.logo = logo;
     const NewGameLook::Places at(page, int(v.rules.size()));
     const qint64 now = host.clock().nowMs();
-    MenuScroll::PaintLive = keep;
-    rules.layout(NewGameLook::Places::RuleStep * page.unit(), at.rules.shown, at.rules.all);
-    MenuScroll::PaintLive = true;
+    {
+        const MenuScroll::Painting painting(keep);
+        rules.layout(NewGameLook::Places::RuleStep * page.unit(), at.rules.shown, at.rules.all);
+    }
     if (keep)
     {
         column.layout(page.unit(), at.column.all, at.column.shown);

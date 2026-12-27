@@ -123,10 +123,10 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
     if (v.keeps()) listRect = area;
     const qreal rowH = c.u(44);
     // (MenuScroll: a recording's or a screenshot's paint at another size never moves the list)
-    const bool live = MenuScroll::PaintLive;
-    MenuScroll::PaintLive = v.keeps();
-    list.layout(rowH, std::max(1, int(area.height() / rowH)), int(rows.size()));
-    MenuScroll::PaintLive = live;
+    {
+        const MenuScroll::Painting painting(v.keeps());
+        list.layout(rowH, std::max(1, int(area.height() / rowH)), int(rows.size()));
+    }
     list.step();
     p.save();
     p.setClipRect(area.adjusted(-c.u(8), 0, c.u(8), 0));

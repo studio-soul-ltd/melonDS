@@ -12,11 +12,6 @@ void SaveSelectScript::Start(SaveSelect*) {}
 #include "SaveSelect.h"
 #include "SaveSelectLook.h"
 
-namespace
-{
-QJsonArray Json(const QRectF& r) { return {r.x(), r.y(), r.width(), r.height()}; }
-}
-
 void SaveSelectScript::Start(SaveSelect* screen)
 {
     if (const auto lines = Lines("IRON_SAVE_SELECT_ACTS")) screen->script = new SaveSelectScript(screen, *lines);

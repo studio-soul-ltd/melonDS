@@ -25,6 +25,7 @@
 #include <optional>
 
 #include <QEvent>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QPainter>
@@ -45,6 +46,7 @@ protected:
     // look: the page's name in UiLook
     PageScript(QWidget* page, const char* look, const QStringList& lines);
     static std::optional<QStringList> Lines(const char* variable);   // of the file it names; none: it isn't set
+    static QJsonArray Json(const QRectF& r) { return {r.x(), r.y(), r.width(), r.height()}; }
     void end(const QString& how);                                    // no more lines; says so
 
     virtual bool still() const = 0;                         // nothing fades and nothing is being worked at
