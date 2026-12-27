@@ -10,13 +10,14 @@
 
     GPL-3.0, like melonDS.
 */
-#include <cstdarg>
+#include <algorithm>
 #include <cstdio>
 #include <vector>
 
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStorageInfo>

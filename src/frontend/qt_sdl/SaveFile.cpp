@@ -98,10 +98,11 @@ Safe writeSafe(const QString& path, const QByteArray& data)
 
 bool writeRescue(const Rescue& r, const QString& file, QString& why)
 {
-    QByteArray body;
-    QDataStream(&body, QIODevice::WriteOnly) << r.path << r.before << r.after;
-    QByteArray whole;
-    QDataStream(&whole, QIODevice::WriteOnly) << RescueMagic << QCryptographicHash::hash(body, QCryptographicHash::Sha256) << body;
+    QByteArray body, whole;
+    QDataStream inside(&body, QIODevice::WriteOnly);
+    inside << r.path << r.before << r.after;
+    QDataStream out(&whole, QIODevice::WriteOnly);
+    out << RescueMagic << QCryptographicHash::hash(body, QCryptographicHash::Sha256) << body;
     if (!QDir().mkpath(QFileInfo(file).absolutePath()))
     {
         why = "no folder for a rescue";
@@ -127,7 +128,8 @@ std::optional<Rescue> readRescue(const QString& file)
         || hash != QCryptographicHash::hash(body, QCryptographicHash::Sha256))
         return std::nullopt;
     Rescue r;
-    QDataStream(body) >> r.path >> r.before >> r.after;
+    QDataStream inside(body);
+    inside >> r.path >> r.before >> r.after;
     return r;
 }
 
