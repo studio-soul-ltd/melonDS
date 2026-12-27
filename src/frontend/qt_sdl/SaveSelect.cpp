@@ -595,6 +595,7 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
         QWidget::keyPressEvent(e);   // the player's own keys (gamepad(), by way of the window) and Alt+Enter
         return;
     }
+    if (MainWindow::isHeldPress(e)) { e->accept(); return; }
     if (e->key() == Qt::Key_H) { toggleUi(); e->accept(); return; }   // H: hide / show the menus
     // the volume (also with the menus hidden): M = mute, - / + = quieter / louder, Left / Right too
     if (e->key() == Qt::Key_M)

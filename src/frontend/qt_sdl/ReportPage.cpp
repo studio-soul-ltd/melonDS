@@ -276,6 +276,7 @@ void ReportPage::keyPressEvent(QKeyEvent* e)
         QWidget::keyPressEvent(e);   // the player's own keys (gamepad(), by way of the window) and Alt+Enter
         return;
     }
+    if (MainWindow::isHeldPress(e)) { e->accept(); return; }
     const QVector<Button> bs = buttons();
     switch (e->key())
     {

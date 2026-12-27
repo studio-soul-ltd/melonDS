@@ -1137,6 +1137,12 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
 
 bool MainWindow::takesKey(QKeyEvent* event) const { return emuInstance->playsButton(event) || fullScreenKeys(event); }
 
+bool MainWindow::isHeldPress(const QKeyEvent* event)
+{
+    const int key = event->key();
+    return event->isAutoRepeat() && (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space);
+}
+
 // Alt+Enter, as games on Windows and Linux have it, beside the player's own key (KeyBindings.h); not when
 // they gave Enter another DS button than Start, or Alt+Enter itself a hotkey (one on Enter alone hears none with Alt)
 bool MainWindow::fullScreenKeys(QKeyEvent* event) const
@@ -2556,6 +2562,7 @@ void MainWindow::resizeEvent(QResizeEvent* event)
     QMainWindow::resizeEvent(event);
     if (!sizeAsWindow || isFullScreen()) return;
     const QSize was = *std::exchange(sizeAsWindow, std::nullopt);
+    if (isMaximized()) return;   // (its size is the desktop's)
     const QSize least = was.shrunkBy(windowHandle()->frameMargins());
     if (size() != was && size().boundedTo(was) == size() && size().expandedTo(least) == size())
         QMetaObject::invokeMethod(this, [this, was] { resize(was); }, Qt::QueuedConnection);

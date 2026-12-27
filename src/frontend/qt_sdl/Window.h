@@ -123,6 +123,8 @@ public:
     void setFullScreen(bool on);
     // A key a page over the window (the save screen, ...) leaves to it: the player's own DS buttons, Alt+Enter
     bool takesKey(QKeyEvent* event) const;
+    // ... and a press such a page is not to act on: one held down (Enter of Alt+Enter, Alt let go first)
+    static bool isHeldPress(const QKeyEvent* event);
     void toggleFullscreen() { setFullScreen(!isFullScreen()); }
 
     bool hasOpenGL() { return hasOGL; }
