@@ -28,7 +28,7 @@ constexpr qreal High = 1080, Wide = 1920;
 constexpr double Slide = 0.22;                              // the cut-in's coming and going
 constexpr qreal BandAt = -40, BandHigh = 330, BandTilt = 2.9;   // its middle from the window's, its height, degrees
 constexpr qreal TabHigh = 84, TabRoom = 128, TabPoint = 24;     // the tab, the legendary's room in it, its point
-constexpr qreal TabFoe = 144, TabOurs = 584;                // its top: over the foes' HP boxes' side, over ours
+constexpr qreal TabFoe = 144, TabOurs = 594;                // its top: ours between the open round menu (its hints end at 54%) and the message box
 constexpr int GlowWide = 6;                                 // sprite pixels
 
 double Hash(int a, int b)
