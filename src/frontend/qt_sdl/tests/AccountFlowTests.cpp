@@ -55,7 +55,7 @@ struct Player
         a.cancel = note("cancel");
         a.disconnect = note("disconnect");
         a.retry = note("retry");
-        a.addresses = note("addresses");
+        a.read = [this](AccountFlow::Paper p) { asked.emplace_back(p == AccountFlow::Paper::Terms ? "terms" : "privacy"); };
         a.change = [this](Account::Switch s, bool on) { asked.push_back("change " + std::to_string(int(s)) + (on ? " on" : " off")); };
         a.answered = [this] { asked.emplace_back("answered"); account.questionsDone = true; account.shown++; };
         a.thanked = [this] { asked.emplace_back("thanked"); account.thanksGiven = true; account.shown++; };
@@ -185,10 +185,12 @@ void theOffer()
     check(p.lit().empty() && p.view().promises.size() == 4, "the offer: neither is picked, everything it brings is said");
     p.flow.a();
     check(p.count("connect") == 0, "A with nothing picked: nothing");
-    p.flow.tap("facts");
-    check(p.count("addresses") == 1, "the small print opens the privacy page and the terms");
+    p.flow.tap("privacy");
+    check(p.count("privacy") == 1 && !p.count("terms"), "PRIVACY opens the privacy page");
+    p.flow.tap("terms");
+    check(p.count("privacy") == 1 && p.count("terms") == 1, "TERMS opens the terms");
     p.flow.y();
-    check(p.count("addresses") == 2, "... and so does Y");
+    check(p.count("privacy") == 2 && p.count("terms") == 2, "Y opens both");
     p.flow.move(1, 0);
     check(p.lit() == "close", "right: NOT NOW");
     p.flow.move(-1, 0);

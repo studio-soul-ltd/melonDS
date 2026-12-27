@@ -9,6 +9,7 @@
 
     Prints each failure and "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
 */
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -49,7 +50,8 @@ std::vector<Shown> pages()
     Account::View now;
     AccountFlow::Acts acts;
     const auto none = [] {};
-    acts.visit = acts.connect = acts.openAgain = acts.cancel = acts.disconnect = acts.retry = acts.addresses = none;
+    acts.visit = acts.connect = acts.openAgain = acts.cancel = acts.disconnect = acts.retry = none;
+    acts.read = [](AccountFlow::Paper) {};
     acts.change = [](Account::Switch, bool) {};
     acts.answered = [&] { now.questionsDone = true; now.shown++; };
     acts.thanked = [&] { now.thanksGiven = true; now.shown++; };
@@ -121,13 +123,15 @@ Drawn paint(const Shown& s, QSize size, bool phone)
 }
 
 // Everything a page can be tapped on
-QStringList names(const AccountLook::View& v)
+QStringList names(const AccountLook::View& v, bool phone)
 {
     QStringList all{"cross", "arrow"};
     for (const auto& b : v.buttons) all << b.name;
     for (const auto& r : v.rows) all << r.name;
     if (v.page == AccountLook::Page::Age) all << "place.0" << "place.1" << "up" << "down";
-    if (v.page == AccountLook::Page::Offer || v.page == AccountLook::Page::Share || v.page == AccountLook::Page::ShareOn) all << "facts";
+    const bool offer = v.page == AccountLook::Page::Offer;
+    if (phone && (offer || v.page == AccountLook::Page::Share || v.page == AccountLook::Page::ShareOn)) all << "privacy";
+    if (phone && offer) all << "terms";
     return all;
 }
 }
@@ -141,16 +145,24 @@ int main(int argc, char** argv)
     const QString folder = qEnvironmentVariable("DUO_LOOK_PICTURES");
     for (const Shown& s : all)
         for (const bool phone : {false, true})
-            for (const QSize size : phone ? std::vector<QSize>{{2390, 1100}, {869, 400}, {780, 360}} : std::vector<QSize>{{1920, 1080}, {1280, 720}, {1024, 768}, {2560, 1080}})
+            for (const QSize size : phone ? std::vector<QSize>{{2390, 1100}, {869, 400}, {780, 360}} : std::vector<QSize>{{1920, 1080}, {1280, 720}, {1440, 900}, {1728, 1117}, {1024, 768}, {2560, 1080}})
             {
                 const std::string at = s.name + (phone ? " phone " : " ") + std::to_string(size.width()) + " x " + std::to_string(size.height()) + ": ";
                 const Drawn d = paint(s, size, phone);
-                for (const QString& n : names(s.view))
+                for (const QString& n : names(s.view, phone))
                 {
                     const QRectF r = d.targets.rect("account." + n);
                     check(!r.isEmpty() && QRectF(QPointF(), size).adjusted(-0.5, -0.5, 0.5, 0.5).contains(r), at + n.toStdString() + " is there, inside the window");
                     check(d.targets.at(r.center()) == "account." + n, at + n.toStdString() + " is what a tap in its middle finds");
                 }
+                // (in a window higher than 16:9 nothing slides away from the page to the window's edge)
+                const auto spread = [&](const Drawn& on) {
+                    const QRectF cross = on.targets.rect("account.cross"), arrow = on.targets.rect("account.arrow");
+                    QRectF all;
+                    for (const QString& n : names(s.view, phone)) all |= on.targets.rect("account." + n);
+                    return all.height() / (arrow.x() - cross.x());
+                };
+                check(std::abs(spread(d) - spread(paint(s, phone ? QSize(2390, 1100) : QSize(1920, 1080), phone))) < 0.05, at + "all of it keeps together");
                 if (phone) check(d.targets.crowded().isEmpty(), at + "none too near another (" + d.targets.crowded().join(' ').toStdString() + ")");
                 if (!folder.isEmpty() && (size.width() == 1920 || size.width() == 2390)) d.picture.save(QString("%1/account-%2-%3.png").arg(folder, QString::fromStdString(s.name), phone ? "phone" : "desktop"));
             }

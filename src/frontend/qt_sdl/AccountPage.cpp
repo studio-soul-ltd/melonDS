@@ -24,15 +24,15 @@ constexpr const char* PageNames[] = {"checking", "age", "young", "offer", "brows
 
 AccountPage::AccountPage(AppShellHost& host) : host(host), flow(pieces, acts()) {}
 
-void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void()> addresses)
+void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(AccountFlow::Paper)> paper)
 {
     account = std::move(theAccount);
-    openAddresses = std::move(addresses);
+    openPaper = std::move(paper);
 }
 
 const RomArt* AccountPage::look() const { return UiLook::For(UiLook::Screen::Account, TouchControls::PhoneLayout()); }
 
-QString AccountPage::open()
+QString AccountPage::open(const QString& who)
 {
     if (!account) return "this build has no account service";
 #ifdef IRON_RELEASE
@@ -42,6 +42,7 @@ QString AccountPage::open()
     pictures.smallCandy = GameData::ItemIcon(SmallCandy);
     pictures.masterBall = GameData::ItemIcon(MasterBall);
     for (size_t i = 0; i < pictures.candies.size(); i++) pictures.candies[i] = GameData::ItemIcon(StatCandies[i]);
+    trainer = who;
     flow.open();
     host.redraw();
     return {};
@@ -68,7 +69,7 @@ AccountFlow::Acts AccountPage::acts()
     a.answered = plain(&Account::setQuestionsDone);
     a.thanked = plain(&Account::setThanksGiven);
     a.change = [this](Account::Switch s, bool on) { later([s, on](Account& to) { to.change(s, on); }); };
-    a.addresses = [this] { later([open = openAddresses](Account&) { if (open) open(); }); };
+    a.read = [this](AccountFlow::Paper which) { later([open = openPaper, which](Account&) { open(which); }); };
     a.thank = [this](bool balls) { give(balls); };
     return a;
 }
@@ -155,7 +156,7 @@ void AccountPage::paint(QPainter& p, const AppView& v)
     if (!art) return;
     const QString finger = targets.pressed();
     UiPage page(p, TouchControls::PageArea(v.winW, v.winH), *art, host.game().rosa, targets, v.keeps(), v.phone ? AccountLook::PhoneRows : PixelCanvas::High);
-    AccountLook::Paint(page, flow.view(finger.startsWith("account.") ? finger.mid(8) : QString(), v.phone, QString()), pictures,
+    AccountLook::Paint(page, flow.view(finger.startsWith("account.") ? finger.mid(8) : QString(), v.phone, trainer), pictures,
                        UiPrompts([&](int a) { return host.controlHint(a); }, flow.prompts()));
 }
 
@@ -164,7 +165,7 @@ void AccountPage::paint(QPainter& p, const AppView& v)
 QJsonObject AccountPage::state() const
 {
     if (!isOpen()) return QJsonObject{{"open", false}};
-    const AccountLook::View v = flow.view({}, TouchControls::PhoneLayout(), {});
+    const AccountLook::View v = flow.view({}, TouchControls::PhoneLayout(), trainer);
     QJsonArray rows, buttons;
     QJsonObject at;
     const auto place = [&](const QString& name) { at[name] = MenuGadgets::RectJson(targets.rect("account." + name)); };
@@ -178,17 +179,17 @@ QJsonObject AccountPage::state() const
         buttons.append(b.name);
         place(b.name);
     }
-    for (const char* other : {"place.0", "place.1", "up", "down", "facts", "cross", "arrow"})
+    for (const char* other : {"place.0", "place.1", "up", "down", "privacy", "terms", "cross", "arrow"})
         if (!targets.rect(QString("account.") + other).isEmpty()) place(other);
     return QJsonObject{{"open", true}, {"page", PageNames[int(v.page)]}, {"rows", rows}, {"buttons", buttons}, {"lit", v.lit}, {"targets", at},
-                       {"promises", v.promises.size()}, {"code", v.code}, {"candies", v.candies}, {"changing", account->view().changing}, {"crowded", targets.crowded().join(' ')}};
+                       {"promises", v.promises.size()}, {"code", v.code}, {"trainer", v.trainer}, {"candies", v.candies}, {"changing", account->view().changing}, {"crowded", targets.crowded().join(' ')}};
 }
 
 QString AccountPage::act(const QJsonObject& args)
 {
     if (args.contains("open"))
     {
-        if (args["open"].toBool()) return open();
+        if (args["open"].toBool()) return open(args["trainer"].toString());
         close();
     }
     if (args.contains("tap")) flow.tap(args["tap"].toString());

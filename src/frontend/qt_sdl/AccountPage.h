@@ -32,14 +32,15 @@ public:
     const char* name() const override { return "account"; }
 
     // The account, if this build has one (GUI thread, once, before the game runs)
-    void use(std::unique_ptr<Account> theAccount, std::function<void()> openAddresses);
+    void use(std::unique_ptr<Account> theAccount, std::function<void(AccountFlow::Paper)> openPaper);
     // The thank-you, by the game's side (none: the ThankYou piece isn't there, and nobody asks). It answers from any
     // thread, once
     using Giver = std::function<void(bool balls, std::function<void(AccountFlow::Thanked)> done)>;
     Giver giver;
 
     bool isOpen() const { return flow.isOpen(); }
-    QString open();   // "" or why not
+    // "" or why not. trainer: the save's player, as the menu it is opened from shows them (none: not said)
+    QString open(const QString& trainer);
     void close() { flow.close(); }
 
     // --- the App screen interface (AppScreen.h) ---
@@ -55,7 +56,7 @@ public:
     bool key(int qtKey, const QString& text) override;
     void paint(QPainter& p, const AppView& v) override;
     QJsonObject state() const override;
-    // tests: {"open": true / false}, {"tap": "connect"} (a tap on what has this name)
+    // tests: {"open": true / false, "trainer": "Nate"}, {"tap": "connect"} (a tap on what has this name)
     QString act(const QJsonObject& args) override;
 
 private:
@@ -67,7 +68,8 @@ private:
     AppShellHost& host;
     const AccountPieces pieces = AccountPieces::Here();
     std::unique_ptr<Account> account;
-    std::function<void()> openAddresses;
+    std::function<void(AccountFlow::Paper)> openPaper;
+    QString trainer;
     AccountFlow flow;
     UiTargets targets;
     AccountLook::Page shown = AccountLook::Page::Checking;

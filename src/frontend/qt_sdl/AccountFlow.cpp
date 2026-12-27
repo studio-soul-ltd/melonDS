@@ -213,7 +213,8 @@ std::vector<Button> AccountFlow::buttons() const
 bool AccountFlow::isThere(const QString& name) const
 {
     const Page p = page();
-    if (name == "facts") return p == Page::Offer || p == Page::Share || p == Page::ShareOn;
+    if (name == "privacy") return p == Page::Offer || p == Page::Share || p == Page::ShareOn;
+    if (name == "terms") return p == Page::Offer;
     if (p == Page::Age && (name.startsWith("place.") || name == "up" || name == "down")) return true;
     const auto in = [&](const auto& all) { return std::any_of(all.begin(), all.end(), [&](const auto& i) { return i.name == name; }); };
     return in(rows()) || in(buttons());
@@ -315,7 +316,7 @@ void AccountFlow::tap(const QString& name)
     if (name == "arrow") { b(); return; }
     if (now == Page::Checking || account.changing || waits()) return;
     if (!isThere(name)) return;   // (a finger that went down on the page before)
-    if (name == "facts") { acts.addresses(); return; }
+    if (name == "privacy" || name == "terms") { acts.read(name == "terms" ? Paper::Terms : Paper::Privacy); return; }
 
     if (name.startsWith("place.")) place = name.endsWith('1') ? 1 : 0;
     else if (name == "up" || name == "down") turn(name == "up" ? 1 : -1);
@@ -356,8 +357,12 @@ void AccountFlow::tap(const QString& name)
     settle();
 }
 
-// Y: as a tap on the small print
-void AccountFlow::y() { tap("facts"); }
+// Y: all there is to read about this page
+void AccountFlow::y()
+{
+    tap("privacy");
+    tap("terms");
+}
 
 void AccountFlow::a()
 {

@@ -28,12 +28,14 @@ public:
     // What became of the thank-you: written into the save and saved; this save or account had it before; not now
     enum class Thanked { Saved, Before, NotNow };
 
+    enum class Paper { Privacy, Terms };       // a page of ours in the player's browser
+
     struct Acts
     {
         std::function<void()> visit, connect, openAgain, cancel, disconnect, retry;
         std::function<void(Account::Switch, bool)> change;
         std::function<void()> answered, thanked;   // the two marks (Account::setQuestionsDone, setThanksGiven)
-        std::function<void()> addresses;           // the privacy page and the terms, in the player's browser
+        std::function<void(Paper)> read;           // that page is opened
         std::function<void(bool balls)> thank;     // the thank-you into the save: thankedNow() has its end
     };
 

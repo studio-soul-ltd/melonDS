@@ -731,9 +731,8 @@ int main(int argc, char** argv)
             if (qEnvironmentVariableIsSet("IRON_ACCOUNT_SERVICE")) entry += " " + qEnvironmentVariable("IRON_ACCOUNT_SERVICE");
 #endif
             Account::Parts parts{*address, AccountKeys::System(entry), AccountMarks::InSettings(), OpenInBrowser};
-            win->getEmuInstance()->appShell.useAccount(std::make_unique<Account>(std::move(parts)), [address = *address] {
-                OpenInBrowser(address.terms);
-                OpenInBrowser(address.privacy);
+            win->getEmuInstance()->appShell.useAccount(std::make_unique<Account>(std::move(parts)), [address = *address](AccountFlow::Paper which) {
+                OpenInBrowser(which == AccountFlow::Paper::Terms ? address.terms : address.privacy);
             });
         }
         // the "Something went wrong" screen, one page at a time (ReportOffers): a game's crash or

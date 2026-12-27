@@ -482,10 +482,10 @@ public:
     QString openingAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return opening.act(a); }
     QJsonObject menuState() { std::lock_guard<ShellMutex> lock(mutex); return menus.state(); }
     // the player's account, for the first window alone (main.cpp; GUI thread, before the game runs)
-    void useAccount(std::unique_ptr<Account> account, std::function<void()> openAddresses)
+    void useAccount(std::unique_ptr<Account> account, std::function<void(AccountFlow::Paper)> openPaper)
     {
         std::lock_guard<ShellMutex> lock(mutex);
-        accountPage.use(std::move(account), std::move(openAddresses));
+        accountPage.use(std::move(account), std::move(openPaper));
     }
     // tests (control port account): AccountPage::act
     QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }

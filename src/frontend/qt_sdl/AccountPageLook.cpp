@@ -1,6 +1,7 @@
 #include "AccountPageLook.h"
 
 #include <algorithm>
+#include <utility>
 
 // What only these pages have
 namespace AccountColours
@@ -111,6 +112,14 @@ void drawBox(UiPainter& ui, const QRect& r, bool picked)
 {
     ui.fill(r, picked ? AccountColours::LinePicked : AccountColours::Line);
     ui.fill(r.adjusted(Dot, Dot, -Dot, -Dot), picked ? AccountColours::FacePicked : AccountColours::Face);
+}
+
+// PRIVACY and TERMS in the bar at the top (a player without buttons; the others have a hint there)
+std::vector<std::pair<Button, QRect>> papersOf(Page page)
+{
+    if (page == Page::Offer) return {{{"privacy", "PRIVACY"}, At(228, 2, 84, 20)}, {{"terms", "TERMS"}, At(316, 2, 78, 20)}};
+    if (page == Page::Share || page == Page::ShareOn) return {{{"privacy", "PRIVACY"}, At(310, 2, 84, 20)}};
+    return {};
 }
 
 QRect buttonAt(int i, int count) { return At(202 - 67 * count + 134 * i, 186, 130, 20); }
@@ -328,9 +337,14 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
     const auto touch = [&](const QString& name, const QRect& r) { page.touch("account." + name, r, UiPage::Middle, up); };
 
     page.back(UiColours::Shade);
-    piece(Top, PictureKey("account.top") << (v.page == Page::Gift), [&](UiPainter& ui) {
+    const auto papers = tips.empty() ? papersOf(v.page) : std::vector<std::pair<Button, QRect>>();
+    PictureKey top("account.top");
+    top << (v.page == Page::Gift) << v.lit;
+    for (const auto& p : papers) top << p.first.name;
+    piece(Top, top, [&](UiPainter& ui) {
         drawFrame(ui);
         ui.text(QRect(X(10), Y(3), Tips.x() - X(10), UiText::High(UiType::Large)), v.page == Page::Gift ? "GIFTS" : "ACCOUNT SYNC", AccountColours::Words, UiType::Large);
+        for (const auto& [b, at] : papers) ui.at(Dot).tab(at, b.words, b.name == v.lit);
     });
     piece(Middle, middleKey(v, pictures), [&](UiPainter& ui) { drawFrame(ui); drawPage(ui, v, pictures); });
     const int count = int(v.buttons.size());
@@ -345,7 +359,7 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
     });
     if (!tips.empty()) piece(Tips, PictureKey("account.tips") << tips.key(), [&](UiPainter& ui) { drawFrame(ui); tips.draw(ui, Tips, UiPainter::Right); });
 
-    if (const QRect facts = factsAt(v.page); !facts.isEmpty()) touch("facts", facts);
+    for (const auto& [b, at] : papers) touch(b.name, at);
     for (int i = 0; i < int(v.rows.size()); i++) touch(v.rows[i].name, rowAt(i));
     if (v.page == Page::Age)
     {

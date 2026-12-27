@@ -4,8 +4,8 @@
 
     The paint alone, and the pages' words. AccountFlow says which page it is and what is on it. What can be tapped goes to
     the page: "account.<name>" of each button and row, "account.place.0" and ".1" (the age's two places), "account.up" and
-    "account.down" (the picked one's arrows), "account.facts" (what is kept: opens the privacy page), "account.cross",
-    "account.arrow".
+    "account.down" (the picked one's arrows), "account.privacy" and "account.terms" (in the bar at the top, where
+    no hints stand: with them it is Y), "account.cross", "account.arrow".
 */
 #ifndef ACCOUNTPAGELOOK_H
 #define ACCOUNTPAGELOOK_H
