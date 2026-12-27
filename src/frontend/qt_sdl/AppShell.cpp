@@ -69,6 +69,16 @@ void AppShell::forgetGame()
     forgetGameLocked();
 }
 
+void AppShell::cartGoes()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    menus.cartGoes();
+    evolvedOutfits = EvolvedOutfits();
+#ifndef IRON_RELEASE
+    testRoom.close();
+#endif
+}
+
 void AppShell::forgetGameLocked()
 {
     forgetPlayBits();
@@ -76,6 +86,7 @@ void AppShell::forgetGameLocked()
     rift.forgetGame();   // the day's Rift: its asks (RiftLink.h)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
+    menus.forgetGame();   // the dressing room: its Undo is the game's before
 #ifndef IRON_RELEASE
     testRoom.close();   // its Undo is the game's before
 #endif
@@ -982,6 +993,12 @@ AppShell::MoveCtx AppShell::moveContext(NDS* nds)
             m.playerState = ps;
         }
     return m;
+}
+
+bool AppShell::takeStick(float x, float y)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return walk([&](AppScreen& s) { return s.stick(x, y); }).end == WalkEnd::Taken;
 }
 
 AppShell::FieldInfo AppShell::fieldInfo(NDS* nds)

@@ -20,6 +20,9 @@ set(SOURCES_QT_SDL
     BattleOutfits.cpp
     Wardrobe.cpp
     DressingRoom.cpp
+    DressingInterface.cpp
+    DressedFigure.cpp
+    RoomPicture.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp
     CharacterPicker.cpp
@@ -71,6 +74,7 @@ set(SOURCES_QT_SDL
     BiancaLesson.cpp
     UnovaMap.cpp
     MenuParty.cpp
+    MenuDressing.cpp
     PartyTierView.cpp
     CandyPick.cpp
     ExpPick.cpp

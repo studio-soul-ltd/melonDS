@@ -103,6 +103,9 @@ public:
     // through AppSignal. Drops what was asked for the game before (the play bits not yet written)
     // and what was under way with it (the run loot's finds and store asks: RunLink::forgetGame).
     void forgetGame();
+    // Before the cart goes (EmuInstance::cartGoes): what the screens keep of its ROM is let go of, so
+    // that a paint before the next frame, or while paused, reads nothing of it.
+    void cartGoes();
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
     int takeOverlayRequest();
 
@@ -130,6 +133,9 @@ public:
     // player state), 1 a menu or anything else, 2 the D-pad as it is (stat training's games)
     struct MoveCtx { int context = 1; melonDS::u32 playerState = 0; };
     MoveCtx moveContext(melonDS::NDS* nds);
+    // Emulator thread, each frame before the stick becomes the D-pad: true = a screen of ours takes it
+    // as it is (AppScreen::stick). Asked at rest too (0, 0), so it knows when it was let go.
+    bool takeStick(float x, float y);
     // the on-screen DS controls are hidden and not hit-tested: a choice screen, or a list played
     // by touch (Test battles: drag to scroll, tap, Close)
     bool hidesControls();
