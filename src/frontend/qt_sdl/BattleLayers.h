@@ -44,10 +44,12 @@ private:
 // The level-up stats' place, in tiles of the screen: columns and rows from .. to (not in it).
 constexpr int StatsLeft = 20, StatsTop = 4, StatsRight = 32, StatsBottom = 18;
 
-enum class FoeLayer { Empty, MoveBackground, LevelStats, AbilityPopup };
+// StatsClosing: the level-up stats are wiped and the layer hasn't moved back yet, so a part of the pop-up kept beside
+// them is on the screen. AbilityPopup: the pop-up is in the map; its scroll tells whether it is on the screen.
+enum class FoeLayer { Empty, MoveBackground, LevelStats, StatsClosing, AbilityPopup };
 const char* Name(FoeLayer use);   // (control port, tests)
-// What is on the top screen's BG3.
-FoeLayer OnFoeLayer(melonDS::NDS* nds);
+// What is on the top screen's BG3; `before` = the answer of the frame before.
+FoeLayer OnFoeLayer(melonDS::NDS* nds, FoeLayer before);
 }
 
 #endif

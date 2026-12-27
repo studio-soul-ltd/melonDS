@@ -60,11 +60,11 @@ u32 Map::pictureHash(int column0, int row0, int column1, int row1) const
 
 const char* Name(FoeLayer use)
 {
-    static const char* const names[] = {"", "background", "stats", "popup"};
+    static const char* const names[] = {"", "background", "stats", "closing", "popup"};
     return names[int(use)];
 }
 
-FoeLayer OnFoeLayer(NDS* nds)
+FoeLayer OnFoeLayer(NDS* nds, FoeLayer before)
 {
     const GPU2D::Unit& top = Top(nds);
     if (!(top.DispCnt & (0x100u << Foe)) || (top.DispCnt & 7)) return FoeLayer::Empty;   // (off, or no text layer)
@@ -80,6 +80,9 @@ FoeLayer OnFoeLayer(NDS* nds)
     for (int row = StatsTop; row < StatsBottom; row++)
         for (int column = StatsLeft; column < StatsRight; column++) stats += Map::Used(map.onScreen(column, row));
     if (stats >= StatsTiles) return FoeLayer::LevelStats;
+    // the game wipes the stats a step before it moves the layer away from where they stood (scroll 0)
+    const bool wasStats = before == FoeLayer::LevelStats || before == FoeLayer::StatsClosing;
+    if (wasStats && top.BGXPos[Foe] == 0) return FoeLayer::StatsClosing;
     return used(PopupTop, PopupBottom) ? FoeLayer::AbilityPopup : FoeLayer::Empty;
 }
 }

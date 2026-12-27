@@ -483,10 +483,8 @@ void BattlePanel::runScript(EmuInstance* inst, NDS* nds)
 
 bool BattlePanel::hideGameUI(NDS* nds, bool inBattle, bool ballOut)
 {
-    // POWCNT1 bit 15: engine A drives the top screen (see GPU::AssignFramebuffers)
-    bool aOnTop = nds->PowerControl9 & (1 << 15);
-    GPU2D::Unit& top = aOnTop ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
-    GPU2D::Unit& bottom = aOnTop ? nds->GPU.GPU2D_B : nds->GPU.GPU2D_A;
+    GPU2D::Unit& top = BattleLayers::Top(nds);
+    GPU2D::Unit& bottom = top.Num == 0 ? nds->GPU.GPU2D_B : nds->GPU.GPU2D_A;
     // A thrown Poke Ball (2026-12-03, the lead: "the Pokemon on the floor after the throwing
     // animation goes away"): once it has swallowed the Pokemon and closed, Black 2 draws the ball
     // falling, shaking and its shadow as top-screen OBJs (32 x 32, palettes 10 / 11, seen in OAM
@@ -1284,7 +1282,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
     // a thrown Poke Ball on the field (the throw's message or "Gotcha!"): it lands and shakes as
     // OBJs (msgTop, hideGameUI), so those stay drawn while the game's HP boxes are hidden
     s.ballOut = (s.inBattle || s.battleLoaded) && s.messageLen > 0 && ballMessage(MessageTextOf(s, true));
-    foeLayer = s.inBattle || s.battleLoaded ? BattleLayers::OnFoeLayer(nds) : BattleLayers::FoeLayer::Empty;
+    foeLayer = s.inBattle || s.battleLoaded ? BattleLayers::OnFoeLayer(nds, foeLayer) : BattleLayers::FoeLayer::Empty;
     abilityTabsOn = (s.inBattle || s.battleLoaded) && ram.engineMons;
     bool gameMessageOn = hideGameUI(nds, s.inBattle || s.battleLoaded, s.ballOut);
     watchAbilityTabs(nds, s);
