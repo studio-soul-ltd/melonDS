@@ -3,9 +3,11 @@
 #ifdef IRON_RELEASE
 void SaveSelectScript::Start(SaveSelect*) {}
 #else
+#include <cstdio>
 #include <cstdlib>
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QJsonArray>
 #include <QWheelEvent>
 
@@ -23,10 +25,10 @@ SaveSelectScript::SaveSelectScript(SaveSelect* screen, const QStringList& lines)
     connect(&held, &QTimer::timeout, this, [this]() { letGo(); });
 }
 
-// (a question just asked takes no tap yet: the next line waits until it does)
+// (a question just asked or answered takes no tap yet: the next line waits until the page does)
 bool SaveSelectScript::still() const
 {
-    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving()) && (!s->confirming || s->takesAnswer());
+    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving()) && !s->justTurned();
 }
 void SaveSelectScript::buttons() { s->gamepad(); }
 void SaveSelectScript::takeLook() { s->chooseLook(); }
@@ -38,6 +40,12 @@ bool SaveSelectScript::also(const QStringList& w)
     {
         push = float(by);
         held.start(16);
+        return true;
+    }
+    if (w[0] == "copy")
+    {
+        const QString from = QString::fromStdString(s->saves[by - 1].path), to = QString::fromStdString(s->saves[w.value(2).toInt() - 1].path);
+        if (!QFile::remove(to) || !QFile::copy(from, to)) fprintf(stderr, "%scan't copy %s\n", Said, qPrintable(from));
         return true;
     }
     if (w[0] != "wheel") return false;

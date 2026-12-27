@@ -133,7 +133,7 @@ void SaveSelect::act(const QString& name, int was)
     if (confirming)
     {
         if (name == SaveNames::DeleteYes) doDelete();
-        else if (name == SaveNames::Keep) { confirming = false; update(); }
+        else if (name == SaveNames::Keep) keepSave();
         return;
     }
     for (int i = 0; i < Slots; i++)
