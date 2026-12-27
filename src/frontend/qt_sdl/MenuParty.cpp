@@ -213,18 +213,18 @@ bool MenuParty::read(const MenuReader& r)
         if (monUse) monUse->read(source);
         evPage.read(source, d.allows & AllowsEvs);
     }
-    // the bag's holdable items (for Give)
+    // the bag's holdable items (for Give), and how many there are of the pick's item (a key item, a TM: every pocket)
     if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
     {
         std::vector<u8> raw(BagBytes);
         r.read(bag, raw.data(), int(raw.size()));
-        for (int p : {0, 1, 3})
+        for (int p = 0; p < GameBag::Pockets; p++)
             for (int i = 0; i < PocketSlots[p]; i++)
             {
                 const u8* e = &raw[PocketOffset[p] + 4 * i];
                 const int item = R16(e), count = R16(e + 2);
                 if (item == d.item) d.itemCount += count;
-                if (item == 0 || count == 0 || !holdable(item)) continue;
+                if (p == GameBag::PocketTMs || p == GameBag::PocketKey || item == 0 || count == 0 || !holdable(item)) continue;
                 d.bag.push_back({item, count});
             }
     }
@@ -594,7 +594,7 @@ QJsonObject MenuParty::state() const
     static const char* modes[] = {"", "give", "use", "teach", "evolve"};
     QJsonObject result;   // a MonUse's result card, while it shows
     if (pick == PickIsDone && monUse) { result = monUse->resultJson(); result["ok_rect"] = RectJson(lastHits.usedOk); }
-    return QJsonObject{{"mode", monUse ? monUse->key() : QString(modes[std::clamp(data.mode, 0, 4)])}, {"item", data.item}, {"mons", mons}, {"cursor", cursor},
+    return QJsonObject{{"mode", monUse ? monUse->key() : QString(modes[std::clamp(data.mode, 0, 4)])}, {"item", data.item}, {"item_count", data.itemCount}, {"mons", mons}, {"cursor", cursor},
                        {"zone", zone == Actions ? "actions" : "cards"}, {"actions", acts}, {"action_focus", actionFocus},
                        {"moving", moving}, {"sharing", sharing},
                        {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
