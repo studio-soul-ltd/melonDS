@@ -1125,6 +1125,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
+    o["mega_cut_in"] = megaCutIn.state();   // (MegaCutIn.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:
     // no App screen took it); the tap tests of the list's order (tools/debug/app_order.py)

@@ -34,6 +34,8 @@ set(SOURCES_QT_SDL
     PocketCard.cpp
     RunCard.cpp
     FollowerCard.cpp
+    MegaCutIn.cpp
+    MegaCutInPaint.cpp
     RunLink.cpp
     RiftLink.cpp
     FollowerLink.cpp
