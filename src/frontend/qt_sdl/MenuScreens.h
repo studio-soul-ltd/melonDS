@@ -50,6 +50,7 @@
 #include "AffixLines.h"
 #include "IRONMENU_reader.h"
 #include "MenuPad.h"
+#include "UiRoom.h"
 
 namespace melonDS { class NDS; }
 class Menu;
@@ -165,6 +166,8 @@ struct Canvas
     QRectF screen;        // the whole window, cutout and corners included (full-bleed backgrounds)
     qreal size = 1;       // the desk's menu size (MenuSize(): 1 = fill the window; phones always 1)
     bool phone = false;
+    // a page in the new look: all of the window, or a phone's `safe`, there on as few rows as `low` (UiPage)
+    UiRoom room(int low = PixelCanvas::High) const { return phone ? UiRoom::Phone(safe, low) : UiRoom(window); }
     // this paint is a video's (AppAudience in AppScreen.h): leave out what is the player's alone
     // (the C-Gear's room and address rows); set by MenuScreens::paint
     bool viewers = false;

@@ -713,6 +713,15 @@ void given()
     pad = Bindings::Defaults().codes[Controller];
     pad[Buttons + HK_RouteDex] = ByLayout | Axis | RightY << 24 | 0 << 20 | NoButton;
     check(StickGiven(pad, RightY, OwnY, false), "a page's button counts too");
+
+    constexpr int UpWay = 6, DownWay = 7;
+    pad = Bindings::Defaults().codes[Controller];
+    check(HasOwnStick(pad, UpWay) && HasOwnStick(pad, DownWay) && !HasOwnStick(pad, Y), "the D-pad is on the stick it comes with");
+    pad[UpWay] = ByLayout | Axis | RightY << 24 | 1 << 20 | NoButton;
+    check(!HasOwnStick(pad, UpWay) && HasOwnStick(pad, DownWay), "up put on the right stick: that one is the player's");
+    check(StickGiven(pad, RightY, OwnY, true) && !StickGiven(pad, RightY, OwnY, false), "... so up there is given, down isn't");
+    pad[UpWay] = Axis | LeftY << 24 | 1 << 20 | NoButton;
+    check(HasOwnStick(pad, UpWay), "a controller that isn't known has it by its own numbers");
 }
 
 int main()

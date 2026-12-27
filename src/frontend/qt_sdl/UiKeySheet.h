@@ -21,6 +21,7 @@
 #define UIKEYSHEET_H
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <QRect>
@@ -51,7 +52,7 @@ public:
         int most = 0;                                  // how many it can have; 0: any number
         bool priv = false;                             // the player's alone: not in a video
         QString label;                                 // not empty: a band over the keys with this and the text, for a screen whose own field the sheet covers
-        int low = PixelCanvas::High;                   // on a phone: the `low` of the page below (UiPage), so that both are as large
+        std::optional<UiRoom> over;                    // the room of the page below, as it was last painted: on a phone the keys are as large as that page
     };
 
     explicit UiKeySheet(AppShellHost& host) : host(host) {}

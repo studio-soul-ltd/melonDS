@@ -11,6 +11,7 @@
 #include "AppScreen.h"
 #include "MenuScreens.h"
 #include "MenuScroll.h"
+#include "PageScroll.h"
 #include "TouchControls.h"
 #include "UiLook.h"
 #include "UiScroll.h"
@@ -18,13 +19,12 @@
 namespace
 {
 constexpr int Step = 92, Head = 136;
-constexpr qreal StickSpeed = 1400;   // grid pixels a second, the stick all the way
 
 class ScrollTestPage : public Menu
 {
 public:
     bool read(const MenuReader&) override { look = UiLook::For(UiLook::Screen::XMenu, TouchControls::PhoneLayout()); return true; }
-    void opened() override { more.opened(); list.reset(); at = 0; focus = 0; }
+    void opened() override { more.opened(); list.reset(); whole.reset(); focus = 0; }
     void pad(MenuHost& host, const MenuPad& pd) override
     {
         if (pd.b) return host.close();
@@ -36,31 +36,33 @@ public:
     bool scrollStick(MenuHost& host, float y) override
     {
         push = y;
-        const qint64 now = host.shell() ? host.shell()->clock().nowMs() : 0;
-        const qreal went = y * StickSpeed * std::clamp<qint64>(now - stickAt, 0, 100) / 1000;
-        stickAt = now;
-        if (!usesStick) return false;
-        if (const qreal to = std::clamp(at + went, 0.0, most); free && to != at) { at = to; host.redraw(); }
+        if (!usesStick || !host.shell()) return false;
+        const qint64 now = host.shell()->clock().nowMs();
+        if (free ? whole.stick(y, now) : list.stick(y, now)) host.redraw();
         return true;
     }
     void lift(MenuHost&, QPointF, QPointF) override {}
-    void wheel(MenuHost& host, int steps) override { list.wheel(steps); host.redraw(); }
-    bool animating() override { return list.moving(); }
+    void wheel(MenuHost& host, int steps) override { if (free) whole.wheel(steps); else list.wheel(steps); host.redraw(); }
+    bool animating() override { return moving(); }
 
     void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override
     {
         if (!look || !host.shell()) return;
-        UiPage page(p, c.phone ? c.safe : c.window, *look, false, targets, keep, c.phone ? UiPage::Low : PixelCanvas::High);
+        UiPage page(p, c.room(UiPage::Low), *look, false, targets, keep);
         page.back(UiColours::Shade);
         const QRect window(34, 34, 1852, page.high() - 68), room(64, Head, 1792, window.y() + window.height() - 24 - Head);
         const int all = rows * Step;
-        const QRect view(room.topLeft(), QSize(room.width(), free ? UiScroll::cut(room.height(), all, Step) : std::min(room.height() / Step * Step, all)));
+        const QRect view(room.topLeft(), QSize(room.width(), free ? UiScroll::cut(page, room.height(), all, Step) : std::min(room.height() / Step * Step, all)));
         const int shown = view.height() / Step;
         list.layout(Step * page.unit(), shown, rows);
         list.step();
-        if (keep) most = std::max(0, all - view.height());
-        const qreal down = free ? std::min(at, most) : list.top() * Step + list.offsetPx() / page.unit();
-        const UiScroll::Length length = free ? UiScroll::Length{qreal(all), qreal(view.height()), down} : UiScroll::Length{qreal(rows), qreal(shown), down / Step};
+        if (keep)
+        {
+            whole.layout(page.unit(), all, view.height());
+            whole.step(host.shell()->clock().nowMs());
+        }
+        const qreal down = free ? whole.at() : list.at() * Step;
+        const UiScroll::Length length = free ? UiScroll::Length{qreal(all), qreal(view.height()), down} : UiScroll::Length{qreal(rows), qreal(shown), list.at()};
         const QRect words = UiScroll::beside(page, view, length);
 
         page.piece(window, PictureKey("test.window"), [&](UiPainter& ui) { ui.window(window, UiGround::Charcoal()); });
@@ -83,8 +85,8 @@ public:
 
     QJsonObject state() const override
     {
-        return {{"sign", more.state()}, {"rows", rows}, {"focus", focus}, {"at", free ? at : list.top()}, {"most", most}, {"push", push},
-                {"words", QJsonArray{rowsAt.x(), rowsAt.y(), rowsAt.width(), rowsAt.height()}}, {"moving", list.moving()}};
+        return {{"sign", more.state()}, {"rows", rows}, {"focus", focus}, {"at", free ? whole.at() : list.at()}, {"push", push},
+                {"words", QJsonArray{rowsAt.x(), rowsAt.y(), rowsAt.width(), rowsAt.height()}}, {"moving", moving()}};
     }
     QString act(MenuHost& host, const QJsonObject& a) override
     {
@@ -98,15 +100,16 @@ public:
     }
 
 private:
+    bool moving() const { return free ? whole.moving() : list.moving(); }
+
     const RomArt* look = nullptr;
     UiTargets targets;
     UiScroll more;
-    MenuScroll list;
+    MenuScroll list;    // the page's rows ...
+    PageScroll whole;   // ... or all of it, freely
     int rows = 20, focus = 0;
     bool free = false, usesStick = true;
     float push = 0;
-    qreal at = 0, most = 0;      // (free) grid pixels
-    qint64 stickAt = 0;
     QRectF rowsAt;
 };
 DUO_MENU_SCREEN(99, "scroll_test", ScrollTestPage);

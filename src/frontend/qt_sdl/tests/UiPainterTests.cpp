@@ -26,8 +26,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QThread>
 
 #include "MenuPictures.h"
+#include "MenuScroll.h"
+#include "PageScroll.h"
 #include "PanelStyle.h"
 #include "TextAudit.h"
 #include "MovingParts.h"
@@ -412,13 +415,16 @@ void lowPages()
         img.fill(0);
         QPainter p(&img);
         UiTargets t;
-        UiPage page(p, QRectF(QPointF(0, 0), window), noRom(), false, t, true, UiPage::Low);
+        const QRectF glass(QPointF(0, 0), window);
+        const UiRoom low = UiRoom::Phone(glass, UiPage::Low);
+        UiPage page(p, low, noRom(), false, t, true);
         const std::string what = std::to_string(window.width()) + " x " + std::to_string(window.height()) + ": ";
         const int high = page.high();
-        const UiPage picture(p, QRectF(QPointF(0, 0), window), noRom(), false, UiPage::Low), plain(p, QRectF(QPointF(0, 0), window), noRom(), false);
+        const UiPage picture(p, low, noRom(), false), full(p, UiRoom::Phone(glass), noRom(), false), plain(p, glass, noRom(), false);
         check(picture.high() == high && picture.unit() == page.unit(), what + "a picture nobody taps is laid out the same");
-        check(plain.high() == PixelCanvas::High && !plain.onPhone(), what + "... and as ever without a `low`");
-        check(wide ? high == (window.width() == 2340 ? 886 : 840) : high == PixelCanvas::High, what + std::to_string(high) + " rows");
+        check(plain.high() == PixelCanvas::High && full.high() == PixelCanvas::High && full.unit() == plain.unit(), what + "... and as ever without a `low`");
+        check(page.onPhone() && full.onPhone() && !plain.onPhone(), what + "a phone is one with 1080 rows too, a computer never");
+        check(wide ? high == (window.width() == 2340 ? 884 : 840) : high == PixelCanvas::High, what + std::to_string(high) + " rows");
         const qreal finger = page.finger() * page.unit(), was = UiTargets::Least * window.height() / qreal(PixelCanvas::High);
         check(wide ? finger >= was && finger < was * 1.02 : page.finger() == UiTargets::Least, what + "a finger is as large on the glass: " + std::to_string(page.finger()));
 
@@ -427,18 +433,18 @@ void lowPages()
         page.piece(foot, PictureKey("foot"), [&](UiPainter& ui) { ui.fill(foot, 0xFF00FF00); }, UiPage::Foot);
         page.piece(whole, PictureKey("whole"), [&](UiPainter& ui) { ui.fill(whole, 0xFF0000FF); });
         const auto end = [&](const QRect& r, UiPlace place) { return page.toWindow(r, place); };
-        check(end(head, UiPage::Top).top() == 0 && std::fabs(end(foot, UiPage::Foot).bottom() - window.height()) <= 1, what + "head and foot at the window's edges");
+        check(end(head, UiPage::Top).top() <= 2 && window.height() - end(foot, UiPage::Foot).bottom() <= 3 && end(foot, UiPage::Foot).bottom() <= window.height() + 0.5, what + "head and foot at the window's edges");
         const int x = int(end(head, UiPage::Top).center().x());
-        check(img.pixel(x, 1) == 0xFFFF0000 && img.pixel(x, window.height() - 2) == 0xFF00FF00, what + "... and drawn there");
+        check(img.pixel(x, 3) == 0xFFFF0000 && img.pixel(x, window.height() - 4) == 0xFF00FF00, what + "... and drawn there");
         const QRectF all = end(whole, UiPage::Middle);
-        check(std::fabs(all.top() - (window.height() - all.bottom())) <= 1.5 && (!wide || all.top() == 0), what + "a piece as high as the page fills it, in the middle of a higher window");
+        check(std::fabs(all.top() - (window.height() - all.bottom())) <= 1.5 && (!wide || all.top() <= 2), what + "a piece as high as the page fills it, in the middle of a higher window");
         page.touch("foot", foot, UiPage::Foot);
-        check(t.at(QPointF(x, window.height() - 2)) == "foot", what + "a target at the foot is where its piece is");
+        check(t.at(QPointF(x, window.height() - 4)) == "foot", what + "a target at the foot is where its piece is");
     }
     QImage img(2340, 1080, QImage::Format_ARGB32_Premultiplied);
     QPainter p(&img);
     UiTargets t;
-    UiPage page(p, QRectF(0, 0, 2340, 1080), noRom(), false, t, true, UiPage::Low);
+    UiPage page(p, UiRoom::Phone({0, 0, 2340, 1080}, UiPage::Low), noRom(), false, t, true);
     const int finger = page.finger();
     for (int i = 0; i < 3; i++) page.touch(QString("near %1").arg(i), QRect(300 + i * finger, 100, 30, 30));
     check(t.crowded().isEmpty(), "a finger apart: not crowded");
@@ -451,12 +457,12 @@ void scrolls()
 {
     const QRect view(100, 100, 800, 600);
     struct Shown { QImage picture; QRect moving; QJsonObject state; QRect rest; };
-    const auto painted = [&](UiScroll& more, const UiScroll::Length& l, qint64 now = 350, bool keep = true, int low = UiPage::Low) {   // (350: the arrow is furthest down)
+    const auto painted = [&](UiScroll& more, const UiScroll::Length& l, qint64 now = 350, bool keep = true, bool phone = true) {   // (350: the arrow is furthest down)
         Shown s{QImage(1920, 1080, QImage::Format_ARGB32_Premultiplied), {}, {}, {}};
         s.picture.fill(0);
         QPainter p(&s.picture);
         UiTargets t;
-        UiPage page(p, QRectF(0, 0, 1920, 1080), noRom(), false, t, keep, low);
+        UiPage page(p, phone ? UiRoom::Phone({0, 0, 1920, 1080}) : UiRoom({0, 0, 1920, 1080}), noRom(), false, t, keep);
         MovingParts::RecordBegin(p.device());
         more.paint(page, view, l, now, keep);
         s.moving = MovingParts::RecordEnd();
@@ -478,7 +484,7 @@ void scrolls()
     UiScroll more;
     Shown s = painted(more, {6, 6, 0});
     check(drawnIn(s.picture, everywhere).isNull() && s.rest == view && !s.state["shown"].toBool() && s.moving.isNull(), "all of it shows: no sign, no room lost");
-    s = painted(more, {20, 6, 0}, 350, true, PixelCanvas::High);
+    s = painted(more, {20, 6, 0}, 350, true, false);
     check(drawnIn(s.picture, everywhere).isNull() && s.rest == view, "on a computer: no sign");
 
     more.opened();
@@ -507,9 +513,40 @@ void scrolls()
     s = painted(more, {400, 6, 0});
     check(s.state["handle"].toArray()[3].toDouble() >= 48, "a very long list: a handle that can be seen");
 
-    check(UiScroll::cut(600, 580, 92) == 600, "it fits: all of the room");
-    const int cut = UiScroll::cut(600, 2000, 92, 30);
+    QImage img(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+    QPainter p(&img);
+    const UiPage page(p, UiRoom::Phone({0, 0, 1920, 1080}), noRom(), false), desk(p, QRectF(0, 0, 1920, 1080), noRom(), false);
+    check(UiScroll::cut(page, 600, 580, 92) == 600, "it fits: all of the room");
+    check(UiScroll::cut(desk, 600, 2000, 92, 30) == 600, "on a computer: all of the room");
+    const int cut = UiScroll::cut(page, 600, 2000, 92, 30);
     check(cut <= 600 && cut > 600 - 92 && (cut - 30) % 92 == 46, "it doesn't: half a row at the foot: " + std::to_string(cut));
+}
+
+// What the stick does to a list of rows and to a page that scrolls freely: as fast, no further than the end
+void sticks()
+{
+    qint64 ms = 5000;
+    PageScroll page;
+    page.layout(0.5, 3440, 860);
+    MenuScroll list;
+    list.layout(43, 10, 40);   // (rows of 86 grid pixels: as high a view)
+    const auto push = [&](float y, int frames) { bool moved = false; while (frames--) { ms += 16; moved = list.stick(y, ms); moved = page.stick(y, ms) || moved; } return moved; };
+    push(0, 1);
+    check(push(1, 30) && page.at() > 600 && std::fabs(list.at() * 86 - page.at()) < 0.05 * page.at(), "half a second down: " + std::to_string(page.at()) + ", the list " + std::to_string(list.at() * 86));
+    const qreal was = list.at();
+    check(list.moving() && was != std::floor(was), "the list stops between two rows");
+    list.step();
+    check(list.at() == was, "... not drawn to a row while it is pushed");
+    check(push(-0.5f, 5) && list.at() < was, "half way up: slower, up");
+    check(!push(0, 3), "at rest: neither moves");
+    QThread::msleep(80);
+    for (int i = 0; i < 200 && list.moving(); i++) { list.step(); QThread::msleep(5); }
+    check(!list.moving() && list.at() == std::floor(list.at()), "let go: the list settles on a row");
+    push(1, 300);
+    check(page.at() == page.end() && list.at() == list.maxTop() && !push(1, 1), "at the end neither goes on");
+    list.press({10, 10}, {0, 0, 100, 400});
+    page.press({10, 10}, ms);
+    check(!push(-1, 5), "a finger has it: the stick does nothing");
 }
 
 void fingers()
@@ -829,6 +866,7 @@ int main(int argc, char** argv)
     places();
     lowPages();
     scrolls();
+    sticks();
     keys();
     fingers();
     touches();

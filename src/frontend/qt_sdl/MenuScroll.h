@@ -11,6 +11,7 @@
         battles' list and the route Pokedex), a touch stops it;
       - when it comes to rest it settles on a whole row (eased);
       - the mouse wheel moves whole rows (eased), a trackpad's pixels move it smoothly;
+      - the stick that doesn't walk moves it smoothly (stick(), from the screen's scrollStick);
       - the scroll bar can be grabbed (or tapped) and dragged;
       - a tap that didn't move still picks (lift() says whether the touch was a scroll);
       - the controller / keys move the screen's focus; show(row) brings that row into view (eased).
@@ -29,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <QDateTime>
 #include <QJsonObject>
@@ -54,6 +56,7 @@ public:
     // recording's or screenshot's paint at another size
     static inline bool PaintLive = true;
 
+    qreal at() const { return pos; }                                            // where it is, in rows, whatever the paint's size (UiScroll::Length)
     qreal maxTop() const { return std::max(0, total - shown); }
     int top() const { return int(std::floor(pos + 1e-4)); }                      // the first row drawn
     qreal offsetPx() const { const qreal f = pos - top(); return f > 1e-4 ? f * drawRow : 0; }   // how far it is moved up
@@ -90,8 +93,8 @@ public:
     {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         // (real time since the last paint while it moves; a motion that starts now starts from here)
-        const qreal dt = at && active ? std::clamp((now - at) / 1000.0, 0.0, 0.1) : 0;
-        at = now;
+        const qreal dt = stepAt && active ? std::clamp((now - stepAt) / 1000.0, 0.0, 0.1) : 0;
+        stepAt = now;
         active = true;
         struct Done { MenuScroll* s; ~Done() { s->active = s->held || s->moving(); } } done{this};
         if (wanted >= 0 && fresh)   // (the first paint after opening: straight there, no easing in)
@@ -111,7 +114,7 @@ public:
             if (r < base) { target = r; vel = 0; }
             else if (r > base + shown - 1) { target = r - shown + 1; vel = 0; }
         }
-        if (held) return;   // the finger has it
+        if (held || now - pushedAt < PushMs) return;   // the finger has it, or the stick
         if (vel != 0)
         {
             // (the exact distance of a speed dying off as e^-2.6t, whatever the gap between paints)
@@ -221,6 +224,18 @@ public:
         const qreal base = target >= 0 ? target : std::round(pos);
         target = std::clamp<qreal>(base + steps, 0, maxTop());
     }
+    // the stick that doesn't walk, every frame (Menu::scrollStick; -1 up .. 1 down; ms: the page's clock): true = it moved.
+    // As fast on the glass as a page that scrolls freely (PageScroll); let go, it settles on a row
+    bool stick(float y, qint64 ms)
+    {
+        const qreal went = y * shown * StickViews * std::clamp<qint64>(ms - stickMs, 0, 100) / 1000;
+        stickMs = ms;
+        if (y == 0 || held) return false;
+        vel = 0; target = -1; wanted = -1;
+        pushedAt = QDateTime::currentMSecsSinceEpoch();
+        const qreal was = std::exchange(pos, std::clamp(pos + went, 0.0, maxTop()));
+        return pos != was;
+    }
     // the bar's thumb in its track (where to draw it); empty when everything fits
     QRectF thumb(const QRectF& track, qreal minH) const
     {
@@ -240,6 +255,7 @@ public:
     static constexpr qreal FlickSpeed = 1.5;    // rows / s: slower than this is no flick
     static constexpr qreal SettleSpeed = 1.2;   // rows / s: a flick this slow settles on its row
     static constexpr qreal MaxSpeed = 60;       // rows / s
+    static constexpr qreal StickViews = 1.6;    // of what shows, a second: the stick all the way
 
 private:
     // (a finger that rests sends no new place: the last move's time tells a flick from a lift at rest)
@@ -263,13 +279,14 @@ private:
     int shown = 1, total = 0;
     qreal pos = 0, vel = 0, target = -1, flickV = 0;
     int wanted = -1;
-    qint64 at = 0;
+    qint64 stepAt = 0, stickMs = 0, pushedAt = 0;
     bool held = false, moved = false, stopped = false, barHeld = false, active = false, sideways = false, fresh = true;
     QPointF from;
     qreal start = 0;
     QRectF barRect;
     struct Sample { qint64 ms; qreal y; };
     static constexpr int N = 8;
+    static constexpr qint64 PushMs = 60;   // (the stick is asked every frame: after so long without it, it was let go)
     Sample samples[N] = {};
     int count = 0;
 };

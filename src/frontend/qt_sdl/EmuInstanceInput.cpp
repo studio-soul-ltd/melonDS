@@ -714,9 +714,9 @@ void EmuInstance::inputProcess()
                 const int x = layout ? walkAxis : stickAxis[0], y = layout ? walkAxis + 1 : stickAxis[1];
                 if (axisnum == x || axisnum == y) val &= ~0x10000;   // (the stick's: IronStick)
             }
-            if (i >= 4 && i <= 7 && ironScrollTaken && val != -1 && (val & 0x10000))
+            if (ironScrollTaken && KeyBindings::HasOwnStick(joyCodes, i))
             {
-                const OtherStick o = otherStick(stickCfg);   // (the D-pad's too, on a controller as it comes: a page scrolls with it now)
+                const OtherStick o = otherStick(stickCfg);   // (the D-pad's too, on a controller as it comes: a page scrolls with it now. Not where the player put it)
                 const int axisnum = (val >> 24) & 0xF, y = val & KeyBindings::ByLayout ? o.y : o.ownY;
                 if (axisnum == y || axisnum == y - 1) val &= ~0x10000;
             }
@@ -724,7 +724,7 @@ void EmuInstance::inputProcess()
                 joyInputMask &= ~(1 << i);
         }
     }
-    const bool padHeld = joyInputMask != 0xFFF || (playsPad && ironStickValid && !ironStickTouch && std::hypot(ironStickX, ironStickY) > stickCfg.deadzone);
+    const bool padHeld = joyInputMask != 0xFFF || ironScroll != 0 || (playsPad && ironStickValid && !ironStickTouch && std::hypot(ironStickX, ironStickY) > stickCfg.deadzone);
     joyInputMask &= ~(ironTestPad.load() & 0xFFF);   // tests: keys as a player holds them
 #ifdef __ANDROID__
     joyInputMask &= ~(padDS & 0xFFF);   // Duotone: the Android controller's buttons (above)

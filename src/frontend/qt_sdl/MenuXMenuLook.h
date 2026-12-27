@@ -43,7 +43,7 @@ struct XMenuView
 
 namespace XMenuLook
 {
-// The fewest rows the list stands on (UiPage's `low`, on a phone): the approved layout with its parts closer
+// The fewest rows the list stands on (UiRoom's `low`, on a phone): the approved layout with its parts closer
 // together. It fills the height, so its words grow as far as those gaps give way, not as far as the width would
 constexpr int Low = 920;
 // `slide` 0..1: how far the list is in; tips: the row beside it, corner: what opens the "!" corner
