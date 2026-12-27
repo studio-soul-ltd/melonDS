@@ -21,6 +21,7 @@ void MenuPokedex::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     const Theme& t = h.theme();
     DexDb& db = Db();
     db.sync(h.dataDir());
+    if (newLook) { paintLook(p, c, h, keep); return; }
     const Layout L = layout(c);
     Hits hits;
     hits.panel = L.panel;

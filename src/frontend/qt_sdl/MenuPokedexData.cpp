@@ -1,6 +1,7 @@
 #include "MenuPokedexData.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "SpriteCredits.h"
 
@@ -47,7 +48,8 @@ void DexDb::loadRom(const u8* r, u32 len)
     if (r == rom) return;
     rom = r;
     count = 0;
-    chain.clear(); national.clear(); alpha.clear(); letters.clear(); shapes.clear(); regional.clear(); base.clear();
+    chain.clear(); national.clear(); alpha.clear(); letters.clear(); shapes.clear(); regional.clear(); base.clear(); colors.clear();
+    formFacts.clear(); footprints.clear();
     for (auto& v : sized) v.clear();
     categories.clear(); entries.clear(); heights.clear(); weights.clear(); formNames.clear();
     sprites.setRom(r, len);
@@ -74,6 +76,7 @@ void DexDb::loadRom(const u8* r, u32 len)
         {
             const std::vector<u8> d = PokeSprite::NarcMember(narc, bn, i);
             base.push_back(d.size() > 0x12 ? std::array<u8, 3>{d[6], d[7], d[0x12]} : std::array<u8, 3>{0, 0, 255});
+            colors.push_back(d.size() > 0x21 ? d[0x21] & 0x3F : 0xFF);   // (the two bits over it: how the sprite may be turned)
         }
         regional = words(PokeSprite::NarcMember(narc, bn, RegionalFile));
     }
@@ -137,6 +140,65 @@ bool DexDb::canBe(int species, bool female) const
     const int g = gender(species);
     if (g == 255) return !female;          // no sex: shown as the male look
     return female ? g != 0 : g != 254;
+}
+
+// A species' base data (a/0/1/6) says at +0x1C where its forms' own begin, at +0x20 how many forms it has
+const DexDb::FormFacts& DexDb::factsOf(int species, int form)
+{
+    const auto [at, first] = formFacts.try_emplace({species, form});
+    if (!first || form < 1) return at->second;
+    u32 n = 0;
+    const u8* narc = sprites.romFile("a/0/1/6", n);
+    const std::vector<u8> own = PokeSprite::NarcMember(narc, n, species);
+    if (own.size() <= 0x20 || form >= own[0x20]) return at->second;
+    const int from = own[0x1C] | own[0x1D] << 8;
+    const std::vector<u8> d = from ? PokeSprite::NarcMember(narc, n, from + form - 1) : std::vector<u8>();
+    if (d.size() <= 0x18) return at->second;
+    at->second.types = {d[6]};
+    if (d[7] != d[6]) at->second.types.push_back(d[7]);
+    at->second.ability = d[0x18];
+    return at->second;
+}
+
+// a/1/6/5, five files on: a picture of 4 x 2 tiles, the foot's upper half in the lower row's first two, its lower half
+// over that. A species Black 2 hasn't got has a blank there
+const QImage& DexDb::footprint(int species)
+{
+    constexpr int Own = 649, First = 5, Tiles = 48, TileBytes = 32, Ink = 4;
+    const auto [at, first] = footprints.try_emplace(species);
+    if (!first || species < 1 || species > Own) return at->second;
+    u32 n = 0;
+    const u8* narc = sprites.romFile("a/1/6/5", n);
+    const std::vector<u8> d = PokeSprite::NarcMember(narc, n, species + First);
+    if (d.size() < Tiles + 8 * TileBytes || memcmp(d.data(), "RGCN", 4)) return at->second;
+    QImage img(16, 16, QImage::Format_ARGB32);
+    img.fill(0);
+    QRect ink;
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+        {
+            const int tile = (y < 8 ? 4 : 0) + x / 8, dots = d[Tiles + tile * TileBytes + y % 8 * 4 + x % 8 / 2];
+            if (((dots >> (x % 2 * 4)) & 15) != Ink) continue;
+            img.setPixel(x, y, 0xFF000000);
+            ink |= QRect(x, y, 1, 1);
+        }
+    if (!ink.isEmpty()) at->second = img.copy(ink);
+    return at->second;
+}
+
+std::vector<DexDb::Mega> DexDb::megas(int species)
+{
+    std::vector<Mega> out;
+    const std::vector<int32_t> all = GameData::List(DUO_LIST_MEGAS);   // item, species, form
+    for (size_t i = 0; i + 3 <= all.size(); i += 3)
+        if (all[i + 1] == species) out.push_back({all[i + 2], all[i]});
+    return out;
+}
+
+bool DexDb::isMega(int species, int form)
+{
+    const std::vector<Mega> all = megas(species);
+    return std::any_of(all.begin(), all.end(), [&](const Mega& m) { return m.form == form; });
 }
 
 DexDb& Db()

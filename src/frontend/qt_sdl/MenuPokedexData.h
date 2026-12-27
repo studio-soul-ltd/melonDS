@@ -39,6 +39,7 @@ struct DexDb
     std::vector<u8> letters, shapes;
     std::vector<u16> regional;                      // per species: its Unova number (999 none)
     std::vector<std::array<u8, 3>> base;            // per base-data entry: type 1, type 2, gender ratio
+    std::vector<u8> colors;                         // ... its color, PokedexLook::Colors' order
     std::vector<QString> categories, entries, heights, weights, formNames;
     // the encounter tables turned round (built from the reader's tables, again when they change)
     uint32_t generation = 0;
@@ -60,8 +61,20 @@ struct DexDb
     int gender(int species) const { return species >= 0 && species < int(base.size()) ? base[species][2] : 255; }
     bool canBe(int species, bool female) const;
     int regionalNo(int species) const { return species >= 0 && species < int(regional.size()) ? regional[species] : NotRegional; }
+    // The new look's (MenuPokedexView.cpp)
+    int color(int species) const { return species >= 0 && species < int(colors.size()) ? colors[species] : -1; }
+    struct FormFacts { std::vector<int> types; int ability = 0; };
+    const FormFacts& factsOf(int species, int form);   // a form's own; empty: it has none of its own
+    const QImage& footprint(int species);              // as large as it is, in black; null: it has none
+    struct Mega { int form = 0, stone = 0; };          // stone: the item
+    static std::vector<Mega> megas(int species);
+    static bool isMega(int species, int form);
     static QImage typeIcon(int type) { return GameData::TypeIcon(type); }
     static QImage monIcon(int sp) { return GameData::MonIconSheet(sp); }
+
+private:
+    std::map<std::pair<int, int>, FormFacts> formFacts;   // as they were asked for
+    std::map<int, QImage> footprints;
 };
 
 DexDb& Db();

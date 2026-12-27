@@ -58,7 +58,9 @@ public:
     // cry as one wave in the sound archive's wave archive number = species (1-649: WAVE_ARC_PV001
     // .. PV493, then Gen 5's under their development names); played at its own sample rate, as
     // the game's SEQ_PV001 does. Species without one (past 649) stay silent. false = none.
-    bool playCry(melonDS::NDS* nds, int species);
+    // loudness: how loud it is, 0 to 1 (its loudest), LoudnessSteps a second
+    static constexpr int LoudnessSteps = 200;
+    bool playCry(melonDS::NDS* nds, int species, std::vector<float>* loudness = nullptr);
     // emulator thread: play one of the game's own sound effects once (a sequence of the sound
     // archive by its name, e.g. "SEQ_SE_W248_TIKIRIN"), with SSEQPlayer, mixed at the effects
     // volume like the cries (the rarity flashes' sounds). Several may play together; at most 4

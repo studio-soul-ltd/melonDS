@@ -37,6 +37,7 @@
       female shiny, +0x24 u8 forms, +0x26 u8 flags are per form.
 */
 #include "MenuPokedexPage.h"
+#include "AppScreen.h"
 
 #include <QDate>
 #include <QJsonArray>
@@ -49,6 +50,7 @@
 #include "PlaceBanner.h"
 #include "RouteDex.h"
 #include "SpriteCredits.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
@@ -63,6 +65,16 @@ namespace
 bool g_dexWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_DEX");
 // the cry asked for (a species; taken by AppShell on the emulator thread) and how it went
 std::atomic<int> g_cry{0}, g_cryAsked{0}, g_cryPlayed{0}, g_cryFailed{0};
+struct Heard { int species = 0; std::vector<float> loud; };
+Heard g_heard;   // the last one played (emulator thread)
+
+// A name as it is looked for: its letters and digits, small, without accents
+QString Plain(const QString& words)
+{
+    QString out;
+    for (const QChar c : words.normalized(QString::NormalizationForm_KD)) if (c.isLetterOrNumber()) out += c.toLower();
+    return out;
+}
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 // DuoEncounter's method (0 grass .. 6 fishing in ripples) in words
@@ -84,8 +96,17 @@ int MenuPokedexSpecies(NDS* nds)
     return db.count;
 }
 // AppShell (emulator thread): the cry to play now (0 none), and how IronMusic::playCry went
-int MenuPokedexTakeCry() { return g_cry.exchange(0); }
-void MenuPokedexCryResult(bool ok) { (ok ? g_cryPlayed : g_cryFailed)++; }
+int MenuPokedexTakeCry()
+{
+    const int species = g_cry.exchange(0);
+    if (species > 0) g_heard = {species, {}};
+    return species;
+}
+void MenuPokedexCryResult(bool ok, std::vector<float> loudness)
+{
+    g_heard.loud = std::move(loudness);
+    (ok ? g_cryPlayed : g_cryFailed)++;
+}
 
 namespace PokedexScreen
 {
@@ -96,6 +117,12 @@ bool MenuPokedex::read(const MenuReader& r)
     db.loadRom(cart ? cart->GetROM() : nullptr, cart ? cart->GetROMLength() : 0);
     const u32 caughtAt = r.d32(DexData::OffCaught), seenAt = r.d32(DexData::OffSeen);
     if (!g_dexWanted || db.count == 0 || !MenuReader::ram(caughtAt) || !MenuReader::ram(seenAt)) return false;
+    newLook = UiLook::For(UiLook::Screen::Pokedex, TouchControls::PhoneLayout());
+    if (!newLook)   // (it was switched off: today's page has no way to change these)
+    {
+        if (tab == TabMega) tab = TabForms;
+        if (color >= 0 || !typed.isEmpty()) { color = -1; typed.clear(); dirty = true; }
+    }
     std::array<u8, 256> c{}, s{};
     r.read(caughtAt, c.data(), 256);
     r.read(seenAt, s.data(), 256);
@@ -131,6 +158,14 @@ bool MenuPokedex::read(const MenuReader& r)
     const PokeSprite::Anim& a = showBack && back.ok ? back : front;
     const int step = a.ok ? a.frameAt(spriteStep()) : -1;
     if (step != shownStep) { shownStep = step; redraw(); }
+    if (const int played = g_cryPlayed; played != criesHeard)
+    {
+        criesHeard = played;
+        crySpecies = g_heard.species;
+        cryLoud = g_heard.loud;
+        crySince = clock.elapsed();
+    }
+    if (newLook && view == Entry && tab == TabCry && heard() != cryStep) { cryStep = heard(); redraw(); }
     return true;
 }
 
@@ -152,6 +187,9 @@ void MenuPokedex::opened()
     holdStart = -1;
     message.clear();
     dirty = true;
+    searchRow = PokedexSearchView::Order;
+    choosing = false;
+    for (UiScroll* sign : {&moreRows, &morePlaces, &moreForms}) sign->opened();
 }
 
 void MenuPokedex::pad(MenuHost& h, const MenuPad& p)
@@ -159,16 +197,15 @@ void MenuPokedex::pad(MenuHost& h, const MenuPad& p)
     host = &h;
     message.clear();
     if (cardShown) { cardShown = false; holdStart = -1; h.redraw(); if (p.b) return; }
-    if (p.start) { h.close(); return; }
-    if (view == Entry) { padEntry(h, p); return; }
-    if (searchOpen) { padSearch(h, p); return; }
-    const int n = int(rows.size());
+    if (p.start && !(newLook && searchOpen)) { h.close(); return; }
+    if (view == Entry) { newLook ? padEntryLook(h, p) : padEntry(h, p); return; }
+    if (searchOpen) { newLook ? padSearchLook(h, p) : padSearch(h, p); return; }
     // (a focus left out of view by a drag: the first press brings it to the nearest row in view)
-    if ((p.dy || p.dx) && n && !sc.visible(cursor)) { cursor = std::clamp(sc.nearestVisible(cursor), 0, n - 1); follow(); h.redraw(); }
-    else if (p.dy && n) { cursor = std::clamp(cursor + p.dy, 0, n - 1); follow(); h.redraw(); }
-    else if (p.dx && n) { cursor = std::clamp(cursor + p.dx * lastRows, 0, n - 1); follow(); h.redraw(); }
+    if ((p.dy || p.dx) && !rows.empty() && !sc.visible(cursor)) { cursor = std::clamp(sc.nearestVisible(cursor), 0, int(rows.size()) - 1); follow(); h.redraw(); }
+    else if (p.dy) { moveBy(p.dy); h.redraw(); }
+    else if (p.dx) { moveBy(p.dx * lastRows); h.redraw(); }
     if (p.l || p.r) { setMode(mode == Unova ? National : Unova); h.redraw(); }
-    if (p.x) { searchOpen = true; searchFocus = QString("order:%1").arg(order); h.redraw(); return; }
+    if (p.x) { searchOpen = true; choosing = false; searchFocus = QString("order:%1").arg(order); h.redraw(); return; }
     if (p.select) { order = (order + 1) % 6; dirty = true; h.redraw(); }
     if (p.y) cry(h, selectedSpecies());
     if (p.a) openEntry(h, selectedSpecies());
@@ -179,58 +216,70 @@ void MenuPokedex::press(MenuHost& h, QPointF at)
 {
     host = &h;
     if (!clock.isValid()) clock.start();
-    holdStart = lastHits.sprite.contains(at) && !searchOpen ? clock.elapsed() : -1;
+    if (newLook) { targets.press(at); h.redraw(); }
+    holdStart = (newLook ? targets.pressed() == "picture" : lastHits.sprite.contains(at) && !searchOpen) ? clock.elapsed() : -1;
     // the list follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    if (view == List && !searchOpen && !cardShown && sc.press(at, lastHits.list, lastHits.bar)) h.redraw();
+    if ((newLook || view == List) && !searchOpen && !cardShown && scroller().press(at, lastHits.list, lastHits.bar)) h.redraw();
 }
 
 void MenuPokedex::drag(MenuHost& h, QPointF, QPointF to)
 {
-    if (sc.drag(to)) { holdStart = -1; h.redraw(); }
+    if (newLook) targets.drag(to);
+    if (scroller().drag(to)) { targets.lost(); holdStart = -1; h.redraw(); }
+}
+
+void MenuPokedex::lost(MenuHost&)
+{
+    if (!newLook) return;
+    targets.lost();
+    scroller().letGo();
+    holdStart = -1;
+}
+
+bool MenuPokedex::scrollStick(MenuHost& h, float y)
+{
+    if (!newLook || searchOpen || !h.shell() || lastHits.list.isEmpty() || scroller().maxTop() <= 0) return false;
+    if (scroller().stick(y, h.shell()->clock().nowMs())) h.redraw();
+    return true;
 }
 
 void MenuPokedex::wheel(MenuHost& h, int steps)
 {
-    if (view == List && !searchOpen) { sc.wheel(steps); h.redraw(); }
+    if ((newLook || view == List) && !searchOpen) { scroller().wheel(steps); h.redraw(); }
+}
+
+QString MenuPokedex::tappedToday(QPointF from, QPointF to) const
+{
+    const Hits& H = lastHits;
+    auto same = [&](const QRectF& r) { return !r.isEmpty() && r.contains(from) && r.contains(to); };
+    for (const auto& [key, r] : H.keys)
+        if (same(r) && (!searchOpen || H.searchBox.contains(r.center()))) return key;
+    if (searchOpen) return !H.searchBox.contains(from) && !H.searchBox.contains(to) ? "show" : QString();
+    if (same(H.close)) return "back";
+    if (same(H.sprite)) return "picture";
+    if (view == List)
+        for (const auto& [index, r] : H.rows) if (same(r)) return QString("mon:%1").arg(index);
+    return !H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to) ? "back" : QString();
+}
+
+QString MenuPokedex::tappedInLook(QPointF from, QPointF to)
+{
+    const bool beside = targets.at(from).isEmpty() && targets.at(to).isEmpty();
+    const QString tapped = targets.lift(to);
+    return beside ? "back" : tapped;
 }
 
 void MenuPokedex::lift(MenuHost& h, QPointF from, QPointF to)
 {
     host = &h;
-    const Hits& H = lastHits;
-    auto same = [&](const QRectF& r) { return !r.isEmpty() && r.contains(from) && r.contains(to); };
     holdStart = -1;
-    if (sc.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
+    const bool scrolled = scroller().lift(to);
+    const QString name = newLook ? tappedInLook(from, to) : tappedToday(from, to);
+    if (scrolled) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
     if (cardShown) { cardShown = false; h.redraw(); return; }
     message.clear();
-    for (const auto& [key, r] : H.keys)
-        if (same(r) && (!searchOpen || H.searchBox.contains(r.center()))) { const QString k = key; tap(h, k); return; }
-    if (searchOpen)
-    {
-        if (!H.searchBox.contains(from) && !H.searchBox.contains(to)) { searchOpen = false; h.redraw(); }
-        return;
-    }
-    if (same(H.close)) { goBack(h); return; }
-    if (same(H.sprite)) { cry(h, view == Entry ? entrySpecies : selectedSpecies()); return; }
-    if (view == List)
-    {
-        // (a drag over the list or its bar scrolled it: MenuScroll, above) a tap picks, again opens
-        for (const auto& [index, r] : H.rows)
-            if (same(r))
-            {
-                if (cursor == index) openEntry(h, selectedSpecies());
-                else { cursor = index; h.redraw(); }
-                return;
-            }
-    }
-    if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) goBack(h);
-}
-
-bool MenuPokedex::key(MenuHost& h, int qtKey, const QString&)
-{
-    host = &h;
-    if (qtKey == Qt::Key_Escape) { goBack(h); return true; }
-    return false;
+    if (!name.isEmpty()) tap(h, name);
+    if (newLook) h.redraw();                // (nothing is held any more)
 }
 
 void MenuPokedex::refused(int why)
@@ -260,11 +309,12 @@ QJsonObject MenuPokedex::state() const
                   {"message", message}, {"strip", stripText()}, {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                   {"sprite_rect", RectJson(lastHits.sprite)}, {"list_rect", RectJson(lastHits.list)},
                   {"cries_asked", g_cryAsked.load()}, {"cries_played", g_cryPlayed.load()}, {"cries_failed", g_cryFailed.load()},
-                  {"credits_card", cardShown}, {"texts", int(db.entries.size())}};
+                  {"credits_card", cardShown}, {"texts", int(db.entries.size())}, {"look", newLook != nullptr}, {"held", targets.pressed()}};
     QJsonArray types;
     for (int ty : searchTypes) types.append(ty);
     o["search"] = QJsonObject{{"open", searchOpen}, {"order", OrderKeys[order]}, {"types", types}, {"letter", letter}, {"shape", shape},
                               {"focus", searchFocus}, {"box", RectJson(lastHits.searchBox)}};
+    if (newLook) stateOfLook(o);
     const int sp = view == Entry ? entrySpecies : selectedSpecies();
     QJsonObject sprite{{"species", spriteSpecies}, {"ok", front.ok}, {"back_ok", back.ok}, {"frames", int(front.frames.size())},
                        {"back_frames", int(back.frames.size())}, {"flipbook", front.flipbook}, {"frame", shownStep},
@@ -322,7 +372,7 @@ QJsonObject MenuPokedex::state() const
 // "species": n}, {"act": "open", "species": n}, {"act": "tab", "to": "info" ...}, {"act": "step",
 // "by": 1 | -1}, {"act": "look", "form", "female", "shiny", "back"}, {"act": "cry"}, {"act":
 // "season", "to": 0-3}, {"act": "search", "open", "order", "types": [..], "letter", "shape",
-// "reset"}, {"act": "dex_screen", "on": false}, {"act": "raw_look", "species": n} (tests)
+// "reset", in the new look "name", "color"}, {"act": "dex_screen", "on": false}, {"act": "raw_look", "species": n} (tests)
 QString MenuPokedex::act(MenuHost& h, const QJsonObject& a)
 {
     host = &h;
@@ -369,6 +419,8 @@ QString MenuPokedex::act(MenuHost& h, const QJsonObject& a)
         }
         if (a.contains("letter")) letter = a["letter"].toInt(-1);
         if (a.contains("shape")) shape = a["shape"].toInt(-1);
+        if (newLook && a.contains("color")) color = a["color"].toInt(-1);
+        if (newLook && a.contains("name")) typed = a["name"].toString();
         rebuild();
         h.redraw();
         return {};
@@ -376,7 +428,7 @@ QString MenuPokedex::act(MenuHost& h, const QJsonObject& a)
     if (view != Entry) return "no entry is open";
     if (what == "tab")
     {
-        for (int i = 0; i < 4; i++) if (a["to"].toString() == TabKeys[i]) { tab = i; h.redraw(); return {}; }
+        for (int i = 0; i < (hasMega() ? 5 : 4); i++) if (a["to"].toString() == TabKeys[i]) { tab = i; formsShown = -1; h.redraw(); return {}; }
         return "no such tab";
     }
     if (what == "step") { return stepEntry(h, a["by"].toInt(1)) ? QString() : QString("no other entry that way"); }
@@ -422,6 +474,7 @@ void MenuPokedex::readReached(const MenuReader& r)
     }
     int here = -1;
     reachedPlace = rd->reached(db.map, names, game, reachLastHere, here);
+    hereAt = here;
     reachedPlace.resize(names.size(), false);
     reachedNames.clear();
     for (size_t i = 0; i < names.size(); i++)
@@ -457,6 +510,8 @@ bool MenuPokedex::matches(int sp) const
     for (int ty : searchTypes) if (db.type(sp, 0) != ty && db.type(sp, 1) != ty) return false;
     if (letter >= 0 && (sp >= int(db.letters.size()) || db.letters[sp] != letter)) return false;
     if (shape >= 0 && (sp >= int(db.shapes.size()) || db.shapes[sp] != shape)) return false;
+    if (color >= 0 && db.color(sp) != color) return false;
+    if (!typed.isEmpty() && !Plain(db.name(sp)).contains(Plain(typed))) return false;
     return true;
 }
 
@@ -511,6 +566,21 @@ void MenuPokedex::follow()
     sc.show(cursor);   // (the view moves only when the focus would leave it)
 }
 
+void MenuPokedex::moveBy(int by)
+{
+    if (rows.empty()) return;
+    cursor = std::clamp(cursor + by, 0, int(rows.size()) - 1);
+    follow();
+}
+
+int MenuPokedex::heard() const
+{
+    constexpr int Drawn = 4;   // (a picture for each 50th of a second)
+    if (crySince < 0 || crySpecies != entrySpecies) return 0;
+    const qint64 steps = (clock.elapsed() - crySince) * PokedexLook::CrySteps / 1000 / Drawn * Drawn;
+    return int(std::min<qint64>(steps, qint64(cryLoud.size())));
+}
+
 void MenuPokedex::goBack(MenuHost& h)
 {
     if (searchOpen) { searchOpen = false; h.redraw(); return; }
@@ -536,6 +606,11 @@ bool MenuPokedex::openEntry(MenuHost& h, int species)
     showBack = false;
     lookNow = LookKey();
     formPage = 0;
+    crySince = -1;
+    megaNow = LookKey();
+    formsShown = -1;
+    forms.reset();
+    places.reset();
     season = QDate::currentDate().month() % 4;
     if (look.species == species) defaultLook();
     else { lookWait = true; h.answer(CmdDexLook, u32(species)); }
@@ -554,7 +629,7 @@ bool MenuPokedex::stepEntry(MenuHost& h, int by)
             follow();
             const int keepTab = tab;
             openEntry(h, rows[i].species);
-            tab = keepTab;
+            tab = keepTab == TabMega && !hasMega() ? int(TabForms) : keepTab;
             return true;
         }
     return false;
@@ -570,6 +645,7 @@ std::vector<MenuPokedex::LookKey> MenuPokedex::looksSeen() const
         for (int f = 0; f < look.formCount; f++)
         {
             if (!(look.forms[shiny] >> (look.perForm ? f : 0) & 1)) continue;
+            if (newLook && f > 0 && DexDb::isMega(entrySpecies, f)) continue;   // (they have a page of their own there)
             for (int female = 0; female < 2; female++)
             {
                 if (!db.canBe(entrySpecies, female)) continue;
@@ -587,6 +663,10 @@ void MenuPokedex::defaultLook()
 {
     const std::vector<LookKey> l = looksSeen();
     lookNow = l.empty() ? LookKey() : l[0];
+    megaNow = LookKey();
+    if (newLook)
+        for (const Shown& w : rowsOfMegas())
+            if (w.known) { megaNow = {w.form, w.female, w.shiny}; break; }
 }
 
 void MenuPokedex::nextLook(int by)
@@ -662,9 +742,20 @@ QString MenuPokedex::stripText() const
 // a tap / a control-port key on a button or chip
 void MenuPokedex::tap(MenuHost& h, const QString& key)
 {
-    if (key == "unova") { setMode(Unova); h.redraw(); }
+    if (key == "close") h.close();
+    else if (key == "back") goBack(h);
+    else if (key == "picture") cry(h, view == Entry ? entrySpecies : selectedSpecies());
+    else if (key.startsWith("mon:"))
+    {
+        const int i = key.mid(4).toInt();
+        if (i == cursor) openEntry(h, selectedSpecies());   // (a tap picks, again opens)
+        else if (i >= 0 && i < int(rows.size())) { cursor = i; h.redraw(); }
+    }
+    else if (key.startsWith("page:")) { moveBy(key.mid(5).toInt() * lastRows); h.redraw(); }
+    else if (key == "mode" || key == "mode.other") { setMode(mode == Unova ? National : Unova); h.redraw(); }
+    else if (key == "unova") { setMode(Unova); h.redraw(); }
     else if (key == "national") { setMode(National); h.redraw(); }
-    else if (key == "search") { searchOpen = !searchOpen; searchFocus = QString("order:%1").arg(order); h.redraw(); }
+    else if (key == "search") { searchOpen = !searchOpen; choosing = false; searchFocus = QString("order:%1").arg(order); h.redraw(); }
     else if (key == "open") openEntry(h, selectedSpecies());
     else if (key == "cry") cry(h, view == Entry ? entrySpecies : selectedSpecies());
     else if (key == "up") stepEntry(h, -1);
@@ -682,15 +773,10 @@ void MenuPokedex::tap(MenuHost& h, const QString& key)
     }
     else if (key == "reset") { resetSearch(); rebuild(); h.redraw(); }
     else if (key == "show") { searchOpen = false; h.redraw(); }
-    else if (key.startsWith("tab:")) { tab = std::clamp(key.mid(4).toInt(), 0, 3); h.redraw(); }
-    else if (key.startsWith("season:")) { season = std::clamp(key.mid(7).toInt(), 0, 3); h.redraw(); }
-    else if (key.startsWith("look:"))
-    {
-        const std::vector<LookKey> l = looksSeen();
-        const int i = key.mid(5).toInt();
-        if (i >= 0 && i < int(l.size())) lookNow = l[i];
-        h.redraw();
-    }
+    else if (key.startsWith("tab:")) { tab = std::clamp(key.mid(4).toInt(), 0, hasMega() ? 4 : 3); formsShown = -1; h.redraw(); }
+    else if (key.startsWith("season:")) { season = std::clamp(key.mid(7).toInt(), 0, 3); places.reset(); h.redraw(); }
+    else if (key.startsWith("look:")) { pickForm(key.mid(5).toInt()); h.redraw(); }
+    else if (key == "next") { stepForm(1); h.redraw(); }
     else if (key == "lookpage") { formPage++; h.redraw(); }
     else if (key.startsWith("order:")) { order = std::clamp(key.mid(6).toInt(), 0, 5); rebuild(); h.redraw(); }
     else if (key.startsWith("type:"))
@@ -704,6 +790,26 @@ void MenuPokedex::tap(MenuHost& h, const QString& key)
     }
     else if (key.startsWith("letter:")) { const int v = key.mid(7).toInt(); letter = letter == v ? -1 : v; rebuild(); h.redraw(); }
     else if (key.startsWith("shape:")) { const int v = key.mid(6).toInt(); shape = shape == v ? -1 : v; rebuild(); h.redraw(); }
+    else if (key.startsWith("color:")) { const int v = key.mid(6).toInt(); color = color == v ? -1 : v; rebuild(); h.redraw(); }
+    else if (key.startsWith("row:"))
+    {
+        searchRow = PokedexSearchView::Row(std::clamp(key.mid(4).toInt(), 0, PokedexSearchView::Rows - 1));
+        searchFocus.clear();
+        choosing = naming();   // (the keyboard's letters are the name's from here on)
+        openKeys(h);
+        h.redraw();
+    }
+    else if (key == "field") openKeys(h);
+    else if (key == "erase") type(typed.chopped(typed.isEmpty() ? 0 : 1));
+    else if (key.startsWith("key:")) type(typed + (typed.isEmpty() ? key.mid(4) : key.mid(4).toLower()));
+    else if (key.startsWith("result:"))
+    {
+        const int i = key.mid(7).toInt();
+        if (i < 0 || i >= int(rows.size())) return;
+        cursor = i;
+        follow();
+        openEntry(h, rows[i].species);
+    }
 }
 
 void MenuPokedex::padEntry(MenuHost& h, const MenuPad& p)
@@ -734,29 +840,31 @@ void MenuPokedex::padSearch(MenuHost& h, const MenuPad& p)
     if (p.b || p.x) { searchOpen = false; h.redraw(); return; }
     if (p.dx || p.dy)
     {
-        QRectF from;
         std::vector<std::pair<QString, QRectF>> chips;
-        for (const auto& [key, r] : lastHits.keys)
-            if (lastHits.searchBox.contains(r.center()))
-            {
-                chips.emplace_back(key, r);
-                if (key == searchFocus) from = r;
-            }
+        for (const auto& [key, r] : lastHits.keys) if (lastHits.searchBox.contains(r.center())) chips.emplace_back(key, r);
         if (chips.empty()) return;
-        if (from.isEmpty()) { searchFocus = chips[0].first; h.redraw(); return; }
-        qreal best = 1e18;
-        for (const auto& [key, r] : chips)
-        {
-            const qreal ax = r.center().x() - from.center().x(), ay = r.center().y() - from.center().y();
-            const qreal along = p.dx ? ax * p.dx : ay * p.dy, across = std::abs(p.dx ? ay : ax);
-            if (along < 1) continue;
-            // (a row's neighbour before another row's: across counts double; same row first)
-            const qreal cost = along + across * (p.dx ? 6 : 2);
-            if (cost < best) { best = cost; searchFocus = key; }
-        }
+        searchFocus = stepped(chips, searchFocus, p.dx, p.dy);
         h.redraw();
     }
     if (p.a) { const QString key = searchFocus; tap(h, key); }
+}
+
+QString MenuPokedex::stepped(const std::vector<std::pair<QString, QRectF>>& all, const QString& from, int dx, int dy)
+{
+    const auto at = std::find_if(all.begin(), all.end(), [&](const auto& one) { return one.first == from; });
+    if (at == all.end()) return all.empty() ? from : all[0].first;
+    qreal best = 1e18;
+    QString to = from;
+    for (const auto& [key, r] : all)
+    {
+        const qreal ax = r.center().x() - at->second.center().x(), ay = r.center().y() - at->second.center().y();
+        const qreal along = dx ? ax * dx : ay * dy, across = std::abs(dx ? ay : ax);
+        if (along < 1) continue;
+        // (a row's neighbour before another row's: across counts double; same row first)
+        const qreal cost = along + across * (dx ? 6 : 2);
+        if (cost < best) { best = cost; to = key; }
+    }
+    return to;
 }
 
 // the species' sprite for the look asked (rendered once per look, kept while it shows)
