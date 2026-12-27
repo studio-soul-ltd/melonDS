@@ -51,6 +51,7 @@ private:
     void paintNumbers(const Paint& on, const QRectF& r, const Numbers& before, const Numbers& after, qreal size) const;
 
     int item = 0, stat = 0, amount = 0, ceiling = 0;
+    bool affixesOn = true;
     std::vector<melonDS::u8> asked;   // the party's records as the offers were made from them
     std::array<Offer, 6> offers;
     Result result;

@@ -91,8 +91,16 @@ public:
 #endif
 
 private:
+    static constexpr melonDS::u32 KeyA = 1 << 0, KeyB = 1 << 1, KeySelect = 1 << 2, KeyStart = 1 << 3, KeyRight = 1 << 4,
+                                  KeyLeft = 1 << 5, KeyUp = 1 << 6, KeyDown = 1 << 7, KeyR = 1 << 8, KeyL = 1 << 9,
+                                  KeyX = 1 << 10, KeyY = 1 << 11;
+    // face buttons around their centre, like the DS: X top, A right, B bottom, Y left
+    static constexpr QPointF FaceDir[4] = {QPointF(0, -1), QPointF(1, 0), QPointF(0, 1), QPointF(-1, 0)};
+    static constexpr melonDS::u32 FaceKey[4] = {KeyX, KeyA, KeyB, KeyY};
+    // today's look (TouchControlsPaint.cpp): the buttons (paint() keeps their picture), and the stick
+    // every frame (it moves with the finger), not cached
     void draw(QPainter& p, int w, int h, melonDS::u32 held, bool faceButtons, bool fastForward, bool menuX) const;
-    void drawStick(QPainter& p, int w, int h) const;   // every frame (it moves with the finger), not cached
+    void drawStick(QPainter& p, int w, int h) const;
     QImage cache;
     int cacheW = 0, cacheH = 0;
     melonDS::u32 cacheHeld = ~0u;
