@@ -5,14 +5,19 @@
 #include "BeforeGameLook.h"
 #include "UiPage.h"
 
+namespace LoadingColours
+{
+constexpr UiInk Said = {0xFFEBEBEB, 0xFF8A8A8A};
+constexpr QRgb Blue = 0xFF6EA8FF, Pink = 0xFFFF7AA8, DotEdge = 0xFF000000;   // the ring's dots
+}
+
 namespace
 {
+using namespace LoadingColours;
 // the approved picture's numbers
 constexpr QRect Logo(480, 236, 960, 210), Words(240, 904, 1440, 64), Runner(864, 610, 192, 192), RingAt(732, 676, 456, 204);
 constexpr QRect RunnerAndRing(732, 610, 456, 270);
 constexpr int Dot = 6;                                               // the ring's and the runner's pixels
-constexpr UiInk Said = {0xFFEBEBEB, 0xFF8A8A8A};
-constexpr QRgb Blue = 0xFF6EA8FF, Pink = 0xFFFF7AA8, DotEdge = 0xFF000000;
 
 // Fourteen dots on an oval, blue on the left and pink on the right, fading one after the other. The far half
 // lies behind the runner, the near half before them

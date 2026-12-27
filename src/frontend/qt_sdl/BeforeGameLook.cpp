@@ -3,6 +3,14 @@
 #include <algorithm>
 #include <cmath>
 
+// The ground's: the ball's halves, each on the lighter and the darker row, and what lies around it
+namespace BackdropColours
+{
+struct Half { QRgb face[2], line; };
+constexpr Half Top = {{0xFF283E68, 0xFF304A7C}, 0xFF26385C}, Low = {{0xFFB25C78, 0xFFC46886}, 0xFF683046};
+constexpr QRgb Dark[2] = {0xFF282828, 0xFF101010};
+}
+
 namespace
 {
 constexpr QRect Window(34, 34, 1852, 1012), Logo(78, 54, 280, 62), Question(392, 86, 440, 30), Tips(760, 68, 1090, UiPrompts::High);
@@ -51,10 +59,7 @@ void Frame(UiPainter& ui, const QImage& logo, const QString& question)
 
 void Backdrop(UiPainter& ui, const QRect& all, bool button)
 {
-    // (each colour on the lighter and the darker row)
-    struct Half { QRgb face[2], line; };
-    constexpr Half Top = {{0xFF283E68, 0xFF304A7C}, 0xFF26385C}, Low = {{0xFFB25C78, 0xFFC46886}, 0xFF683046};
-    constexpr QRgb Dark[2] = {0xFF282828, 0xFF101010};
+    using namespace BackdropColours;
     constexpr int Dot = 4;
     constexpr double Middle = 172, Size = 1.36;                      // the ball's middle, the ground's rows; the game's ball so much larger
     const int wide = (all.width() + Dot - 1) / Dot, first = -((-all.y() + Dot - 1) / Dot), rows = (all.bottom() + Dot) / Dot;

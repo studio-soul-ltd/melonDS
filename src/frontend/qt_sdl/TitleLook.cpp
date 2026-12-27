@@ -3,14 +3,19 @@
 #include "BeforeGameLook.h"
 #include "UiPage.h"
 
+namespace TitleColours
+{
+constexpr QRgb None = 0;
+constexpr UiInk Bright = {0xFFFFFFFF, None}, Quiet = {0xFFE4E4E4, None};
+}
+
 namespace
 {
+using namespace TitleColours;
 // the approved picture's numbers
 constexpr QRect Logo(16, 184, 960, 210), Press(248, 448, 528, 90), Start(832, 434, 120, UiPrompts::High), Maker(16, 1028, 576, 44);
 constexpr QRect Remixed(800, 960, 1100, 48), Fan(800, 1008, 1100, 62);
 constexpr UiPlace LeftFoot{UiPlace::Left, UiPlace::Foot}, RightFoot{UiPlace::Right, UiPlace::Foot};
-constexpr QRgb None = 0;
-constexpr UiInk Bright = {0xFFFFFFFF, None}, Quiet = {0xFFE4E4E4, None};
 }
 
 void TitleLook::Paint(QPainter& p, const QRectF& window, const QRectF& room, const RomArt& art, const TitleView& v, const UiPrompts& start)

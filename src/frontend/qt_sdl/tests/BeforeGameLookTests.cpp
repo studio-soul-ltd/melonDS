@@ -79,6 +79,13 @@ QImage plain(QSize size, QColor colour)
     return img;
 }
 
+// Duotone's logo, `wide` as the mock-ups have it, else a plain one: a page with it isn't a page without
+QImage logo(int wide)
+{
+    const QImage img = mockup(QString("c-logo%1.png").arg(wide));
+    return img.isNull() ? plain({wide, wide * 7 / 32}, QColor(120, 90, 200)) : img;
+}
+
 // What stands behind the page here: the mock-ups' picture, else a colour to be found again
 QImage still()
 {
@@ -121,7 +128,7 @@ NewGameView setup(int preset, int start)
                {"newgame.numbers", "Battle panel numbers", on ? "The battle panel shows damage ranges, effectiveness and the field." : "The battle panel keeps its buttons and HP boxes, no numbers.", on, custom},
                {"newgame.pick_four", "Pick four", on ? "Leaders pick four of their six after seeing your team." : "Leaders battle with their whole team, no team preview.", on, custom},
                {"newgame.pocket", "Pocket Dimension", "Unfinished. You can’t change it later.", false, true, true}};
-    v.logo = mockup("c-logo140.png");
+    v.logo = logo(140);
     return v;
 }
 
@@ -146,7 +153,7 @@ const PlayerArt& players()
             const QString name = who ? "rosa" : "nate";
             const QImage whole = mockup("a2/intro-" + name + ".png"), run = mockup("a2/load-run-" + name + ".png");
             p.whole[who] = whole.isNull() ? plain({100, 236}, QColor(200, 120, 60)) : whole;
-            for (int i = 0; i < 4; i++) p.runs[who].push_back(run.isNull() ? plain({32, 32}, QColor(60 + 40 * i, 200, 60)) : run.copy(32 * i, 0, 32, 32));
+            for (int i = 0; i < 4; i++) p.runs[who].push_back(run.isNull() ? plain({32, 32}, QColor(60 + 40 * i, 200, who ? 160 : 60)) : run.copy(32 * i, 0, 32, 32));
         }
         return p;
     }();
@@ -199,7 +206,7 @@ PickerView picker(bool rosa)
     PickerView v;
     v.rosa = rosa;
     v.art = &players();
-    v.logo = mockup("c-logo140.png");
+    v.logo = logo(140);
     return v;
 }
 
@@ -226,7 +233,7 @@ SaveView saves(int picked)
     v.settings = "All on";
     v.portrait = players().whole[picked == 0];
     v.whole = true;
-    v.logo = mockup("c-logo140.png");
+    v.logo = logo(140);
     return v;
 }
 
@@ -437,7 +444,7 @@ void saveScreen()
 LoadingView loading(bool rosa, int step)
 {
     LoadingView v;
-    v.logo = mockup("c-logo480.png");
+    v.logo = logo(480);
     v.runs = players().runs[rosa];
     v.rosa = rosa;
     v.step = step;
@@ -488,7 +495,7 @@ void loadingCover()
 TitleView title(bool ours = true)
 {
     TitleView v;
-    v.logo = mockup("c-logo480.png");
+    v.logo = logo(480);
     v.ours = ours;
     v.kyurem = still();
     return v;
@@ -540,7 +547,7 @@ FirstStartView first(FirstStartView::Page page, const QString& says = QString())
     (page == FirstStartView::Page::Works ? v.step : v.error) = says;
     v.progress = 23;
     if (page == FirstStartView::Page::Asks) v.folder = "~/Documents/Duotone";
-    v.logo = mockup("c-logo360.png");
+    v.logo = logo(360);
     return v;
 }
 
@@ -667,7 +674,7 @@ OpeningShown flight(Opening::CardKind kind, const char* line, const char* small 
 {
     OpeningShown v;
     v.cards = {{kind, 1, line, QString::fromUtf8(small)}};
-    v.logo = mockup("c-logo480.png");
+    v.logo = logo(480);
     v.skip = phone;
     return v;
 }

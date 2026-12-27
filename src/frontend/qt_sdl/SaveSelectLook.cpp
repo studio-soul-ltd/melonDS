@@ -20,7 +20,7 @@ constexpr QRect Tips(620, 66, 624, UiPrompts::High), Picture(754, 154, 376, 382)
 constexpr QRect PartyHeading(754, 544, 1096, 24), Nothing(754, 656, 1096, 240), NoParty(754, 716, 1096, 30);
 constexpr QRect PlayAt(754, 922, 784, 76), DeleteAt(1554, 922, 296, 76), KeepAt(754, 922, 540, 76), YesAt(1310, 922, 540, 76);
 constexpr QRect Speaker(1276, 64, 32, 14), Bar(1324, 58, 254, 26), Level(1592, 56, 128, 30), HideAt(1730, 44, 120, 52);
-constexpr QRect MuteAt(1266, 48, 50, 46);
+constexpr QRect MuteAt(1232, 48, 88, 46);             // (wider than the speaker: a finger's width, and clear of the bar)
 constexpr int Body = 45, Note = 30, Steps = 16;
 
 QRect SlotAt(int i) { return QRect(78, 154 + 126 * i, 652, 116); }
@@ -117,7 +117,7 @@ void DrawFacts(UiPainter& ui, const SaveView& v)
     ui.fill(QRect(at.x() + 8, at.y() + 86, Facts.width() - 16, 124), band);
     for (int k = 0; k < 4; k++) ui.fill(QRect(at.x() + 24, at.y() + 232 + 34 * k, Facts.width() - 48, 6), SaveColours::FactRow);
 
-    const QRect number(at.x() + 28, at.y() + 38, 160, Body), place(at.x() + 372, at.y() + 48, 304, Note);
+    const QRect number(at.x() + 28, at.y() + 38, 160, Body), place(at.x() + 352, at.y() + 48, 324, Note);   // (the longest place, Pokémon World Tournament, also in our own font)
     ui.text(number, QString("SAVE %1").arg(v.picked + 1), UiInks::Violet);
     const int wide = ui.text(place, slot.place, UiInks::White, UiType::Note, UiPainter::Right);
     const int name = at.x() + 200;

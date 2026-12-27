@@ -669,7 +669,7 @@ void gallery(const RomArt& art)
 void ownColours()
 {
     const QDir source(DUO_SOURCE_DIR);
-    const QRegularExpression look("#include \"Ui(Painter|Page|Colours)\\.h\""), colour("\\b0x[0-9A-Fa-f]{8}\\b"), block("^namespace \\w*Colours\\b");
+    const QRegularExpression look("#include \"(Ui(Painter|Page|Colours|Keys|NamePage)|BeforeGameLook)\\.h\""), colour("\\b0x[0-9A-Fa-f]{8}\\b"), block("^namespace \\w*Colours\\b");
     int files = 0;
     for (const QString& name : source.entryList({"*.cpp", "*.h"}, QDir::Files))
     {

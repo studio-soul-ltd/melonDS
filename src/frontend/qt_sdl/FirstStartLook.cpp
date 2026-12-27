@@ -5,8 +5,21 @@
 
 #include "BeforeGameLook.h"
 
+namespace FirstStartColours
+{
+constexpr UiInk Said = {0xFFEBEBEB, 0xFF8A8A8A}, Title = {0xFF40A0FF, 0xFF24588C}, Wrong = {0xFFFBD338, 0xFF7A6018}, Failed = {0xFFFF7A6A, 0xFF8A3830};
+constexpr QRgb BoxLine = 0xFF696969;
+// a row's, picked and not
+struct Row { QRgb edge, line, shade, inner, corner, face; };
+constexpr Row On = {0xFF088279, 0xFF48FFD0, 0xC8344258, 0xC85A687E, 0xE676868E, 0xC8455469},
+              Off = {0xFF696969, 0xFFEFEFEF, 0xC8101010, 0xC8343434, 0xE6525252, 0xC8171717};
+// the bar's: its first step and its last
+constexpr QRgb Frame = 0xFFEFEFEF, Edge = 0xFF696969, Empty = 0xFF101010, First = 0xFF5696F8, Last = 0xFFF86896;
+}
+
 namespace
 {
+using namespace FirstStartColours;
 // the approved pictures' numbers
 constexpr int Dot = 4;
 constexpr QRect Logo(600, 28, 720, 158), LogoLow(600, 132, 720, 158);          // LogoLow: with the smaller box
@@ -15,7 +28,6 @@ constexpr QRect Choose(240, 764, 1440, 92), Look(240, 860, 1440, 92), Try(240, 7
 constexpr QRect Tips(760, 986, 916, UiPrompts::High), TryTips(760, 866, 916, UiPrompts::High);
 constexpr QRect Bar(288, 608, 1344, 64);
 constexpr int Words = 292, WordsWide = 1336, LineHigh = 60;
-constexpr UiInk Said = {0xFFEBEBEB, 0xFF8A8A8A}, Title = {0xFF40A0FF, 0xFF24588C}, Wrong = {0xFFFBD338, 0xFF7A6018}, Failed = {0xFFFF7A6A, 0xFF8A3830};
 
 // `r` in the game's pixels, each in the colour that `colour(x, y)` says; 0: none
 void Pixels(UiPainter& ui, const QRect& r, const std::function<QRgb(int, int)>& colour)
@@ -35,12 +47,11 @@ void DrawBox(UiPainter& ui, const QRect& r, int from, int to)
 {
     constexpr int Corner[] = {5, 3, 2, 1, 1, 0};
     constexpr int Corners = 5, Soft = 6;                             // rows a corner takes; rows from the one grey to the other
-    constexpr QRgb Line = 0xFF696969;
     const int wide = r.width() / Dot, high = r.height() / Dot;
     Pixels(ui, r, [&](int x, int y) -> QRgb {
         const int side = std::min(x, wide - 1 - x), end = std::min(y, high - 1 - y), row = std::min(end, Corners);
         if (side < Corner[row]) return 0;
-        if (side == Corner[row] || end == 0 || (end < Corners && side < Corner[row - 1])) return Line;
+        if (side == Corner[row] || end == 0 || (end < Corners && side < Corner[row - 1])) return BoxLine;
         const int in = std::clamp(std::min(y - from, to - y) + 3, 0, Soft);   // (the change begins three rows before it)
         const int grey = 26 + 30 * (Soft - in) / Soft;
         return qRgba(grey, grey, grey, 218);
@@ -50,10 +61,7 @@ void DrawBox(UiPainter& ui, const QRect& r, int from, int to)
 // After the main menu's rows: a line between two darker ones, a light corner at the top left and the bottom right
 void DrawRow(UiPainter& ui, const QRect& r, const QString& words, bool picked)
 {
-    struct Tones { QRgb edge, line, shade, inner, corner, face; };
-    constexpr Tones On = {0xFF088279, 0xFF48FFD0, 0xC8344258, 0xC85A687E, 0xE676868E, 0xC8455469},
-                    Off = {0xFF696969, 0xFFEFEFEF, 0xC8101010, 0xC8343434, 0xE6525252, 0xC8171717};
-    const Tones& t = picked ? On : Off;
+    const Row& t = picked ? On : Off;
     const int wide = r.width() / Dot, high = r.height() / Dot;
     Pixels(ui, r, [&](int x, int y) {
         const int side = std::min(x, wide - 1 - x), end = std::min(y, high - 1 - y);
@@ -110,7 +118,6 @@ int StepsDone(int progress) { return std::clamp(progress, 0, 100) * Steps / 100;
 
 void DrawBar(UiPainter& ui, int done)
 {
-    constexpr QRgb Frame = 0xFFEFEFEF, Edge = 0xFF696969, Empty = 0xFF101010, First = 0xFF5696F8, Last = 0xFFF86896;
     ui.fill(Bar, Edge);
     ui.fill(Bar.adjusted(4, 4, -4, -4), Frame);
     ui.fill(Bar.adjusted(12, 12, -12, -12), Empty);

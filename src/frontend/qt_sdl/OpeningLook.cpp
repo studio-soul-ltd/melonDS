@@ -4,8 +4,15 @@
 
 #include "BeforeGameLook.h"
 
+namespace OpeningColours
+{
+constexpr UiInk Bright = {0xFFFFFFFF, 0};
+constexpr QRgb Veil = qRgba(10, 12, 20, 97), Edge = 0xFF101018;
+}
+
 namespace
 {
+using namespace OpeningColours;
 // the approved pictures' numbers
 constexpr QRect Presents(0, 494, 1920, 90), Based(0, 464, 1920, 90), Small(0, 572, 1920, 44), Logo(480, 60, 960, 210);
 constexpr QRect Box(12, 776, 1896, 292), Said(64, 820, 1792, 90), Tips(40, 706, 1100, UiPrompts::High);
@@ -13,8 +20,6 @@ constexpr QRect SkipTip(780, 1006, 1100, UiPrompts::High), SkipAt(1576, 964, 296
 constexpr QPoint AnswersEnd(1892, 772);
 constexpr QSize Answer(432, 96), Tag(168, 64);
 constexpr UiPlace Corner{UiPlace::Right, UiPlace::Foot};
-constexpr UiInk Bright = {0xFFFFFFFF, 0};
-constexpr QRgb Veil = qRgba(10, 12, 20, 97), Edge = 0xFF101018;
 // where the name stands under a figure, of its picture's height: its feet, and the ring's front below them
 constexpr qreal FeetDown = 0.90, RingFront = 0.155;
 
