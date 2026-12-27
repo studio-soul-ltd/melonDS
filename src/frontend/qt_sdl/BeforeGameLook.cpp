@@ -34,7 +34,8 @@ void Around(QPainter& p, const UiPage& page, const Behind& behind)
     const QRectF room = page.toWindow(page.all());
     if (room.contains(behind.window)) return;
     p.save();
-    p.setClipRegion(QRegion(behind.window.toAlignedRect()) - QRegion(room.toAlignedRect()), Qt::IntersectClip);
+    // (up to a window unit in under the page, which covers it: a unit is more than one pixel on a phone, and none may stay bare at its edge)
+    p.setClipRegion(QRegion(behind.window.toAlignedRect()) - QRegion(room.adjusted(1, 1, -1, -1).toAlignedRect()), Qt::IntersectClip);
     p.fillRect(behind.window, QColor::fromRgba(UiColours::Black));
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     if (!behind.still.isNull()) p.drawImage(behind.window, behind.still, behind.at(behind.window));
