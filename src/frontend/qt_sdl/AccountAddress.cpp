@@ -53,5 +53,6 @@ std::optional<AccountAddress> AccountAddress::Find(const QString& dataDir)
 
 bool AccountAddress::ownPage(const QUrl& url) const
 {
-    return url.isValid() && url.userInfo().isEmpty() && url.scheme() == service.scheme() && url.host() == service.host() && url.port() == service.port();
+    const auto port = [](const QUrl& u) { return u.port(u.scheme() == "https" ? 443 : 80); };   // (":443" said or not)
+    return url.isValid() && url.userInfo().isEmpty() && url.scheme() == service.scheme() && url.host() == service.host() && port(url) == port(service);
 }

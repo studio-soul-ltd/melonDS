@@ -4,30 +4,107 @@
 #include "AccountService.h"
 
 #include <cstdio>
+#include <optional>
+#include <utility>
 
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QTimer>
 
 namespace
 {
 constexpr qint64 MostBytes = 256 * 1024;   // no answer of the service's is near this long
 
-// Is it the service that answers? Every answer of its own is JSON (but for a 204), a no says why. Another's, of a hotel's
-// sign-in page or a proxy, says nothing about the session
-AccountService::Kind KindOf(int status, const QJsonObject& body)
+constexpr const char* SwitchNames[AccountService::Switches] = {"sync_team", "telemetry", "report_name", "may_message"};
+
+// 64 hex letters, a session's or a sign-in's; {} for anything else
+QByteArray Token(const QJsonValue& v)
+{
+    static const QRegularExpression form("\\A[0-9a-f]{64}\\z");
+    const QString s = v.toString();
+    return form.match(s).hasMatch() ? s.toLatin1() : QByteArray();
+}
+
+bool FourLetters(const QString& s)
+{
+    static const QRegularExpression form("\\A[A-Z]{4}\\z");
+    return form.match(s).hasMatch();
+}
+
+// ---- each request's yes: what it says, or nothing when it isn't one. More fields than these are no fault -----------
+
+std::optional<AccountService::Me> MeOf(int status, const QJsonObject& body)
+{
+    if (status != 200 || !body["name"].isString()) return {};
+    AccountService::Me me;
+    me.name = body["name"].toString();
+    const QJsonObject switches = body["switches"].toObject();
+    for (int i = 0; i < AccountService::Switches; i++)
+    {
+        const QJsonValue on = switches[SwitchNames[i]];
+        if (!on.isBool()) return {};
+        me.on[i] = on.toBool();
+    }
+    return me;
+}
+
+std::optional<AccountService::Signin> SigninOf(int status, const QJsonObject& body)
+{
+    const AccountService::Signin s{Token(body["secret"]), body["code"].toString(), QUrl(body["url"].toString(), QUrl::StrictMode), body["expires_in"].toInt()};
+    if (status != 201 || s.secret.isEmpty() || !FourLetters(s.code) || !s.page.isValid()) return {};
+    return s;
+}
+
+std::optional<AccountService::Polled> PolledOf(int status, const QJsonObject& body)
+{
+    if (status == 202) return AccountService::Polled{};
+    const QByteArray session = Token(body["session"]);
+    const auto me = MeOf(status, body);
+    if (session.isEmpty() || !me) return {};
+    return AccountService::Polled{session, *me};
+}
+
+std::optional<AccountService::Deleted> DeletedOf(int status, const QJsonObject&)
+{
+    if (status != 204) return {};
+    return AccountService::Deleted{};
+}
+
+// A no of the service's is JSON and says why. Another's, of a hotel's sign-in page or a proxy, says nothing about the session
+AccountService::Kind NoOf(int status, const QJsonObject& body)
 {
     using Kind = AccountService::Kind;
-    if (status == 204) return Kind::Ok;
-    if (body.isEmpty() || status < 200 || (status >= 300 && status < 400) || status == 429 || status >= 500) return Kind::Later;
-    if (status < 300) return Kind::Ok;
+    if (status < 400 || status == 429 || status >= 500 || !body["error"].isString()) return Kind::Later;
     if (status == 401) return body["error"].toString() == "signed out" ? Kind::SignedOut : Kind::Later;
-    return body["error"].isString() ? Kind::Refused : Kind::Later;
+    return Kind::Refused;
+}
+
+template <class Yes>
+auto Reader(const char* what, std::optional<Yes> (*yesOf)(int, const QJsonObject&), AccountService::Done<Yes> done)
+{
+    return [what, yesOf, done = std::move(done)](int status, const QJsonObject& body) {
+        AccountService::Answer<Yes> a;
+        if (const auto yes = yesOf(status, body))
+        {
+            a.kind = AccountService::Kind::Ok;
+            a.yes = *yes;
+        }
+        else
+        {
+            a.kind = NoOf(status, body);
+            a.error = body["error"].toString();
+            fprintf(stderr, "Duotone account: %s: %d\n", what, status);
+        }
+        done(a);
+    };
 }
 }
 
 AccountService::AccountService(const QUrl& service, int limitMs, QObject* parent) : QObject(parent), service(service), limitMs(limitMs), asked(new QObject(this)) {}
+
+AccountService::~AccountService() { delete asked; }   // (the replies before `net`, which they belong to)
 
 void AccountService::drop()
 {
@@ -35,13 +112,13 @@ void AccountService::drop()
     asked = new QObject(this);
 }
 
-void AccountService::startSignin(Done done) { ask("signin", "POST", "/v1/signin", {}, {}, std::move(done)); }
-void AccountService::pollSignin(const QByteArray& secret, Done done) { ask("poll", "POST", "/v1/signin/poll", {}, {{"secret", QString::fromLatin1(secret)}}, std::move(done)); }
-void AccountService::me(const QByteArray& session, Done done) { ask("me", "GET", "/v1/me", session, {}, std::move(done)); }
-void AccountService::change(const QByteArray& session, const QJsonObject& switches, Done done) { ask("change", "PATCH", "/v1/me", session, switches, std::move(done)); }
-void AccountService::disconnectAccount(const QByteArray& session, Done done) { ask("disconnect", "DELETE", "/v1/me", session, {}, std::move(done)); }
+void AccountService::startSignin(Done<Signin> done) { ask("POST", "/v1/signin", {}, {}, Reader("signin", SigninOf, std::move(done))); }
+void AccountService::pollSignin(const QByteArray& secret, Done<Polled> done) { ask("POST", "/v1/signin/poll", {}, {{"secret", QString::fromLatin1(secret)}}, Reader("poll", PolledOf, std::move(done))); }
+void AccountService::me(const QByteArray& session, Done<Me> done) { ask("GET", "/v1/me", session, {}, Reader("me", MeOf, std::move(done))); }
+void AccountService::change(const QByteArray& session, Switch s, bool on, Done<Me> done) { ask("PATCH", "/v1/me", session, {{SwitchNames[s], on}}, Reader("change", MeOf, std::move(done))); }
+void AccountService::disconnectAccount(const QByteArray& session, Done<Deleted> done) { ask("DELETE", "/v1/me", session, {}, Reader("disconnect", DeletedOf, std::move(done))); }
 
-void AccountService::ask(const char* what, const QByteArray& method, const QString& path, const QByteArray& session, const QJsonObject& body, Done done)
+void AccountService::ask(const QByteArray& method, const QString& path, const QByteArray& session, const QJsonObject& body, Heard heard)
 {
     QUrl url = service;
     url.setPath(path);
@@ -61,17 +138,17 @@ void AccountService::ask(const char* what, const QByteArray& method, const QStri
     }
     QNetworkReply* reply = net.sendCustomRequest(request, method, bytes);
     reply->setParent(asked);
-    connect(reply, &QNetworkReply::finished, this, [reply, what, done = std::move(done)] {
-        reply->setParent(nullptr);   // (`done` may drop() everything: not this one, which is still speaking)
+    connect(reply, &QNetworkReply::finished, this, [reply, heard = std::move(heard)] {
+        reply->setParent(nullptr);   // (`heard` may drop() everything: not this one, which is still speaking)
         reply->deleteLater();
-        Answer a;
-        a.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        // (given up below: whatever came of it is no answer)
+        if (reply->error() == QNetworkReply::OperationCanceledError) { heard(0, {}); return; }
         // (a line that broke in the middle of an answer has a status too: then what there is of it isn't JSON)
-        a.body = QJsonDocument::fromJson(reply->read(MostBytes)).object();
-        a.kind = KindOf(a.status, a.body);
-        if (a.kind != Kind::Ok) fprintf(stderr, "Duotone account: %s: %d\n", what, a.status);
-        done(a);
+        heard(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), QJsonDocument::fromJson(reply->readAll()).object());
     });
-    // (its whole time, however slowly the bytes still come: abort() answers with no status)
+    // Too long: given up at once. (The buffer holds up a sender that is faster than this thread)
+    reply->setReadBufferSize(2 * MostBytes);
+    connect(reply, &QNetworkReply::readyRead, reply, [reply] { if (reply->bytesAvailable() > MostBytes) reply->abort(); });
+    // Its whole time, however slowly the bytes still come
     QTimer::singleShot(limitMs, reply, [reply] { reply->abort(); });
 }

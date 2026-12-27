@@ -10,20 +10,11 @@
 
 namespace
 {
-constexpr const char* SwitchNames[Account::Switches] = {"sync_team", "telemetry", "report_name", "may_message"};   // the service's
-// A sign-in finished at the last moment can still be fetched for so long (docs/ACCOUNT_SYNC.md "Signing in")
-constexpr qint64 FetchMs = 120 * 1000;
-
-bool Token(const QString& s)
+// Is what the store gave a session?
+bool Session(const QByteArray& s)
 {
     static const QRegularExpression form("\\A[0-9a-f]{64}\\z");
-    return form.match(s).hasMatch();
-}
-
-bool FourLetters(const QString& s)
-{
-    static const QRegularExpression form("\\A[A-Z]{4}\\z");
-    return form.match(s).hasMatch();
+    return form.match(QString::fromLatin1(s)).hasMatch();
 }
 
 // A name for one line of a page: no line breaks or other signs without a shape, and an end to it
@@ -37,7 +28,7 @@ QString OneLine(QString s)
 
 Account::Account(Parts parts, QObject* parent)
     : QObject(parent), address(std::move(parts.address)), marks(std::move(parts.marks)), browse(std::move(parts.browse)), vault(std::move(parts.keys)),
-      service(address.service, parts.limitMs)
+      service(address.service, parts.limitMs), fetchMs(parts.fetchMs), limitMs(parts.limitMs)
 {
     pollTimer.setSingleShot(true);
     pollTimer.setInterval(parts.pollMs);
@@ -89,12 +80,11 @@ void Account::forget(Ended why)
     show(v);
 }
 
-void Account::connected(const QJsonObject& account, View next)
+void Account::connected(const AccountService::Me& me, View next)
 {
     next.phase = Phase::Connected;
-    next.name = OneLine(account["name"].toString());
-    const QJsonObject switches = account["switches"].toObject();
-    for (int i = 0; i < Switches; i++) next.on[i] = switches[SwitchNames[i]].toBool();
+    next.name = OneLine(me.name);
+    next.on = me.on;
     next.kept = kept;
     show(next);
 }
@@ -107,21 +97,35 @@ void Account::visit()
         const Phase p = now.phase;
         if (p == Phase::Busy || p == Phase::Waiting || now.changing) return;
         busy(Doing::Visiting);
-        if (!session.isEmpty()) { askMe(); return; }
-        vault.read(this, [this](const AccountKeys::Stored& stored) {
-            unreadable = stored.unreadable;
-            if (!Token(QString::fromLatin1(stored.session))) { show(View()); return; }
-            session = stored.session;
-            kept = true;
-            askMe();
-        });
+        if (session.isEmpty()) readStore();
+        else askMe();
+    });
+}
+
+void Account::readStore()
+{
+    const int mine = ++reads;
+    vault.read(this, [this, mine](const AccountKeys::Stored& stored) {
+        if (reads != mine) return;
+        reads++;
+        unreadable = stored.unreadable;
+        if (!Session(stored.session)) { show(View()); return; }
+        session = stored.session;
+        kept = true;
+        askMe();
+    });
+    // (a store may wait for the player, or for ever: the page doesn't)
+    QTimer::singleShot(limitMs, this, [this, mine] {
+        if (reads != mine) return;
+        reads++;
+        failed();
     });
 }
 
 void Account::askMe()
 {
-    service.me(session, [this](const AccountService::Answer& a) {
-        if (a.kind == AccountService::Kind::Ok) connected(a.body, View());
+    service.me(session, [this](const AccountService::Answer<AccountService::Me>& a) {
+        if (a.kind == AccountService::Kind::Ok) connected(a.yes, View());
         else if (a.kind == AccountService::Kind::SignedOut) forget(Ended::SignedOut);
         else failed();
     });
@@ -134,22 +138,20 @@ void Account::connectAccount()
     here([this] {
         if (!session.isEmpty() || (now.phase != Phase::NotConnected && now.phase != Phase::Failed)) return;
         busy(Doing::SigningIn);
-        service.startSignin([this](const AccountService::Answer& a) { signinStarted(a); });
+        service.startSignin([this](const auto& a) { signinStarted(a); });
     });
 }
 
-void Account::signinStarted(const AccountService::Answer& a)
+void Account::signinStarted(const AccountService::Answer<AccountService::Signin>& a)
 {
-    const QString token = a.body["secret"].toString(), code = a.body["code"].toString();
-    const QUrl page(a.body["url"].toString(), QUrl::StrictMode);
-    if (a.kind != AccountService::Kind::Ok || !Token(token) || !FourLetters(code) || !address.ownPage(page)) { failed(); return; }
-    secret = token.toLatin1();
-    signinPage = page;
-    signinMs = std::clamp(a.body["expires_in"].toInt(), 0, 3600) * qint64(1000) + FetchMs;
+    if (a.kind != AccountService::Kind::Ok || !address.ownPage(a.yes.page)) { failed(); return; }
+    secret = a.yes.secret;
+    signinPage = a.yes.page;
+    signinMs = std::clamp(a.yes.seconds, 0, 3600) * qint64(1000) + fetchMs;
     signinFor.start();
     View v;
     v.phase = Phase::Waiting;
-    v.code = code;
+    v.code = a.yes.code;
     show(v);
     browse(signinPage);
     pollTimer.start();
@@ -173,13 +175,13 @@ void Account::cancel()
 
 void Account::poll()
 {
-    service.pollSignin(secret, [this](const AccountService::Answer& a) { polled(a); });
+    service.pollSignin(secret, [this](const auto& a) { polled(a); });
 }
 
-void Account::polled(const AccountService::Answer& a)
+void Account::polled(const AccountService::Answer<AccountService::Polled>& a)
 {
     using Kind = AccountService::Kind;
-    const bool waits = a.kind == Kind::Ok && a.status == 202;
+    const bool waits = a.kind == Kind::Ok && a.yes.session.isEmpty();
     if (waits || a.kind == Kind::Later)   // (no answer: a train's tunnel, or a phone whose browser is in front)
     {
         if (signinFor.elapsed() < signinMs) pollTimer.start();
@@ -190,14 +192,12 @@ void Account::polled(const AccountService::Answer& a)
     if (a.kind != Kind::Ok)
     {
         View v;
-        v.ended = a.body["error"].toString() == "refused" ? Ended::Cancelled : Ended::RanOut;
+        v.ended = a.error == "refused" ? Ended::Cancelled : Ended::RanOut;
         show(v);
         return;
     }
-    const QString token = a.body["session"].toString();
-    if (!Token(token)) { failed(); return; }
     // (given once: if the app ends before the store has it, the player connects again)
-    session = token.toLatin1();
+    session = a.yes.session;
     kept = true;
     unreadable = false;
     vault.save(session, this, [this, saved = session](bool ok) {
@@ -208,7 +208,7 @@ void Account::polled(const AccountService::Answer& a)
         v.kept = ok;
         show(v);
     });
-    connected(a.body, View());
+    connected(a.yes.me, View());
 }
 
 // ---- connected ------------------------------------------------------------------------------------
@@ -221,15 +221,22 @@ void Account::change(Switch s, bool on)
         v.changing = true;
         v.changeFailed = false;
         show(v);
-        service.change(session, {{SwitchNames[s], on}}, [this](const AccountService::Answer& a) {
-            if (a.kind == AccountService::Kind::Ok) { connected(a.body, View()); return; }
-            if (a.kind == AccountService::Kind::SignedOut) { forget(Ended::SignedOut); return; }
-            View v = now;   // (as it was: only the service's yes moves a switch)
-            v.changing = false;
-            v.changeFailed = true;
-            show(v);
+        service.change(session, s, on, [this, s, on](const AccountService::Answer<AccountService::Me>& a) {
+            // (no answer: the service may have changed it all the same, so it is asked how things are)
+            if (a.kind == AccountService::Kind::Later) service.me(session, [this, s, on](const auto& asked) { switched(s, on, asked); });
+            else switched(s, on, a);
         });
     });
+}
+
+void Account::switched(Switch s, bool on, const AccountService::Answer<AccountService::Me>& a)
+{
+    if (a.kind == AccountService::Kind::SignedOut) { forget(Ended::SignedOut); return; }
+    View v = now;   // (as it was: only the service's word moves a switch)
+    v.changing = false;
+    v.changeFailed = a.kind != AccountService::Kind::Ok || a.yes.on[s] != on;
+    if (a.kind == AccountService::Kind::Ok) connected(a.yes, v);
+    else show(v);
 }
 
 void Account::disconnectAccount()
@@ -240,7 +247,7 @@ void Account::disconnectAccount()
 void Account::leave()
 {
     busy(Doing::Leaving);
-    service.disconnectAccount(session, [this](const AccountService::Answer& a) {
+    service.disconnectAccount(session, [this](const AccountService::Answer<AccountService::Deleted>& a) {
         if (a.kind == AccountService::Kind::Ok) forget(Ended::Deleted);
         else if (a.kind == AccountService::Kind::SignedOut) forget(Ended::SignedOut);
         else failed();
