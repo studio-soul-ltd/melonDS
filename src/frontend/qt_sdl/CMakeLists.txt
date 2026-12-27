@@ -260,6 +260,8 @@ set(SOURCES_QT_SDL
     NetplayDialog.cpp
     MenuCreditsLook.cpp
     MenuCreditsPage.cpp
+    DebugCardLook.cpp
+    RoundMenuLook.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
@@ -710,6 +712,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-creditslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-creditslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... and the battle's round menu (tests/RoundMenuLookTests.cpp; the same make target)
+    add_executable(duotone-roundlook-tests EXCLUDE_FROM_ALL tests/RoundMenuLookTests.cpp RoundMenuLook.cpp DebugCardLook.cpp UiPage.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-roundlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-roundlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),
