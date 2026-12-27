@@ -211,7 +211,12 @@ std::optional<MonUse::Command> CurrencyPick::use(int slot, const QString& who, Q
 // (read back from the game, not what was rolled)
 void CurrencyPick::used(int slot) { result.after = mon(slot); }
 
-QJsonObject CurrencyPick::monJson(int slot) const { return {{"affixed", mon(slot).json()}, {"says", says(slot)}}; }
+QJsonObject CurrencyPick::monJson(int slot) const
+{
+    QJsonObject o{{"affixed", mon(slot).json()}, {"says", says(slot)}};
+    if (slot == target.slot) o["whole"] = target.whole;
+    return o;
+}
 
 QJsonObject CurrencyPick::resultJson() const
 {
@@ -259,11 +264,14 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     const int down = std::clamp(int(mon.affixes.size()), 1, 4);
     const qreal top = r.top() + c.u(44) + wordsH, row = std::min(c.u(20), (r.bottom() - top - c.u(6)) / down);
     Font(p, c, 10);
+    target = {slot, top <= r.bottom() && (mon.affixes.empty() || row >= QFontMetricsF(p.font()).tightBoundingRect("Tg").height())};
     for (int i = 0; i < int(mon.affixes.size()) && i < 8; i++)
     {
         const AffixLines::Shown& affix = mon.affixes[i].shown(affixKey.held);
         const QRectF cell(r.left() + pad + (i / 4) * (w / 2), top + (i % 4) * row, w / 2 - c.u(6), row);
-        Text(p, cell, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(affix.name, Qt::ElideRight, int(cell.width())), t.textDim);
+        const QString name = p.fontMetrics().elidedText(affix.name, Qt::ElideRight, int(cell.width()));
+        target.whole = target.whole && name == affix.name;
+        Text(p, cell, Qt::AlignLeft | Qt::AlignVCenter, name, t.textDim);
     }
 }
 
