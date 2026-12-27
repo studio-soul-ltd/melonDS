@@ -490,6 +490,14 @@ void UiPainter::scrollBar(const QRect& r, int first, int seen, int all, const Ui
     fill(QRect(handle.topLeft(), QSize(std::max(1, in.width() / dot / 4) * dot, handle.height())), tone.light);
 }
 
+void UiPainter::moreArrow(QPoint at, bool down, bool more)
+{
+    p.save();
+    if (!more) p.setOpacity(p.opacity() * UiColours::MoreOff);
+    part(at, dot, down ? "more.down" : "more.up", UiColours::More());
+    p.restore();
+}
+
 void UiPainter::bar(const QRect& r, int now, int most, const UiColours::Bar& tone)
 {
     fill(r, tone.frame);

@@ -27,6 +27,7 @@
 #include <QElapsedTimer>
 #include "MenuScroll.h"
 #include "MenuPictures.h"
+#include "MovingParts.h"
 #include "IronDebug.h"
 #include <QConicalGradient>
 #include <cmath>
@@ -186,38 +187,13 @@ SelectionLook& Selection()
     return look;
 }
 
-namespace
-{
-// SelectionRecordBegin / End: the picture being recorded (null = not recording) and what was drawn
-struct SelectionRecord { const QPaintDevice* target = nullptr; QRect rect; bool unknown = false; };
-thread_local SelectionRecord Record;
-}
-
-void SelectionRecordBegin(const QPaintDevice* target) { Record = SelectionRecord{target, QRect(), false}; }
-
-QRect SelectionRecordEnd()
-{
-    const QRect r = Record.unknown ? QRect() : Record.rect;
-    Record = SelectionRecord();
-    return r;
-}
-
 void DrawSelection(QPainter& p, const QPainterPath& path, qreal rim, const Theme& t, bool glow)
 {
     const SelectionLook& look = Selection();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    Selection().drawnAt = now;
-    if (Record.target)
-    {
-        if (p.device() != Record.target) Record.unknown = true;   // (a layer put on later: its place isn't known here)
-        else
-        {
-            // only the rim turns (the glow under it never changes): its stroke is half outside the
-            // path; + 2 px for antialiasing
-            const qreal m = rim / 2;
-            Record.rect |= p.worldTransform().mapRect(path.boundingRect().adjusted(-m, -m, m, m)).toAlignedRect().adjusted(-2, -2, 2, 2);
-        }
-    }
+    // only the rim turns (the glow under it never changes): its stroke is half outside the path
+    const qreal m = rim / 2;
+    if (look.animated) MovingParts::Note(p, path.boundingRect().adjusted(-m, -m, m, m));
     // the player's colours (deep = their dark tone), or the game's steel blue (Classic)
     const QColor you = look.classic ? t.selectionRim : t.you;
     const QColor light = look.classic ? t.selectionPale : t.youLight;
@@ -1419,6 +1395,8 @@ bool MenuScreens::stick(float x, float y)
     return shown() && !pending.on && screen->stick(*this, x, y);
 }
 
+bool MenuScreens::scrollStick(float y) { return shown() && !pending.on && screen->scrollStick(*this, y); }
+
 void MenuScreens::forgetGame()
 {
     for (auto& [id, s] : screens) s->forgetGame();
@@ -1621,6 +1599,7 @@ QString MenuScreens::act(const QJsonObject& args)
     if (a == "townmap_screen" && !shown()) { TownMap::SetWanted(args["on"].toBool(true)); return {}; }   // our Town Map on / off (with nothing up: the Y button's test)
     if (a == "pan") { panOn = args["on"].toBool(true); return {}; }   // the camera pan on / off (tests)
     if (a == "cgear") return openCGear() ? QString() : QString("the C-Gear's page can't open now");
+    if (a == "scroll_page") return openLocal(99) ? QString() : QString("the page can't open now");   // (ScrollTestPage.cpp)
     if (!shown()) return "no menu screen of ours is up";
     if (pending.on) return "an answer is on its way";
     if (a == "close") { close(); return {}; }
