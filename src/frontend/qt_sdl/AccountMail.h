@@ -38,7 +38,7 @@ struct AccountMail
     };
     std::vector<Gift> gifts;
     std::vector<Message> messages;
-    static QString Day(qint64 unix);      // "31 January", where the player is
+    static QString Day(qint64 seconds);   // "31 January", where the player is
     int count() const { return int(gifts.size() + messages.size()); }
 
     // {"gifts": [...], "messages": [...]} as the service writes them. A gift's "can": "update" or "room" (not the service's:
