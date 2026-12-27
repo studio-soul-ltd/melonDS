@@ -1987,13 +1987,13 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_state")   // tests: {full_screen, size, display, menu_bar, paused, affix_key}, as the window has it now; size: the whole window's; menu_bar: how tall ours is; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
+        else if (cmd == "window_state")   // tests: {full_screen, size, place, display, menu_bar, paused, affix_key}, as the window has it now; size: the whole window's; place: its corner's, with its frame (Wayland tells none); menu_bar: how tall ours is; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
                 EmuThread* emu = inst->getEmuThread();
                 MainWindow* win = inst->getMainWindow();
                 const QSize display = win->screen()->size();
-                req->reply.set_value(answer({{"full_screen", win->isFullScreen()}, {"size", QJsonArray{win->width(), win->height()}}, {"display", QJsonArray{display.width(), display.height()}},
+                req->reply.set_value(answer({{"full_screen", win->isFullScreen()}, {"size", QJsonArray{win->width(), win->height()}}, {"place", QJsonArray{win->x(), win->y()}}, {"display", QJsonArray{display.width(), display.height()}},
                                              {"menu_bar", win->hasMenu ? win->menuBar()->height() : 0}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}, {"affix_key", inst->appShell.affixKeyDown()}}));
             }, Qt::QueuedConnection);
         }
