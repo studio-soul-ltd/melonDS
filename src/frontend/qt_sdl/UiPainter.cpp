@@ -109,6 +109,17 @@ void UiPainter::fill(const QRect& r, const UiGround& ground)
         for (; at < (l.across ? r.y() + r.height() : r.x() + r.width()); at += every)
             fill((l.across ? QRect(r.x(), at, r.width(), dot) : QRect(at, r.y(), dot, r.height())) & r, l.colour);
     }
+    if (!ground.strips.top) return;
+    // (inside a window's frame, three pixels wide)
+    constexpr int Dot = 4;
+    const QRect in = r.adjusted(3 * dot, 3 * dot, -3 * dot, -3 * dot);
+    const QSize own = art.part(ground.strips.top).size(), size((in.width() + Dot - 1) / Dot, own.height());
+    if (size.width() < own.width() || in.height() < 2 * own.height() * Dot) return;
+    p.save();
+    p.setClipRect(in, Qt::IntersectClip);
+    p.drawImage(QRect(in.topLeft(), size * Dot), art.part(ground.strips.top, size));
+    p.drawImage(QRect(QPoint(in.x(), in.y() + in.height() - size.height() * Dot), size * Dot), art.part(ground.strips.foot, size));
+    p.restore();
 }
 
 void UiPainter::part(const QRect& r, const char* name, const RomArt::Tones& tones)
@@ -341,6 +352,36 @@ void UiPainter::message(const QRect& r, const UiLine& words, BoxKind kind)
     text(r.adjusted(in, 0, -in, 0), words, letters());
 }
 
+void UiPainter::plate(const QRect& r, const QString& word, bool arrows)
+{
+    if (dot != 4) return at(4).plate(r, word, arrows);
+    whole(r, "a plate");
+    // the pill's shape; its face a colour a row
+    constexpr QRgb Face = 0xFF010203;
+    QImage img = art.part("pill", r.size() / dot, {{"edge", UiColours::PlateEdge}, {"rim", UiColours::PlateLine}, {"rim_soft", UiColours::PlateSoft}, {"face", Face}})
+                     .convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    constexpr int First = 3;
+    for (int y = 0; y < img.height(); y++)
+        for (int x = 0; x < img.width(); x++)
+            if (img.pixel(x, y) == Face) img.setPixel(x, y, y >= First && y < First + int(std::size(UiColours::Plate)) ? UiColours::Plate[y - First] : y < First ? UiColours::Plate[0] : UiColours::Black);
+    p.drawImage(r, img);
+    text(QRect(r.x() + 32 * dot, r.y() + 4 * dot, r.width() - 64 * dot, UiText::High({UiType::Capitals.face, dot})), word, UiInks::Plate, {UiType::Capitals.face, dot}, Centre);
+    if (!arrows) return;
+    part(r.topLeft() + QPoint(12, 4) * dot, dot, "sign.left");
+    part(QPoint(r.x() + r.width() - 25 * dot, r.y() + 4 * dot), dot, "sign.right");
+}
+
+void UiPainter::itemBox(const QRect& r, const QString& name, bool strip)
+{
+    whole(r, "an item's box");
+    fill(r, UiColours::Black);
+    part(r.adjusted(dot, dot, -dot, -dot), rosa ? "bag.words.rosa" : "bag.words.nate");
+    if (strip) part(BoxStrip(r), rosa ? "bag.words.strip.rosa" : "bag.words.strip.nate");
+    if (name.isEmpty()) return;
+    text(QRect(r.x() + dot, r.y() + 8 * dot, r.width() - 2 * dot, 15 * dot), name, UiInks::InBox(rosa), UiType::Note, Centre);
+    part(Well(r) - QPoint(54, 30), 2, rosa ? "bag.words.well.rosa" : "bag.words.well.nate");
+}
+
 void UiPainter::heading(const QRect& r, const QString& words, UiInk ink, QRgb rule)
 {
     const int end = text(r, words, ink, {UiType::Capitals.face, dot}) + 4 * dot;
@@ -450,11 +491,11 @@ void UiPainter::tab(const QRect& r, const QString& words, bool on)
     text(lineIn(r), words, UiInks::Tab(on), letters(), Centre);
 }
 
-void UiPainter::octagon(const QRect& r, int cut, UiState state, const char* sign)
+void UiPainter::octagon(const QRect& r, int cut, const UiColours::Octagon& tone, const char* sign)
 {
     whole(r, "an octagon");
     UiShape s = UiShape::Stepped(r, dot, cut);
-    for (QRgb colour : UiColours::OctagonOf(state, rosa).layers)
+    for (QRgb colour : tone.layers)
     {
         Fill(p, s.region(), colour);
         s = s.smaller();

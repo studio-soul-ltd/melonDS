@@ -49,6 +49,7 @@ public:
     int text(const QRect& r, const UiLine& line, UiType type = UiType::Body, Align align = Left);
     // Lines from r's top, broken to its width, as many as fit; `gap` between them. False: some didn't fit
     bool paragraph(const QRect& r, const QString& words, UiInk ink, UiType type = UiType::Body, int gap = 0);
+    QStringList lines(const QString& words, int wide, UiType type = UiType::Body) const { return UiText::Wrap(art, words, wide, type); }   // as paragraph breaks them
     int width(const QString& words, UiType type = UiType::Body) const { return UiText::Width(art, words, type); }
     bool has(const QString& words, UiType type = UiType::Body) const { return UiText::Lacks(art, words, type).isEmpty(); }   // the font has every sign of it
 
@@ -83,6 +84,15 @@ public:
     void titleBar(const QRect& r);                              // the black bar over a page, its title and tabs on it
     void promptBar(const QRect& r);                             // ... and under it, for the prompts, close and back
     void well(const QRect& r);                                  // a sunk frame for what is read: the options' help
+    // The black plate with a word in the game's capitals, at 4 (ITEMS, Money); arrows at its ends: it can be turned
+    void plate(const QRect& r, const QString& word, bool arrows);
+    // The box an item is told in, 1148 x 250: its name over its picture (Well: that one's place in the box); its words
+    // go from BoxWords on. strip: a darker line at its foot, for a move's numbers
+    void itemBox(const QRect& r, const QString& name, bool strip = false);
+    static QPoint Well(const QRect& box) { return QPoint(box.x() + box.width() / 2, box.y() + 92); }   // the picture's middle
+    static QRect BoxWords(const QRect& box) { return QRect(box.x() + 38, box.y() + 136, box.width() - 68, 66); }   // two lines, BoxGap apart
+    static constexpr int BoxGap = 6;
+    static QRect BoxStrip(const QRect& box) { return QRect(box.x() + 2, box.y() + 206, box.width() - 4, 40); }
     void heading(const QRect& r, const QString& words, UiInk ink = UiInks::Heading, QRgb rule = UiColours::Rule);   // small capitals, a rule to r's right edge
     void rule(int x, int y, int wide);                          // Duotone's: blue, then pink
 
@@ -97,7 +107,8 @@ public:
     void toggle(const QRect& r, const QString& words, bool on, bool picked, const QImage& icon = QImage());
     void tab(const QRect& r, const QString& words, bool on);
     // cut: its corners', the game's pixels (9 on Close, 43 wide); sign: "sign.close", "sign.back", ...
-    void octagon(const QRect& r, int cut, UiState state, const char* sign = nullptr);
+    void octagon(const QRect& r, int cut, UiState state, const char* sign = nullptr) { octagon(r, cut, UiColours::OctagonOf(state, rosa), sign); }
+    void octagon(const QRect& r, int cut, const UiColours::Octagon& tone, const char* sign = nullptr);
     void scrollBar(const QRect& r, int first, int seen, int all);                                      // no handle while all is seen
     // ... its handle as long as the part that is seen; a page's text or a list of our own
     void scrollBar(const QRect& r, int first, int seen, int all, const UiColours::Scroll& tone);

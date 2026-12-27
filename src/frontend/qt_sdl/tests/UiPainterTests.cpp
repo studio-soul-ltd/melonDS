@@ -84,6 +84,9 @@ void shapes()
         {"item row", [&](UiPainter& ui) { ui.itemRow(r, UiState::Picked); }, 0},
         {"message", [&](UiPainter& ui) { ui.message(r); }, 2},   // (its shadow)
         {"octagon", [&](UiPainter& ui) { ui.octagon(r, 9, UiState::Picked); }, 0},
+        {"plate", [&](UiPainter& ui) { ui.plate(r, QString(), false); }, 0},
+        {"item's box", [&](UiPainter& ui) { ui.itemBox(r, QString()); }, 0},
+        {"dotted window", [&](UiPainter& ui) { ui.window(r, UiGround::Dots(false), UiColours::DotsRim(false)); }, 0},
         {"scroll bar", [&](UiPainter& ui) { ui.scrollBar(QRect(100, 20, 32, 120), 3, 5, 20); }, 0},
         {"bar", [&](UiPainter& ui) { ui.bar(r, 5, 9, UiColours::Healthy); }, 0},
     };
@@ -125,7 +128,7 @@ void shapes()
             const QRect s(4, 4, side, side);
             ui.window(s, UiGround::Paper()); ui.sheet(s); ui.table(s, 4, {9, 9}); ui.band(s); ui.octagon(s, 9, UiState::Plain); ui.bar(s, 1, 2, UiColours::Hurt); ui.message(s);
             ui.card(s, 4, UiState::Plain); ui.row(s, UiState::Plain, 4); ui.row(s, UiState::Plain, 4, UiPainter::RowKind::Thin); ui.itemRow(s, UiState::Plain); ui.well(s);
-            ui.titleBar(s); ui.promptBar(s); ui.tabCard(s, 4, 2, UiState::Plain); ui.message(s, QString(), UiPainter::BoxKind::Slanted); ui.scrollBar(s, 1, 2, 9, UiColours::ScrollBlue);
+            ui.titleBar(s); ui.promptBar(s); ui.tabCard(s, 4, 2, UiState::Plain); ui.plate(s, QString(), true); ui.itemBox(s, QString(), true); ui.window(s, UiGround::Dots(true)); ui.message(s, QString(), UiPainter::BoxKind::Slanted); ui.scrollBar(s, 1, 2, 9, UiColours::ScrollBlue);
         });
     check(true, "tiny shapes");
     check(QColor::fromRgba(UiColours::RingBlue) == PanelStyle::Duo::Blue && QColor::fromRgba(UiColours::RingPink) == PanelStyle::Duo::Pink, "the ring is the Duotone look's own blue and pink");
@@ -179,7 +182,9 @@ void approved(const QString& art, const RomArt& rom)
         table(634, 154, 592, 616), low(634, 818, 592, 196), sheet(1292, 280, 530, 168), row(48, 236, 1824, 88), picked(48, 140, 1824, 88), locked(48, 620, 1824, 88),
         well(48, 812, 1824, 124), thin(44, 205, 908, 62), item(704, 238, 552, 80), itemOn(1274, 422, 552, 80), close(1668, 918, 86, 86), scroll(1836, 238, 12, 356),
         asks(78, 918, 652, 86), rules(754, 154, 1096, 746), him(78, 154, 872, 746), she(978, 154, 872, 746), long_(1800, 282, 20, 550), yes(1610, 818, 240, 96), no(1610, 914, 240, 96),
-        pill(1242, 364, 194, 76), toggle(702, 154, 210, 60), tabOn(464, 48, 196, 80), tabOff(664, 48, 252, 80);
+        pill(1242, 364, 194, 76), box(702, 650, 1148, 250), plate(78, 910, 608, 96), toggle(702, 154, 210, 60), tabOn(464, 48, 196, 80), tabOff(664, 48, 252, 80);
+    const std::vector<QRect> dotsAt = {{0, 0, 1852, 36}, {0, 0, 12, 200}, {8, 760, 20, 252}, {0, 980, 1852, 32}},
+                             boxAt = {{0, 0, 360, 132}, {790, 0, 358, 132}, {0, 130, 34, 120}, {520, 62, 26, 64}, {600, 62, 28, 64}, {200, 206, 700, 44}};
     // (the pictures' tabs have lost their first column, their pills the last: a slip of the mock-ups)
     auto options = [](UiState s) { return [s](UiPainter& ui, const QRect& r) { ui.at(4).row(r, s, 932); }; };
     const std::vector<QRect> rowParts = {{0, 0, 20, 88}, {900, 0, 60, 88}, {1200, 0, 100, 16}, {1780, 0, 44, 88}}, itemParts = {{0, 0, 14, 80}, {60, 0, 24, 80}, {120, 0, 100, 16}, {536, 0, 16, 80}};
@@ -206,6 +211,13 @@ void approved(const QString& art, const RomArt& rom)
         {"item row", "groupA/bag-list", item, [](UiPainter& ui, const QRect& r) { ui.itemRow(r, UiState::Plain); }, itemParts, 304},
         {"item row, picked", "groupA/bag-list", itemOn, [](UiPainter& ui, const QRect& r) { ui.itemRow(r, UiState::Picked); }, itemParts, 304},
         {"octagon", "groupA/party-list", close, [](UiPainter& ui, const QRect& r) { ui.octagon(r, 9, UiState::Plain, "sign.close"); }, {{0, 0, 86, 86}}, 720},
+        // (letters stand closer than in the pictures: compared beside the words)
+        {"dotted page", "groupA/bag-list", window, [](UiPainter& ui, const QRect& r) { ui.window(r, UiGround::Dots(false), UiColours::DotsRim(false)); }, dotsAt, 80},
+        {"dotted page, Rosa's", "groupA/bag-rosa-list", window, [](UiPainter& ui, const QRect& r) { ui.window(r, UiGround::Dots(true), UiColours::DotsRim(true)); }, dotsAt, 80},
+        {"item's box", "groupA/bag-list", box, [](UiPainter& ui, const QRect& r) { ui.itemBox(r, "A"); }, boxAt},
+        {"item's box, Rosa's", "groupA/bag-rosa-list", box, [](UiPainter& ui, const QRect& r) { ui.itemBox(r, "A"); }, boxAt},
+        {"item's box, a move's", "groupA/bag-tms-list", box, [](UiPainter& ui, const QRect& r) { ui.itemBox(r, "A", true); }, {{0, 200, 34, 48}, {470, 200, 80, 48}, {1118, 200, 30, 48}}},
+        {"plate", "groupA/bag-list", plate, [](UiPainter& ui, const QRect& r) { ui.at(4).plate(r, "ITEMS", true); }, {{0, 0, 180, 96}, {440, 0, 150, 96}}, 992},
         {"scroll bar", "groupA/bag-list", scroll, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 8, 20); }, {{0, 40, 12, 316}, {0, 2, 12, 28}}},
         {"pill", "groupA/party-list", pill, [](UiPainter& ui, const QRect& r) { ui.pill(r, "SUMMARY", UiState::Plain, UiPainter::Left); }, {{0, 0, 38, 76}}, 248},
         {"toggle", "groupA/bag-list", toggle, [](UiPainter& ui, const QRect& r) { ui.toggle(r, "", false, false); }, {{0, 0, 18, 60}, {60, 0, 100, 14}}, 248},
@@ -231,7 +243,7 @@ void approved(const QString& art, const RomArt& rom)
         const QImage picture = QImage(art + "/../" + c.picture + ".png").convertToFormat(QImage::Format_ARGB32_Premultiplied);
         if (!picture.isNull() && picture.size() == QSize(1920, 1080)) {}
         else { check(false, std::string(c.picture) + ": the approved picture is there"); continue; }
-        const QImage ours = drawn(picture.size(), [&](UiPainter& ui) { c.draw(ui, c.r); }, rom, QString(c.picture).endsWith("-rosa"));
+        const QImage ours = drawn(picture.size(), [&](UiPainter& ui) { c.draw(ui, c.r); }, rom, QString(c.picture).contains("-rosa"));
         int wrong = 0, compared = 0, empty = 0;
         QString first;
         for (const QRect& in : c.where)

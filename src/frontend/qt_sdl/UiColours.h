@@ -44,6 +44,10 @@ constexpr UiInk Row(UiState s) { return IsLocked(s) ? UiInk{0xFFA8B0B0, 0xFF4048
 constexpr UiInk RowOther(UiState s) { return IsLocked(s) ? UiInk{0xFF505656, 0xFF2C3030} : IsPicked(s) ? UiInk{0xFF799A9A, 0xFF416979} : UiInk{0xFF696961, 0xFF494949}; }
 // on UiPainter::itemRow
 constexpr UiInk Item(UiState s) { return IsLocked(s) ? Dim : UiInk{0xFFFBFBFB, IsPicked(s) ? 0xFFAAAAAA : 0xFF9A9A9A}; }
+// on the dotted page (the Bag, the Shop), in the item's box on it, on the black plate
+constexpr UiInk OnDots(bool rosa) { return {0xFFFFFFFF, rosa ? 0xFF5A0010 : 0xFF00318B}; }
+constexpr UiInk InBox(bool rosa) { return {0xFFFBFBFB, rosa ? 0xFFE37992 : 0xFF7992AA}; }
+constexpr UiInk Plate = {0xFFFBFBFB, 0xFFA2A2AA};
 constexpr UiInk Player(bool rosa) { return rosa ? UiInk{0xFFFF7890, 0xFF501020} : UiInk{0xFF58A8FF, 0xFF102850}; }
 }
 
@@ -55,9 +59,17 @@ struct UiGround
     std::vector<Lines> lines;
     double solid = 1;      // less: what is behind it shows through
     bool ofPage = false;   // its lines are counted from the page's corner, so all that lies on the page shares them
+    struct Strips { const char *top, *foot; } strips = {};   // parts of the game's along the top and the foot inside a window, at 4
 
     UiGround seeThrough(double solid) const { UiGround g = *this; g.solid = solid; return g; }   // 0.6: the pages over Kyurem
     static UiGround Flat(QRgb colour) { return {colour, {}}; }
+    // The game's Bag and shop: a flat colour, dots thinning out from the top and from the foot
+    static UiGround Dots(bool rosa)
+    {
+        UiGround g = Flat(rosa ? 0xFF9C0020 : 0xFF206AD5);
+        g.strips = rosa ? Strips{"bag.dots.top.rosa", "bag.dots.foot.rosa"} : Strips{"bag.dots.top.nate", "bag.dots.foot.nate"};
+        return g;
+    }
     static UiGround Charcoal() { return {0xFF343434, {{8, 4, 0xFF262626, false}, {8, 4, 0xFF262626, true}}}; }     // the X menu, darker than the game's
     static UiGround Paper() { return {0xFFD7DFE7, {{8, 1, 0xFFDFE7EF, false}, {16, 0, 0xFFDFE7EF, true}, {32, 24, 0xFFF7FFFF, false}}}; }
     // The dark page with the game's fine grid: the party, the stats, the summary; a table's labels on it
@@ -85,6 +97,11 @@ constexpr QRgb Black = 0xFF000000, Shade = 0x8C000000,       // the map behind a
                RingBlue = 0xFF6EA8FF, RingPink = 0xFFFF7AA8, // Duotone's ring
                Rim = 0xFF717171, RimViolet = 0xFF6D6996,     // a window's rim; the one on the dark page with the grid
                Rule = 0xFF3A3650;
+
+constexpr QRgb DotsRim(bool rosa) { return rosa ? 0xFFE07088 : 0xFF7AA8E8; }   // a window's rim on the dotted page
+// The black plate: its edge, line and the line's soft steps; from its third row on, a colour each, then black
+constexpr QRgb PlateEdge = 0xFF202028, PlateLine = 0xFFF3F3F3, PlateSoft = 0xFF8A8A8A,
+               Plate[] = {0xFF515151, 0xFF494949, 0xFF414141, 0xFF383838, 0xFF303030, 0xFF282828, 0xFF202020, 0xFF181818, 0xFF101010, 0xFF101010, 0xFF080808};
 
 // A frame of the summary's: outside to inside
 constexpr QRgb Frame[3] = {0xFF242C41, 0xFF656D75, 0xFFAEB6BE}, PaperEdge = 0xFF6D757D, PaperLight = 0xFFF7FFFF;
