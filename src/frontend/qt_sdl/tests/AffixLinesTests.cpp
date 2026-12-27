@@ -5,7 +5,9 @@
         tables don't have, a battle's view with and without numbers;
       - the EVs page's lines: only the affixes a stat feeds, and one that is at its most;
       - asking: the key held, an affix held, a click that stays and the next that ends it, a hold
-        that doesn't stay, a touch that became a drag, another Pokemon;
+        that doesn't stay, a touch that was lost, another Pokemon; a touch at a point, by the places
+        the affixes were drawn at;
+      - the words' room: the longer of plain and in numbers, the split under the text;
       - the line that says how: a key, a controller's button, no key set, a phone.
 
         cmake --build <build> --target duotone-affixlines-tests && <build>/duotone-affixlines-tests
@@ -142,61 +144,107 @@ void asking()
     a.setHeld(false);
     check(!a.numbers(0), "let go: plain");
 
-    const int before = a.seen();
     a.press(1, 1000);
     check(a.numbers(1) && !a.numbers(0), "an affix held shows its own at once");
-    check(a.seen() != before, "... which is something to draw");
-    a.release(1000 + Asked::TapMs + 1);
+    check(!a.heldLong(1000 + Asked::TapMs - 1) && a.heldLong(1000 + Asked::TapMs), "held long enough to be no click");
+    check(a.release(false, 1000 + Asked::TapMs), "one was pressed");
     check(!a.numbers(1), "a hold ends when it is let go");
+    check(!a.release(false, 1500) && !a.heldLong(9000), "none is pressed any more");
 
     a.press(1, 2000);
-    a.release(2100);
+    a.release(false, 2100);
     check(a.numbers(1), "a click stays");
     a.press(0, 3000);
-    a.release(3100);
+    a.release(false, 3100);
     check(a.numbers(0) && !a.numbers(1), "a click on another moves there");
     a.press(0, 4000);
-    a.release(4100);
+    a.release(false, 4100);
     check(!a.numbers(0), "the second click ends it");
 
     a.press(2, 5000);
-    a.cancel();
-    a.release(5050);
-    check(!a.numbers(2), "a touch that became a drag is no click");
+    check(a.release(true, 5050), "a lost touch was on one");
+    check(!a.numbers(2), "... and is no click");
+    a.press(2, 6000);
+    a.release(true, 9000);
+    check(!a.numbers(2) && !a.heldLong(9999), "a lost hold ends too");
     a.toggle(2);
+    a.press(2, 7000);
+    a.release(true, 7050);
+    check(a.numbers(2), "a lost touch leaves what a click had opened");
+    a.press(1, 8000);
     a.reset();
-    check(!a.numbers(2) && a.seen() == before, "another Pokemon starts plain");
+    check(!a.numbers(2) && !a.numbers(1) && a.pressedOn() < 0, "another Pokemon starts plain");
+}
+
+void places()
+{
+    Asked a;
+    check(a.at({5, 5}) == -1 && !a.press(QPointF(5, 5), 0), "nothing drawn, nothing to press");
+    a.setPlaces({QRectF(0, 0, 10, 10), QRectF(), QRectF(0, 20, 10, 10)});
+    check(a.at({5, 5}) == 0 && a.at({5, 25}) == 2, "the one under the point");
+    check(a.at({0, 0}) == 0 && a.at({5, 15}) == -1, "between them: none");
+    check(a.press(QPointF(5, 25), 1000) && a.numbers(2), "pressed by its place");
+    check(!a.press(QPointF(50, 50), 1100) && a.pressedOn() < 0, "a press beside them all is on none");
+    a.press(QPointF(5, 25), 2000);
+    a.release(false, 2100);
+    a.setPlaces({});
+    check(a.numbers(2) && a.at({5, 25}) == -1, "drawn no more: what was open stays, but nothing takes the touch");
+}
+
+void room()
+{
+    // (a line for every ten letters, ten high)
+    const auto height = [](const QString& words) { return qreal((words.size() + 9) / 10 * 10); };
+    Line l;
+    l.plain = {"the One", "It does a great deal.", {}, false};          // 21 letters: 30
+    l.numbered = {"the One II", "It does 5%.", "4% + 1%", true};         // 20, and 10 for the split
+    check(WordsHeight(l.shown(false), height, 1) == 30 && WordsHeight(l.shown(true), height, 1) == 31, "the text, the gap, the split");
+    check(WordsHeight(l, height, 1) == 31 && WordsHeight(l, height) == 30, "the longer of the two");
+    l.plain.text += " And more, and more.";
+    check(WordsHeight(l, height, 1) == 50, "... whichever it is");
+    check(WordsHeight(Shown{}, height, 1) == 0, "no words, no room");
+
+    std::vector<std::pair<QRectF, QString>> drawn;
+    const auto draw = [&](const QRectF& at, const QString& words, bool split) { drawn.push_back({at, split ? "split: " + words : words}); };
+    const QRectF r(5, 100, 50, 80);
+    PaintWords(r, l.shown(true), height, draw, 1);
+    check(drawn.size() == 2 && drawn[0] == std::make_pair(r, QString("It does 5%.")), "the text from the top");
+    check(drawn.size() == 2 && drawn[1] == std::make_pair(QRectF(5, 121, 50, 59), QString("split: 4% + 1%")), "the split under it");
+    drawn.clear();
+    PaintWords(r, l.shown(false), height, draw, 1);
+    check(drawn.size() == 1, "no split, nothing under it");
 }
 
 void help()
 {
     Key k;
     k.hint.name = "Shift";
-    same(HelpFor(k, "an affix").full, "Hold Shift: numbers", "a key");
-    same(HelpFor(k, "a Pokémon", "affixes").full, "Hold Shift: affixes", "... for a screen that shows more than numbers");
+    same(HelpFor(k, "an affix").full(), "Hold Shift: numbers", "a key");
+    same(HelpFor(k, "a Pokémon", "affixes").full(), "Hold Shift: affixes", "... for a screen that shows more than numbers");
     k.hint.name = "";
-    check(HelpFor(k, "an affix").full.contains("Keys page"), "no key set: where to choose one");
-    same(HelpFor(k, "a Pokémon", "affixes").full, "Affixes: choose a key on the Keys page", "... for a screen that shows more than numbers");
+    check(HelpFor(k, "an affix").full().contains("Keys page"), "no key set: where to choose one");
+    same(HelpFor(k, "a Pokémon", "affixes").full(), "Affixes: choose a key on the Keys page", "... for a screen that shows more than numbers");
     k.phone = true;
-    same(HelpFor(k, "an affix").full, "Hold an affix: numbers", "a phone");
+    same(HelpFor(k, "an affix").full(), "Hold an affix: numbers", "a phone");
     k.hint.device = KeyBindings::Controller;
-    same(HelpFor(k, "an affix").full, "Hold an affix: numbers", "... with a controller and no name for its button (Android)");
+    same(HelpFor(k, "an affix").full(), "Hold an affix: numbers", "... with a controller and no name for its button (Android)");
     k.hint.device = KeyBindings::Keyboard;
     k.hint.name = "Shift";
-    same(HelpFor(k, "a card").full, "Hold a card: numbers", "a phone has no Shift");
+    same(HelpFor(k, "a card").full(), "Hold a card: numbers", "a phone has no Shift");
     k.hint = {KeyBindings::Controller, "Left stick click", {"l3"}, KeyBindings::PadStyle::PlayStation};
     for (const bool phone : {true, false})
     {
         k.phone = phone;
         const Help h = HelpFor(k, "an affix");
         check(h.pictures.size() == 1 && h.style == KeyBindings::PadStyle::PlayStation, "a controller's picture");
-        same(h.before + "|" + h.after, "Hold|: numbers", "... and the words on its two sides");
-        same(h.full, "Hold Left stick click: numbers", "... all in words");
+        same(h.before + "|" + h.what + "|" + h.after, "Hold|Left stick click|: numbers", "... and the words on its two sides");
+        same(h.full(), "Hold Left stick click: numbers", "... all in words");
     }
     k.hint.pictures.clear();
-    same(HelpFor(k, "an affix").full, "Hold Left stick click: numbers", "a button without a picture");
+    same(HelpFor(k, "an affix").full(), "Hold Left stick click: numbers", "a button without a picture");
     k.hint.name = "";
-    check(HelpFor(k, "an affix").full.contains("Keys page"), "a controller with no button set");
+    check(HelpFor(k, "an affix").full().contains("Keys page"), "a controller with no button set");
+    check(HelpFor(k, "an affix").drawn().contains(QString("the%1Keys%1page").arg(QChar(0xA0))), "drawn, the page's name stays on one line");
 }
 }
 
@@ -207,6 +255,8 @@ int main()
     severalNumbers();
     view();
     asking();
+    places();
+    room();
     help();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

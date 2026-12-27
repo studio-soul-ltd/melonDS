@@ -323,14 +323,13 @@ private:
     std::vector<QRectF> inkDrawn, inkRects;
     // The Affixes tab's cards (one per affix: the name and its effect) as drawn this paint / as last
     // painted on screen, in the same units as inkRects (tests: every effect's text inside its card)
-    // (affixCardsInk*: in text_rects' frame, the painter's world; affixCard*: window units, as card_rect)
-    std::vector<QRectF> affixCardsDrawn, affixCardRects, affixCardsInkDrawn, affixCardsInk;
+    // (affixCardsInk*: in text_rects' frame, the painter's world; the cards themselves in window units, as card_rect: `asked`'s places)
+    std::vector<QRectF> affixCardsDrawn, affixCardsInkDrawn, affixCardsInk;
     // ---- the Affixes tab (SummaryAffixes.inl)
     AffixLines::Key affixKey;              // the numbers' key now
     AffixLines::Asked asked;               // whose numbers show: an affix's place, prefixes first
     mutable AffixRead::Kept affixLines;    // the Pokemon shown
-    void pressAffix(int x, int y);
-    bool releaseAffix(int x);
+    std::array<AffixRead::Kept, 6> partyLines;   // the party screen's, a place each
     void paintAffixesTab(QPainter& p, QPointF origin, qreal s, const QRectF& r, const Mon& m);
     void paintAffixCard(QPainter& p, QPointF origin, qreal s, const QRectF& r, const AffixLines::Line& line, bool numbers, qreal namePx, qreal textPx);
 

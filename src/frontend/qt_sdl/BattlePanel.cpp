@@ -1043,17 +1043,11 @@ QString BattlePanel::affixWho(const AffixInfo& a) const
 
 void BattlePanel::openAffixPopup(int id)
 {
-    if (id != affixPopup || id < 0) { affixAsked.reset(); affixRows.clear(); }
+    if (id != affixPopup || id < 0) { affixAsked.reset(); affixAsked.setPlaces({}); }
     affixPopup = id;
 }
 
 bool BattlePanel::affixNumbers(int affix) const { return host.affixKey().held || affixAsked.numbers(affix); }
-
-int BattlePanel::affixRowAt(int x, int y) const
-{
-    for (const auto& [r, affix] : affixRows) if (affixPopup >= 0 && r.contains(x, y)) return affix;
-    return -1;
-}
 
 void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
 {
@@ -1112,7 +1106,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
     int cols = 1;
     qreal w = wide ? std::max<qreal>(anchor.width(), 330 * d.k) : d.hp.width(), colW = w - 2 * pad, h = 0;
     const auto wordsHeight = [&](const QString& t) {
-        return t.isEmpty() ? 0 : QFontMetricsF(text).boundingRect(QRectF(0, 0, colW, 10000), Qt::TextWordWrap, t).height();
+        return QFontMetricsF(text).boundingRect(QRectF(0, 0, colW, 10000), Qt::TextWordWrap, t).height();
     };
     auto layout = [&]() {
         PanelStyle::SetGameFont(name, nameSize);
@@ -1122,9 +1116,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
         for (const AffixLines::Line& l : a.affixes)
         {
             Row r{&l.shown(affixNumbers(int(rows.size()))), l.prefix ? PanelStyle::Duo::Blue : PanelStyle::Duo::Pink, 0};
-            // (as tall as the longer of plain and in numbers: nothing moves as they change)
-            const qreal words = std::max(wordsHeight(l.shown(false).text), wordsHeight(l.shown(true).text) + wordsHeight(l.shown(true).split));
-            r.h = QFontMetricsF(name).height() + words + 6 * s;
+            r.h = QFontMetricsF(name).height() + AffixLines::WordsHeight(l, wordsHeight) + 6 * s;
             rows.push_back(r);
         }
         h = pad + QFontMetricsF(head).height() + 4 * s;
@@ -1155,7 +1147,8 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
                 : wide ? QRectF(std::min(anchor.left(), d.W - pad - w), std::max<qreal>(minTop, anchor.top() - d.gap - h), w, h)
                        : QRectF(d.hp.right() - w, std::max<qreal>(minTop, d.hp.top() - d.gap - h), w, h);
     if (!big && card.top() < btnBottom && card.right() > btnLeft) card.moveRight(btnLeft);   // (clear of the round button)
-    if (picture != AppPicture::Recording) { affixPopupBig = big; affixPopupRect = card.translated(QPointF(battleOff)); affixRows.clear(); }
+    if (picture != AppPicture::Recording) { affixPopupBig = big; affixPopupRect = card.translated(QPointF(battleOff)); }
+    std::vector<QRectF> places(rows.size());
     if (big)   // (dim what's behind the middle card)
         p.fillRect(QRectF(-QPointF(battleOff), QSizeF(paintNow.isEmpty() ? paintWin : paintNow)), QColor(0, 0, 0, 120));
     const qreal tw = w - 2 * pad;
@@ -1182,22 +1175,17 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
             p.setFont(name);
             const qreal nh = QFontMetricsF(name).height();
             ShadowText(p, QRectF(x, y, colW, nh), Qt::AlignLeft | Qt::AlignVCenter, r.shown->name, r.col);
-            if (!r.shown->text.isEmpty())
-            {
-                p.setFont(text);
-                p.setPen(r.shown->numbers ? PanelStyle::Duo::Text : PanelStyle::Duo::Dim);
-                const QRectF words(x, y + nh, colW, r.h - nh);
-                p.drawText(words, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, r.shown->text);
-                p.setPen(PanelStyle::Duo::Dim);
-                if (!r.shown->split.isEmpty())
-                    p.drawText(words.adjusted(0, wordsHeight(r.shown->text), 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, r.shown->split);
-            }
-            if (picture != AppPicture::Recording && a.affixes[k + c].shown(true).numbers)
-                affixRows.push_back({QRectF(x, y, colW, r.h).translated(QPointF(battleOff)), int(k + c)});
+            p.setFont(text);
+            AffixLines::PaintWords(QRectF(x, y + nh, colW, r.h - nh), *r.shown, wordsHeight, [&](const QRectF& at, const QString& words, bool split) {
+                p.setPen(r.shown->numbers && !split ? PanelStyle::Duo::Text : PanelStyle::Duo::Dim);
+                p.drawText(at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words);
+            });
+            if (a.affixes[k + c].shown(true).numbers) places[k + c] = QRectF(x, y, colW, r.h).translated(QPointF(battleOff));
             rh = std::max(rh, r.h);
         }
         y += rh;
     }
+    if (picture != AppPicture::Recording) affixAsked.setPlaces(std::move(places));
     if (help)
         AffixHelp::Paint(p, QRectF(card.x() + pad, y, tw, QFontMetricsF(text).height()), false, AffixLines::HelpFor(host.affixKey(), "an affix"), host.affixKey().pads,
                          [&](const QRectF& at, int flags, const QString& t) { p.setFont(text); p.setPen(PanelStyle::Duo::Dim); p.drawText(at, flags, t); },
@@ -4268,11 +4256,12 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
                 lines.append(AffixLines::Json(l.shown(affixNumbers(int(lines.size())))));
             }
             QJsonObject rows;   // where those with numbers to see are (window pixels), by their place
-            for (const auto& [r, affix] : affixRows)
-                rows[QString::number(affix)] = QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())};
+            for (size_t i = 0; i < affixAsked.places().size(); i++)
+                if (const QRectF& at = affixAsked.places()[i]; !at.isEmpty())
+                    rows[QString::number(i)] = QJsonArray{int(at.x()), int(at.y()), int(at.width()), int(at.height())};
             const QRectF r = affixPopupRect;
             o["affix_popup"] = QJsonObject{{"id", affixPopup}, {"tier", TierName(it->second.rarity)}, {"affixes", names}, {"big", affixPopupBig},
-                                           {"lines", lines}, {"rows", rows}, {"help", rows.isEmpty() ? QString() : AffixLines::HelpFor(host.affixKey(), "an affix").full},
+                                           {"lines", lines}, {"rows", rows}, {"help", rows.isEmpty() ? QString() : AffixLines::HelpFor(host.affixKey(), "an affix").full()},
                                            {"who", affixWho(it->second)},
                                            {"rect", QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}}};
         }

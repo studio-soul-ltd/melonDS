@@ -17,6 +17,7 @@ void WindowStack::open(PcWindow& w, int focusOn, bool over)
     underFocus_ = over ? focus_ : 1;
     open_ = &w;
     focus_ = focusOn;
+    w.opened();
 }
 
 void WindowStack::close()

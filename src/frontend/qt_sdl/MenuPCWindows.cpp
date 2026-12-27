@@ -40,31 +40,25 @@ void DetailsWindow::paint(WinPaint& w)
     asked.setHeld(view.affixKey().held);
     const QRectF above = w.in.adjusted(0, 0, 0, -w.buttonH - w.c.u(10));
     const std::vector<QRectF> at = PaintMonLong(w.p, w.c, w.t, above, *m, lines.of(m->record), asked, view.affixKey());
-    if (w.keep) { places = at; room = above; }
+    if (w.keep) { asked.setPlaces(at); room = above; }
     w.bottom({{1, "Back"}}, 1);
 }
 void DetailsWindow::hit(int id)
 {
     if (id == 1) view.closeWindow();
 }
-bool DetailsWindow::hold(QPointF at)
-{
-    for (size_t i = 0; i < places.size(); i++)
-        if (places[i].contains(at)) { asked.press(int(i), AffixLines::NowMs()); return true; }
-    return false;
-}
 QJsonObject DetailsWindow::affixes() const
 {
     const Mon* m = view.picked();
     if (!m) return {};
     QJsonArray all;
-    for (const AffixLines::Line& l : AffixRead::Of(m->record))
+    for (const AffixLines::Line& l : lines.of(m->record))
     {
         QJsonObject o = AffixLines::Json(l.shown(asked.numbers(int(all.size()))));
-        if (all.size() < int(places.size())) o["rect"] = RectJson(places[size_t(all.size())]);
+        if (all.size() < int(asked.places().size())) o["rect"] = RectJson(asked.places()[size_t(all.size())]);
         all.append(o);
     }
-    return {{"lines", all}, {"rect", RectJson(room)}, {"help", AffixLines::HelpFor(view.affixKey(), "an affix").full}};
+    return {{"lines", all}, {"rect", RectJson(room)}, {"help", AffixLines::HelpFor(view.affixKey(), "an affix").full()}};
 }
 
 void ReleaseWindow::paint(WinPaint& w)

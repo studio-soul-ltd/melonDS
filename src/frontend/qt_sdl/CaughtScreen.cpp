@@ -434,15 +434,9 @@ void CaughtScreen::pressAffix(int index, bool held)
 
 void CaughtScreen::lifted(bool lost)
 {
-    const int index = asked.pressedOn();
-    if (index < 0) return;
-    if (lost || !stepOnLift) asked.cancel();
-    else
-    {
-        const bool numbers = asked.openOn() == index;
-        asked.release(AffixLines::NowMs());
-        if (numbers && asked.openOn() < 0) openAffix = -1;
-    }
+    const bool numbers = asked.openOn() >= 0 && asked.openOn() == asked.pressedOn();
+    if (!asked.release(lost || !stepOnLift, AffixLines::NowMs())) return;
+    if (numbers && asked.openOn() < 0) openAffix = -1;   // (the click that ends the numbers closes it)
     ver++;
 }
 
@@ -573,7 +567,7 @@ QJsonObject CaughtScreen::state() const
     QJsonArray lines;   // each affix as it says itself now (AffixLines.h)
     for (int i = 0; i < mon.affixCount(); i++) lines.append(AffixLines::Json(mon.affixes[i].shown(asked.numbers(i))));
     o["affix_lines"] = lines;
-    o["affix_help"] = AffixLines::HelpFor(affixKey, "an affix").full;
+    o["affix_help"] = AffixLines::HelpFor(affixKey, "an affix").full();
     o["focus"] = padUsed ? focus : -1;
     o["asked"] = ask == Ask::None ? "" : ask == Ask::Done ? "done" : "keep";
     o["affixes"] = mon.affixCount();

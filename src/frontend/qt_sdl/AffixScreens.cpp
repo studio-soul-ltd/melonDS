@@ -722,8 +722,7 @@ bool AffixScreens::press(int x, int y)
     if (typeHit >= 0 && typeHit < 4 && !creditsShown) { if (tipSlot == typeHit) hideTip(); else showTip(typeHit); return true; }
     for (int i = 0; i < 4; i++)
         if (tabRects[i].contains(x, y)) { if (tab != i) { moveMode = markMode = false; grab = -1; } tab = i; ver++; return true; }
-    if (!creditsShown) pressAffix(x, y);   // (an affix: its numbers while held, a click keeps them; SummaryAffixes.inl)
-    if (asked.pressedOn() >= 0) return true;
+    if (!creditsShown && asked.press(QPointF(x, y), AffixLines::NowMs())) { ver++; return true; }   // (an affix: its numbers while held, a click keeps them)
     if (!creditsShown && pressExtras(x, y)) return true;   // moves, markings, the strip, a swipe (SummaryExtras.inl)
     if (creditsShown) { hideCredits(); holdStart = -1; if (!spriteRect.contains(x, y)) return true; }   // (a tap elsewhere closes the credits)
     if (spriteRect.contains(x, y))
@@ -745,7 +744,7 @@ bool AffixScreens::press(int x, int y)
 
 bool AffixScreens::release(int x, int y)
 {
-    if (releaseAffix(x)) return true;
+    if (asked.release(x < 0, AffixLines::NowMs())) { ver++; return true; }   // (x < 0: the touch was lost)
     if (releaseExtras(x, y)) { holdStart = -1; return true; }   // (a swipe that started on the sprite: no flip)
     if (holdStart < 0) return false;
     holdStart = -1;
@@ -1069,8 +1068,8 @@ void AffixScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
         for (int i = 0; i < TypeSlots; i++) { typeRects[i] = typeDrawn[i]; typeRects[i].rect.translate(a.topLeft()); }
         tipRect = tipDrawn.isEmpty() ? QRectF() : tipDrawn.translated(a.topLeft());
         inkRects = inkDrawn;   // (already window units: the painter's world coordinates)
-        affixCardRects = affixCardsDrawn;
-        for (QRectF& r : affixCardRects) r.translate(a.topLeft());
+        for (QRectF& r : affixCardsDrawn) r.translate(a.topLeft());
+        asked.setPlaces(std::move(affixCardsDrawn));
         affixCardsInk = affixCardsInkDrawn;
     }
     if (keepRects)
@@ -1396,7 +1395,7 @@ void AffixScreens::paintParty(QPainter& p, qreal winW, qreal winH)
     DuoCard(p, c.r(32, 22, 960, 532), 16 * s);
     Text(p, c.r(56, 38, 600, 32), Qt::AlignLeft | Qt::AlignVCenter, "Party", 22, s, Duo::Text);
     Text(p, c.r(400, 38, 568, 32), Qt::AlignRight | Qt::AlignVCenter,
-         (affixKey.phone ? QString() : AffixLines::HelpFor(affixKey, "an affix", "grades").full + " · ") + "Summary: every affix and what it does", 13, s, Duo::Dim);
+         (affixKey.phone ? QString() : AffixLines::HelpFor(affixKey, "an affix", "grades").full() + " · ") + "Summary: every affix and what it does", 13, s, Duo::Dim);
     for (size_t i = 0; i < party.mons.size() && i < 6; i++)
     {
         const Mon& m = party.mons[i];
@@ -1422,7 +1421,7 @@ void AffixScreens::paintParty(QPainter& p, qreal winW, qreal winH)
         // its affixes' names: prefixes blue, suffixes pink
         qreal ay = y + 76;
         QString pre, suf;
-        for (const AffixLines::Line& l : AffixRead::Of(m.record))
+        for (const AffixLines::Line& l : partyLines[i].of(m.record))
         {
             QString& names = l.prefix ? pre : suf;
             names += (names.isEmpty() ? "" : ", ") + l.shown(affixKey.held).name;

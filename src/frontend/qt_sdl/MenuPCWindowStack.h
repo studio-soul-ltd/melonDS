@@ -59,7 +59,7 @@ public:
 
     // a touch on the open window (PcWindow::hold): true while it holds a part of it
     bool hold(QPointF at) { holding_ = open_ && open_->hold(at); return holding_; }
-    bool letGo() { const bool was = holding_; holding_ = false; if (was && open_) open_->letGo(); return was; }
+    bool letGo(bool lost) { const bool was = holding_; holding_ = false; if (was && open_) open_->letGo(lost); return was; }
 
     // a tap on one of the window's ids
     void tap(int id) { if (open_) open_->hit(id); }

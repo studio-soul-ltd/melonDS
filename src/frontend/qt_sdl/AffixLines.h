@@ -18,6 +18,8 @@
 #include <QByteArray>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPointF>
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 
@@ -71,30 +73,49 @@ qint64 NowMs();                            // for press and release: real time, 
 
 // One screen's: `held` is the key's (or the controller's button), all affixes at once. An affix held
 // with a finger or the mouse shows its own at once; a short press leaves them open until the next.
+// The screen says where it drew them (setPlaces) and passes on its touches: what was pressed, and
+// how a touch ends (let go, lost, turned into something else), is decided here for all of them.
 class Asked
 {
 public:
     static constexpr int TapMs = 350;      // let go sooner: a click, which stays
 
     void setHeld(bool on) { held = on; }
+    // where each affix was drawn last; an empty place is one that can't be asked
+    void setPlaces(std::vector<QRectF> at) { drawn = std::move(at); }
+    const std::vector<QRectF>& places() const { return drawn; }
+    int at(QPointF p) const;               // -1 none
+    bool press(QPointF p, qint64 nowMs);   // false: on none of them
     void press(int affix, qint64 nowMs) { pressed = affix; pressedAt = nowMs; }
-    void release(qint64 nowMs);
-    void cancel() { pressed = -1; }        // the touch became something else (a drag, a scroll)
+    // false: no affix was pressed. lost: the touch was taken away or became something else (a drag):
+    // no click
+    bool release(bool lost, qint64 nowMs);
     void reset() { open = pressed = -1; }  // another Pokemon, the screen closed
     void toggle(int affix) { open = open == affix ? -1 : affix; }
 
     bool numbers(int affix) const { return held || (affix >= 0 && (affix == pressed || affix == open)); }
-    bool keyHeld() const { return held; }
     int pressedOn() const { return pressed; }
     int openOn() const { return open; }
-    // (a screen redraws when this changes)
-    int seen() const { return (held ? 1 : 0) | (pressed + 1) << 1 | (open + 1) << 12; }
+    bool heldLong(qint64 nowMs) const { return pressed >= 0 && nowMs - pressedAt >= TapMs; }   // no click any more
 
 private:
     bool held = false;
     int pressed = -1, open = -1;
     qint64 pressedAt = 0;
+    std::vector<QRectF> drawn;
 };
+
+// --- the words' room --------------------------------------------------------------------------
+
+// How high words are over the lines they need, in the screen's own font and width
+using Measure = std::function<qreal(const QString& words)>;
+// An affix's text with the split under it, `gap` between them
+qreal WordsHeight(const Shown& s, const Measure& height, qreal gap = 0);
+// ... of the longer of plain and in numbers: with this much room nothing moves as they change
+qreal WordsHeight(const Line& l, const Measure& height, qreal gap = 0);
+// Draws them in r, from its top: the text, then the split
+using DrawWords = std::function<void(const QRectF& at, const QString& words, bool split)>;
+void PaintWords(const QRectF& r, const Shown& s, const Measure& height, const DrawWords& draw, qreal gap = 0);
 
 // --- how to ask --------------------------------------------------------------------------------
 
@@ -112,13 +133,14 @@ struct Key
     bool operator!=(const Key& o) const { return !(*this == o); }
 };
 
-// The small line: "Hold Shift: numbers"; a button with a picture stands between two pieces of it
+// The small line, "Hold Shift: numbers", in its pieces: a button's picture stands in `what`'s place
 struct Help
 {
-    QString full;                          // all in words
-    std::vector<const char*> pictures;     // PadPictures; none: `full` is the line
+    QString before, what, after;           // "Hold", "Shift", ": numbers"; no key set: all of it in `before`
+    std::vector<const char*> pictures;     // PadPictures; none: in words
     KeyBindings::PadStyle style = KeyBindings::PadStyle::Xbox;
-    QString before, after;                 // around the pictures: "Hold", ": numbers"
+    QString drawn() const;                 // all in words, with the game font's spaces
+    QString full() const;                  // ... with plain ones (state, tests)
 };
 // `what`: what a finger is held on where there are no keys ("an affix", "a Pokémon"); `shows`: what comes up
 Help HelpFor(const Key& key, const QString& what, const QString& shows = "numbers");

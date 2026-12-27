@@ -186,9 +186,11 @@ public:
     // the pad's focus kept on a button that is there (a row gone since: ResultsWindow)
     virtual int keepFocus(int focus) const { return focus; }
     // a touch going down on a part of it that shows something while it is held (true: it is no tap on
-    // the window's buttons), and let go
+    // the window's buttons), and let go; lost: the touch was taken away, no tap
     virtual bool hold(QPointF at) { (void)at; return false; }
-    virtual void letGo() {}
+    virtual void letGo(bool lost) { (void)lost; }
+    // it comes up (not: back from a window over it)
+    virtual void opened() {}
     // shown again from its top (closeToFresh over it)
     virtual void fresh() {}
     // the keyboard: types into it now; a character (false: it doesn't fit), Backspace, Enter

@@ -106,13 +106,6 @@ CurrencyPick::Change CurrencyPick::Changed(const AffixLines::Line& line, const A
     return same == other.affixes.end() ? Change::Whole : same->grade != line.grade ? Change::Grade : Change::None;
 }
 
-bool CurrencyPick::pressResult(QPointF at)
-{
-    for (size_t i = 0; i < resultRows.size(); i++)
-        if (resultRows[i].contains(at)) { asked.press(int(i), AffixLines::NowMs()); return true; }
-    return false;
-}
-
 const CurrencyPick::Affixed& CurrencyPick::mon(int slot) const
 {
     static const Affixed none;
@@ -192,11 +185,11 @@ QJsonObject CurrencyPick::resultJson() const
     {
         QJsonObject o = AffixLines::Json(result.after.affixes[i].shown(asked.numbers(int(i))));
         o["changed"] = changes[int(Changed(result.after.affixes[i], result.before))];
-        if (i < resultRows.size()) o["rect"] = MenuGadgets::RectJson(resultRows[i]);
+        if (i < asked.places().size()) o["rect"] = MenuGadgets::RectJson(asked.places()[i]);
         lines.append(o);
     }
     return {{"item", result.item}, {"who", result.who}, {"before", result.before.json()}, {"after", result.after.json()}, {"lines", lines},
-            {"help", AffixLines::HelpFor(affixKey, "an affix").full}};
+            {"help", AffixLines::HelpFor(affixKey, "an affix").full()}};
 }
 
 void CurrencyPick::paintOnCard(const Paint& on, const QRectF& card, int slot) const
@@ -233,7 +226,7 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     }
 }
 
-QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
+QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) const
 {
     QPainter& p = on.p;   // (plain names: the lambda below takes them)
     const Canvas& c = on.c;
@@ -252,6 +245,7 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
     const QRectF ok(box.right() - pad - c.u(140), box.bottom() - c.u(62), c.u(140), c.u(46));
     const qreal top = box.top() + c.u(66), bottom = ok.top() - c.u(10);
     const qreal split = box.left() + box.width() * 0.36;
+    std::vector<QRectF> rows;   // the NOW side's
     // one side: BEFORE / NOW, the rarity, an affix a row; `other` = the side it is compared with
     auto side = [&](const QRectF& r, const QString& title, const Affixed& mon, const Affixed& other, bool now) {
         MenuGadgets::Caption(p, c, QRectF(r.left(), r.top(), r.width() * 0.5, c.u(22)), t, title);
@@ -265,8 +259,8 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
             return;
         }
         // (many on the NOW side: two columns, so there's room for what one does)
-        const int columns = now && n > 4 ? 2 : 1, rows = (n + columns - 1) / columns;
-        const qreal gap = c.u(14), width = (r.width() - (columns - 1) * gap) / columns, row = std::min(c.u(columns > 1 ? 72 : 56), (r.bottom() - first) / rows);
+        const int columns = now && n > 4 ? 2 : 1, down = (n + columns - 1) / columns;
+        const qreal gap = c.u(14), width = (r.width() - (columns - 1) * gap) / columns, row = std::min(c.u(columns > 1 ? 72 : 56), (r.bottom() - first) / down);
         for (int i = 0; i < n; i++)
         {
             const QRectF cell(r.left() + i % columns * (width + gap), first + i / columns * row, width, row);
@@ -278,7 +272,7 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
             const qreal mark = c.u(change == Change::Grade ? 76 : 46);
             // what a new affix does, or the one asked about, while the rows are tall enough for it
             const bool texts = now && row >= c.u(26) && (marked || affix.numbers);
-            if (now) resultRows.push_back(cell);
+            if (now) rows.push_back(cell);
             Font(p, c, 13);
             const QRectF name(cell.left(), cell.top(), cell.width() - (marked ? mark + c.u(6) : 0), now && row >= c.u(26) ? std::min(row * 0.6, c.u(24)) : std::min(row, c.u(24)));
             Text(p, name, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(affix.name, Qt::ElideRight, int(name.width())),
@@ -300,13 +294,13 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
             Text(p, room, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, t.textDim);
         }
     };
-    resultRows.clear();
     if (!result.after.affixes.empty())
         MenuAffixes::Help(p, c, QRectF(box.left() + pad, ok.top(), ok.left() - box.left() - 2 * pad, ok.height()), t, false, affixKey, "an affix");
     side(QRectF(box.left() + pad, top, split - box.left() - pad - c.u(14), bottom - top), "BEFORE", result.before, result.after, false);
     p.setPen(QPen(t.frame, std::max<qreal>(1, c.u(2))));
     p.drawLine(QPointF(split, top), QPointF(split, bottom));
     side(QRectF(split + c.u(16), top, box.right() - pad - split - c.u(16), bottom - top), "NOW", result.after, result.before, true);
+    if (keep) asked.setPlaces(std::move(rows));
     MenuGadgets::Button(p, c, ok, t, "OK", true, true);
     return ok;
 }

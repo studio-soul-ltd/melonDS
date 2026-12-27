@@ -164,7 +164,7 @@ private:
         QPainterPath shapes[6], backS, shiftS, megaS;
         QPoint off;
         std::vector<std::tuple<QRectF, int, bool>> hp;
-        std::vector<std::pair<QRectF, int>> affixRows;
+        std::vector<QRectF> affixPlaces;
         bool popupBig = false, upright = false, sliding = false, fading = false;
         QRectF popup;
         qreal msgA = 0, btnA = 1;
@@ -404,10 +404,8 @@ private:
     bool affixPopupOurs = false;
     void openAffixPopup(int id);         // -1: closes it
     // the numbers of the affixes in it (AffixLines.h): only of a player's own (the engine gives no others)
-    AffixLines::Asked affixAsked;
-    std::vector<std::pair<QRectF, int>> affixRows;   // window pixels, the affix: those with numbers to see
+    AffixLines::Asked affixAsked;        // (its places: window pixels; none for one with no numbers to see)
     bool affixNumbers(int affix) const;
-    int affixRowAt(int x, int y) const;  // -1 none
     // on a phone, a pop-up too tall for the room above the HP boxes is a card in the middle of the
     // window (controls hidden; any tap closes it); its rect in window pixels
     bool affixPopupBig = false;

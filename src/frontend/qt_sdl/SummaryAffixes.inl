@@ -13,32 +13,15 @@ struct AffixSizes { qreal name, text; };
 const AffixSizes OneColumn[] = {{18, 14}, {15, 12}}, TwoColumns[] = {{15, 12}, {14, 11}, {13, 10}};
 const qreal AffixGap = 8, TitleHeight = 22, SectionGap = 12, TextLeft = 14, ColumnGap = 12;
 
-// The height of an affix's words in a card `w` wide (canvas units)
-qreal AffixWordsHeight(QPainter& p, const AffixLines::Shown& a, qreal w, qreal px, qreal s)
+// How high words are in a card `w` wide, in window units
+AffixLines::Measure AffixWords(QPainter& p, qreal w, qreal px, qreal s)
 {
-    qreal h = WrappedHeight(p, a.text, (w - 2 * TextLeft) * s, px, s) / s;
-    if (!a.split.isEmpty()) h += WrappedHeight(p, a.split, (w - 2 * TextLeft) * s, px, s) / s;
-    return h;
+    return [&p, room = (w - 2 * TextLeft) * s, px, s](const QString& words) { return WrappedHeight(p, words, room, px, s); };
 }
 qreal AffixCardHeight(QPainter& p, const AffixLines::Line& a, qreal w, const AffixSizes& size, qreal s)
 {
-    return 12 + size.name + 6 + std::max(AffixWordsHeight(p, a.shown(false), w, size.text, s), AffixWordsHeight(p, a.shown(true), w, size.text, s)) + 8;
+    return 12 + size.name + 6 + AffixLines::WordsHeight(a, AffixWords(p, w, size.text, s)) / s + 8;
 }
-}
-
-void AffixScreens::pressAffix(int x, int y)
-{
-    for (size_t i = 0; i < affixCardRects.size(); i++)
-        if (affixCardRects[i].contains(x, y)) { asked.press(int(i), AffixLines::NowMs()); ver++; }
-}
-
-bool AffixScreens::releaseAffix(int x)
-{
-    if (asked.pressedOn() < 0) return false;
-    if (x < 0) asked.cancel();   // (the touch was lost)
-    else asked.release(AffixLines::NowMs());
-    ver++;
-    return true;
 }
 
 void AffixScreens::paintAffixesTab(QPainter& p, QPointF origin, qreal s, const QRectF& r, const Mon& m)
@@ -113,8 +96,8 @@ void AffixScreens::paintAffixCard(QPainter& p, QPointF origin, qreal s, const QR
     Text(p, head, Qt::AlignLeft | Qt::AlignVCenter, a.name, namePx, s, line.prefix ? Duo::Blue : Duo::Pink);
     if (line.weight == "rare" || line.weight == "uncommon")
         Text(p, head, Qt::AlignRight | Qt::AlignVCenter, line.weight, 11, s, Duo::Dim);
-    const qreal y = r.y() + 12 + namePx + 4, h = WrappedHeight(p, a.text, w * s, textPx, s) / s;
-    Text(p, c.r(x, y, w, h + 4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, textPx, s, a.numbers ? Duo::Text : Duo::Dim, false);
-    if (!a.split.isEmpty())
-        Text(p, c.r(x, y + h, w, r.bottom() - y - h), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.split, textPx, s, Duo::Dim, false);
+    const qreal y = r.y() + 12 + namePx + 4;
+    AffixLines::PaintWords(c.r(x, y, w, r.bottom() - y), a, AffixWords(p, r.width(), textPx, s), [&](const QRectF& at, const QString& words, bool split) {
+        Text(p, at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, textPx, s, a.numbers && !split ? Duo::Text : Duo::Dim, false);
+    });
 }

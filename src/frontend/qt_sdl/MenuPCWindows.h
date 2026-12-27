@@ -44,16 +44,16 @@ public:
     Size size() const override;                                          // (more than four affixes: the whole page's)
     void paint(WinPaint& w) override;
     void hit(int id) override;
-    bool hold(QPointF at) override;                                      // an affix: its numbers
-    void letGo() override { asked.release(AffixLines::NowMs()); }
+    bool hold(QPointF at) override { return asked.press(at, AffixLines::NowMs()); }   // an affix: its numbers
+    void letGo(bool lost) override { asked.release(lost, AffixLines::NowMs()); }
+    void opened() override { asked.reset(); }
     QJsonObject affixes() const;                                         // (the page's state)
 
 private:
-    AffixRead::Kept lines;
+    mutable AffixRead::Kept lines;
     AffixLines::Asked asked;
     u32 about = 0;                    // the Pokemon it was last painted for (its PID): another one starts plain
-    std::vector<QRectF> places;       // its affixes as painted last
-    QRectF room;                      // ... and what they have to stay in
+    QRectF room;                      // what its affixes have to stay in, as painted last
 };
 
 class ReleaseWindow : public PcWindow

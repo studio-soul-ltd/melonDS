@@ -66,9 +66,7 @@ QRectF Paint(QPainter& p, const QRectF& r, bool right, const AffixLines::Help& h
         text(QRectF(at.right() - after, r.top(), after, r.height()), flags, h.after);
         return at;
     }
-    // (a hair of room before the colon: at some sizes the game's font runs "t:" together)
-    const QString words = QString(h.full).replace("t: ", QString("t") + QChar(0x200A) + ": ")
-                              .replace("the Keys page", QString("the%1Keys%1page").arg(QChar(0xA0)));   // (over two lines: kept together)
+    const QString words = h.drawn();
     const qreal room = std::min<qreal>(r.width(), wide(words));
     const QRectF at(right ? r.right() - room : r.left(), r.top(), room, r.height());
     text(at, int((right ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter | Qt::TextWordWrap), words);

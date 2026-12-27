@@ -32,10 +32,10 @@ public:
     // its rarity, its affixes in a line or two, or why it can't
     void paintOnCard(const Paint& on, const QRectF& card, int slot) const override;
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
-    QRectF paintResult(const Paint& on, const QRectF& box) const override;
+    QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const override;
     void setAffixKey(const AffixLines::Key& k) override { affixKey = k; asked.setHeld(k.held); }
-    bool pressResult(QPointF at) override;
-    void releaseResult() override { asked.release(AffixLines::NowMs()); }
+    bool pressResult(QPointF at) override { return asked.press(at, AffixLines::NowMs()); }
+    void releaseResult(bool lost) override { asked.release(lost, AffixLines::NowMs()); }
     QJsonObject monJson(int slot) const override;
     QJsonObject resultJson() const override;
 
@@ -67,8 +67,7 @@ private:
     std::array<Affixed, 6> affixed;
     Result result;
     AffixLines::Key affixKey;
-    AffixLines::Asked asked;                          // an affix of the result card's NOW side
-    mutable std::vector<QRectF> resultRows;           // ... where they were drawn
+    mutable AffixLines::Asked asked;      // an affix of the result card's NOW side
 };
 
 #endif

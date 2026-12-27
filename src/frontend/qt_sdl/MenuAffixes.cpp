@@ -19,14 +19,10 @@ struct Fit { int columns; qreal name, text; };
 const Fit Fits[] = {{1, 17, 15}, {2, 17, 15}, {1, 15, 13}, {2, 15, 13}, {1, 14, 12}, {2, 14, 12}, {1, 13, 11}, {2, 13, 11}, {2, 12, 10}, {2, 11, 9}, {2, 10, 8}};
 constexpr qreal ColumnGap = 14, RowGap = 8, SplitGap = 1;
 
-qreal Lines(QPainter& p, const QString& words, qreal w)
+// (in the painter's font as it is then)
+AffixLines::Measure Lines(QPainter& p, qreal w)
 {
-    return words.isEmpty() ? 0 : p.fontMetrics().boundingRect(QRect(0, 0, int(w), 100000), Qt::TextWordWrap, words).height();
-}
-
-qreal WordsHeight(QPainter& p, const Canvas& c, const AffixLines::Shown& a, qreal w)
-{
-    return Lines(p, a.text, w) + (a.split.isEmpty() ? 0 : c.u(SplitGap) + Lines(p, a.split, w));
+    return [&p, w](const QString& words) { return p.fontMetrics().boundingRect(QRect(0, 0, int(w), 100000), Qt::TextWordWrap, words).height(); };
 }
 
 qreal NameHeight(const Canvas& c, const Fit& f) { return c.u(f.name * 1.35); }
@@ -47,7 +43,7 @@ Laid LayOut(QPainter& p, const Canvas& c, const QRectF& r, const std::vector<Aff
         {
             const int column = int(i) % f.columns;
             if (i && column == 0) { y += row + c.u(RowGap); row = 0; }
-            const qreal h = NameHeight(c, f) + std::max(WordsHeight(p, c, lines[i].shown(false), w), WordsHeight(p, c, lines[i].shown(true), w));
+            const qreal h = NameHeight(c, f) + AffixLines::WordsHeight(lines[i], Lines(p, w), c.u(SplitGap));
             laid.places.push_back(QRectF(r.left() + column * (w + c.u(ColumnGap)), y, w, h));
             row = std::max(row, h);
         }
@@ -74,10 +70,9 @@ std::vector<QRectF> Paint(QPainter& p, const Canvas& c, const Theme& t, const QR
              p.fontMetrics().elidedText(a.name, Qt::ElideRight, int(at.width())),
              lines[i].prefix ? PanelStyle::Duo::Blue : PanelStyle::Duo::Pink);
         Font(p, c, f.text);
-        const QRectF words = at.adjusted(0, NameHeight(c, f), 0, 0);
-        Text(p, words, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, a.numbers ? t.text : t.textDim);
-        if (!a.split.isEmpty())
-            Text(p, words.adjusted(0, Lines(p, a.text, at.width()) + c.u(SplitGap), 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.split, t.textDim);
+        AffixLines::PaintWords(at.adjusted(0, NameHeight(c, f), 0, 0), a, Lines(p, at.width()), [&](const QRectF& to, const QString& words, bool split) {
+            Text(p, to, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, a.numbers && !split ? t.text : t.textDim);
+        }, c.u(SplitGap));
     }
     return laid.places;
 }

@@ -149,12 +149,8 @@ bool BattlePanel::press(QPoint at)
 {
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle) return false;   // (the intro's message: a tap anywhere moves it on, tapAnywhere)
-    if (const int affix = affixRowAt(x, y); affix >= 0)   // an affix of ours: its numbers while held, a tap keeps them
-    {
-        affixAsked.press(affix, AffixLines::NowMs());
-        host.redraw();
-        return true;
-    }
+    // an affix of ours: its numbers while held, a tap keeps them
+    if (affixAsked.press(at, AffixLines::NowMs())) { host.redraw(); return true; }
     if (affixPopup >= 0 && affixPopupBig) { openAffixPopup(-1); host.redraw(); return true; }   // the phone's middle card: any tap closes it
     if (driveHidden) return true;   // the game's screen is being driven: wait
     if (sideUp()) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it
@@ -186,13 +182,7 @@ void BattlePanel::drag(QPoint at)
 void BattlePanel::release(QPoint at, bool lost)
 {
     if (spriteHold.on) { spriteHold = SpriteHold(); host.redraw(); return; }
-    if (affixAsked.pressedOn() >= 0)
-    {
-        if (lost) affixAsked.cancel();
-        else affixAsked.release(AffixLines::NowMs());
-        host.redraw();
-        return;
-    }
+    if (affixAsked.release(lost, AffixLines::NowMs())) { host.redraw(); return; }
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle || movePress < 0) return;
     holdTick();   // (held long enough by now: its details, never picked)
@@ -213,7 +203,7 @@ bool BattlePanel::wantsPoint(QPoint at) const
     if (!host.game().inBattle) return false;
     if (sideUp() || driveHidden) return true;   // the Bag / Pokemon panel takes every touch
     if (hitFF(x, y)) return true;   // >> (also while a message is up)
-    if (affixRowAt(x, y) >= 0) return true;
+    if (affixAsked.at(at) >= 0) return true;
     for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
         if (r.contains(x, y) && affixInfo.count(id) && affixInfo.at(id).rarity > 0) return true;
     if (state.mode == Hidden || overlayVisible || faintShown || state.subMenu) return false;
@@ -286,7 +276,7 @@ void BattlePanel::saveHits()
     for (int i = 0; i < 6; i++) { k.buttons[i] = buttonRects[i]; k.shapes[i] = buttonShapes[i]; }
     k.back = backRect; k.shift = shiftRect; k.mega = megaRect;
     k.backS = backShape; k.shiftS = shiftShape; k.megaS = megaShape;
-    k.off = battleOff; k.hp = hpBoxRects; k.affixRows = affixRows;
+    k.off = battleOff; k.hp = hpBoxRects; k.affixPlaces = affixAsked.places();
     k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright;
     k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha;
     k.parts = drawnParts;
@@ -303,7 +293,7 @@ void BattlePanel::restoreHits()
     for (int i = 0; i < 6; i++) { buttonRects[i] = k.buttons[i]; buttonShapes[i] = k.shapes[i]; }
     backRect = k.back; shiftRect = k.shift; megaRect = k.mega;
     backShape = k.backS; shiftShape = k.shiftS; megaShape = k.megaS;
-    battleOff = k.off; hpBoxRects = k.hp; affixRows = k.affixRows;
+    battleOff = k.off; hpBoxRects = k.hp; affixAsked.setPlaces(k.affixPlaces);
     affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright;
     sideSliding = k.sliding; msgFading = k.fading; msgAlpha = k.msgA; btnAlpha = k.btnA;
 }

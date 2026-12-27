@@ -104,27 +104,61 @@ qint64 NowMs()
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void Asked::release(qint64 nowMs)
+int Asked::at(QPointF p) const
 {
-    if (pressed >= 0 && nowMs - pressedAt < TapMs) toggle(pressed);
-    pressed = -1;
+    const auto on = std::find_if(drawn.begin(), drawn.end(), [&](const QRectF& r) { return r.contains(p); });
+    return on == drawn.end() ? -1 : int(on - drawn.begin());
 }
+
+bool Asked::press(QPointF p, qint64 nowMs)
+{
+    press(at(p), nowMs);
+    return pressed >= 0;
+}
+
+bool Asked::release(bool lost, qint64 nowMs)
+{
+    if (pressed < 0) return false;
+    if (!lost && !heldLong(nowMs)) toggle(pressed);
+    pressed = -1;
+    return true;
+}
+
+qreal WordsHeight(const Shown& s, const Measure& height, qreal gap)
+{
+    return (s.text.isEmpty() ? 0 : height(s.text)) + (s.split.isEmpty() ? 0 : gap + height(s.split));
+}
+
+qreal WordsHeight(const Line& l, const Measure& height, qreal gap)
+{
+    return std::max(WordsHeight(l.shown(false), height, gap), WordsHeight(l.shown(true), height, gap));
+}
+
+void PaintWords(const QRectF& r, const Shown& s, const Measure& height, const DrawWords& draw, qreal gap)
+{
+    if (!s.text.isEmpty()) draw(r, s.text, false);
+    if (!s.split.isEmpty()) draw(r.adjusted(0, WordsHeight({s.name, s.text, {}, s.numbers}, height) + gap, 0, 0), s.split, true);
+}
+
+// (a hair of room before the colon: at some sizes the game's font runs "t:" together. "the Keys
+// page" stays on one line)
+static constexpr char16_t Hair = 0x200A, NoBreak = 0xA0;
+
+QString Help::drawn() const { return what.isEmpty() ? before : before + " " + what + QChar(Hair) + after; }
+QString Help::full() const { return drawn().remove(QChar(Hair)).replace(QChar(NoBreak), ' '); }
 
 Help HelpFor(const Key& key, const QString& what, const QString& shows)
 {
     const bool pad = key.hint.device == KeyBindings::Controller;
-    Help h;
+    Help h{"Hold", {}, ": " + shows, {}, key.hint.style};
     // (a phone has no keyboard of its own: a finger, until a controller is what they play with. On
     // Android the hint is empty: a finger there too)
-    if (key.phone && (!pad || key.hint.name.isEmpty())) h.full = QString("Hold %1: %2").arg(what, shows);
-    else if (key.hint.name.isEmpty()) h.full = QString("%1: choose a key on the Keys page").arg(Capital(shows));
+    if (key.phone && (!pad || key.hint.name.isEmpty())) h.what = what;
+    else if (key.hint.name.isEmpty()) h.before = QString("%1: choose a key on the%2Keys%2page").arg(Capital(shows), QChar(NoBreak));
     else
     {
-        h.full = QString("Hold %1: %2").arg(key.hint.name, shows);
+        h.what = key.hint.name;
         h.pictures = key.hint.pictures;
-        h.style = key.hint.style;
-        h.before = "Hold";
-        h.after = ": " + shows;
     }
     return h;
 }

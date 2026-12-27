@@ -495,20 +495,13 @@ void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool p
     const int left = beside ? int(std::count_if(mon.affixes.begin(), mon.affixes.end(), [](const AffixLines::Line& l) { return l.prefix; })) : n;
     const int down = std::max(left, n - left), open = openAffix < n ? openAffix : -1;
     const qreal gap = (phone || beside ? 8 : 10) * s;
-    qreal wordsH = 0;
-    if (open >= 0)
-        for (const bool numbers : {false, true})   // (as tall as the longer of plain and in numbers: nothing moves as they change)
-        {
-            const AffixLines::Shown& a = mon.affixes[open].shown(numbers);
-            const qreal split = a.split.isEmpty() ? 0 : WrappedHeight(p, a.split, w - 2 * inset, textPx);
-            wordsH = std::max(wordsH, WrappedHeight(p, a.text, w - 2 * inset, textPx) + split + 8 * s);
-        }
+    const auto wordsHeight = [&](const QString& words) { return WrappedHeight(p, words, w - 2 * inset, textPx); };
+    const qreal wordsH = open >= 0 ? AffixLines::WordsHeight(mon.affixes[open], wordsHeight) + 8 * s : 0;
     const auto colour = [&](int i) { return mon.affixes[i].prefix ? Duo::Blue : Duo::Pink; };
     const auto paintWords = [&](const QRectF& r) {
-        const AffixLines::Shown& a = mon.affixes[open].shown(asked.numbers(open));
-        Write(p, r, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, textPx, Duo::Text);
-        if (!a.split.isEmpty())
-            Write(p, r.adjusted(0, WrappedHeight(p, a.text, r.width(), textPx), 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.split, textPx, Duo::Dim);
+        AffixLines::PaintWords(r, mon.affixes[open].shown(asked.numbers(open)), wordsHeight, [&](const QRectF& to, const QString& words, bool split) {
+            Write(p, to, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, textPx, split ? Duo::Dim : Duo::Text);
+        });
     };
     const qreal room = area.bottom() - y - gap * (down - (beside ? 0 : 1)) - wordsH;
     const qreal rowH = std::clamp<qreal>(room / down, 24 * s, 52 * s);

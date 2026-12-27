@@ -64,14 +64,15 @@ public:
     virtual void paintOnCard(const Paint& on, const QRectF& card, int slot) const = 0;
     // Beside the cards: the picked Pokemon and what will happen to it
     virtual void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const = 0;
-    // The result card inside `box`; returns its OK button's place
-    virtual QRectF paintResult(const Paint& on, const QRectF& box) const { (void)on; (void)box; return {}; }
+    // The result card inside `box`; returns its OK button's place. keep false: a picture of another
+    // size, whose places aren't the touches'
+    virtual QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const { (void)on; (void)box; (void)keep; return {}; }
 
     // The affixes' numbers on the result card (AffixLines.h): the key as it is now, before a paint; a
-    // touch on it going down (true = on an affix: it doesn't close the card) and let go
+    // touch on it going down (true = on an affix: it doesn't close the card) and let go (lost: taken away)
     virtual void setAffixKey(const AffixLines::Key& key) { (void)key; }
     virtual bool pressResult(QPointF at) { (void)at; return false; }
-    virtual void releaseResult() {}
+    virtual void releaseResult(bool lost) { (void)lost; }
 
     // The control port: what a Pokemon's card says, and the result card
     virtual QJsonObject monJson(int slot) const = 0;

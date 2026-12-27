@@ -613,7 +613,7 @@ public:
                            {"texts", int(db.text.size())}, {"player", data.player},
                            {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
                            {"tier_rect", RectJson(lastHits.tier)}, {"affix_card", affixCardJson()},
-                           {"affix_help", anyAffixes() ? AffixLines::HelpFor(cardPress.key, "a Pokémon", "affixes").full : QString()}};
+                           {"affix_help", anyAffixes() ? AffixLines::HelpFor(cardPress.key, "a Pokémon", "affixes").full() : QString()}};
     }
 
     // menu_act: {"act": "select", "slot": n}, {"act": "action", "key": "summary" | "switch" | "take" |
