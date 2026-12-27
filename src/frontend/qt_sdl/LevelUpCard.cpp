@@ -32,20 +32,20 @@ namespace
 {
 // the game's stats box in tiles (top screen, a BG window; columns 20-31, rows 4-17)
 const int LvBoxX0 = 20, LvBoxX1 = 32, LvBoxY0 = 4, LvBoxY1 = 18;
-bool PartyStats(NDS* nds, u32 pk, int& level, int st[6])
+bool PartyStats(NDS* nds, u32 pk, bool affixesOn, int& level, int st[6])
 {
     DuoMon m;
     if (!GameData::Record(nds, pk, m)) return false;
     level = m.level;
     // as the battle has them, its affixes in (AffixStats.h). HP (max), Atk, Def, SpA, SpD, Spe (the
     // card's order; the record's is Atk, Def, Spe, SpA, SpD)
-    const auto shown = AffixStats::Of(m).shown;
+    const auto shown = AffixStats::Of(m, affixesOn).shown;
     st[0] = shown[0]; st[1] = shown[1]; st[2] = shown[2]; st[3] = shown[4]; st[4] = shown[5]; st[5] = shown[3];
     return level >= 1 && level <= 100 && st[0] > 0 && st[0] < 1000;
 }
 }
 
-bool LevelUpCard::frame(NDS* nds, bool battle, u32 party, int instance)
+bool LevelUpCard::frame(NDS* nds, bool battle, u32 party, bool affixesOn, int instance)
 {
     bool changed = false;
     if (!battle)
@@ -64,7 +64,7 @@ bool LevelUpCard::frame(NDS* nds, bool battle, u32 party, int instance)
             if (bm < 0x02000000 || bm >= 0x02400000) continue;
             const u32 pk = Rd32(nds, bm);   // BattleMon +0: its party record (+4 = Illusion's disguise)
             LvSeen now;
-            if (!PartyStats(nds, pk, now.level, now.st)) continue;
+            if (!PartyStats(nds, pk, affixesOn, now.level, now.st)) continue;
             // the game re-encrypts the record as it levels it up: a read mid-way gives nonsense, so a
             // reading counts once two frames in a row agree (lastRead) and every stat is plausible
             bool sane = true;

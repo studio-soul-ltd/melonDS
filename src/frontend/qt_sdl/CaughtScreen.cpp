@@ -571,7 +571,7 @@ QJsonObject CaughtScreen::state() const
     o["focus"] = padUsed ? focus : -1;
     o["asked"] = ask == Ask::None ? "" : ask == Ask::Done ? "done" : "keep";
     o["affixes"] = mon.affixCount();
-    const AffixStats with = AffixStats::Of(mon.record);
+    const AffixStats with = AffixStats::Of(mon.record, affixesOn);
     o["stats"] = with.shownJson();   // (tests: the Stats tab's numbers and the affix's line under each)
     o["stat_lines"] = with.linesJson();
     o["shown"] = shown();
