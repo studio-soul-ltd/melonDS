@@ -352,6 +352,38 @@ void UiPainter::message(const QRect& r, const UiLine& words, BoxKind kind)
     text(r.adjusted(in, 0, -in, 0), words, letters());
 }
 
+void UiPainter::speech(const QRect& r, Tail tail)
+{
+    whole(r, "a speech box");
+    const UiShape edge = UiShape::Spoken(r, dot), line = edge.smaller(), face = line.smaller();
+    const int high = edge.high();
+    Fill(p, edge.region(), UiColours::SpeechEdge);
+    Fill(p, line.region(), UiColours::RingPink);
+    for (int y = 1; y + 1 < high; y++) fill(line.dots(line.rows[y].from, y, y == 1 ? line.rows[y].to - line.rows[y].from + 1 : 1), UiColours::RingBlue);
+    // its face darkens over 36 rows; in a higher box the middle ones are stretched, the ten at each end not
+    constexpr int Own = 40, End = 10, First = 2, Last = Own - 3;
+    for (int y = First; y + First < high; y++)
+    {
+        const int row = y < End ? y : y >= high - End ? Own - high + y : End + (y - End) * (Own - 2 * End) / std::max(1, high - 2 * End);
+        auto one = [&](int top, int foot) { return top + (foot - top) * (std::clamp(row, First, Last) - First) / (Last - First); };
+        const QRgb a = UiColours::SpeechTop, b = UiColours::SpeechFoot;
+        fill(face.dots(face.rows[y].from, y, face.rows[y].to - face.rows[y].from + 1), qRgb(one(qRed(a), qRed(b)), one(qGreen(a), qGreen(b)), one(qBlue(a), qBlue(b))));
+    }
+    if (tail.way == Tail::None) return;
+    // a column a row on its outer side, less than half of one on the inner; its foot opens into the box
+    const bool left = tail.way == Tail::ToLeft;
+    const QPoint at(r.x() + tail.foot, r.y() - Tail::Over * dot);
+    auto cell = [&](int x, int y, int n, QRgb colour) { if (n > 0) fill(QRect(at.x() + (left ? Tail::Wide - x - n : x) * dot, at.y() + y * dot, n * dot, dot), colour); };
+    for (int y = 0; y < Tail::High; y++)
+    {
+        const int from = Tail::High - 1 - y, to = y == 0 ? Tail::Wide - 1 : (2490 - 43 * y) / 100;
+        cell(from, y, to - from + 1, UiColours::SpeechEdge);
+        if (y > 0) cell(from + 1, y, to - from - 1, UiColours::Box);
+        if (y > 1) cell(to - 1, y, 1, UiColours::RingPink);
+        if (y > 0) cell(from + 1, y, 1, UiColours::RingBlue);
+    }
+}
+
 void UiPainter::heading(const QRect& r, const QString& words, UiInk ink, QRgb rule)
 {
     const int end = text(r, words, ink, {UiType::Capitals.face, dot}) + 4 * dot;

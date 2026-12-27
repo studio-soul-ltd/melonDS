@@ -40,6 +40,14 @@ public:
         return s;
     }
     static constexpr int SlantHigh = 15;
+    // `r` with the speech box's two corners cut, top left and bottom right, a column a row
+    static UiShape Spoken(const QRect& r, int dot)
+    {
+        constexpr int Cut = 8;
+        UiShape s(r, dot);
+        for (int y = 0, last = s.high() - 1; y <= last; y++) s.rows[y] = {std::max(0, Cut - y), s.wide() - 1 - std::max(0, Cut - (last - y))};
+        return s;
+    }
     // `r` with the summary's long corners: aslant, straight down, aslant again
     static UiShape Sheet(const QRect& r, int dot, UiCuts cuts)
     {
