@@ -14,6 +14,7 @@
 #include <QHash>
 #include <QSet>
 #include <QKeySequence>
+#include <QMenuBar>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
 
@@ -1986,11 +1987,22 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_state")   // tests: {full_screen, paused, affix_key}, as the window has it now; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
+        else if (cmd == "window_state")   // tests: {full_screen, size, display, menu_bar, paused, affix_key}, as the window has it now; size: the whole window's; menu_bar: how tall ours is; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
                 EmuThread* emu = inst->getEmuThread();
-                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}, {"affix_key", inst->appShell.affixKeyDown()}}));
+                MainWindow* win = inst->getMainWindow();
+                const QSize display = win->screen()->size();
+                req->reply.set_value(answer({{"full_screen", win->isFullScreen()}, {"size", QJsonArray{win->width(), win->height()}}, {"display", QJsonArray{display.width(), display.height()}},
+                                             {"menu_bar", win->hasMenu ? win->menuBar()->height() : 0}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}, {"affix_key", inst->appShell.affixKeyDown()}}));
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "system_full_screen")   // tests: {on}: the window in or out of full screen as the system does it (the green button of a Mac's window, a window manager), without asking us
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req, on = c["on"].toBool()]() {
+                QWindow* native = inst->getMainWindow()->windowHandle();
+                native->setWindowStates(on ? native->windowStates() | Qt::WindowFullScreen : native->windowStates() & ~Qt::WindowFullScreen);
+                req->reply.set_value(answer({}));
             }, Qt::QueuedConnection);
         }
         else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)
@@ -2217,7 +2229,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift", repeat: true, no_focus: true}: a key of the PC keyboard, through the window's own key events
         {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both; no_focus: with no widget focused, as in a window never in front)
             static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", KeyBindings::ControlKey()}, {"Alt", Qt::Key_Alt}};
-            static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}};   // (a Mac's Control)
+            static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}, {"Alt", Qt::AltModifier}};   // (a Mac's Control)
             const QKeySequence k = QKeySequence::fromString(c["key"].toString());   // (it names no modifier by itself: `alone`)
             MainWindow* win = inst->getMainWindow();
             const int key = alone.value(c["key"].toString(), k.isEmpty() ? 0 : int(k[0].key()));

@@ -220,7 +220,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.load(romDir);
         // the Options screen (MenuOptions.cpp) changes Duotone's settings with this page's code
         if (!MenuOptionsBridge::change)
+        {
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+            MenuOptionsBridge::fullScreen = [this] { return fullScreen; };
+            MenuOptionsBridge::fullScreenKey = [this] { return controlHint(KeyBindings::Buttons + HK_FullscreenToggle).name; };
+        }
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (inst && !keyBindingsLinked)
         {
@@ -898,6 +902,12 @@ void AppShell::applySetting(int tab, int row, int dir)
         cfg.SetBool("Duotone.SkipTitle", !cfg.GetBool("Duotone.SkipTitle"));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
+        return;
+    }
+    if (row == SettingsPage::FullScreenRow)   // the window's to do, and to say when it has (setFullScreen; MainWindow::changeEvent keeps it)
+    {
+        MainWindow* win = inst->getMainWindow();
+        QMetaObject::invokeMethod(win, [win, on = !fullScreen] { win->setFullScreen(on); }, Qt::QueuedConnection);
         return;
     }
     if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong

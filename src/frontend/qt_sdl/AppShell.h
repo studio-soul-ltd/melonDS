@@ -356,6 +356,7 @@ private:
     std::string creditsRomDir;           // (battle_data.tsv's folder, for the page's data)
 
     melonDS::u32 stateVersion = 1;
+    bool fullScreen = false;    // (setFullScreen)
     bool pselBottom = false;             // showing the bottom screen for Bianca's starter scene
     bool pselWide = false;               // ... stretched to 16:9
     // the title screen (TitleScreen.h): the window shows its bottom screen (Black Kyurem, 3D)
@@ -471,6 +472,7 @@ public:
     // (only on the map with no event running: then X opens the game's menu; during a talk / a script
     // X keeps toggling the touch screen as before)
     bool menuWantsX() { std::lock_guard<ShellMutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
+    void setFullScreen(bool on) { std::lock_guard<ShellMutex> lock(mutex); fullScreen = on; stateVersion++; }   // the window fills the screen (the GUI thread, MainWindow::changeEvent)
     void repaint() { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; }   // control port ui_look: the overlays look different now
     QString menuAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return menus.act(a); }
     // the Moves screen (Moves.h): control port moves {"act": ...}

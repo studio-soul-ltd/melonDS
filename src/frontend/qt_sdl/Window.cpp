@@ -750,6 +750,12 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         frame.moveCenter(avail.center());
         move(frame.topLeft());
     }
+    // (last: the window has the size and place it goes back to)
+    if (isFirst())
+    {
+        fullScreen = FullScreen(globalCfg.GetBool("Duotone.FullScreen"));
+        if (fullScreen.atStart()) setFullScreen(true);
+    }
 #endif
 
     if (hasMenu)
@@ -1094,6 +1100,11 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
         emuInstance->forgetTap();   // (Ctrl given to the touch screen there: letting it go shows nothing)
         return;
     }
+    if (fullScreenKeys(event))
+    {
+        if (!event->isAutoRepeat()) toggleFullscreen();
+        return;
+    }
     const bool typing = shell.typing();
     // (a key held down stays with whom its press was for: Enter that opened a name doesn't end it, Esc that ended
     // one doesn't close the page behind)
@@ -1118,6 +1129,18 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     //if (event->key() == Qt::Key_F11) emuInstance->getNDS()->debug(0);
 
     emuInstance->onKeyPress(event);
+}
+
+// Alt+Enter, as games on Windows and Linux have it, beside the player's own key (KeyBindings.h); not when
+// they gave Enter something else to do
+bool MainWindow::fullScreenKeys(QKeyEvent* event) const
+{
+#if defined(__APPLE__) || defined(__ANDROID__)
+    return false;
+#else
+    const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
+    return enter && (event->modifiers() & ~Qt::KeypadModifier) == Qt::AltModifier && !emuInstance->playsButton(event) && !emuInstance->hotkeyOnKey(event);
+#endif
 }
 
 // 1-9: the n-th row of the menu that is up, the n-th button in battle; Backspace: Back. true = taken
@@ -2485,23 +2508,33 @@ void MainWindow::onTitleUpdate(QString title)
     setWindowTitle(title);
 }
 
-void MainWindow::toggleFullscreen()
+void MainWindow::setFullScreen(bool on)
 {
-    if (!isFullScreen())
+#ifndef __ANDROID__   // (always full screen there)
+    // (the rest of its state stays: a window that filled the desktop does so again afterwards)
+    setWindowState(on ? windowState() | Qt::WindowFullScreen : windowState() & ~Qt::WindowFullScreen);
+#endif
+}
+
+bool MainWindow::isFirst() const { return emuInstance && emuInstance->getInstanceID() == 0 && windowID == 0; }
+
+// Whoever made the window full screen or a window again, us or the system: the menu bar, Options' row and
+// the setting follow
+void MainWindow::changeEvent(QEvent* event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() != QEvent::WindowStateChange || !emuInstance || !fullScreen.windowIs(isFullScreen())) return;
+    if (hasMenu)
+        menuBar()->setFixedHeight(fullScreen.now() ? 0 : menuBar()->sizeHint().height());   // (hide() would end its shortcuts)
+    emuInstance->appShell.setFullScreen(fullScreen.now());
+#ifndef __ANDROID__
+    if (!isFirst()) return;
+    if (const auto keep = fullScreen.toSave())
     {
-        showFullScreen();
-        if (hasMenu)
-            menuBar()->setFixedHeight(0); // Don't use hide() as menubar actions stop working
+        globalCfg.SetBool("Duotone.FullScreen", *keep);
+        Config::Save();
     }
-    else
-    {
-        showNormal();
-        if (hasMenu)
-        {
-            int menuBarHeight = menuBar()->sizeHint().height();
-            menuBar()->setFixedHeight(menuBarHeight);
-        }
-    }
+#endif
 }
 
 void MainWindow::onFullscreenToggled()

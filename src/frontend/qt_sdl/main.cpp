@@ -699,7 +699,7 @@ int main(int argc, char** argv)
                 win2->move(win->x() + win->width() / 2 + 40, win->y() + 40);   // offset so both are visible
             }
 #endif
-            if (fullscreen) win->toggleFullscreen();
+            if (fullscreen) win->setFullScreen(true);
         };
 #ifdef __ANDROID__
         win->showFullScreen();   // hides Android's status and navigation bars

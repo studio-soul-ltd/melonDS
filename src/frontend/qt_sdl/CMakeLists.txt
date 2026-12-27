@@ -650,6 +650,10 @@ if (NOT ANDROID)
     # Duotone: make emulator-coopfree-test)
     add_executable(duotone-coopfree-tests EXCLUDE_FROM_ALL tests/CoopFreeTests.cpp)
     target_include_directories(duotone-coopfree-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # full screen as a setting (tests/FullScreenTests.cpp: FullScreen.h alone; Duotone: make
+    # emulator-fullscreen-test)
+    add_executable(duotone-fullscreen-tests EXCLUDE_FROM_ALL tests/FullScreenTests.cpp)
+    target_include_directories(duotone-fullscreen-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # a tap meant for the message that has just gone (tests/MessageTapsTests.cpp: MessageTaps.h
     # alone; Duotone: make emulator-messagetaps-test)
     add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)

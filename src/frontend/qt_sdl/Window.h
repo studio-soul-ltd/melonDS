@@ -35,6 +35,7 @@
 
 #include "Screen.h"
 #include "Config.h"
+#include "FullScreen.h"
 #include "MPInterface.h"
 
 
@@ -118,7 +119,9 @@ public:
 
     void saveEnabled(bool enabled);
 
-    void toggleFullscreen();
+    // Duotone: full screen or a window. Every way in asks here or is the system's own; changeEvent hears of both
+    void setFullScreen(bool on);
+    void toggleFullscreen() { setFullScreen(!isFullScreen()); }
 
     bool hasOpenGL() { return hasOGL; }
     GL::Context* getOGLContext();
@@ -255,6 +258,9 @@ private slots:
 private:
     void tellInFront(bool front);   // Duotone: the app is in front or not, and its display
     void onDisplayChanged();        // ... the window is on another one
+    void changeEvent(QEvent* event) override;   // Duotone: in and out of full screen
+    bool isFirst() const;           // the app's first window: the one whose full screen is kept (FullScreen.h)
+    bool fullScreenKeys(QKeyEvent* event) const;   // Alt+Enter
     virtual void closeEvent(QCloseEvent* event) override;
 #ifdef _WIN32
     // Duotone: a headless test window may be larger than the desktop (Window.cpp)
@@ -287,6 +293,7 @@ private:
     bool enabledSaved;
 
     bool focused;
+    FullScreen fullScreen;
 
     EmuInstance* emuInstance;
     EmuThread* emuThread;
