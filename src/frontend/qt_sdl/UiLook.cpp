@@ -1,40 +1,71 @@
 #include "UiLook.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdio>
-#include <map>
+#include <iterator>
 #include <memory>
 #include <mutex>
 
-#include <QDir>
 #include <QElapsedTimer>
-#include <QFileInfo>
 #include <QJsonArray>
-#include <QStringList>
 
 namespace UiLook
 {
 namespace
 {
-// The screens players see in the new look ("bag"; "bag:phone" on a phone). None yet
-const QStringList Released;
+constexpr int Screens = int(Screen::Count);
+constexpr const char* Names[] = {"xmenu", "bag"};
+static_assert(std::size(Names) == Screens, "every screen has a name");
+
+// The screens that are on: on a computer, and with a phone's layout
+struct Chosen
+{
+    std::array<bool, Screens> computer{}, phone{};
+    bool any() const { return *this != Chosen(); }
+    bool operator!=(const Chosen& o) const { return computer != o.computer || phone != o.phone; }
+};
+
+// The screens players see in the new look. None yet
+constexpr Chosen Released;
+
+// Changes `to` by "bag" (on), "bag:phone" (on with a phone's layout), "-bag" (today's look): "" or what is wrong
+QString Apply(const QStringList& words, Chosen& to)
+{
+    for (const QString& word : words)
+    {
+        QString name = word.trimmed();
+        const bool on = !name.startsWith('-');
+        if (!on) name.remove(0, 1);
+        const bool phone = name.endsWith(":phone");
+        if (phone) name.chop(6);
+        const auto found = std::find_if(std::begin(Names), std::end(Names), [&](const char* n) { return name == n; });
+        if (found == std::end(Names)) return QString("no screen \"%1\" has the new look").arg(word);
+        (phone ? to.phone : to.computer)[found - std::begin(Names)] = on;
+    }
+    return "";
+}
 
 std::atomic<bool> AnyOn{false};   // (For is asked in every paint: with nothing on it stops here)
 
 struct Looks
 {
     std::mutex mutex;
-    QStringList on = Released;
+    Chosen on = Released;
     QString romFile;
-    std::map<QString, std::unique_ptr<const RomArt>> art;   // by ROM file. A whole one stays for good: a screen may hold it
-    int reads = 0;                                          // how often a ROM's file was read
+    std::unique_ptr<const RomArt> art;   // a whole one stays for good: a screen may hold it
+    int reads = 0;                       // how often a ROM's file was read
 
     Looks()
     {
 #ifndef IRON_RELEASE
-        on += qEnvironmentVariable("IRON_UI_LOOK").split(',', Qt::SkipEmptyParts);
+        Chosen asked = Released;
+        const QString wrong = Apply(qEnvironmentVariable("IRON_UI_LOOK").split(',', Qt::SkipEmptyParts), asked);
+        if (wrong.isEmpty()) on = asked;
+        else fprintf(stderr, "Duotone: IRON_UI_LOOK isn't used: %s\n", qPrintable(wrong));
 #endif
-        AnyOn = !on.isEmpty();
+        AnyOn = on.any();
     }
 };
 
@@ -44,19 +75,12 @@ Looks& All()
     return looks;
 }
 
-// Our own parts: beside the game in the repository, in the app's bundle for a player
-QString OwnPictures(const QString& romFile)
-{
-    const QDir home(QFileInfo(romFile).absolutePath() + "/..");
-    return home.filePath(home.exists("art/ui") ? "art/ui" : "assets/ui");
-}
-
 // Reads the file, once, on the thread that asked, and says in one line how it went
 std::unique_ptr<const RomArt> Read(const QString& romFile)
 {
     QElapsedTimer clock;
     clock.start();
-    auto art = std::make_unique<const RomArt>(romFile, OwnPictures(romFile));
+    auto art = std::make_unique<const RomArt>(romFile);
     const QJsonObject report = art->report(), missing = report["missing"].toObject();
     if (missing.isEmpty()) printf("Duotone: the new look: %d parts read in %d ms\n", report["parts"].toInt(), int(clock.elapsed()));
     else printf("Duotone: the new look stays off, %d parts aren't in this ROM as they should be: %s: %s\n", int(missing.size()),
@@ -69,37 +93,45 @@ void SetGame(const QString& romFile)
 {
     Looks& l = All();
     std::lock_guard<std::mutex> lock(l.mutex);
+    if (l.art && l.art->whole()) return;
     l.romFile = romFile;
-    // (a file that couldn't be used is tried again when a game is loaded, not before)
-    if (const auto old = l.art.find(romFile); old != l.art.end() && !old->second->whole()) l.art.erase(old);
+    l.art = nullptr;   // (a file that couldn't be used is tried again now, not at every paint)
 }
 
-const RomArt* For(const char* screen, bool phone)
+const RomArt* For(Screen screen, bool phone)
 {
     if (!AnyOn) return nullptr;
     Looks& l = All();
     std::lock_guard<std::mutex> lock(l.mutex);
-    if (l.romFile.isEmpty() || !l.on.contains(QString(screen) + (phone ? ":phone" : ""))) return nullptr;
-    auto& art = l.art[l.romFile];
-    if (!art) { art = Read(l.romFile); l.reads++; }
-    return art->whole() ? art.get() : nullptr;
+    if (l.romFile.isEmpty() || !(phone ? l.on.phone : l.on.computer)[int(screen)]) return nullptr;
+    if (!l.art) { l.art = Read(l.romFile); l.reads++; }
+    return l.art->whole() ? l.art.get() : nullptr;
 }
 
-void Switch(const QStringList& screens)
+QString Switch(const QStringList& screens)
 {
+    Chosen asked;
+    const QString wrong = Apply(screens, asked);
+    if (!wrong.isEmpty()) return wrong;
     Looks& l = All();
     std::lock_guard<std::mutex> lock(l.mutex);
-    l.on = screens;
-    AnyOn = !screens.isEmpty();
+    l.on = asked;
+    AnyOn = asked.any();
+    return "";
 }
 
 QJsonObject State()
 {
     Looks& l = All();
     std::lock_guard<std::mutex> lock(l.mutex);
-    const auto art = l.art.find(l.romFile);
-    QJsonObject o = art == l.art.end() ? QJsonObject() : art->second->report();
-    o["on"] = QJsonArray::fromStringList(l.on);
+    QJsonArray on;
+    for (int i = 0; i < Screens; i++)
+    {
+        if (l.on.computer[i]) on << Names[i];
+        if (l.on.phone[i]) on << QString(Names[i]) + ":phone";
+    }
+    QJsonObject o = l.art ? l.art->report() : QJsonObject();
+    o["on"] = on;
     o["rom"] = l.romFile;
     o["reads"] = l.reads;   // (0 while nothing was ever on)
     return o;

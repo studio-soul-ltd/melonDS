@@ -147,7 +147,7 @@ public:
 class AuditDevice : public QPaintDevice
 {
 public:
-    AuditDevice(int w, int h) : w(w), h(h) {}
+    AuditDevice(int w, int h, qreal dpr) : w(w), h(h), dpr(dpr) {}
     mutable AuditEngine engine;
     QPaintEngine* paintEngine() const override { return &engine; }
 protected:
@@ -162,13 +162,14 @@ protected:
         case PdmNumColors: return 0;
         case PdmDepth: return 32;
         case PdmDpiX: case PdmDpiY: case PdmPhysicalDpiX: case PdmPhysicalDpiY: return 96;
-        case PdmDevicePixelRatio: return 1;
-        case PdmDevicePixelRatioScaled: return int(devicePixelRatioFScale());
+        case PdmDevicePixelRatio: return int(dpr);
+        case PdmDevicePixelRatioScaled: return int(dpr * devicePixelRatioFScale());
         default: return QPaintDevice::metric(m);
         }
     }
 private:
     int w, h;
+    qreal dpr;
 };
 
 }
@@ -1892,14 +1893,15 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         }
         else if (cmd == "ui_look")   // the new look (UiLook.h): {"on": ["xmenu", "bag:phone"]} which screens have it, for this run; how it is
         {
+            QString wrong;
             if (c.contains("on"))
             {
                 QStringList on;
                 for (const QJsonValue& v : c["on"].toArray()) on << v.toString();
-                UiLook::Switch(on);
-                inst->appShell.redrawMenus();
+                wrong = c["on"].isArray() ? UiLook::Switch(on) : "\"on\" is a list of screens";
+                inst->appShell.repaint();
             }
-            req->reply.set_value(answer({{"look", UiLook::State()}}));
+            req->reply.set_value(wrong.isEmpty() ? answer({{"look", UiLook::State()}}) : failure(wrong));
         }
         else if (cmd == "menu_act")   // our menu screens (MenuScreens.h): {"act": "choose" | "duotone" | "focus" | "close" | "enable", ...}
         {
@@ -1924,10 +1926,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             req->reply.set_value(ok ? answer({{"path", path}}) : failure("couldn't write " + path));
         }
         else if (cmd == "ui_audit")   // tests: every text the overlays draw at w x h (window units): rect + pixel size;
-                                      // viewers: true = as a video paints them (AppAudience: what is left out)
+                                      // viewers: true = as a video paints them (AppAudience: what is left out);
+                                      // dpr: the screen's pixels per window unit (the new look's scale depends on it)
         {
             const int w = c["w"].toInt(869), h = c["h"].toInt(400);
-            AuditDevice dev(w, h);
+            AuditDevice dev(w, h, std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0));
             {
                 QPainter p(&dev);
                 const TextAudit pictured(dev.engine.texts);   // (the new look's letters)

@@ -1,11 +1,12 @@
 /*
     Duotone: the new look's pixel grid, its switch and what ui_audit hears of it (PixelCanvas.h, UiLook.h,
     TextAudit.h; Duotone docs/UI_LOOK_BUILD.md):
-      - the scale at each window size: sharp, soft, a margin, under one screen pixel a grid pixel;
+      - the scale at each window size: sharp, soft, a bigger grid, under one screen pixel a grid pixel;
       - a piece lands on whole screen pixels, the same directly drawn and from its kept picture, moved
         and on a painter shifted by a part of the window; a still screen makes no new picture;
       - a changed key draws anew;
       - no screen on: For() is null and the ROM isn't read; on with a ROM that can't be read: null too;
+        one set of parts for the program; a wrong name is refused; many threads may ask;
       - ui_audit gets a text's place in window units, through a kept picture too.
 
         cmake --build <build> --target duotone-pixelcanvas-tests && <build>/duotone-pixelcanvas-tests
@@ -13,9 +14,12 @@
 
     Prints each failure and "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
 */
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <QGuiApplication>
 #include <QImage>
@@ -39,7 +43,7 @@ void check(bool ok, const std::string& what)
 
 bool near(qreal a, qreal b) { return std::fabs(a - b) < 0.001; }
 
-struct Size { int w, h; qreal density; bool soft; int gridW, gridH; const char* what; };
+struct Size { qreal w, h; qreal density; bool soft; int gridW, gridH; const char* what; };
 
 void scales()
 {
@@ -50,7 +54,14 @@ void scales()
         {1280, 720, 2, true, 1920, 1080, "2560 x 1440"},
         {1280, 800, 2, true, 1920, 1200, "a MacBook's full screen: limited by its width"},
         {1280, 720, 1, true, 1920, 1080, "under one screen pixel a grid pixel"},
-        {2390, 1100, 1, false, 2390, 1100, "a phone's screen"},
+        // a phone's clear area (TouchControls::ContentArea: at least 6 units off each side)
+        {2390, 1100, 1, false, 2390, 1100, "a phone with 1100 clear rows"},
+        {768, 348, 3, true, 2383, 1080, "a 2340 x 1080 phone, density 3: 1044 clear rows"},
+        {2400 / 2.625 - 12, 1080 / 2.625 - 12, 2.625, true, 2439, 1080, "a 2400 x 1080 phone, density 2.625"},
+        {768, 348, 4, true, 2383, 1080, "a 3120 x 1440 phone, density 4: 1392 clear rows"},
+        // a window's size in whole units is a fraction of a screen pixel short: still the design's grid
+        {1097, 617, 1.75, false, 1920, 1080, "a 1920 x 1080 screen at 175%: 1079.75 rows"},
+        {2194, 1234, 1.75, false, 1920, 1080, "4K at 175%: 2159.5 rows"},
         {1512, 945, 2, true, 1920, 1200, "a 14-inch MacBook Pro"},
     };
     for (const Size& s : sizes)
@@ -60,7 +71,7 @@ void scales()
         check(c.size() == QSize(s.gridW, s.gridH),
               std::string(s.what) + ": a grid of " + std::to_string(c.size().width()) + " x " + std::to_string(c.size().height()));
         const QRectF all = c.toWindow(QRect(QPoint(0, 0), c.size()));
-        check(all.x() >= 0 && all.y() >= 0 && all.right() <= s.w + 0.001 && all.bottom() <= s.h + 0.001, std::string(s.what) + ": inside the window");
+        check(all.x() >= 0 && all.y() >= 0 && all.right() <= s.w + 0.6 / s.density && all.bottom() <= s.h + 0.6 / s.density, std::string(s.what) + ": inside the window");
     }
     const PixelCanvas sharp(QRectF(0, 0, 2560, 1440), 1, PixelCanvas::Odd::Sharp);
     check(!sharp.soft() && sharp.size() == QSize(2560, 1440), "an odd size kept sharp: smaller on a bigger grid");
@@ -123,34 +134,60 @@ void pictures()
     const PixelCanvas one(QRectF(0, 0, 1920, 1080), 1);
     for (const char* name : {"Snivy", "Snivy", "Snivy", "Servine"})
         one.paint(p, QRect(0, 0, 10, 10), PictureKey("a name") << QString(name) << true, [&](QPainter&) { drawn++; });
-    check(drawn == 3, "drawn at first sight, kept at the second, and anew for another name");
+    check(drawn == 2, "drawn and kept at first sight, and anew for another name");
+    p.setOpacity(0.5);
+    one.paint(p, QRect(0, 0, 10, 10), PictureKey("a name") << QString("Servine") << true, [&](QPainter&) { drawn++; });
+    check(drawn == 2, "a fade uses the kept picture");
 }
 
 void theSwitch()
 {
     UiLook::SetGame("/no/such.nds");
-    check(!UiLook::For("xmenu", false), "nothing on: today's look");
+    check(!UiLook::For(UiLook::Screen::XMenu, false), "nothing on: today's look");
     check(UiLook::State()["reads"].toInt() == 0, "nothing on: the ROM isn't read");
-    UiLook::Switch({"xmenu", "bag:phone"});
-    check(!UiLook::For("bag", false) && !UiLook::For("xmenu", true), "each screen and kind of device is its own");
+    check(UiLook::Switch({"xmenu", "bag:phone"}).isEmpty(), "two known screens");
+    check(!UiLook::For(UiLook::Screen::Bag, false) && !UiLook::For(UiLook::Screen::XMenu, true), "each screen and kind of device is its own");
     check(UiLook::State()["reads"].toInt() == 0, "another screen is on: still not read");
-    check(!UiLook::For("xmenu", false), "a ROM that can't be read: today's look");
+    check(!UiLook::For(UiLook::Screen::XMenu, false), "a ROM that can't be read: today's look");
     check(UiLook::State()["reads"].toInt() == 1 && !UiLook::State()["missing"].toObject().isEmpty(), "... and the state says what is missing");
-    for (int i = 0; i < 3; i++) UiLook::For("xmenu", false);
+    for (int i = 0; i < 3; i++) UiLook::For(UiLook::Screen::XMenu, false);
     check(UiLook::State()["reads"].toInt() == 1, "... and isn't read again at every paint");
     UiLook::SetGame("/no/such.nds");
-    UiLook::For("xmenu", false);
+    UiLook::For(UiLook::Screen::XMenu, false);
     check(UiLook::State()["reads"].toInt() == 2, "... but when a game is loaded");
     if (qEnvironmentVariableIsSet("DUO_ROM"))
     {
         UiLook::SetGame(qEnvironmentVariable("DUO_ROM"));
-        const RomArt* art = UiLook::For("xmenu", false);
-        check(art && UiLook::For("bag", true) == art, "the ROM: one set of parts for every screen that is on");
+        const RomArt* art = UiLook::For(UiLook::Screen::XMenu, false);
+        check(art && UiLook::For(UiLook::Screen::Bag, true) == art, "the ROM: one set of parts for every screen that is on");
         UiLook::SetGame(qEnvironmentVariable("DUO_ROM"));
-        check(UiLook::For("xmenu", false) == art && UiLook::State()["reads"].toInt() == 3, "loaded again: the same parts, not read again");
+        check(UiLook::For(UiLook::Screen::XMenu, false) == art && UiLook::State()["reads"].toInt() == 3, "loaded again: the same parts, not read again");
+        UiLook::SetGame("/no/such.nds");
+        check(UiLook::For(UiLook::Screen::XMenu, false) == art && UiLook::State()["reads"].toInt() == 3, "another window loads a bad file: the same parts still");
     }
+    else printf("no DUO_ROM: the parts of a real ROM aren't tested\n");
+    for (const QStringList& wrong : {QStringList{"xmenu", "bga"}, QStringList{""}, QStringList{"xmenu:tablet"}})
+        check(!UiLook::Switch(wrong).isEmpty() && UiLook::State()["on"].toArray().size() == 2, "a name that isn't a screen's is refused, nothing changes");
+    check(UiLook::Switch({" xmenu", "bag", "-xmenu"}).isEmpty() && UiLook::State()["on"].toArray() == QJsonArray{"bag"}, "-: today's look for one screen");
     UiLook::Switch({});
-    check(!UiLook::For("xmenu", false), "off again");
+    check(!UiLook::For(UiLook::Screen::XMenu, false), "off again");
+}
+
+// Paints ask while other windows load games: every answer is null or the one set
+void threads()
+{
+    const QString rom = qEnvironmentVariable("DUO_ROM", "/no/such.nds");
+    UiLook::Switch({"xmenu"});
+    std::atomic<bool> stop{false};
+    std::atomic<int> notWhole{0};
+    std::vector<std::thread> paints;
+    for (int i = 0; i < 3; i++)
+        paints.emplace_back([&]() { while (!stop) if (const RomArt* art = UiLook::For(UiLook::Screen::XMenu, false)) notWhole += !art->whole(); });
+    for (int i = 0; i < 200; i++) UiLook::SetGame(i % 2 ? rom : QString("/no/such.nds"));
+    stop = true;
+    for (std::thread& t : paints) t.join();
+    check(notWhole == 0, "asked by three threads while games load");
+    UiLook::Switch({});
 }
 
 void audit()
@@ -161,7 +198,11 @@ void audit()
     img.setDevicePixelRatio(2);
     QPainter p(&img);
     auto write = [&]() {
-        c.paint(p, QRect(100, 60, 400, 60), PictureKey("words"), [](QPainter& g) { TextAudit::Wrote(g, "Seen 12", QRectF(110, 70, 90, 45), 45); });
+        c.paint(p, QRect(100, 60, 400, 60), PictureKey("words"), [](QPainter& g) {
+            TextAudit::Wrote(g, "Seen 12", QRectF(110, 70, 90, 45), 45);
+            TextAudit::Wrote(g, "half outside", QRectF(450, 70, 100, 45), 45);
+            TextAudit::Wrote(g, "outside", QRectF(500, 70, 100, 45), 45);
+        });
     };
     for (int i = 0; i < 3; i++) write();
     check(texts.isEmpty(), "nobody listens: nothing is written down");
@@ -170,11 +211,12 @@ void audit()
         write();
     }
     write();
-    check(texts.size() == 1, "every paint says its texts, kept picture or not");
+    check(texts.size() == 2, "every paint says its texts, kept picture or not");
     const QJsonObject t = texts[0].toObject();
     const QJsonArray r = t["r"].toArray();
     check(t["t"] == "Seen 12" && near(r[0].toDouble(), 110) && near(r[1].toDouble(), 70) && near(r[2].toDouble(), 90) && near(t["px"].toDouble(), 45),
           "where it is and how big, in window units");
+    check(near(texts[1].toObject()["r"].toArray()[2].toDouble(), 50), "cut where the piece ends, as its picture is; one all outside isn't there");
 }
 }
 
@@ -186,6 +228,7 @@ int main(int argc, char** argv)
     scales();
     pictures();
     theSwitch();
+    threads();
     audit();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
