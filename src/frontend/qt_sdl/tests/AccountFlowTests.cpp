@@ -466,6 +466,38 @@ void twice()
     check(p.count("connect") == 1, "real time: in a moment it counts");
 }
 
+// "A OK" stands at the foot only where A does something
+void aIsOk()
+{
+    const auto shown = [](const Player& p) {
+        for (const UiPrompt& one : p.flow.prompts())
+            if (one.actions == std::vector<int>{UiButton::A} && one.words == "OK") return true;
+        return false;
+    };
+    const auto picks = [&](Player& p, Page page, const std::string& name) {
+        check(p.page() == page && !shown(p), name + ": nothing picked, no A OK");
+        p.flow.move(1, 0);
+        check(!p.lit().empty() && shown(p), name + ": something picked, A OK");
+    };
+    Player p;
+    p.opens();
+    check(p.page() == Page::Age && !shown(p), "the age: no number yet, no A OK");
+    p.flow.digit(1);
+    p.flow.digit(8);
+    check(shown(p), "the age: a number, A OK");
+    p.flow.a();
+    picks(p, Page::Offer, "the offer");
+    p.flow.tap("connect");
+    p.now(Phase::Waiting);
+    picks(p, Page::Browser, "the browser");
+    p.now(Phase::Connected);
+    picks(p, Page::Share, "the question");
+    p.flow.tap("no");
+    p.now(Phase::Connected);
+    p.flow.tap("play");
+    picks(p, Page::ShareOn, "what is sent");
+}
+
 void theSwitches()
 {
     Player p;
@@ -786,6 +818,7 @@ int main()
     thirteen();
     eighteen();
     twice();
+    aIsOk();
     theSwitches();
     leavingIt();
     notStored();

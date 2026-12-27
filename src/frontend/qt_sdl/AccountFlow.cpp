@@ -333,12 +333,17 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
 std::vector<UiPrompt> AccountFlow::prompts() const
 {
     const std::vector<int> sides{UiButton::Left, UiButton::Right}, down{UiButton::Up, UiButton::Down};
-    const auto choose = [&](const char* b) { return std::vector<UiPrompt>{{sides, "CHOOSE"}, {{UiButton::A}, "OK"}, {{UiButton::B}, b}}; };
-    const auto privacy = [&](const char* y, const char* b) { return std::vector<UiPrompt>{{sides, "CHOOSE"}, {{UiButton::A}, "OK"}, {{UiButton::Y}, y}, {{UiButton::B}, b}}; };
+    const auto withOk = [&](std::vector<UiPrompt> all, const std::vector<UiPrompt>& after) {   // (A does nothing until something is picked)
+        if (page() == Page::Age ? ageIn() : !pick.isEmpty()) all.push_back({{UiButton::A}, "OK"});
+        all.insert(all.end(), after.begin(), after.end());
+        return all;
+    };
+    const auto choose = [&](const char* b) { return withOk({{sides, "CHOOSE"}}, {{{UiButton::B}, b}}); };
+    const auto privacy = [&](const char* y, const char* b) { return withOk({{sides, "CHOOSE"}}, {{{UiButton::Y}, y}, {{UiButton::B}, b}}); };
     switch (const Page p = page())
     {
     case Page::Checking: return {{{UiButton::B}, "CLOSE"}};
-    case Page::Age: return {{down, "NUMBER"}, {sides, "PLACE"}, {{UiButton::A}, "OK"}, {{UiButton::B}, "CLOSE"}};
+    case Page::Age: return withOk({{down, "NUMBER"}, {sides, "PLACE"}}, {{{UiButton::B}, "CLOSE"}});
     case Page::Young: return {{{UiButton::A, UiButton::B}, "CLOSE"}};
     case Page::Offer: return privacy("PRIVACY, TERMS", "CLOSE");
     case Page::Share: return privacy("PRIVACY", "NO");
