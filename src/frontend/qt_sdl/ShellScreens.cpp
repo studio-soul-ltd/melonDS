@@ -65,6 +65,8 @@ bool TextBoxScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
     return false;
 }
 
+u32 TextBoxScreen::keepsButtons() const { return visible() ? text.keepsButtons() : 0; }
+
 bool TextBoxScreen::tapAnywhere()
 {
     // (the battle's opening messages, "A wild Patrat appeared!", come while the battle code is

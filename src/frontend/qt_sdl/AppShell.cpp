@@ -1758,6 +1758,7 @@ void AppShell::readAffixKey()
 void AppShell::pausedFrame()
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    if (inst) hold.paused(~inst->ironInputMask() & DsButton::All);
     readAffixKey();
 }
 
@@ -2334,11 +2335,13 @@ AppShell::WalkEnd AppShell::pressScreens(QPoint at)
 void AppShell::buttonsScreens(NDS* nds, u32& mask)
 {
     const AppFrame f = frameFacts(nds);
-    hold.begin(~mask & DsButton::All);
+    hold.begin(~mask & DsButton::All, IronStick::HeldDirection(inst ? inst->getInstanceID() : 0));
+    u32 kept = 0;
     // (asked also while hidden: a screen may note what's held; the battle forgets its last choices)
     const Walked w = walk([&](AppScreen& s)
     {
         hold.reach(&s);
+        kept |= s.keepsButtons();   // (before it acts on them)
         mask |= hold.leftOver();
         return s.buttons(f, mask, {hold.pressed(), hold.held()});
     }, true);
@@ -2348,6 +2351,6 @@ void AppShell::buttonsScreens(NDS* nds, u32& mask)
         if (hold.held()) took.buttons = w.by->name();
         mask = DsButton::All;
     }
-    // (no screen over the game: it gets what is held as it is)
-    else if (w.end == WalkEnd::Passed) mask &= ~hold.leftOver();
+    // (no screen ended the walk: the game gets what is held as it is, but for what one on the way keeps)
+    else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept);
 }

@@ -215,6 +215,9 @@ public:
     // can note what is held. A button still held from the press that closed a screen in front is in
     // neither mask nor b until it is let go (ButtonHold.h).
     virtual bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) { (void)f; (void)mask; (void)b; return false; }
+    // The DS buttons that are this screen's now though the walk goes on past it: its own, or those of the game's
+    // window it draws. One still held from a screen in front that has closed doesn't get past it to the game.
+    virtual melonDS::u32 keepsButtons() const { return 0; }
     // The analog stick, asked front to back before the buttons (-1 .. 1, y down; 0, 0 at rest): true =
     // this screen uses it itself (the dressing room moves a prop with it), so it isn't the D-pad.
     virtual bool stick(float x, float y) { (void)x; (void)y; return false; }

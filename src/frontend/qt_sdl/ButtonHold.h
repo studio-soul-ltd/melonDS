@@ -8,11 +8,12 @@
 
     So a press belongs to the screen that had the buttons when it came. Once that screen no longer
     takes them, what is still down is nobody's: the shell hides it from every screen until it is let
-    go. The game is not a screen: with none over it, it gets the buttons as they are (the player
-    walks on with a direction held as a menu closes).
+    go. The game isn't a screen: it gets the buttons as they are (the player walks on with a direction
+    held as a menu closes), but for those a screen on the way keeps from it (AppScreen::keepsButtons).
 
-    One frame: begin(), then before each screen is asked (front to back) reach() and shown(), then
-    end() with the screen the walk ended at. No Qt, no shell (tests/ButtonHoldTests.cpp).
+    One frame: begin(); then, front to back, reach() before each screen is asked, which gets held()
+    and pressed() and never leftOver(); then end() with the screen the walk ended at. A frame in which
+    no screen is asked (the emulator paused): paused(). No Qt, no shell (tests/ButtonHoldTests.cpp).
     Emulator thread only.
 */
 #ifndef BUTTONHOLD_H
@@ -23,12 +24,12 @@
 class ButtonHold
 {
 public:
-    // this frame's buttons (active high)
-    void begin(melonDS::u32 down)
+    // This frame's buttons (active high). finger: the direction the player really holds; in menus
+    // the stick's, and in fast forward the D-pad's, comes in `buttons` as short presses with gaps
+    // (IronStick.h), and a gap isn't a letting go
+    void begin(melonDS::u32 buttons, melonDS::u32 finger)
     {
-        before = now;
-        now = down;
-        left &= down;
+        next(buttons, buttons | finger);
         passed = false;
     }
 
@@ -36,19 +37,37 @@ public:
     // didn't take them, so what it leaves held is nobody's.
     void reach(const void* screen)
     {
-        if (passed) left |= before & now;
+        if (passed) left |= wasReal & real;
         passed = owner && screen == owner;
     }
 
     // the walk ended: the screen that took the buttons or stopped them (null: none did)
     void end(const void* by) { owner = by; }
 
-    melonDS::u32 leftOver() const { return left; }   // down, and nobody's
-    melonDS::u32 held() const { return now & ~left; }
-    melonDS::u32 pressed() const { return held() & ~before; }
+    // the emulator stands still: a button pressed meanwhile (the report page's) is no screen's
+    void paused(melonDS::u32 buttons)
+    {
+        next(buttons, buttons);
+        left |= real & ~wasReal;
+    }
+
+    melonDS::u32 leftOver() const { return down & left; }   // down, and nobody's
+    melonDS::u32 held() const { return down & ~left; }
+    melonDS::u32 pressed() const { return held() & ~wasDown; }
 
 private:
-    melonDS::u32 now = 0, before = 0, left = 0;
+    void next(melonDS::u32 buttons, melonDS::u32 really)
+    {
+        wasDown = down;
+        wasReal = real;
+        down = buttons;
+        real = really;
+        left &= real;
+    }
+
+    melonDS::u32 down = 0, wasDown = 0;   // as they come, with the gaps
+    melonDS::u32 real = 0, wasReal = 0;   // as the player holds them
+    melonDS::u32 left = 0;                // ... and nobody's
     const void* owner = nullptr;
     bool passed = false;
 };

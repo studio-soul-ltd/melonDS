@@ -5,7 +5,9 @@
         press is theirs;
       - a button pressed as the screen goes is a press like any other;
       - while no screen had the buttons, or the same one keeps them, nothing is hidden;
-      - a screen that comes up in front is no reason to hide anything from the one behind it.
+      - a screen that comes up in front is no reason to hide anything from the one behind it;
+      - a direction that comes in pulses (the stick) is held through the gaps, also when the screen goes in one;
+      - what is pressed while the emulator is paused is no screen's; what was held before it is as it was.
 
         cmake --build <build> --target duotone-buttonhold-tests && <build>/duotone-buttonhold-tests
         (Duotone: make emulator-buttonhold-test)
@@ -36,9 +38,9 @@ void check(bool ok, const char* what)
 struct Screen { bool takes = false; u32 held = 0, pressed = 0; };
 
 // One frame of the shell's walk over `screens`, front to back
-void Frame(ButtonHold& hold, std::initializer_list<Screen*> screens, u32 down)
+void Frame(ButtonHold& hold, std::initializer_list<Screen*> screens, u32 down, u32 finger = 0)
 {
-    hold.begin(down);
+    hold.begin(down, finger);
     for (Screen* s : screens)
     {
         hold.reach(s);
@@ -94,6 +96,37 @@ int main()
         toast.takes = false;
         Frame(hold, {&toast, &menu}, A | B);
         check(menu.held == 0 && hold.leftOver() == (A | B), "and leaves nothing held behind");
+    }
+    for (const bool inGap : {false, true})
+    {
+        ButtonHold hold;
+        Screen page{true}, menu{true};
+        Frame(hold, {&page, &menu}, Down, Down);
+        page.takes = false;
+        Frame(hold, {&page, &menu}, inGap ? 0 : Down, Down);
+        Frame(hold, {&page, &menu}, Down, Down);
+        Frame(hold, {&page, &menu}, 0, Down);
+        check(hold.leftOver() == 0, "in a gap there is nothing down to give the game");
+        Frame(hold, {&page, &menu}, Down, Down);
+        check(menu.held == 0 && menu.pressed == 0, inGap ? "the stick, the page gone in a gap: not the menu's" : "the stick's next pulse: not the menu's");
+        Frame(hold, {&page, &menu}, 0, 0);
+        Frame(hold, {&page, &menu}, Down, Down);
+        check(menu.pressed == Down, "the stick let go and pushed again: the menu's");
+        Frame(hold, {&page, &menu}, 0, Down);
+        Frame(hold, {&page, &menu}, Down, Down);
+        check(menu.pressed == Down, "its pulses are presses, as ever");
+    }
+    {
+        ButtonHold hold;
+        Screen menu{true};
+        Frame(hold, {&menu}, Down);
+        hold.paused(Down | B);
+        hold.paused(Down | B);
+        Frame(hold, {&menu}, Down | B);
+        check(menu.pressed == 0 && menu.held == Down, "pressed in the pause: not the menu's; held before it: as it was");
+        hold.paused(0);
+        Frame(hold, {&menu}, B);
+        check(menu.pressed == B, "let go in the pause, pressed after it: the menu's");
     }
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
