@@ -803,8 +803,10 @@ void BattlePanel::readStage(NDS* nds, const State& s)
     for (const IronEngine::AffixAct& act : acts)
     {
         const auto stand = std::find_if(f.places.begin(), f.places.end(), [&](const auto& p) { return p.mon == act.pokemon; });
-        f.acts.push_back({act.pokemon, act.affix, stand == f.places.end() ? act.pokemon / SideIds == (ram.mbMyClient & 1) : stand->ours, act.changed});
+        f.acts.push_back({act.pokemon, act.affix, stand == f.places.end() ? act.pokemon / SideIds == (ram.mbMyClient & 1) : stand->ours, act.changed, act.spent});
     }
+    f.acts.insert(f.acts.end(), testActs.begin(), testActs.end());
+    testActs.clear();
     for (const BattleSprites::Sprite& sprite : BattleSprites::Read(nds))
         f.sprites.push_back({sprite.position, (sprite.fadeTo & 0x7FFF) == 0x7FFF ? sprite.fade : 0});
     stageNext = std::move(f);

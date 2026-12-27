@@ -20,7 +20,7 @@ void Check(bool ok, const char* what)
     failed += !ok;
 }
 
-const int Dialga = 1, Palkia = 2, Hooh = 15;
+const int Dialga = 1, Palkia = 2, Jirachi = 14, Hooh = 15;
 
 // A double battle: ours (IDs 0, 1) on the places 2 and 4, the foes (6, 7) on 5 and 3.
 struct Battle
@@ -58,11 +58,11 @@ struct Battle
 // Dialga says how many foes it slowed, of those that are there.
 void Counted()
 {
-    auto says = [](int changed, std::vector<AffixStage::Place> foes) {
+    auto says = [](int changed, std::vector<AffixStage::Place> foes) {      // (so many of them)
         Battle b;
         b.f.places = {{2, 0, true}};
         b.f.places.insert(b.f.places.end(), foes.begin(), foes.end());
-        b.f.acts.push_back({0, Dialga, true, changed});
+        b.f.acts.push_back({0, Dialga, true, ((1u << changed) - 1) << 6});
         b.step();
         return b.banner() ? b.banner()->says : QString("no banner");
     };
@@ -89,9 +89,8 @@ void Entrances()
     Check(b.stage.at(4).tier == 0 && b.stage.at(4).affix == 0, "a plain one: nothing");
     Check(b.stage.takeEntrance() == 4 && b.stage.takeEntrance() == 0, "the highest tier's sound, once");
     b.step(0.1);
-    Check(b.stage.at(2).strength == 0, "the aura waits for the entrance's end");
     b.step(AffixGlow::EntranceTime(4) + 1);
-    Check(b.stage.at(2).strength == 1 && b.stage.at(2).affix == Hooh, "then it is there: the first the engine named");
+    Check(b.stage.at(2).affix == 0 && b.stage.at(2).strength == 0, "then nothing: ours is hidden too until its affix acts");
 
     b.f.places[0].mon = 1;
     b.step();
@@ -125,7 +124,7 @@ void Wild()
     loaded.f.asked = true;
     loaded.step();
     loaded.step(1);
-    Check(loaded.stage.at(2).tier == 0 && loaded.stage.at(2).strength == 1 && !loaded.stage.takeEntrance(), "the player is asked what to do (a loaded state): its aura, no entrance");
+    Check(loaded.stage.at(2).tier == 0 && !loaded.stage.takeEntrance(), "the player is asked what to do (a loaded state): no entrance");
 }
 
 void Banners()
@@ -156,12 +155,102 @@ void Banners()
 
     b.act(0, Dialga, true);
     Check(b.banner() && b.banner()->first && b.banner()->ours, "the same on our side: its own first time");
-    Check(b.stage.at(2).affix == Hooh, "... and ours keeps its strongest one's aura");
+    b.step(AffixStage::CutInAway);
+    b.step();
+    Check(b.stage.at(2).affix == Dialga && b.stage.at(2).woke >= 0 && b.stage.at(2).woke < 0.1, "... and its aura comes on with a burst as the cut-in leaves");
+    b.step(2);
+    b.act(0, Dialga, true);
+    Check(b.stage.at(2).woke > 2 && b.stage.at(2).acted == 0 && b.stage.at(2).strength == 1, "acting again: a flare, no burst");
     b.step(2);
 
     b.act(6, Palkia, false);
     b.step(3);
     Check(b.stage.at(5).affix == Palkia, "the foe's stronger one has acted: its aura from now on");
+}
+
+// Taken back and sent out again: what is known fades in after the entrance; what never acted stays hidden.
+void Switched()
+{
+    for (const int at : {0, 2})     // ours and a foe's alike
+    {
+        Battle b;
+        const AffixStage::Place place = b.f.places[size_t(at)];
+        b.comeOut();
+        b.step(3);
+        b.act(place.mon, Dialga, place.ours);
+        b.step(4);
+        Check(b.stage.at(place.position).affix == Dialga, "its aura is on");
+        const auto again = [&] {
+            b.f.places[size_t(at)].mon = 9;
+            b.step();
+            b.f.places[size_t(at)].mon = place.mon;
+            b.step();
+            b.comeOut();
+        };
+        again();
+        Check(b.stage.at(place.position).strength == 0, "back: its entrance first");
+        b.step(AffixGlow::EntranceTime(4) + 0.3);
+        const auto m = b.stage.at(place.position);
+        Check(m.affix == Dialga && m.woke < 0 && m.strength > 0, "... then its aura fades in, without a burst");
+        b.step(1);
+        Check(b.stage.at(place.position).strength == 1, "... all of it");
+    }
+}
+
+// Jirachi's works once: on for the rest of the turn, then gone for good, and the next one shows.
+void UsedUp()
+{
+    Battle b;
+    b.f.mons[0].auras = {Jirachi, Dialga};
+    b.comeOut();
+    b.step(3);
+    b.act(0, Dialga, true);
+    b.step(4);
+    b.f.acts.push_back({0, Jirachi, true, 0, true});
+    b.step();
+    b.step(AffixStage::CutInAway);
+    b.step(5);
+    Check(b.stage.at(2).affix == Jirachi && b.stage.at(2).strength == 1, "used up: on for the rest of the turn");
+    b.f.asked = true;
+    b.step();
+    b.step(0.3);
+    Check(b.stage.at(2).affix == Jirachi && b.stage.at(2).strength > 0 && b.stage.at(2).strength < 1, "the next question: it fades out");
+    b.step(1);
+    b.step();
+    b.step(1);
+    Check(b.stage.at(2).affix == Dialga && b.stage.at(2).woke < 0 && b.stage.at(2).strength == 1, "... for good; the other one it has fades in");
+
+    Battle quick;
+    quick.f.mons[0].auras = {Jirachi};
+    quick.comeOut();
+    quick.step(3);
+    quick.f.asked = true;
+    quick.f.acts.push_back({0, Jirachi, true, 0, true});
+    quick.step();
+    quick.step(AffixStage::CutInAway);
+    quick.step();
+    quick.step(1);
+    Check(quick.stage.at(2).affix == Jirachi && quick.stage.at(2).strength == 1, "asked during its cut-in: its burst is still seen");
+}
+
+// Ho-Oh's Pokemon has fainted; the partner it healed has the rainbow for a moment, a plain one too.
+void Healed()
+{
+    Battle b;
+    b.comeOut();
+    b.step(3);
+    b.f.places.erase(b.f.places.begin());
+    b.f.acts.push_back({0, Hooh, true, 1u << 1});
+    b.step();
+    Check(b.banner() && b.banner()->affix == Hooh && b.banner()->who == "Haxorus" && b.banner()->says == "Its partner is healed!", "the cut-in names who fell");
+    b.step(AffixStage::CutInAway);
+    b.step();
+    Check(b.stage.at(4).affix == Hooh && b.stage.at(4).woke >= 0 && b.stage.at(5).affix == 0, "the partner has its aura, nobody else");
+    b.step(AffixStage::LentTime - 0.2);
+    Check(b.stage.at(4).strength == 1, "... for a moment");
+    b.step(1);
+    b.step();
+    Check(b.stage.at(4).affix == 0, "... then it is gone");
 }
 
 void OneAtATime()
@@ -309,6 +398,9 @@ int main()
     Entrances();
     Wild();
     Banners();
+    Switched();
+    UsedUp();
+    Healed();
     OneAtATime();
     FastForward();
     SwitchedOnTheWay();

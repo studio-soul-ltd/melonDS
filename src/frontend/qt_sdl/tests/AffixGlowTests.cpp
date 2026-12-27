@@ -111,7 +111,7 @@ void Save(const AffixGlow::Picture& around, const AffixGlow::Picture& on, const 
     std::fclose(f);
 }
 
-struct Tally { int covers = 0, off = 0, colours = 0, empty = 0, clipped = 0; double slowest = 0; };
+struct Tally { long pixels = 0; int covers = 0, off = 0, colours = 0, empty = 0, clipped = 0; double slowest = 0; };
 void Look(const SpriteShape& shape, const AffixGlow::Moment& m, AffixGlow::Trail& trail, Tally& t, const std::string& save)
 {
     static AffixGlow::Picture around, on;
@@ -133,6 +133,7 @@ void Look(const SpriteShape& shape, const AffixGlow::Moment& m, AffixGlow::Trail
             t.clipped += (seen(around) && outside(around)) || (seen(on) && outside(on));
         }
     t.empty += !pixels;
+    t.pixels += pixels;
     if (!save.empty()) Save(around, on, shape, save + ".ppm");
 }
 
@@ -141,8 +142,8 @@ void Effects(const std::string& folder)
     static SpriteShape shape;
     shape.make(Sent(-40, -30, 1).list, Body);
     int looks = 0;
-    Tally auras, acts, entrances;
-    std::string silent;
+    Tally auras, acts, bursts, entrances;
+    std::string silent, small;
     const auto file = [&](const std::string& name) { return folder.empty() ? folder : folder + "/" + name; };
     for (int affix = 1; affix < 64; affix++)
     {
@@ -151,11 +152,20 @@ void Effects(const std::string& folder)
         AffixGlow::Trail trail;
         Tally t;
         const int frames = 240;     // 4 seconds
-        for (int i = 0; i < frames; i++) Look(shape, {1000 + i / 60.0, affix, 1, -1, 0, -1}, trail, t, i == 100 ? file("aura" + std::to_string(affix)) : "");
+        for (int i = 0; i < frames; i++) Look(shape, {1000 + i / 60.0, affix, 1, -1, -1, 0, -1}, trail, t, i == 100 ? file("aura" + std::to_string(affix)) : "");
         if (t.empty > frames * 2 / 3) silent += " " + std::to_string(affix);
         for (Tally* all : {&auras}) { all->covers += t.covers; all->off += t.off; all->colours += t.colours; all->clipped += t.clipped; all->slowest = std::max(all->slowest, t.slowest); }
-        for (int i = 0; i < 78; i++) Look(shape, {1004 + i / 60.0, affix, 1, i / 60.0, 0, -1}, trail, acts, i == 12 ? file("act" + std::to_string(affix)) : "");
+        for (int i = 0; i < 78; i++) Look(shape, {1004 + i / 60.0, affix, 1, 9, i / 60.0, 0, -1}, trail, acts, i == 12 ? file("act" + std::to_string(affix)) : "");
+        // it comes on: more of it than when it has settled
+        Tally burst;
+        const int coming = int(AffixGlow::WakeTime * 60);
+        for (int i = 0; i < coming; i++)
+            Look(shape, {1006 + i / 60.0, affix, 1, i / 60.0, i / 60.0, 0, -1}, trail, burst, i % 15 == 9 ? file("burst" + std::to_string(affix) + "_" + std::to_string(100 + i)) : "");
+        if (burst.pixels / coming < t.pixels / frames * 5 / 4) small += " " + std::to_string(affix);
+        bursts.covers += burst.covers; bursts.off += burst.off; bursts.colours += burst.colours; bursts.clipped += burst.clipped; bursts.slowest = std::max(bursts.slowest, burst.slowest);
     }
+    Check(small.empty(), ("every aura comes on with a burst" + small).c_str());
+    Check(!bursts.covers && !bursts.off && !bursts.colours && !bursts.clipped, "... drawn within the same bounds");
     Check(looks == 24, "24 legendaries have a look");
     Check(silent.empty(), ("every aura shows most of the time" + silent).c_str());
     Check(auras.covers == 0 && acts.covers == 0, "what goes round the Pokemon never covers it");
@@ -166,10 +176,10 @@ void Effects(const std::string& folder)
         AffixGlow::Trail trail;
         const int frames = int(AffixGlow::EntranceTime(tier) * 60);
         for (int i = 0; i < frames; i++)
-            Look(shape, {1000 + i / 60.0, 0, 0, -1, tier, i / 60.0}, trail, entrances, i % 12 == 6 ? file("tier" + std::to_string(tier) + "_" + std::to_string(100 + i)) : "");
+            Look(shape, {1000 + i / 60.0, 0, 0, -1, -1, tier, i / 60.0}, trail, entrances, i % 12 == 6 ? file("tier" + std::to_string(tier) + "_" + std::to_string(100 + i)) : "");
     }
     Check(!entrances.covers && !entrances.off && !entrances.colours && !entrances.clipped, "the entrances too");
-    std::printf("slowest: aura %.2f ms, act %.2f ms, entrance %.2f ms\n", auras.slowest, acts.slowest, entrances.slowest);
+    std::printf("slowest: aura %.2f ms, burst %.2f ms, act %.2f ms, entrance %.2f ms\n", auras.slowest, bursts.slowest, acts.slowest, entrances.slowest);
 
     AffixGlow::Trail trail;
     static AffixGlow::Picture around, on;

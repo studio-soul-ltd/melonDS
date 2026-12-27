@@ -2135,6 +2135,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             IronFx::SetBattleEffects(c["on"].toBool(true));
             req->reply.set_value(answer({{"on", IronFx::BattleEffects()}}));
         }
+        else if (cmd == "affix_act")   // tests: the battle's screen is told that an affix acts, as the engine tells it
+                                       // {mon, affix, ours, changed: a bit for each ID, spent}
+        {
+            inst->appShell.testAffixAct({c["mon"].toInt(), c["affix"].toInt(), c["ours"].toBool(true), uint32_t(c["changed"].toInt()), c["spent"].toBool()});
+            req->reply.set_value(answer({}));
+        }
         else if (cmd == "sprite_boxes")   // tests: the battle sprites' screen boxes (BattlePanel::spriteBoxes)
         {
             BattlePanel::SpriteBox b[BattlePanel::SpriteSlots];

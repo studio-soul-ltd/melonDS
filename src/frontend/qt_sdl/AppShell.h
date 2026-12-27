@@ -461,6 +461,7 @@ public:
     QJsonObject controlState(melonDS::NDS* nds);
     // control port team_preview_pick: Pick four's picks straight in (an error message, or empty)
     bool affixKeyDown() { std::lock_guard<ShellMutex> lock(mutex); return affixKeyNow.held; }   // tests: as every screen was told last
+    void testAffixAct(const AffixStage::Act& act) { std::lock_guard<ShellMutex> lock(mutex); battle.testAct(act); }
     void setHpBoxSize(int v) { std::lock_guard<ShellMutex> lock(mutex); battle.setHpBoxSize(v); stateVersion++; }   // tests: the setting, for now
     QString teamPreviewPick(const std::vector<int>& picks) { std::lock_guard<ShellMutex> lock(mutex); return teamPreview.testPick(picks); }
     // control port new_game_pick: the setup page's switches (and Start) straight in

@@ -80,6 +80,7 @@ public:
 public:
     // What the affixes' effects need to know of the frame just read (emulator thread, after read())
     const AffixStage::Frame& stageFrame() const { return stageNext; }
+    void testAct(const AffixStage::Act& act) { testActs.push_back(act); }   // (control port affix_act)
     // Champion and Legendary come out with a sound
     void playEntrance(melonDS::NDS* nds, int tier);
     // The battle Pokemon's sprites (MCSS) as the 3D engine drew the last frame: per sprite slot
@@ -634,6 +635,7 @@ private:
     int stands(melonDS::NDS* nds, Stand out[Stands]) const;   // how many (0 = not here)
     // What the affixes' effects need to know of this frame (AffixStage.h), but for its time
     AffixStage::Frame stageNext;
+    std::vector<AffixStage::Act> testActs;
     void readStage(melonDS::NDS* nds, const State& s);
     // Sprite credits (SpriteCredits.h; the lead, 2026-12-02): hold a battle sprite while choosing
     // and a card says who made it (front for a foe, back for ours). creditSprites = the field

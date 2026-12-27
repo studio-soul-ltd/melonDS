@@ -5,13 +5,16 @@
 #include "AffixLooks.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <utility>
 
 namespace
 {
 const int White = 16;                   // BattleSprites: all white
-const double WakeTime = 0.6;            // an aura fading in
+const int HoOh = 15;                    // (src/affixes.json)
+const double FadeIn = 0.6;              // an aura that was known already, after the entrance; and one that goes out
+const double BurstIn = 0.12;            // ... one that comes on
 const double TabWait = 3;               // a small tab that couldn't show for this long is old news
 const double FrameTime = 1.0 / 60;
 const double PaceOver = 0.25;           // seconds: how far back the pace looks
@@ -27,6 +30,7 @@ void AffixStage::frame(const Frame& f)
     tick(f);
     last = f;
     arrive(f);
+    goesOut(f);
     for (const Act& a : f.acts)
         queue.push_back({a, clock, int(std::count_if(f.places.begin(), f.places.end(), [&](const Place& p) { return p.ours != a.ours; }))});
     if (up && f.fast && !up->first && up->since >= TabRead && (f.asked || !queue.empty())) up->since = std::max(up->since, BannerTime - TabAway);
@@ -78,6 +82,24 @@ void AffixStage::arrive(const Frame& f)
     }
 }
 
+// The auras of what is used up, and those lent.
+void AffixStage::goesOut(const Frame& f)
+{
+    const auto over = [this](const Shown& s) { return clock >= s.until + FadeIn; };
+    for (auto& [mon, k] : known)
+    {
+        if (k.lent && over(k.lent->second)) { k.lent.reset(); k.turned = clock; }
+        for (auto it = k.shown.begin(); it != k.shown.end();)
+        {
+            Shown& s = it->second;
+            if (s.spent && f.asked && s.until == Shown::Always && clock >= s.at) s.until = std::max(clock, s.at + AffixGlow::WakeTime);
+            if (!over(s)) { ++it; continue; }
+            it = k.shown.erase(it);
+            k.turned = clock;
+        }
+    }
+}
+
 void AffixStage::comesOut(const Place& place, bool entering)
 {
     Known& k = known[place.mon];
@@ -99,7 +121,12 @@ void AffixStage::nextBanner()
         const bool first = readable() && !seen.count({next.act.ours, next.act.affix});
         const double wake = clock + (first && last.on ? CutInAway : 0);
         Known& k = known[next.act.mon];
-        k.shown.emplace(next.act.affix, wake);
+        if (next.act.affix == HoOh)
+            for (const auto& [position, place] : standing)
+            {
+                if (place.mon != next.act.mon && next.act.changed >> place.mon & 1) known[place.mon].lent = {HoOh, {wake, wake + LentTime}};
+            }
+        else k.shown.emplace(next.act.affix, Shown{wake}).first->second.spent |= next.act.spent;
         if (!first && clock - next.at > TabWait) continue;
         k.acted = next.act.affix;
         k.actedAt = wake;
@@ -108,23 +135,23 @@ void AffixStage::nextBanner()
         const auto mon = last.mons.find(next.act.mon);
         const AffixLook* look = AffixLook::Of(next.act.affix);
         up = Banner{next.act.affix, next.act.ours, first, mon == last.mons.end() ? QString() : mon->second.name,
-                    look ? QString(look->says(next.act.changed, next.there)) : QString(), 0};
+                    look ? QString(look->says(int(std::bitset<32>(next.act.changed).count()), next.there)) : QString(), 0};
         cry = first ? next.act.affix : 0;
         banners.append(QJsonObject{{"affix", up->affix}, {"mon", next.act.mon}, {"ours", up->ours}, {"first", first}, {"says", up->says}});
     }
 }
 
-int AffixStage::auraOf(int mon, const Known& k) const
+std::optional<std::pair<int, AffixStage::Shown>> AffixStage::auraOf(int mon, const Known& k) const
 {
+    if (k.lent && k.lent->second.at <= clock) return k.lent;
     const auto it = last.mons.find(mon);
-    if (it == last.mons.end()) return 0;
-    const bool ours = std::any_of(standing.begin(), standing.end(), [&](const auto& p) { return p.second.mon == mon && p.second.ours; });
+    if (it == last.mons.end()) return std::nullopt;
     for (int affix : it->second.auras)
     {
         const auto shown = k.shown.find(affix);
-        if (ours || (shown != k.shown.end() && shown->second <= clock)) return affix;
+        if (shown != k.shown.end() && shown->second.at <= clock) return *shown;
     }
-    return 0;
+    return std::nullopt;
 }
 
 double AffixStage::entranceEnd(int mon, const Known& k) const
@@ -141,17 +168,21 @@ AffixGlow::Moment AffixStage::at(int position) const
     if (!last.battle || !last.on || place == standing.end()) return m;
     const auto k = known.find(place->second.mon);
     const auto mon = last.mons.find(place->second.mon);
-    if (k == known.end() || mon == last.mons.end() || k->second.waiting) return m;
-    if (!k->second.plain)
+    if (k == known.end() || k->second.waiting) return m;
+    if (mon != last.mons.end() && !k->second.plain)
     {
         m.tier = mon->second.tier;
         m.entered = clock - k->second.entered;
     }
-    m.affix = auraOf(place->second.mon, k->second);
-    double from = entranceEnd(place->second.mon, k->second);
-    if (const auto shown = k->second.shown.find(m.affix); !place->second.ours && shown != k->second.shown.end()) from = std::max(from, shown->second);
-    m.strength = std::clamp((clock - from) / WakeTime, 0.0, 1.0);
-    if (m.affix && m.affix == k->second.acted && clock >= k->second.actedAt) m.acted = clock - k->second.actedAt;
+    const auto aura = auraOf(place->second.mon, k->second);
+    if (!aura) return m;
+    m.affix = aura->first;
+    const Shown& shown = aura->second;
+    const bool wakes = shown.at >= std::max(k->second.entered, k->second.turned);
+    const double from = std::max({shown.at, entranceEnd(place->second.mon, k->second), k->second.turned});
+    m.strength = std::clamp((clock - from) / (wakes ? BurstIn : FadeIn), 0.0, 1.0) * std::clamp(1 - (clock - shown.until) / FadeIn, 0.0, 1.0);
+    if (wakes && clock >= from) m.woke = clock - from;
+    if (m.affix == k->second.acted && clock >= std::max(from, k->second.actedAt)) m.acted = clock - std::max(from, k->second.actedAt);
     return m;
 }
 
@@ -185,7 +216,7 @@ QJsonObject AffixStage::state() const
     {
         const AffixGlow::Moment m = at(position);
         places.append(QJsonObject{{"position", position}, {"mon", place.mon}, {"ours", place.ours}, {"aura", m.affix}, {"strength", m.strength},
-                                  {"acted", m.acted}, {"tier", m.tier}, {"entered", m.entered}});
+                                  {"woke", m.woke}, {"acted", m.acted}, {"tier", m.tier}, {"entered", m.entered}});
     }
     QJsonObject o{{"pace", pace}, {"places", places}, {"entrances", entrances}, {"banners", banners}, {"waiting", int(queue.size())}};
     if (up) o["banner"] = QJsonObject{{"affix", up->affix}, {"ours", up->ours}, {"first", up->first}, {"who", up->who}};

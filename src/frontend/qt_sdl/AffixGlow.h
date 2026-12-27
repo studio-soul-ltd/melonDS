@@ -1,6 +1,6 @@
 /*
     Duotone: what an affix draws on and round a Pokemon in battle (GPL-3.0, same as melonDS; Duotone's
-    docs/BATTLE_ENGINE.md "Affix effects"): a legendary's aura, its flash as it acts, and the entrance of
+    docs/BATTLE_ENGINE.md "Affix effects"): a legendary's aura, its burst as it comes on, its flare as it acts again, and the entrance of
     a Trained / Gifted / Champion / Legendary one. Playwright's picks from the mock-ups (Kanban ch49nyxu).
 
     Everything is drawn at the sprite's own pixels, from its shape (SpriteShape.h) and the time alone,
@@ -26,11 +26,13 @@ struct Moment
     double now = 0;         // the effects' own clock
     int affix = 0;          // whose aura (0: none)
     double strength = 0;    // 0-1: the aura fading in
+    double woke = -1;       // since the aura came on, the first time its affix acted (< 0: it was there already)
     double acted = -1;      // since the affix acted (< 0: not lately)
     int tier = 0;           // 1 Trained .. 4 Legendary: its entrance
     double entered = -1;    // since it came out (< 0: long ago)
 };
-constexpr double ActTime = 1.3;             // the flash of an act, and what comes of it
+constexpr double WakeTime = 1.5;            // the aura coming on: a burst of its own idea, then it settles
+constexpr double ActTime = 1.3;             // the flash of an act after that, and what comes of it
 constexpr double BallTime = 0.3;            // the game's own white shape out of the ball
 double EntranceTime(int tier);              // how long it goes on (tier 0: the ball alone)
 

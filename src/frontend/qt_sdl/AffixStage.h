@@ -3,8 +3,11 @@
     melonDS; Duotone's docs/BATTLE_ENGINE.md "Affix effects"). The rules, Playwright's (Kanban ch49nyxu):
       - a legendary's affix acts: its banner. The first time on a side in a battle it is the cut-in, with
         the legendary and its cry; after that a small tab. One at a time, in the order they acted.
-      - a Pokemon shows one aura, its strongest affix's (the engine says the order). Ours has it from its
-        entrance on; a foe's only once that affix has acted, for until then the player doesn't know it.
+      - an aura is hidden until its affix acts, on both sides: it comes on with a burst, flares when the
+        affix acts again, and stays: back from the bench it fades in, for the player knows it. One a
+        Pokemon: of those that acted, its strongest affix's (the engine says the order). An affix that is
+        used up for the battle goes out when the player is asked what to do next, for good.
+      - Ho-Oh's acts as its Pokemon faints: its aura comes on those it heals, for a moment (LentTime).
       - a Pokemon with a rarity makes its entrance as it comes out: of its ball, or as a wild one is named.
       - in fast forward they keep to the battle: they run by the game's own frames, so a cut-in is over
         when it would be at normal speed. Where that is too short to read (Readable), the small tab comes
@@ -16,6 +19,7 @@
 #ifndef AFFIXSTAGE_H
 #define AFFIXSTAGE_H
 
+#include <cstdint>
 #include <deque>
 #include <map>
 #include <optional>
@@ -39,8 +43,8 @@ public:
     struct Place { int position = 0, mon = 0; bool ours = false; };
     // A sprite on the screen. white: 0-16, how far it is on its way to white (the ball's light).
     struct Sprite { int position = 0, white = 0; };
-    // changed: how many Pokemon it changed (0: the battle names none)
-    struct Act { int mon = 0, affix = 0; bool ours = false; int changed = 0; };
+    // changed: the Pokemon it changed, a bit for each ID (0: the battle names none); spent: its last time
+    struct Act { int mon = 0, affix = 0; bool ours = false; uint32_t changed = 0; bool spent = false; };
     struct Frame
     {
         double now = 0;             // seconds, the overlay clock's
@@ -64,6 +68,7 @@ public:
     static constexpr double BannerTime = 1.7;
     static constexpr double CryAt = 0.25;           // when the legendary cries
     static constexpr double CutInAway = 1.45;       // when the cut-in leaves, and the Pokemon itself lights up
+    static constexpr double LentTime = 3;           // Ho-Oh's rainbow on the Pokemon it healed
     static constexpr double Readable = 2.4;         // times normal speed: any faster and nobody can read a cut-in
     static constexpr double TabPace = 2;            // a tab never runs faster than this: 0.85 s to read it
     static constexpr double TabRead = 0.8;          // ... and may leave from here on (0.4 s) when it is in the way
@@ -76,13 +81,22 @@ public:
     QJsonObject state() const;
 
 private:
+    struct Shown
+    {
+        double at = 0;                              // when its aura came on, or may
+        double until = Always;                      // ... and when it goes out
+        bool spent = false;                         // it goes out at the next question
+        static constexpr double Always = 1e12;
+    };
     struct Known
     {
         bool waiting = false;           // on the field, not out yet
         bool ball = false;              // ... seen white all over: in its ball's light
         double entered = -1e9;          // when it came out
         bool plain = false;             // without an entrance (it was out already when first seen)
-        std::map<int, double> shown;    // the affixes that acted, each from when its aura may show
+        std::map<int, Shown> shown;     // the affixes that acted
+        std::optional<std::pair<int, Shown>> lent;      // another's aura (Ho-Oh's, that healed it)
+        double turned = -1e9;           // when the last aura of its had gone out
         int acted = 0;                  // the last one, and when
         double actedAt = -1e9;
     };
@@ -91,7 +105,8 @@ private:
     void arrive(const Frame& f);
     void comesOut(const Place& place, bool entering);
     void nextBanner();
-    int auraOf(int mon, const Known& k) const;
+    void goesOut(const Frame& f);
+    std::optional<std::pair<int, Shown>> auraOf(int mon, const Known& k) const;
     double entranceEnd(int mon, const Known& k) const;
 
     Frame last;
