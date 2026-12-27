@@ -51,17 +51,20 @@ void DrawListGround(UiDots& d, const List& l, const Stand& s)
     else for (int k = 0; k < 2; k++) rail(d, 20, 196, s.card + 35 + 18 * k);
 }
 
+constexpr UiInk Opens = {0xFFFBCB38, 0xFF826118};   // as the brackets round the picture
+
 void DrawListRow(UiPainter& ui, const QRect& at, const PokedexListView::Row& r)
 {
     using Tones = RomArt::Tones;
     static const Tones Plain;
-    static const Tones Caught = {{"face", 0xFF513020}, {"shade", 0xFFE3AA51}, {"gold", 0xFFEBD39A}, {"light", 0xFFFBF3DB}, {"ring", 0xFFC3A208}, {"ring2", 0xFF926920},
+    static const Tones Caught = {{"face", 0xFF513020}, {"shade", 0xFFE3AA51}, {"gold", 0xFFEBD39A}, {"light", 0xFFFBF3DB}, {"ring", 0xFF926920}, {"ring2", 0xFFC3A208},
                                  {"red", 0xFFFB6161}, {"red2", 0xFFBA5959}, {"white", 0xFFA2A2A2}, {"white2", 0xFF797979}};
-    static const Tones Seen = {{"face", 0xFF513020}, {"shade", 0xFFE3AA51}, {"gold", 0xFFEBD39A}, {"light", 0xFFFBF3DB}, {"ring", 0xFFC3A208}, {"ring2", 0xFF926920}};
-    static const Tones Unseen = {{"face", 0xFF513020}, {"light", 0xFFD3BA51}, {"gold", 0xFFFBEB9A}, {"shade", 0xFFA27910}, {"ring", 0xFFA28A08}, {"ring2", 0xFF795120}};
+    static const Tones Seen = {{"face", 0xFF513020}, {"shade", 0xFFE3AA51}, {"gold", 0xFFEBD39A}, {"light", 0xFFFBF3DB}, {"ring", 0xFF926920}, {"ring2", 0xFFC3A208}};
+    static const Tones Unseen = {{"face", 0xFF513020}, {"shade", 0xFFE3AA51}, {"gold", 0xFFEBD39A}, {"light", 0xFFFBF3DB}, {"ring", 0xFF795120}, {"ring2", 0xFFA28A08}};
     const bool known = !r.name.isEmpty();
     const UiInk ink = r.picked ? OnPicked : OnRow;
-    ui.part(D::At(at.x(), at.y(), at.width(), at.height()), !known ? "dex.entry.unseen" : r.caught ? "dex.entry.caught" : "dex.entry.seen",
+    // (its outline's first column is left of the row)
+    ui.part(D::At(at.x() - 1, at.y(), at.width() + 1, at.height()), !known ? "dex.entry.unseen" : r.caught ? "dex.entry.caught" : "dex.entry.seen",
             !r.picked ? Plain : !known ? Unseen : r.caught ? Caught : Seen);
     // the picture stands in its frame, which cuts its feet
     if (known && !r.picture.isNull()) ui.picture(D::At(at.x() + 4, at.y() - 10), Dot, r.picture, QRect(3, 0, 27, 29));
@@ -72,7 +75,7 @@ void DrawListRow(UiPainter& ui, const QRect& at, const PokedexListView::Row& r)
 }
 }
 
-void PokedexLook::PaintList(QPainter& p, UiPage& page, const PokedexListView& v, const UiPrompts& says)
+void PokedexLook::PaintList(QPainter& p, UiPage& page, const PokedexListView& v, const UiPrompts& says, const UiPrompts& opens)
 {
     const List at(page.high(), page.onPhone());
     const Stand s(at);
@@ -90,10 +93,14 @@ void PokedexLook::PaintList(QPainter& p, UiPage& page, const PokedexListView& v,
     page.touch("mode", D::At(0, 0, 200, 24));
 
     PictureKey card("pokedex.list.ground");
-    card << v.known << s.low << v.category << v.height << v.weight << v.empty;
+    card << v.known << s.low << v.category << v.height << v.weight << v.empty << opens.key();
     ground(page, piece(0, 48, Wide, at.foot - 48), card, Red.face, [&](UiDots& d) { DrawListGround(d, at, s); }, [&](UiPainter& ui) {
         const bool any = !v.rows.empty();
-        if (v.known) ui.part(D::At(66, s.stage - (s.low ? 0 : 16), 84, s.low ? s.end - s.stage + 3 : 97), "dex.corners");
+        if (v.known)
+        {
+            ui.at(Dot).part(D::At(66, s.stage - (s.low ? 0 : 16), 84, s.low ? s.end - s.stage + 3 : 97), "dex.corners");
+            opens.draw(ui, D::At(78, s.end + 2, 60, 13), UiPainter::Centre, Opens);
+        }
         if (!v.known && any) large(ui, 0, (s.stage + s.end) / 2 - 3, 218, "Undiscovered", Undiscovered, UiPainter::Centre);
         if (!any) block(ui, 226, 96, 200, 34, v.empty, Words);
         fitted(ui, 18, s.card + 13, 180, v.known ? v.category : QString("?????"), OnCard, UiPainter::Centre);

@@ -212,7 +212,7 @@ Drawn paint(const Painted& draw, QSize size = {1920, 1080})
 
 UiPrompts says(bool phone, const std::vector<UiPrompt>& tips) { return prompts(phone ? std::vector<UiPrompt>{} : tips); }
 using namespace UiButton;
-Painted of(const List& v) { return [=](QPainter& p, UiPage& page, bool phone) { PokedexLook::PaintList(p, page, v, says(phone, {{{Y}, "CRY"}, {{X}, "SEARCH"}, {{L, R}, "NATIONAL"}, {{B}, "BACK"}})); }; }
+Painted of(const List& v, bool opens = true) { return [=](QPainter& p, UiPage& page, bool phone) { PokedexLook::PaintList(p, page, v, says(phone, {{{Y}, "CRY"}, {{X}, "SEARCH"}, {{L, R}, "NATIONAL"}, {{B}, "BACK"}}), says(phone || !opens, {{{A}, "INFO"}})); }; }
 Painted of(const Entry& e, const Info& v) { return [=](QPainter&, UiPage& page, bool phone) { PokedexLook::PaintInfo(page, e, v, says(phone, {{{Left, Right}, "PAGES"}, {{Up, Down}, "NEXT"}, {{A}, "LOOK"}, {{Y}, "CRY"}, {{B}, "BACK"}})); }; }
 Painted of(const Entry& e, const Area& v) { return [=](QPainter& p, UiPage& page, bool phone) { PokedexLook::PaintArea(p, page, art(), e, v, says(phone, {{{Left, Right}, "PAGES"}, {{Up, Down}, "NEXT"}, {{A}, "SEASON"}, {{Y}, "CRY"}, {{B}, "BACK"}})); }; }
 Painted of(const Entry& e, const Cry& v) { return [=](QPainter&, UiPage& page, bool phone) { PokedexLook::PaintCry(page, e, v, says(phone, {{{Left, Right}, "PAGES"}, {{Up, Down}, "NEXT"}, {{A}, "PLAY"}, {{B}, "BACK"}})); }; }
@@ -411,7 +411,9 @@ void moves()
     const QRect step = changed(paint(of(list(0))).picture, paint(of(list(4))).picture);
     check(!step.isNull() && step.top() >= 232 && step.bottom() < 944, "a step down the list leaves its title and the bar as they are");
     const QRect list = changed(paint(of(::list())).picture, paint(of(moving())).picture);
-    check(!list.isNull() && list.left() >= 40 + 4 * 216 && list.top() >= 40 + 4 * 53 && list.bottom() < 40 + 4 * 220, "a list on its way stays inside its place");
+    check(!list.isNull() && list.left() >= 40 + 4 * 216 && list.top() >= 40 + 4 * (53 - 10) && list.bottom() < 40 + 4 * 220, "a list on its way stays inside its place, where the first picture stands out of it");
+    const QRect opens = changed(paint(of(::list())).picture, paint(of(::list(), false)).picture);
+    check(!opens.isNull() && opens.left() >= 40 + 4 * 78 && opens.right() < 40 + 4 * 138 && opens.top() >= 40 + 4 * 131 && opens.bottom() < 40 + 4 * 148, "what opens the picked one is said under its picture, between the brackets");
     const QRect heard = changed(paint(of(patrat(PokedexPage::Cry), cry(40))).picture, paint(of(patrat(PokedexPage::Cry), cry(80))).picture);
     check(!heard.isNull() && heard.top() >= 40 + 4 * 88 && heard.bottom() < 944, "a cry being heard changes its wave and its clock alone");
     Search more = search(Search::Name);

@@ -167,7 +167,7 @@ struct Search : Rows
 // For PokedexAreaView::map (red, with this as its line): all these places of the map in the game's red at once
 QImage LitPlaces(UnovaMap& map, const std::vector<int>& places);
 
-void PaintList(QPainter& p, UiPage& page, const PokedexListView& v, const UiPrompts& tips);
+void PaintList(QPainter& p, UiPage& page, const PokedexListView& v, const UiPrompts& tips, const UiPrompts& opens);   // opens: what opens the picked one, under its picture
 void PaintInfo(UiPage& page, const PokedexEntryView& e, const PokedexInfoView& v, const UiPrompts& tips);
 void PaintArea(QPainter& p, UiPage& page, const RomArt& art, const PokedexEntryView& e, const PokedexAreaView& v, const UiPrompts& tips);
 void PaintCry(UiPage& page, const PokedexEntryView& e, const PokedexCryView& v, const UiPrompts& tips);

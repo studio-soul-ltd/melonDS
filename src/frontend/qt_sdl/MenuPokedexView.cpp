@@ -365,7 +365,7 @@ void MenuPokedex::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
             const PokedexLook::List at(page.high(), page.onPhone());
             const Lane lane{sc, moreRows, at.view(), QRect(446, at.top, 14, at.view().height()), at.step, at.rows, int(rows.size())};
             rollLane(page, lane);
-            PokedexLook::PaintList(p, page, listNow(), tips);
+            PokedexLook::PaintList(p, page, listNow(), tips, UiPrompts([&](int a) { return h.controlHint(a); }, {{{UiButton::A}, "INFO"}}));
             endLane(page, lane, now, hits, keep);
             if (keep) lastRows = at.rows;
         }

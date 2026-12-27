@@ -49,11 +49,13 @@ public:
     int width(const UiPainter& ui, bool onMap = false) const;   // what all of them take, grid pixels
     // In the middle of r's height, as many as fit. onMap: with a dark edge all round, to be read on the map
     void draw(UiPainter& ui, const QRect& r, UiPainter::Align align = UiPainter::Left, bool onMap = false) const;
+    void draw(UiPainter& ui, const QRect& r, UiPainter::Align align, const UiInk& ink) const;   // in a page's own colour
 
 private:
     struct Shown { std::vector<KeyBindings::Hint> buttons; QString words; };
     struct Row;
     Row row(const UiPainter& ui, int room) const;
+    void place(UiPainter& ui, const QRect& r, UiPainter::Align align, const Row& row, const UiInk& ink) const;
     std::vector<Shown> shown;
 };
 
