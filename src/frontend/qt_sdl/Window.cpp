@@ -727,6 +727,12 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         setWindowFlags(windowFlags() | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput | Qt::WindowStaysOnBottomHint);
         setWindowOpacity(0.0);
     }
+#ifndef __ANDROID__
+    // (before it is shown: on Wayland the first answer to a shown window would make it a window again; its
+    // size and place are known, to go back to)
+    fullScreen.emplace(isFirst() && globalCfg.GetBool("Duotone.FullScreen"));
+    if (fullScreen->atStart()) setFullScreen(true);
+#endif
     show();
 
     panel = nullptr;
@@ -738,7 +744,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
     // 256 x 192 once the game booted): 16:9 for the top-only layout, 1280 x 720 or 80 % of the
     // screen when that's smaller, centred. The second window of a pair (make coop-play) and
     // headless test windows keep their sizes.
-    if (geom.empty() && windowID == 0 && !(getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0))
+    if (geom.empty() && windowID == 0 && !isFullScreen() && !(getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0))
     {
         const QRect avail = screen()->availableGeometry();
         int w = std::min(1280, int(avail.width() * 0.8)), h = w * 9 / 16;
@@ -749,12 +755,6 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         QRect frame = frameGeometry();
         frame.moveCenter(avail.center());
         move(frame.topLeft());
-    }
-    // (last: the window has the size and place it goes back to)
-    if (isFirst())
-    {
-        fullScreen = FullScreen(globalCfg.GetBool("Duotone.FullScreen"));
-        if (fullScreen.atStart()) setFullScreen(true);
     }
 #endif
 
@@ -898,9 +898,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
     if (!emuInstance) return;
 
-    QByteArray geom = saveGeometry();
-    QByteArray enc = geom.toBase64(QByteArray::Base64Encoding);
-    windowCfg.SetString("Geometry", enc.toStdString());
+    keepGeometry();
     Config::Save();
 
     emuInstance->deleteWindow(windowID, false);
@@ -909,6 +907,11 @@ void MainWindow::closeEvent(QCloseEvent* event)
     // prevent use after free from us
     emuInstance = nullptr;
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::keepGeometry()
+{
+    windowCfg.SetString("Geometry", saveGeometry().toBase64(QByteArray::Base64Encoding).toStdString());
 }
 
 void MainWindow::createScreenPanel()
@@ -2516,25 +2519,33 @@ void MainWindow::setFullScreen(bool on)
 #endif
 }
 
-bool MainWindow::isFirst() const { return emuInstance && emuInstance->getInstanceID() == 0 && windowID == 0; }
+bool MainWindow::isFirst() const { return emuInstance->getInstanceID() == 0 && windowID == 0; }
 
 // Whoever made the window full screen or a window again, us or the system: the menu bar, Options' row and
 // the setting follow
 void MainWindow::changeEvent(QEvent* event)
 {
     QMainWindow::changeEvent(event);
-    if (event->type() != QEvent::WindowStateChange || !emuInstance || !fullScreen.windowIs(isFullScreen())) return;
+    // (none yet: restoreGeometry, of a window that was closed full screen, is no news. None on Android)
+    if (event->type() != QEvent::WindowStateChange || !emuInstance || !fullScreen || !fullScreen->windowIs(isFullScreen())) return;
+    const bool full = fullScreen->now();
     if (hasMenu)
-        menuBar()->setFixedHeight(fullScreen.now() ? 0 : menuBar()->sizeHint().height());   // (hide() would end its shortcuts)
-    emuInstance->appShell.setFullScreen(fullScreen.now());
-#ifndef __ANDROID__
+        menuBar()->setFixedHeight(full ? 0 : menuBar()->sizeHint().height());   // (hide() would end its shortcuts)
+    emuInstance->appShell.setFullScreen(full);
+#ifdef Q_OS_LINUX
+    // On Wayland, where Qt draws the window's frame itself, each way back took the frame off the size once more
+    if (full) sizeAsWindow = normalGeometry().size();
+    else QMetaObject::invokeMethod(this, [this] {   // (once it has the size it was given)
+        if (!isFullScreen() && size() == sizeAsWindow.shrunkBy(windowHandle()->frameMargins())) resize(sizeAsWindow);
+    }, Qt::QueuedConnection);
+#endif
     if (!isFirst()) return;
-    if (const auto keep = fullScreen.toSave())
+    if (const auto keep = fullScreen->toSave())
     {
         globalCfg.SetBool("Duotone.FullScreen", *keep);
+        keepGeometry();   // (the next start's window, however this one ends)
         Config::Save();
     }
-#endif
 }
 
 void MainWindow::onFullscreenToggled()
