@@ -41,14 +41,19 @@
     Terminal, MenuPCIslandCrates.h); no moving or sorting.
 */
 #include "MenuBagPage.h"
+#include "MenuBagArt.h"
 #include "MenuTownMap.h"
 
 #include <QJsonArray>
+#include <QLocale>
 #include <algorithm>
+#include <cstring>
+#include <numeric>
 
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PokeSprite.h"
+#include "TouchControls.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -105,13 +110,16 @@ void BagDb::loadRom(const u8* r, u32 len)
     if (const u8* narc = ps.romFile("a/0/0/2", n)) bagText = GameData::TextFile(narc, n, 6);
 }
 
-QString BagDb::expand(int line, const QStringList& words) const
+QString BagDb::expand(int line, const QStringList& words, QChar newline) const
 {
     if (line < 0 || line >= int(bagText.size())) return {};
-    const QString out = GameData::Plain(bagText[line], ' ', [&](u16 code, const u16* params, int n) {
+    const QString out = GameData::Plain(bagText[line], newline, [&](u16 code, const u16* params, int n) {
         return (code >> 8) != 0xBE && (code >> 8) != 0xBD && n >= 1 && params[0] < words.size() ? words[params[0]] : QString();
     });
-    return out.simplified();
+    if (newline == ' ') return out.simplified();
+    QStringList lines;
+    for (const QString& l : out.split(newline, Qt::SkipEmptyParts)) lines << l.simplified();
+    return lines.join(newline);
 }
 
 BagDb& Db()
@@ -132,6 +140,7 @@ QString Plural(const QString& name, int count)
 // ---- reading (emulator thread) -------------------------------------------------------------
 bool MenuBag::read(const MenuReader& r)
 {
+    look = UiLook::For(UiLook::Screen::Bag, TouchControls::PhoneLayout());
     const u32 bag = r.d32(BagData::OffBag);
     if (!g_bagWanted || r.d8(BagData::OffMode) != 0 || !MenuReader::ram(bag)) return false;
     BagDb& db = Db();
@@ -165,7 +174,11 @@ bool MenuBag::read(const MenuReader& r)
             d.view[s.inFree ? FreeSpace : p].push_back(s);
         }
     if (u32 tc = r.d32(BagData::OffTrainerCard); MenuReader::ram(tc)) d.money = r.rd32(tc);
-    if (u32 pi = r.d32(BagData::OffPlayerInfo); MenuReader::ram(pi)) d.name = r.name(pi);
+    if (u32 pi = r.d32(BagData::OffPlayerInfo); MenuReader::ram(pi))
+    {
+        d.name = r.name(pi);
+        d.rosa = r.rd8(pi + 0x1D) == 1;
+    }
     if (u32 party = r.d32(BagData::OffParty); MenuReader::ram(party))
     {
         for (const DuoMon& g : GameData::Party(r.nds, party))
@@ -251,7 +264,7 @@ void MenuBag::opened()
 void MenuBag::pad(MenuHost& h, const MenuPad& p)
 {
     host = &h;
-    if (!sortMoves.empty() || leaveWait > 0) return;   // (something is being carried out)
+    if (carriedOut()) return;
     if (!message.isEmpty() && p.any() && modal == NoModal) { message.clear(); h.redraw(); }
     if (modal == TossCount)
     {
@@ -279,9 +292,11 @@ void MenuBag::pad(MenuHost& h, const MenuPad& p)
     }
     if (modal == SortMenu)
     {
-        if (p.dy) sortFocus = (sortFocus + (p.dy > 0 ? 1 : SortCount - 1)) % SortCount;
+        const std::vector<int> choices = sortChoices();
+        const int n = int(choices.size());
+        if (p.dy) sortFocus = (sortFocus + (p.dy > 0 ? 1 : n - 1)) % n;
         if (p.b) modal = NoModal;
-        else if (p.a) startSort(h, sortFocus);
+        else if (p.a) chooseSort(h, choices[std::clamp(sortFocus, 0, n - 1)]);
         h.redraw();
         return;
     }
@@ -322,58 +337,129 @@ void MenuBag::pad(MenuHost& h, const MenuPad& p)
 void MenuBag::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     host = &h;
-    paintToday(p, c, h, keep);
+    if (look) paintLook(p, c, h, keep);
+    else paintToday(p, c, h, keep);
 }
 
 // ---- touch (GUI thread) --------------------------------------------------------------------
 // the items follow the finger (MenuScroll: docs/MENUS.md "Scrolling")
 void MenuBag::press(MenuHost& h, QPointF at)
 {
-    if (modal == NoModal && sortMoves.empty() && scroll[pocket].press(at, lastHits.items)) h.redraw();
+    targets.press(at);
+    const bool list = modal == NoModal && sortMoves.empty() && !(look && zone == Actions);   // (what the new look asks lies over it)
+    if (list && scroll[pocket].press(at, lastHits.items, lastHits.scrollBar)) h.redraw();
 }
 
 void MenuBag::drag(MenuHost& h, QPointF, QPointF to)
 {
-    if (scroll[pocket].drag(to)) h.redraw();
+    targets.drag(to);
+    if (!scroll[pocket].drag(to)) return;
+    targets.lost();   // (the list follows the finger: no tap)
+    h.redraw();
+}
+
+void MenuBag::lost(MenuHost&)
+{
+    targets.lost();
+    scroll[pocket].letGo();
 }
 
 void MenuBag::wheel(MenuHost& h, int steps)
 {
-    if (modal == NoModal) { scroll[pocket].wheel(steps); h.redraw(); }
+    if (modal == NoModal && !(look && zone == Actions)) { scroll[pocket].wheel(steps); h.redraw(); }
 }
 
 void MenuBag::lift(MenuHost& h, QPointF from, QPointF to)
 {
     host = &h;
-    if (scroll[pocket].lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
-    if (!sortMoves.empty() || leaveWait > 0) return;
+    const bool scrolled = scroll[pocket].lift(to);
+    const QString tapped = look ? tappedInLook(from, to) : tappedToday(from, to);
+    if (scrolled) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
+    if (!carriedOut() && !tapped.isEmpty()) tap(h, tapped);
+}
+
+std::vector<std::pair<QString, QRectF>> MenuBag::todaysTargets() const
+{
     const Hits& H = lastHits;
-    auto same = [&](const QRectF& r) { return r.contains(from) && r.contains(to); };
+    std::vector<std::pair<QString, QRectF>> at;
     if (modal != NoModal)
     {
-        for (const auto& [key, r] : H.modal)
-            if (same(r)) { modalTap(h, key); return; }
-        if (!H.modalBox.contains(from) && !H.modalBox.contains(to)) { modal = NoModal; h.redraw(); }
+        for (const auto& [key, r] : H.modal) at.emplace_back("bag.ask." + key, r);
+        return at;
+    }
+    const std::vector<Slot>& view = data.view[pocket];
+    for (int i = 0; i < PocketCount; i++) at.emplace_back(QString("bag.pocket.") + PocketKeys[i], H.tabs[i]);
+    for (const auto& [index, r] : H.cards)
+        if (index < int(view.size())) at.emplace_back(targetOf(view[index]), r);
+    for (const auto& [key, r] : H.actions) at.emplace_back("bag.action." + key, r);
+    at.emplace_back("bag.page", H.pageRect);
+    at.emplace_back("bag.back", H.close);
+    return at;
+}
+
+QString MenuBag::tappedToday(QPointF from, QPointF to) const
+{
+    for (const auto& [name, r] : todaysTargets())
+        if (r.contains(from) && r.contains(to)) return name;
+    const QRectF& around = modal != NoModal ? lastHits.modalBox : lastHits.panel;
+    const bool asks = modal != NoModal;
+    return !asks && around.isEmpty() ? QString() : around.contains(from) || around.contains(to) ? QString("bag.window") : Beside;
+}
+
+QString MenuBag::tappedInLook(QPointF from, QPointF to)
+{
+    const bool beside = targets.at(from).isEmpty() && targets.at(to).isEmpty();
+    const QString tapped = targets.lift(to);
+    return beside ? Beside : tapped;
+}
+
+QRectF MenuBag::placeOf(const QString& name) const
+{
+    if (look) return targets.rect(name);
+    for (const auto& [key, r] : todaysTargets())
+        if (key == name) return r;
+    return QRectF();
+}
+
+// A tap, by its name, whichever look it was on
+void MenuBag::tap(MenuHost& h, const QString& name)
+{
+    auto rest = [&](const char* start) { return name.startsWith(start) ? name.mid(int(strlen(start))) : QString(); };
+    if (const QString key = rest("bag.ask."); !key.isEmpty()) { modalTap(h, key); return; }
+    if (modal != NoModal)
+    {
+        if (name == Beside) { modal = NoModal; h.redraw(); }
         return;
     }
     message.clear();
-    // (a drag over the items scrolled them: MenuScroll, above) a tap picks
-    for (int i = 0; i < PocketCount; i++)
-        if (same(H.tabs[i])) { setPocket(i); h.redraw(); return; }
-    for (const auto& [index, r] : H.cards)
-        if (same(r))
-        {
-            if (moving >= 0) { cursor[pocket] = index; dropMove(h); return; }
-            cursor[pocket] = index;
-            zone = Grid;
-            h.redraw();
-            return;
-        }
-    for (const auto& [key, r] : H.actions)
-        if (same(r)) { perform(h, key); return; }
-    if (same(H.pageRect)) { nextPage(); h.redraw(); return; }
-    if (same(H.close)) { h.answer(CmdBagBack); return; }
-    if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.answer(CmdBagBack);
+    h.redraw();
+    if (const QString key = rest("bag.action."); !key.isEmpty()) { perform(h, key); return; }
+    if (look && zone == Actions)   // (the new look's stack of actions asks: beside it is no)
+    {
+        if (name == Beside) zone = Grid;
+        return;
+    }
+    if (const QString key = rest("bag.pocket."); !key.isEmpty())
+    {
+        for (int i = 0; i < PocketCount; i++)
+            if (key == PocketKeys[i]) setPocket(i);
+        return;
+    }
+    const std::vector<int> order = shownOrder();
+    for (int at = 0; at < int(order.size()); at++)
+    {
+        if (targetOf(data.view[pocket][order[at]]) != name) continue;
+        cursor[pocket] = at;
+        if (moving >= 0) { dropMove(h); return; }
+        zone = look && !actions().empty() ? Actions : Grid;   // (the new look has the actions only once an item is picked, as the game's)
+        actionFocus = 0;
+        return;
+    }
+    if (name == "bag.page") nextPage();
+    else if (name == "bag.prev" || name == "bag.next") setPocket(nextPocket(name == "bag.next" ? 1 : -1));
+    else if (name == "bag.close") { if (moving < 0) h.close(); }
+    else if (moving >= 0 && look && (name == Beside || name == "bag.back")) moving = -1;
+    else if (name == Beside || name == "bag.back") h.answer(CmdBagBack);
 }
 
 bool MenuBag::key(MenuHost& h, int qtKey, const QString&)
@@ -383,6 +469,7 @@ bool MenuBag::key(MenuHost& h, int qtKey, const QString&)
     {
         if (modal != NoModal) { modal = NoModal; h.redraw(); }
         else if (moving >= 0) { moving = -1; h.redraw(); }
+        else if (look && zone == Actions) { zone = Grid; h.redraw(); }
         else h.answer(CmdBagBack);
         return true;
     }
@@ -406,7 +493,7 @@ QJsonObject MenuBag::state() const
     for (int i = 0; i < PocketCount; i++)
         if (pocketShown(i))
             pockets.append(QJsonObject{{"key", PocketKeys[i]}, {"name", PocketNames[i]}, {"count", int(data.view[i].size())},
-                                       {"rect", RectJson(lastHits.tabs[i])}});
+                                       {"rect", RectJson(placeOf(QString("bag.pocket.") + PocketKeys[i]))}});
     const std::vector<Slot>& view = data.view[pocket];
     for (int i = 0; i < int(view.size()); i++)
     {
@@ -414,16 +501,17 @@ QJsonObject MenuBag::state() const
         QJsonObject o{{"item", s.item}, {"name", nameOf(s)}, {"count", s.count}, {"pocket", s.pocket}, {"slot", s.slot},
                       {"registered", s.registered}, {"index", i}};
         if (s.material >= 0) o["material"] = s.material;
-        for (const auto& [index, r] : lastHits.cards) if (index == i) o["rect"] = RectJson(r);
+        if (const QRectF at = placeOf(targetOf(s)); !at.isEmpty()) o["rect"] = RectJson(at);
         items.append(o);
     }
     for (const Action& a : actions())
     {
         QJsonObject o{{"key", a.key}, {"label", a.label}};
-        for (const auto& [key, r] : lastHits.actions) if (key == a.key) o["rect"] = RectJson(r);
+        if (const QRectF at = placeOf("bag.action." + a.key); !at.isEmpty()) o["rect"] = RectJson(at);
         acts.append(o);
     }
-    for (const auto& [key, r] : lastHits.modal) modalRects.append(QJsonObject{{"key", key}, {"rect", RectJson(r)}});
+    for (const QString& key : {"minus", "plus", "ok", "cancel", "sort0", "sort1", "sort2", "sort3", "sort4"})
+        if (const QRectF at = placeOf("bag.ask." + key); !at.isEmpty()) modalRects.append(QJsonObject{{"key", key}, {"rect", RectJson(at)}});
     for (const Mon& m : data.party) party.append(QJsonObject{{"species", m.species}});
     const Slot* s = selected();
     return QJsonObject{{"pocket", PocketKeys[pocket]}, {"pockets", pockets}, {"items", items}, {"cursor", cursor[pocket]},
@@ -433,9 +521,11 @@ QJsonObject MenuBag::state() const
                        {"modal", modal == TossCount ? "toss" : modal == TossConfirm ? "confirm" : modal == SortMenu ? "sort" : ""},
                        {"modal_rects", modalRects}, {"toss_count", tossCount}, {"moving", moving}, {"message", message},
                        {"money", int(data.money)}, {"name", data.name}, {"party", party}, {"cycling", data.cycling},
-                       {"busy", !sortMoves.empty() || leaveWait > 0}, {"results", int(data.results)},
+                       {"busy", carriedOut()}, {"results", int(data.results)},
                        {"last_result", lastResult}, {"last_line", lastLine},
-                       {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
+                       {"panel", RectJson(look ? targets.rect("bag.window") : lastHits.panel)}, {"close", RectJson(placeOf("bag.back"))},
+                       {"look", look != nullptr}, {"held", targets.pressed()}, {"scroll_bar", RectJson(lastHits.scrollBar)},
+                       {"out", RectJson(placeOf("bag.close"))}, {"prev", RectJson(placeOf("bag.prev"))}, {"next", RectJson(placeOf("bag.next"))},
                        {"list", listLayout(pocket)}, {"texts", int(db.bagText.size())}, {"materials_on", materialsOn}};
 }
 
@@ -448,7 +538,7 @@ QString MenuBag::act(MenuHost& h, const QJsonObject& a)
     const QString what = a["act"].toString();
     if (what == "bag_screen") { g_bagWanted = a["on"].toBool(true); return {}; }
     if (what == "townmap_screen") { TownMap::SetWanted(a["on"].toBool(true)); return {}; }   // our Town Map on / off (off: the game's app)
-    if (!sortMoves.empty() || leaveWait > 0) return "the last action is still being carried out";
+    if (carriedOut()) return "the last action is still being carried out";
     if (what == "back") { h.answer(CmdBagBack); return {}; }
     if (what == "pocket")
     {
@@ -622,6 +712,29 @@ void MenuBag::modalTap(MenuHost& h, const QString& key)
     h.redraw();
 }
 
+std::vector<int> MenuBag::sortChoices() const
+{
+    if (!look) return {0, 1, 2, 3, 4};
+    if (pocket == PocketTMs) return {0, 1, 2, 3, 4, -1};   // (by number: the TMs', as in the game)
+    return {0, 1, 2, 3, -1};
+}
+
+void MenuBag::chooseSort(MenuHost& h, int choice)
+{
+    if (choice < 0) modal = NoModal;
+    else startSort(h, choice);
+}
+
+std::vector<int> MenuBag::shownOrder() const
+{
+    std::vector<int> order(data.view[pocket].size());
+    std::iota(order.begin(), order.end(), 0);
+    if (!look || moving < 0 || moving >= int(order.size())) return order;
+    order.erase(order.begin() + moving);
+    order.insert(order.begin() + std::clamp(cursor[pocket], 0, int(order.size())), moving);
+    return order;
+}
+
 // Select-move: the item at `moving` goes to where the cursor is (the save's slots)
 void MenuBag::dropMove(MenuHost& h)
 {
@@ -719,6 +832,171 @@ void MenuBag::takeResult(int result, int line, int item, int count)
     // after a move the cursor stays on the moved item
     if (sent.key == "move")
         for (int i = 0; i < int(data.view[pocket].size()); i++) if (data.view[pocket][i].item == sent.item) { cursor[pocket] = i; clampCursor(pocket); }
+}
+
+// ---- the new look (MenuBagLook.h) ----------------------------------------------------------
+BagRow MenuBag::rowOf(const Slot& s) const
+{
+    const QLocale plain = QLocale(QLocale::English);
+    BagRow row;
+    row.target = targetOf(s);
+    row.name = nameOf(s);
+    row.icon = s.material >= 0 ? BagArt::Material(s.material) : GameData::ItemIcon(s.item);
+    if (GameData::MoveInfo mv; s.pocket == PocketTMs && tmMove(s.item, mv))
+    {
+        row.number = row.name;
+        row.name = mv.name;
+        row.value = QString("PP %1").arg(mv.pp);
+    }
+    else if (s.registered) row.mark = BagRow::Mark::On;
+    else if (s.pocket == PocketKey && canRegister(s)) row.mark = BagRow::Mark::Can;
+    else if (s.pocket != PocketKey || s.count > 1) row.value = QString("×%1").arg(plain.toString(s.count));
+    return row;
+}
+
+void MenuBag::tell(BagView& v, const Slot& s) const
+{
+    v.title = nameOf(s);
+    v.icon = rowOf(s).icon;
+    if (s.material >= 0)
+    {
+        v.words = QString("Used on your island in the Pocket Dimension. You can hold up to %1 of each.").arg(materialsMost);
+        return;
+    }
+    GameData::MoveInfo mv;
+    v.isMove = s.pocket == PocketTMs && tmMove(s.item, mv);
+    if (!v.isMove)
+    {
+        v.words = GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, s.item).simplified();
+        return;
+    }
+    constexpr int NeverMisses = 101;
+    auto number = [](int n) { return n > 0 && n != NeverMisses ? QString::number(n) : QString("--"); };
+    v.title = QString("No. %1 %2").arg(v.title.mid(2), mv.name);
+    v.words = mv.description.simplified();
+    v.move = {mv.type, mv.category, number(mv.power), number(mv.accuracy), QString::number(mv.pp)};
+}
+
+// What the page asks: the picked item's actions, how to sort, how many to throw away, whether to
+BagAsk MenuBag::asked() const
+{
+    const BagDb& db = Db();
+    const Slot* s = selected();
+    auto game = [&](int line, const QStringList& words, const QString& own) { const QString t = db.expand(line, words, '\n'); return t.isEmpty() ? own : t; };
+    BagAsk ask;
+    ask.name = "bag.ask";
+    if (modal == SortMenu)
+    {
+        static const char* const own[SortCount] = {"By Type", "By Name", "From Most", "From Fewest", "By Number"};
+        ask.kind = BagAsk::Kind::Choices;
+        ask.words = game(151, {}, "How do you want\nto sort items?");
+        for (int by : sortChoices())
+        {
+            if (by < 0) ask.answers.push_back({"bag.ask.cancel", "CANCEL", true});
+            else ask.answers.push_back({QString("bag.ask.sort%1").arg(by), game(152 + by, {}, own[by]), false});
+        }
+        ask.picked = sortFocus;
+    }
+    else if (!s) return BagAsk();
+    else if (modal == TossCount)
+    {
+        const QString many = Plural(db.name(s->item), 2);
+        ask.kind = BagAsk::Kind::Count;
+        ask.words = game(53, {many, QString()}, QString("Throw away how\nmany %1?").arg(many));
+        ask.count = QString("×%1").arg(tossCount);
+    }
+    else if (modal == TossConfirm)
+    {
+        const QString them = Plural(db.name(s->item), tossCount);
+        ask.kind = BagAsk::Kind::YesNo;
+        ask.words = game(55, {them, QString::number(tossCount)}, QString("Is it OK to throw away\n%1 %2?").arg(tossCount).arg(them));
+        ask.answers = {{"bag.ask.ok", "YES"}, {"bag.ask.cancel", "NO"}};
+        ask.picked = confirmYes ? 0 : 1;
+    }
+    else if (zone == Actions)
+    {
+        ask.kind = BagAsk::Kind::Choices;
+        GameData::MoveInfo mv;
+        const QString what = s->pocket == PocketTMs && tmMove(s->item, mv) ? mv.name : nameOf(*s);
+        ask.words = QString("%1 is\nselected.").arg(what);
+        for (const Action& a : actions())
+        {
+            // (two pockets' names are too long behind BACK TO)
+            const QString back = QString("%1 ").arg(s->pocket == PocketTMs || s->pocket == PocketKey ? "TO" : "BACK TO");
+            const QString words = a.key == "unfree" ? back + (s->pocket == PocketTMs ? PocketNames[PocketTMs] : QString(PocketNames[s->pocket]).toUpper()) : a.label.toUpper();
+            ask.answers.push_back({"bag.action." + a.key, words, a.key == "cancel"});
+        }
+        ask.picked = actionFocus;
+    }
+    return ask;
+}
+
+// (nothing is named that does nothing now)
+std::vector<UiPrompt> MenuBag::prompts() const
+{
+    using namespace UiButton;
+    if (modal == TossCount) return {{{Up, Down}, "HOW MANY"}, {{A}, "OK"}, {{B}, "BACK"}};
+    if (modal != NoModal || zone == Actions) return {{{A}, "CHOOSE"}, {{B}, "BACK"}};
+    if (moving >= 0) return {{{A}, "PUT IT HERE"}, {{B}, "CANCEL"}};
+    const Slot* s = selected();
+    std::vector<UiPrompt> tips;
+    if (s && !actions().empty()) tips.push_back({{A}, "CHOOSE"});
+    tips.push_back({{L, R}, "POCKET"});
+    if (s && canArrange(pocket)) tips.push_back({{Select}, "MOVE"});
+    if (s && s->material < 0 && canRegister(*s)) tips.push_back({{Y}, s->registered ? "DESELECT" : "REGISTER"});
+    else if (s && canArrange(pocket)) tips.push_back({{Y}, "SORT"});
+    tips.push_back({{B}, "BACK"});
+    return tips;
+}
+
+void MenuBag::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+{
+    UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep);
+    const std::vector<Slot>& view = data.view[pocket];
+    const std::vector<int> order = shownOrder();
+    BagView v;
+    for (int i = 0; i < PocketCount; i++)
+        if (pocketShown(i)) v.pockets.push_back({PocketKeys[i], BagView::Pocket(i)});
+    v.pocket = BagView::Pocket(pocket);
+    v.pocketName = pocket == PocketTMs ? QString(PocketNames[pocket]) : QString(PocketNames[pocket]).toUpper();
+    v.name = data.name;
+    v.money = QString("₽%1").arg(QLocale(QLocale::English).toString(data.money));
+
+    constexpr int Columns = BagShapes::Columns;
+    MenuScroll& sc = scroll[pocket];
+    v.all = (int(view.size()) + Columns - 1) / Columns;
+    sc.layout(BagShapes::RowStep * page.unit(), BagShapes::Rows, v.all);
+    sc.step();
+    v.top = sc.top();
+    v.pushed = sc.offsetPx() / (BagShapes::RowStep * page.unit());
+    for (int i = v.top * Columns; i < int(order.size()) && i < (v.top + sc.drawCount()) * Columns; i++)
+    {
+        if (i == cursor[pocket]) v.picked = int(v.rows.size());
+        v.rows.push_back(rowOf(view[order[i]]));
+    }
+    v.moving = moving >= 0;
+    const Slot* s = moving >= 0 && moving < int(view.size()) ? &view[moving] : selected();
+    if (s) tell(v, *s);
+    else if (pocket == Materials) v.words = "What you find goes in here.\nBuilding on your island takes Materials from its Crates first, then from here.";
+
+    if (!message.isEmpty()) v.said = message;
+    else if (!sortMoves.empty()) v.said = "Sorting...";
+    else if (moving >= 0) v.said = "Where should it go?";
+    else if (pocket == Materials) v.said = s ? "These are for your island." : "No Materials yet.";
+    else if (!s) { const QString empty = Db().expand(135, {}); v.said = empty.isEmpty() ? QString("It's empty.") : empty; }
+    else if (v.isMove)
+    {
+        const QStringList who = learners(s->item);
+        v.said = who.isEmpty() ? QString("Nobody in the party can learn it.") : QString("Can learn: ");
+        v.names = who.join(", ");
+    }
+    else v.said = "Choose an item.";
+    v.ask = asked();
+
+    BagLook::Paint(p, page, *look, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts()));
+    if (!keep) return;
+    lastHits.items = page.toWindow(BagShapes::List);
+    lastHits.scrollBar = page.toWindow(BagShapes::BarFelt);
 }
 
 // ---- drawing helpers -----------------------------------------------------------------------

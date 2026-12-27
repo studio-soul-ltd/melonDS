@@ -1,0 +1,389 @@
+/*
+    Duotone: the Bag in the new look (MenuBagLook.h, MenuBagShapes.h; Duotone docs/UI_LOOK_BUILD.md): its
+    page alone, without a game behind it:
+      - every pocket, row, arrow and button has its place to tap, inside the window at every size, none too
+        near another for a finger; while something is asked only the answers have;
+      - everything the page says is on it, and in a piece's key: whatever changes alone changes the picture;
+      - a move draws two rows, a list on its way stays between its ends and its rows are felt where they are;
+      - what one paint keeps stays within what a screen may; words too long for their place are cut, not lost;
+      - every Material has a picture of its own.
+
+        cmake --build <build> --target duotone-baglook-tests && [DUO_ROM=<ROM>] <build>/duotone-baglook-tests
+        (Duotone: make emulator-look-test)
+
+    With DUO_MOCKUPS = the mock-ups' art folder the items have the game's pictures, and DUO_LOOK_PICTURES =
+    a folder gets the approved pictures' own states to lay beside them. Prints each failure and
+    "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
+*/
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <string>
+
+#include <QGuiApplication>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include "GameData.h"
+#include "MenuBagArt.h"
+#include "MenuBagLook.h"
+#include "MenuPictures.h"
+
+namespace
+{
+// a picture of the mock-ups', or a plain one of ours
+QImage fromMockups(const QString& name, QSize size)
+{
+    static std::map<QString, QImage> kept;   // (one picture has one cacheKey, as GameData's)
+    QImage& img = kept[name];
+    if (!img.isNull()) return img;
+    if (const QString art = qEnvironmentVariable("DUO_MOCKUPS"); !art.isEmpty()) img = QImage(art + "/a-items/" + name + ".png");
+    if (!img.isNull()) return img;
+    img = QImage(size, QImage::Format_ARGB32);
+    img.fill(0);
+    QPainter(&img).fillRect(QRect(QPoint(), size).adjusted(4, 4, -4, -4), QColor(240, 150, 60));
+    return img;
+}
+QImage item(int id) { return fromMockups(QString::number(id), QSize(24, 24)); }
+}
+
+QImage GameData::TypeIcon(int type) { return fromMockups(QString("type_%1").arg(type), QSize(32, 16)); }
+QImage GameData::CategoryIcon(const QString& category) { return fromMockups("cat_" + category, QSize(32, 16)); }
+
+namespace
+{
+using Pocket = BagView::Pocket;
+int g_checks = 0, g_failed = 0;
+
+void check(bool ok, const std::string& what)
+{
+    g_checks++;
+    if (ok) return;
+    g_failed++;
+    fprintf(stderr, "FAIL: %s\n", what.c_str());
+}
+
+const RomArt& art()
+{
+    static const RomArt a(qEnvironmentVariable("DUO_ROM", "/no/such.nds"));
+    return a;
+}
+
+UiPrompts prompts(const std::vector<UiPrompt>& list)
+{
+    return UiPrompts([](int action) { return KeyBindings::HintFor(KeyBindings::Bindings::Defaults(), {}, false, action); }, list);
+}
+
+struct Thing { const char* name; int count, icon; };
+
+BagView page(Pocket pocket, const std::vector<Thing>& things, int picked)
+{
+    BagView v;
+    v.pockets = {{"items", Pocket::Items}, {"medicine", Pocket::Medicine}, {"tms", Pocket::Tms}, {"berries", Pocket::Berries}, {"key", Pocket::Key}, {"free", Pocket::Free}};
+    v.pocket = pocket;
+    v.pocketName = pocket == Pocket::Items ? "ITEMS" : pocket == Pocket::Key ? "KEY ITEMS" : pocket == Pocket::Tms ? "TMs & HMs" : "MATERIALS";
+    v.name = "Nate";
+    v.money = "₽10,444";
+    v.all = (int(things.size()) + 1) / 2;
+    v.top = std::max(0, picked / 2 - 4);
+    for (int i = v.top * 2; i < int(things.size()) && i < v.top * 2 + 10; i++)
+    {
+        const bool material = pocket == Pocket::Materials;
+        BagRow row;
+        row.target = QString(material ? "bag.material.%1" : "bag.item.%1").arg(things[i].icon);
+        row.name = QString::fromUtf8(things[i].name);
+        row.icon = material ? BagArt::Material(things[i].icon) : item(things[i].icon);
+        if (pocket != Pocket::Key) row.value = QString("×%1").arg(things[i].count);
+        v.rows.push_back(row);
+    }
+    v.picked = picked < 0 ? -1 : picked - v.top * 2;
+    if (v.picked >= 0)
+    {
+        v.title = v.rows[v.picked].name;
+        v.icon = v.rows[v.picked].icon;
+    }
+    v.said = "Choose an item.";
+    return v;
+}
+
+BagView items()
+{
+    BagView v = page(Pocket::Items, {{"Poké Ball", 10, 4}, {"Repel", 5, 79}, {"Great Ball", 7, 3}, {"Escape Rope", 2, 78}, {"Leftovers", 1, 234}, {"Super Repel", 3, 76}, {"Fire Stone", 1, 82},
+                                     {"Thunderstone", 1, 83}, {"X Attack", 4, 57}, {"Lucarionite", 1, 682}, {"Ragged Tooth", 6, 690}, {"Nugget", 2, 92}, {"Pearl", 5, 88}}, 5);
+    v.words = "An item that prevents weak wild Pokémon from appearing for 200 steps after its use.";
+    return v;
+}
+
+BagView keyItems()
+{
+    BagView v = page(Pocket::Key, {{"Bicycle", 1, 450}, {"Town Map", 1, 442}, {"Xtransceiver", 1, 621}, {"Medal Box", 1, 627}, {"Dowsing MCHN", 1, 471}}, 0);
+    v.rows[0].mark = BagRow::Mark::On;
+    v.rows[4].mark = BagRow::Mark::Can;
+    v.words = "A folding Bicycle that enables much faster movement than the Running Shoes.";
+    return v;
+}
+
+BagView tms()
+{
+    BagView v = page(Pocket::Tms, {}, -1);
+    struct Tm { const char *number, *move; int pp, disc; };
+    const Tm all[] = {{"TM01", "Hone Claws", 15, 328}, {"TM08", "Bulk Up", 20, 335}, {"TM12", "Taunt", 20, 339}, {"TM17", "Protect", 10, 344}, {"TM27", "Return", 20, 354}, {"TM28", "Dig", 10, 355}};
+    for (const Tm& t : all)
+    {
+        BagRow row;
+        row.target = QString("bag.item.%1").arg(t.disc);
+        row.number = t.number;
+        row.name = t.move;
+        row.value = QString("PP %1").arg(t.pp);
+        row.icon = item(t.disc);
+        v.rows.push_back(row);
+    }
+    v.all = 3;
+    v.picked = 3;
+    v.title = "No. 17 Protect";
+    v.icon = item(344);
+    v.words = "It enables the user to evade all attacks. Its chance of failing rises if it is used in succession.";
+    v.isMove = true;
+    v.move = {0, "status", "--", "--", "10"};
+    v.said = "Can learn: ";
+    v.names = "Tepig, Cottonee, Riolu, Pidove, Lillipup";
+    return v;
+}
+
+BagView materials(bool any = true)
+{
+    std::vector<Thing> all = {{"Stone", 46, 0}, {"Iron Ore", 12, 1}, {"Rift Crystal", 3, 2}, {"Wood", 128, 3}, {"Planks", 20, 4}, {"Bricks", 16, 5}, {"Clay", 31, 6}, {"Red Apricorn", 4, 7}, {"Blue Apricorn", 2, 8},
+                              {"Black Apricorn", 1, 9}, {"White Apricorn", 5, 10}, {"Yellow Apricorn", 2, 11}, {"Green Apricorn", 7, 12}, {"Pink Apricorn", 1, 13}, {"Clay Bottle", 6, 14}};
+    BagView v = page(Pocket::Materials, any ? all : std::vector<Thing>{}, any ? 3 : -1);
+    v.pockets.push_back({"materials", Pocket::Materials});
+    v.words = any ? "Used on your island in the Pocket Dimension. You can hold up to 999 of each."
+                  : "What you find goes in here.\nBuilding on your island takes Materials from its Crates first, then from here.";
+    v.said = any ? "These are for your island." : "No Materials yet.";
+    return v;
+}
+
+BagAsk actions()
+{
+    BagAsk ask;
+    ask.kind = BagAsk::Kind::Choices;
+    ask.name = "bag.ask";
+    ask.words = "Super Repel is\nselected.";
+    ask.answers = {{"bag.action.use", "USE"}, {"bag.action.give", "GIVE"}, {"bag.action.toss", "TRASH"}, {"bag.action.free", "TO FREE SPACE"}, {"bag.action.cancel", "CANCEL", true}};
+    return ask;
+}
+
+BagAsk howMany()
+{
+    BagAsk ask;
+    ask.kind = BagAsk::Kind::Count;
+    ask.name = "bag.ask";
+    ask.words = "Throw away how\nmany Super Repels?";
+    ask.count = "×2";
+    return ask;
+}
+
+BagAsk sure()
+{
+    BagAsk ask;
+    ask.kind = BagAsk::Kind::YesNo;
+    ask.name = "bag.ask";
+    ask.words = "Is it OK to throw away\n2 Super Repels?";
+    ask.answers = {{"bag.ask.ok", "YES"}, {"bag.ask.cancel", "NO"}};
+    return ask;
+}
+
+BagAsk sorting()
+{
+    BagAsk ask;
+    ask.kind = BagAsk::Kind::Choices;
+    ask.name = "bag.ask";
+    ask.words = "How do you want\nto sort items?";
+    for (const char* by : {"By Type", "By Name", "From Most", "From Fewest", "By Number"}) ask.answers.push_back({QString("bag.ask.sort%1").arg(ask.answers.size()), by});
+    ask.answers.push_back({"bag.ask.cancel", "CANCEL", true});
+    ask.picked = 1;
+    return ask;
+}
+
+template <typename Ask> BagView with(BagView v, const Ask& ask) { v.ask = ask; return v; }
+
+struct Drawn { QImage picture; UiTargets targets; };
+
+Drawn paint(const BagView& v, QSize size = {1920, 1080}, bool rosa = false)
+{
+    Drawn d{QImage(size, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.fill(0xFF4A8A4A);
+    QPainter p(&d.picture);
+    UiPage page(p, QRectF(QPointF(), size), art(), rosa, d.targets, true);
+    using namespace UiButton;
+    BagLook::Paint(p, page, art(), rosa, v, prompts({{{A}, "CHOOSE"}, {{L, R}, "POCKET"}, {{Select}, "MOVE"}, {{Y}, "SORT"}, {{B}, "BACK"}}));
+    return d;
+}
+
+QRect changed(const QImage& a, const QImage& b)
+{
+    QRect r;
+    for (int y = 0; y < a.height(); y++)
+        for (int x = 0; x < a.width(); x++)
+            if (a.pixel(x, y) != b.pixel(x, y)) r |= QRect(x, y, 1, 1);
+    return r;
+}
+
+void taps()
+{
+    const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
+                                                  {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())}};
+    for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
+        for (const auto& [what, v] : pages)
+        {
+            const UiTargets at = paint(v, size).targets;
+            const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", " + what + ": ";
+            QStringList names;
+            if (!v.ask)
+            {
+                names << "bag.prev" << "bag.next" << "bag.close" << "bag.back";
+                for (const BagView::Side& s : v.pockets) names << "bag.pocket." + s.key;
+                for (const BagRow& row : v.rows) names << row.target;
+            }
+            else if (v.ask.kind == BagAsk::Kind::Count) names << "bag.ask.plus" << "bag.ask.minus" << "bag.ask.ok";
+            else
+                for (const BagAsk::Answer& a : v.ask.answers) names << a.target;
+            for (const QString& name : names)
+            {
+                const QRectF r = at.rect(name);
+                check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
+            }
+            check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+            check(bool(v.ask) == at.rect("bag.window").isEmpty() && bool(v.ask) == at.rect("bag.pocket.items").isEmpty(), where + "the page's own only while nothing is asked");
+            check(at.at(QPointF(2, 2)).isEmpty(), where + "beside the page is nothing of it");
+        }
+    check(paint(items()).targets.rect("bag.pocket.materials").isEmpty(), "no Materials without the Pocket Dimension");
+}
+
+void kept()
+{
+    for (const auto& [what, v] : std::map<std::string, BagView>{{"a page", materials()}, {"what is asked", with(tms(), sorting())}})
+    {
+        MenuPictures::ClearThisThread();
+        paint(v);
+        const MenuPictures::Counts c = MenuPictures::ThisThread();
+        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
+        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
+        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
+    }
+}
+
+// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
+void facts()
+{
+    struct Fact { const char* what; std::function<void(BagView&)> change; bool game = false; };   // game: only with the ROM's parts
+    const auto differ = [](const BagView& v, const std::vector<Fact>& all, const std::string& where) {
+        const Drawn before = paint(v);
+        for (const Fact& f : all)
+        {
+            if (f.game && !art().whole()) continue;
+            BagView now = v;
+            f.change(now);
+            check(!changed(before.picture, paint(now).picture).isNull(), where + f.what);
+        }
+    };
+    const std::vector<Fact> both = {
+        {"the player's name", [](BagView& v) { v.name = "Rai"; }, true}, {"the money", [](BagView& v) { v.money = "₽9"; }, true},
+        {"the pocket's name", [](BagView& v) { v.pocketName = "MEDICINE"; }, true}, {"which pocket is open", [](BagView& v) { v.pocket = Pocket::Medicine; }, true},
+        {"the Materials' crate", [](BagView& v) { v.pockets.push_back({"materials", Pocket::Materials}); }},
+        {"an item's name", [](BagView& v) { v.rows[0].name = "Ultra Ball"; }, true}, {"how many", [](BagView& v) { v.rows[0].value = "×9"; }, true},
+        {"an item's picture", [](BagView& v) { v.rows[0].icon = item(17); }}, {"what the item does", [](BagView& v) { v.words = "Other words."; }, true},
+        {"the item's name in its box", [](BagView& v) { v.title = "Potion"; }, true}, {"how long the list is", [](BagView& v) { v.all = 20; }},
+    };
+    const BagView v = items();
+    differ(v, both, "on the page: ");
+    differ(with(v, actions()), both, "behind a question: ");
+    differ(v, {{"the white box", [](BagView& now) { now.said = "Threw away three Repels."; }, true}, {"the picked one", [](BagView& now) { now.picked = 1; }}, {"it is carried", [](BagView& now) { now.moving = true; }}}, "");
+    differ(tms(), {{"a move's type", [](BagView& now) { now.move.type = 9; }, true}, {"its category", [](BagView& now) { now.move.category = "special"; }}, {"its power", [](BagView& now) { now.move.power = "80"; }, true},
+                   {"its accuracy", [](BagView& now) { now.move.accuracy = "95"; }, true}, {"its PP", [](BagView& now) { now.move.pp = "5"; }, true}, {"who can learn it", [](BagView& now) { now.names = "Tepig"; }, true}}, "");
+    differ(keyItems(), {{"it is on Y", [](BagView& now) { now.rows[4].mark = BagRow::Mark::On; }}, {"it isn't any more", [](BagView& now) { now.rows[0].mark = BagRow::Mark::Can; }}}, "");
+    differ(with(v, howMany()), {{"how many are asked for", [](BagView& now) { now.ask.count = "×3"; }, true}, {"what is under it", [](BagView& now) { now.ask.under = "₽500"; }, true}}, "");
+    differ(with(v, actions()), {{"the answer picked", [](BagView& now) { now.ask.picked = 2; }, true}, {"what is asked", [](BagView& now) { now.ask.words = "Which?"; }, true}}, "");
+    check(!changed(paint(v).picture, paint(v, {1920, 1080}, true).picture).isNull(), "Rosa's is red");
+}
+
+void moves()
+{
+    BagView v = items(), next = v;
+    next.picked = 3;
+    const Drawn a = paint(v), b = paint(next);
+    const QRect r = changed(a.picture, b.picture);
+    const QRectF rows = a.targets.rect(v.rows[5].target) | a.targets.rect(v.rows[3].target);
+    check(!r.isNull() && rows.toAlignedRect().contains(r), "a move changes the two rows alone");
+
+    // on its way: half a row up, one row more in view
+    BagView half = page(Pocket::Items, {{"a", 1, 4}, {"b", 1, 79}, {"c", 1, 3}, {"d", 1, 78}, {"e", 1, 234}, {"f", 1, 76}, {"g", 1, 82}, {"h", 1, 83}, {"i", 1, 57}, {"j", 1, 682}}, 0);
+    half.all = 7;
+    BagRow more = half.rows[0];
+    more.target = "bag.item.900";
+    half.rows.push_back(more);
+    BagView still = half;
+    still.rows.pop_back();
+    half.pushed = 0.5;
+    const Drawn at = paint(half), rest = paint(still);
+    const QRect way = changed(at.picture, rest.picture), list = BagShapes::List.adjusted(0, 0, 1, 0) | BagShapes::Bar.adjusted(-4, 0, 4, 0);
+    check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
+    check(at.targets.rect("bag.item.3").y() < rest.targets.rect("bag.item.3").y() && !at.targets.rect("bag.item.900").isEmpty(), "and its rows are felt where they are");
+}
+
+void words()
+{
+    if (!art().whole()) return;
+    BagView v = items();
+    v.name = "WWWWWWWWWWWW";
+    v.money = "₽9,999,999";
+    v.rows[0].name = "Never Seen Item of a Long Name That Ends Nowhere";
+    v.said = QString("a word ").repeated(60);
+    paint(v);
+    v.rows[0].name = "Poké Ball";
+    BagAsk ask = actions();
+    ask.words = "A Very Long Name of an Item is\nselected.";
+    const QRect say = BagShapes::SayAt(art(), ask);
+    check(say.height() > BagShapes::SayAt(art(), actions()).height() && say.bottom() == BagShapes::SayAt(art(), actions()).bottom(), "a question of three lines grows upwards");
+}
+
+void pictures()
+{
+    for (int i = 0; i < BagArt::Materials; i++)
+    {
+        const QImage img = BagArt::Material(i);
+        check(!img.isNull() && img.width() <= 28 && img.height() <= 28 && img.cacheKey() == BagArt::Material(i).cacheKey(), "Material " + std::to_string(i) + " has a picture, always the same one");
+        for (int j = 0; j < i; j++) check(img != BagArt::Material(j), "Materials " + std::to_string(i) + " and " + std::to_string(j) + " look different");
+    }
+    check(BagArt::Material(-1).isNull() && BagArt::Material(BagArt::Materials).isNull(), "one we have no picture of has none");
+    using Crate = BagArt::Crate;
+    check(BagArt::MaterialCrate(Crate::Shut, false) != BagArt::MaterialCrate(Crate::Shut, true) && BagArt::MaterialCrate(Crate::Open, false) != BagArt::MaterialCrate(Crate::Empty, false), "the crate: hers, his, empty");
+}
+}
+
+int main(int argc, char** argv)
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    taps();
+    kept();
+    facts();
+    moves();
+    pictures();
+    if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
+    {
+        BagView moving = items();
+        moving.moving = true;
+        moving.said = "Where should it go?";
+        const std::map<const char*, BagView> all = {{"bag-list", items()}, {"bag-key", with(keyItems(), actions())}, {"bag-key-list", keyItems()}, {"bag-tms", tms()}, {"bag-materials", materials()}, {"bag-materials-empty", materials(false)},
+                                                    {"bag-actions", with(items(), actions())}, {"bag-trash", with(items(), howMany())}, {"bag-confirm", with(items(), sure())}, {"bag-sort", with(items(), sorting())}, {"bag-move", moving}};
+        for (const auto& [name, v] : all)
+            for (bool rosa : {false, true}) check(paint(v, {1920, 1080}, rosa).picture.save(dir + "/" + name + (rosa ? "-rosa.png" : ".png")), std::string(name) + " is saved");
+    }
+    const QJsonArray mistakes = art().report()["mistakes"].toArray();
+    check(!art().whole() || mistakes.isEmpty(), "every part and word drawn is asked for as it can be: " + QJsonDocument(mistakes).toJson(QJsonDocument::Compact).toStdString());
+    words();   // (last: too long a name is a mistake of ours, said so)
+    printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}
