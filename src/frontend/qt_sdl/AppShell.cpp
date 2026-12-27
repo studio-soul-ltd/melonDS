@@ -129,6 +129,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
             stateVersion++;
         }
+        if (inst->ndsSave)
+            if (const auto note = saveNews.frame(inst->ndsSave->trouble(), animClock.nowMs() / 1000.0))
+            {
+                textUI.popups().appNote(note->title, note->line);
+                stateVersion++;
+            }
     }
     world.setTimed(effectsStepDown.watching());
     world.setHeld(effectsStepDown.held());
@@ -150,6 +156,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                   || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1");     // (tests)
         IronFx::SetBattleEffects(inst->getGlobalConfig().GetBool("Duotone.BattleEffects"));   // (Settings page, Video)
         effectsStepDown.begin(inst->getGlobalConfig());
+        saveNews.forget();
         world.setStrengths(EffectsStepDown::AllNow(inst->getGlobalConfig()));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
@@ -261,7 +268,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
         {   // (Save: what the Pocket Dimension waits for, in its words)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
-            menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)});
+            const SaveManager::Trouble t = inst && inst->ndsSave ? inst->ndsSave->trouble() : SaveManager::Trouble::Fine;
+            if (n.wait != PocketWarnings::SaveWait::None || t == SaveManager::Trouble::Fine)
+                menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)});
+            else
+                menus.setPocketSave({SaveNews::SaveLine(t), SaveNews::Why(t)});   // (the file itself: SaveNews.h)
         }
         {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
             const IronObjects::Save s = objects.save();

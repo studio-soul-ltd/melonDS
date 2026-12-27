@@ -256,6 +256,7 @@ private:
     void tellInFront(bool front);   // Duotone: the app is in front or not, and its display
     void onDisplayChanged();        // ... the window is on another one
     virtual void closeEvent(QCloseEvent* event) override;
+    bool saveWritten();
 #ifdef _WIN32
     // Duotone: a headless test window may be larger than the desktop (Window.cpp)
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;

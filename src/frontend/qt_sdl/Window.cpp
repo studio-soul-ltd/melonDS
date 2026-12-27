@@ -80,6 +80,7 @@
 #include "ArchiveUtil.h"
 #include "CameraManager.h"
 #include "Window.h"
+#include "SaveCloseBox.h"
 #include "SaveSelect.h"
 #include "AboutDialog.h"
 
@@ -871,8 +872,28 @@ void MainWindow::saveEnabled(bool enabled)
     enabledSaved = true;
 }
 
+// Duotone: the game's last save reaches its file before the window goes, or the player says it may go without
+bool MainWindow::saveWritten()
+{
+    if (!emuInstance || windowID != 0 || !emuInstance->ndsSave) return true;
+    const bool ran = emuThread->emuIsRunning();
+    if (ran) emuThread->emuPause(false);
+    const bool may = SaveCloseBox::MayClose(this, [this]() {
+        emuInstance->ndsSave->FlushLast();
+        return emuInstance->ndsSave->trouble();
+    });
+    if (!may && ran) emuThread->emuUnpause(false);
+    return may;
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    if (!saveWritten())
+    {
+        event->ignore();
+        return;
+    }
+
     // Duotone: a temporary bottom-screen layout (title screen, Bianca's scene, Bag / Pokemon)
     // goes back first, so it isn't saved as the user's layout
     onOverlayRequest(-1);

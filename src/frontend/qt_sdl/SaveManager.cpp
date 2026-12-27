@@ -20,9 +20,7 @@
 #include <string.h>
 #include <utility>
 
-#include <QFile>
-#include <QSaveFile>
-
+#include "SaveFile.h"
 #include "SaveManager.h"
 #include "Platform.h"
 
@@ -188,8 +186,13 @@ void SaveManager::CopyToSecondary(const u8* data, u32 len)
 
 bool SaveManager::WriteSecondary()
 {
-    QString problem;
-    FileHoldsSecondary = WriteFile(SecondaryBuffer.get(), SecondaryBufferLength, problem);
+    QString why;
+    const SaveFile::Result r = SaveFile::Write(QString::fromStdString(Path), QByteArray::fromRawData(reinterpret_cast<const char*>(SecondaryBuffer.get()), SecondaryBufferLength),
+                                               RescueFolder(), why);
+    FileHoldsSecondary = SaveFile::Written(r);
+    NotWritten = FileHoldsSecondary ? Trouble::Fine : r == SaveFile::Result::NoRoom ? Trouble::NoRoom : Trouble::CantWrite;
+    QString problem = r == SaveFile::Result::Safe ? QString()
+                    : (FileHoldsSecondary ? "written in place (the crash-safe write failed: " : "couldn't be written (") + why + ")";
     // a problem is logged when it starts or changes, and when it ends (a file that can never be
     // written is tried every 2 s for the whole session)
     if (problem != WriteProblem)
@@ -212,45 +215,18 @@ bool SaveManager::WriteSecondary()
     return FileHoldsSecondary;
 }
 
-bool SaveManager::WriteFile(const u8* data, u32 len, QString& problem)
+QString SaveManager::RescueFolder()
 {
-    // QSaveFile writes to a temporary file in the same folder; commit() flushes it to the disk
-    // (fsync) and renames it over Path. On an error nothing is renamed and Path keeps its old
-    // bytes. Path's permissions are kept and a link is followed, but the file is a new one: a hard
-    // link to it breaks, and its owner, ACLs and extended attributes (macOS tags) are a new
-    // file's. The folder isn't flushed here: after a power cut the old whole save may come back,
-    // never a cut one (FlushNow's write is followed by the Pocket Dimension's store write, which
-    // flushes the same folder). DirectWriteFallback: in a folder that takes no new file, the file
-    // is written in place as before.
-    const QString path = QString::fromStdString(Path);
-    QString why;
-    for (int i = 0; i < 3; i++)
-    {
-        // on Windows the rename is refused while another program has the file open (a scanner,
-        // a sync tool, a test tool reading it): it is usually gone in a moment
-        if (i) QThread::msleep(20);
-        QSaveFile f(path);
-        f.setDirectWriteFallback(true);
-        if (f.open(QIODevice::WriteOnly)
-            && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
-            && f.commit())
-        {
-            problem.clear();
-            return true;
-        }
-        why = f.errorString();
-    }
-    // the old way (truncate and write in place), not crash-safe but what melonDS always did
-    QFile f(path);
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
-        && f.flush())
-    {
-        problem = "written in place (the crash-safe write failed: " + why + ")";
-        return true;
-    }
-    problem = "couldn't be written: " + f.errorString();
-    return false;
+    return QString::fromStdString(Platform::GetLocalFilePath("save_rescue"));
+}
+
+bool SaveManager::FlushLast()
+{
+    CheckFlush();
+    SecondaryBufferLock->lock();
+    const bool written = Path.empty() || !NeedsFlush() || WriteSecondary();
+    SecondaryBufferLock->unlock();
+    return written;
 }
 
 bool SaveManager::FlushNow(const u8* mem, u32 len)

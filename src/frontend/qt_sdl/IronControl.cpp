@@ -51,6 +51,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
+#include "SaveFile.h"
 #include "Screen.h"
 #include "Window.h"
 #include "PanelStyle.h"
@@ -1326,6 +1327,16 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             // the battle engine (IronEngine.h): load it if needed and run one Mega battle, off
             // this (the emulator's) thread so the game keeps running meanwhile
             std::thread([req] { req->reply.set_value(answer(IronEngine::SelfTest())); }).detach();
+            continue;
+        }
+        if (cmd == "save_file")
+        {
+            // tests: {full_at} the disk is full after that many bytes, -1 the real disk (SaveFile.h);
+            // -> what the .sav's last write came to
+            if (c.contains("full_at")) SaveFile::FullAt = qint64(c["full_at"].toDouble());
+            static const char* troubles[] = {"fine", "no_room", "cant_write"};
+            req->reply.set_value(answer({{"trouble", inst->ndsSave ? troubles[int(inst->ndsSave->trouble())] : "no_save"},
+                                         {"pending", inst->ndsSave && inst->ndsSave->Pending()}}));
             continue;
         }
         if (cmd == "state")

@@ -29,6 +29,7 @@
 #include <QThread>
 #include <QMutex>
 #include <QString>
+#include <QString>
 
 #include "types.h"
 
@@ -62,18 +63,22 @@ public:
     // docs/POCKET_DIMENSION.md "Built: save safety", the save-safety review's L2).
     bool FlushNow(const melonDS::u8* mem, melonDS::u32 len);
 
+    // Duotone: why the last write didn't reach the file (Fine: it did, or there was none), for SaveNews.
+    // It is tried again every 2 s. Any thread
+    enum class Trouble { Fine, NoRoom, CantWrite };
+    Trouble trouble() const { return NotWritten; }
+    // Duotone: where SaveFile keeps its rescues
+    static QString RescueFolder();
+    // Duotone: what the file doesn't hold yet written now (the window closes). Not on the emulator thread
+    // while it runs. True: the file has everything
+    bool FlushLast();
+
 private:
     // Duotone: with SecondaryBufferLock held. `data` becomes the write waiting for its 2 s.
     void CopyToSecondary(const melonDS::u8* data, melonDS::u32 len);
     // Duotone: with SecondaryBufferLock held. The waiting write written now; false = it wasn't
     // (it stays waiting: tried again 2 s later).
     bool WriteSecondary();
-    // Duotone: Path written crash-safe (a temporary file beside it, flushed to the disk, renamed
-    // over it): the file is a whole save, the old one or the new one, never a cut one. When that
-    // can't be done (the rename refused three times: Windows, another program has the file open)
-    // it is written in place, as melonDS always did. `problem`: empty for a crash-safe write,
-    // else what went wrong, in words for the log (WriteSecondary logs it when it changes).
-    bool WriteFile(const melonDS::u8* data, melonDS::u32 len, QString& problem);
 
     std::string Path;
 
@@ -98,6 +103,7 @@ private:
     bool FileHoldsSecondary;
     // Duotone: the last write's problem as logged ("" = none)
     QString WriteProblem;
+    std::atomic<Trouble> NotWritten {Trouble::Fine};
 };
 
 #endif // SAVEMANAGER_H

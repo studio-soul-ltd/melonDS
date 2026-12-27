@@ -49,6 +49,7 @@
 #include "FreeBIOS.h"
 #include "main.h"
 #include "SaveAge.h"
+#include "SaveFile.h"
 #include "UiLook.h"
 #include "IronEngine.h"   // Duotone: Forget (a deleted NDS's Battle link)
 
@@ -1970,6 +1971,9 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     std::string origsav = ironSlotChosen ? savname + instanceFileSuffix() : savname;
     savname += instanceFileSuffix();
 
+    // a write of this file that was cut off last time, ended before it is read (SaveFile.h)
+    if (SaveFile::Finish(QString::fromStdString(savname), SaveManager::RescueFolder()))
+        printf("Duotone: save file %s completed from its rescue\n", savname.c_str());
     FileHandle* sav = Platform::OpenFile(savname, FileMode::Read);
     bool fromOrigin = false;   // Duotone: started from another window's save (its store comes too)
     if (!sav && ironSlotChosen)
