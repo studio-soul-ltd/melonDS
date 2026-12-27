@@ -15,7 +15,7 @@ struct Battery
     bool charging = false;   // ... or plugged in
     bool low() const { return percent >= 0 && percent <= 20 && !charging; }
 };
-Battery ReadBattery();       // asked of the system at most every 20 seconds. Any one thread at a time
+Battery ReadBattery();       // asked of the system at most every 20 seconds. Any thread
 QString Clock();             // "14:36" or "2:36", the way the system writes it, without AM / PM
 }
 
