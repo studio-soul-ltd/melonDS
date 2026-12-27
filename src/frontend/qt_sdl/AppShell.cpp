@@ -132,6 +132,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     world.setTimed(effectsStepDown.watching());
     world.setHeld(effectsStepDown.held());
+    world.setCart(inst ? &inst->cartLease : nullptr);   // (what lies behind a gate's ways out is read from it)
     world.frame(nds, IronFx::ShaderDir(), objects.mailboxAt(), routeDex.playerState(nds));   // the light on the game's map (IronWorld.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too

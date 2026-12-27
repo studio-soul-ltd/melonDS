@@ -275,6 +275,8 @@ Polygon Of(const Camera& camera, const std::vector<WorldVec>& corners, std::vect
         camera.clip(corners[i], vertices[i].Position);
         p.Vertices[i] = &vertices[i];
     }
+    p.Whole.Count = p.NumVertices;
+    for (u32 i = 0; i < p.Whole.Count; i++) std::copy_n(vertices[i].Position, 4, p.Whole.At[i]);
     return p;
 }
 
@@ -332,6 +334,21 @@ void people()
         for (WorldVec& at : large) at = at * 10;
         check(!casters.Stands(Of(camera, large, kept)), "nor what is far too large");
         check(!casters.Stands(Of(camera, {{0, 0, 0}, {8, 0, 0}}, kept)), "nor a line");
+        // cut by the picture's edge, a person's picture may be left as a sliver that seems to face anywhere: the whole one counts
+        Polygon cut = Of(camera, Facing(camera), kept);
+        std::copy_n(kept[0].Position, 4, kept[1].Position);
+        check(casters.Stands(cut), "a person whom the picture's edge cuts stands");
+        // a globe's side, just as it faces the camera
+        const std::vector<WorldVec> card = Facing(camera);
+        std::vector<WorldVec> side = card;
+        const WorldVec in = (card[2] - card[1]) * 0.15f;
+        side[1] = side[1] + in;
+        side[2] = side[2] - in;
+        check(!casters.Stands(Of(camera, side, kept)), "a side that narrows is no person");
+        check(!casters.Stands(Of(camera, {card[0], card[1], card[2]}, kept)), "nor is one with three corners");
+        SunCasters globe;
+        globe.Begin(m, camera.scene);
+        check(globe.People({camera.polygon(side, Solid, m.solidDark)}, kinds).empty(), "... and it has no shadow");
     }
 }
 
