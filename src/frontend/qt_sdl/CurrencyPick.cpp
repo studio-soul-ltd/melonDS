@@ -114,7 +114,7 @@ const CurrencyPick::Affixed& CurrencyPick::mon(int slot) const
 
 void CurrencyPick::read(const Source& s)
 {
-    const bool off = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
+    const bool off = !s.affixesOn;
     if (s.item != askedItem) job = duo_currency_job(u16(s.item));
     luck = NextUse(s.nds, job);   // (before the return below: a use may leave the party as it was)
     if (s.records == askedFor && s.item == askedItem && off == affixesOff) return;
