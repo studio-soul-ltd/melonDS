@@ -49,7 +49,7 @@ struct ShopView
     QImage icon;
     QString said;                    // the white box's
 
-    BagAsk ask;                      // how many, whether that is right, or which types
+    BagAsk ask;                      // how many, whether that is right, or which types; or what the clerk says after a deal
     struct Sums { QString bagNow, bagThen, moneyNow, moneyThen, bonus, most; } sums;   // ... what the number changes, and the most there can be ("MAX 16")
 };
 

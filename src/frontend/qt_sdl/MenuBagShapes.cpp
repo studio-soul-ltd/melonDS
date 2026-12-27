@@ -71,7 +71,11 @@ constexpr QRect CrateFelt(484, 484, 180, 160);
 // `words` as the white box has them: at its own breaks, and where a line is too long
 QStringList Lines(const RomArt& art, const BagAsk& ask, int wide) { return UiText::Wrap(art, ask.words, wide - 40, UiType::Large); }
 
-int SayWide(const BagAsk& ask) { return ask.kind == BagAsk::Kind::Count ? 652 : ask.kind == BagAsk::Kind::YesNo ? 892 : 700; }
+int SayWide(const BagAsk& ask)
+{
+    using Kind = BagAsk::Kind;
+    return ask.kind == Kind::Count ? 652 : ask.kind == Kind::YesNo ? 892 : ask.kind == Kind::Said ? BagShapes::Box.width() : 700;
+}
 }
 
 void BagShapes::Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money)

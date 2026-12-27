@@ -148,6 +148,8 @@ private:
     void confirm(MenuHost& host, const std::vector<Card>& cards);
     void sendDeal(MenuHost& host, const Card& cd, int n);
     void dealDone();
+    bool tells() const { return look && !dealLines.isEmpty(); }
+    void nextLine(MenuHost& host) { dealLines.removeFirst(); host.redraw(); }
 
     // ---- drawing ----
     void paintMenu(QPainter& p, const Canvas& c, MenuHost& host, Hits& h);
@@ -166,6 +168,7 @@ private:
     MenuScroll sc;   // the grid's scroll (rows)
     bool sheet = false, padShown = false, flashBad = false;
     bool sure = false, yes = true;   // over the sheet, the new look's: YES or NO, and which is picked
+    QStringList dealLines;           // after a deal in the new look: what the clerk has still to say, a page each. Only NEXT until then
     MenuFilters counterFilters, pocketFilters[SellPocketCount];
     std::vector<int> tmMoves;        // the game's table (GameBag::TmTable)
     int qty = 1, sheetFocus = 1, refusals = 0;

@@ -142,6 +142,17 @@ ShopView sure(ShopView v, int picked = 0)
     return v;
 }
 
+// After a deal, what the clerk says
+ShopView told(ShopView v, const QString& words)
+{
+    v.ask = {};
+    v.ask.kind = BagAsk::Kind::Said;
+    v.ask.name = "shop.ask";
+    v.ask.words = words;
+    return v;
+}
+const QString Thanks = "Here you are!\nThank you!", Bonus = "You also get a Premier Ball\nas an added bonus.", Sold = "Turned over 3 Poké Balls\nand received ₽300.";
+
 // Medicine alone, the cursor still on it
 ShopView medicine()
 {
@@ -186,7 +197,8 @@ Drawn paint(const ShopView& v, QSize size = {1920, 1080}, bool rosa = false)
     using namespace UiButton;
     using Tips = std::vector<UiPrompt>;
     const bool sells = v.side == Side::Pockets, number = v.ask.kind == BagAsk::Kind::Count;
-    const UiPrompts tips = prompts(number ? Tips{{{Up, Down}, "BY 1"}, {{Left, Right}, "BY 10"}, {{Select}, sells ? "ALL" : "MOST"}, {{A}, "OK"}, {{B}, "BACK"}}
+    const UiPrompts tips = prompts(v.ask.kind == BagAsk::Kind::Said ? Tips{{{A}, "NEXT"}}
+                                   : number ? Tips{{{Up, Down}, "BY 1"}, {{Left, Right}, "BY 10"}, {{Select}, sells ? "ALL" : "MOST"}, {{A}, "OK"}, {{B}, "BACK"}}
                                    : v.ask ? Tips{{{A}, "CHOOSE"}, {{B}, "BACK"}}
                                    : v.filters.at >= 0 ? Tips{{{A}, "ON / OFF"}, {{X}, "BACK TO THE LIST"}, {{B}, "LEAVE"}}
                                    : sells ? Tips{{{A}, "SELL"}, {{L, R}, "POCKET"}, {{X}, "FILTER"}, {{B}, "BACK"}} : Tips{{{A}, "BUY"}, {{X}, "FILTER"}, {{B}, "LEAVE"}});
@@ -212,7 +224,8 @@ void taps()
         check(at.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
     };
     const std::map<std::string, ShopView> pages = {{"mart", mart()}, {"five kinds", mart(0, 10444, true)}, {"dealer", dealer()}, {"sell", sell()}, {"how many", howMany(mart(), 200, 11, true)}, {"how many to sell", howMany(sell(), 100, 3)},
-                                                   {"is that OK", sure(howMany(mart(), 200, 11, true))}, {"is that OK, selling", sure(howMany(sell(), 100, 3))}, {"types", types()}, {"types, on a phone", types(true)}};
+                                                   {"is that OK", sure(howMany(mart(), 200, 11, true))}, {"is that OK, selling", sure(howMany(sell(), 100, 3))}, {"types", types()}, {"types, on a phone", types(true)},
+                                                   {"thanks", told(mart(), Thanks)}, {"sold", told(sell(), Sold)}};
     for (const QSize size : sizes)
     {
         const std::string in = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", ";
@@ -226,6 +239,7 @@ void taps()
             if (v.ask.kind == BagAsk::Kind::Count) names << "shop.ask.plus" << "shop.ask.minus" << "shop.ask.ok";
             else if (v.ask)
             {
+                if (v.ask.kind == BagAsk::Kind::Said) names << "shop.ask.say";
                 for (const BagAsk::Answer& a : v.ask.answers) names << a.target;
                 if (asksTypes) names << targetsOf(v.filters);
             }
@@ -275,6 +289,7 @@ void kept()
     within("how many", [] { paint(howMany(mart(), 200, 11, true)); });
     within("is that OK", [] { paint(sure(howMany(mart(), 200, 11, true))); });
     within("selling", [] { paint(sell()); });
+    within("after a deal", [] { paint(told(mart(), Thanks)); });
     within("the types", [] { paint(types()); });
 }
 
@@ -323,6 +338,13 @@ void facts()
     const Shop answers = {{"what is asked", [](ShopView& v) { v.ask.words = "OK?"; }, true}, {"the answer picked", [](ShopView& v) { v.ask.picked = 1; }, true}, {"the Bag then", [](ShopView& v) { v.sums.bagThen = "7"; }, true}, {"the money then", [](ShopView& v) { v.sums.moneyThen = "₽7"; }, true}};
     differ(sure(howMany(mart(), 200, 11)), answers, "is that OK: ");
     differ(sure(howMany(sell(), 100, 3)), answers, "is that OK, selling: ");
+    const Shop after = {{"what the clerk says", [](ShopView& v) { v.ask.words = Bonus; }, true}, {"what the item does", [](ShopView& v) { v.words = "Other words."; }, true}, {"how many are in the Bag now", [](ShopView& v) { v.corner = "In Bag: 99"; }, true},
+                        {"the item's picture", [](ShopView& v) { v.icon = item(17); }}, {"that it is all sold", [](ShopView& v) { v.picked = -1; }}};
+    for (const auto& [what, v] : std::map<std::string, ShopView>{{"after buying: ", told(mart(), Thanks)}, {"after selling: ", told(sell(), Sold)}})
+    {
+        differ(v, after, what);
+        differ(v, both, what);
+    }
     differ(types(), Shop{{"a type that is on", [](ShopView& v) { v.filters.types[7].on = true; }, true}, {"the cursor on another", [](ShopView& v) { v.filters.typeAt = 9; }, true}, {"what is chosen", [](ShopView& v) { v.filters.row[3].types = {5, 6}; }, true}, {"the item behind it", [](ShopView& v) { v.icon = item(17); }}}, "the types: ");
     check(!changed(paint(mart()).picture, paint(mart(), {1920, 1080}, true).picture).isNull(), "Rosa's is red");
 }
@@ -376,11 +398,10 @@ int main(int argc, char** argv)
     moves();
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
     {
-        ShopView dear = mart(5, 400), bought = mart(0, 8244), sold = sell();
+        ShopView dear = mart(5, 400);
+        const ShopView bought = told(mart(0, 8244), Thanks), premier = told(mart(0, 8244), Bonus), sold = told(sell(), Sold);
         dear.said = "You don't have enough money.";
-        bought.said = "Here you are! Thank you! You also get a Premier Ball as an added bonus.";
-        sold.said = "Turned over 3 Poké Balls and received ₽300.";
-        const std::map<const char*, ShopView> all = {{"shop-mart", mart()}, {"shop-mart-five", mart(0, 10444, true)}, {"shop-down", mart(13)}, {"shop-filter", medicine()}, {"shop-qty", howMany(mart(), 200, 11, true)}, {"shop-total", sure(howMany(mart(), 200, 11, true))}, {"shop-total-no", sure(howMany(mart(), 200, 11, true), 1)}, {"shop-bought", bought}, {"shop-afford", dear}, {"shop-dealer", dealer()},
+        const std::map<const char*, ShopView> all = {{"shop-mart", mart()}, {"shop-mart-five", mart(0, 10444, true)}, {"shop-down", mart(13)}, {"shop-filter", medicine()}, {"shop-qty", howMany(mart(), 200, 11, true)}, {"shop-total", sure(howMany(mart(), 200, 11, true))}, {"shop-total-no", sure(howMany(mart(), 200, 11, true), 1)}, {"shop-bought", bought}, {"shop-premier", premier}, {"shop-afford", dear}, {"shop-dealer", dealer()},
                                                      {"shop-dealer-evolution", dealer(true)}, {"shop-sell", sell()}, {"shop-sell-qty", howMany(sell(), 100, 3)}, {"shop-sell-ok", sure(howMany(sell(), 100, 3))}, {"shop-sell-types", types()}, {"shop-sold", sold}, {"shop-sell-no", sell(9)}};
         for (bool rosa : {false, true})
         {

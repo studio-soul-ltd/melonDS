@@ -122,7 +122,7 @@ void ShopLook::PaintClerk(QPainter&, UiPage& page, const RomArt& art, const Cler
 void ShopLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const ShopView& v, const UiPrompts& tips)
 {
     const bool counter = v.side == Side::Counter;
-    const bool types = !v.filters.types.empty(), deal = v.ask && !types;
+    const bool types = !v.filters.types.empty(), said = v.ask.kind == BagAsk::Kind::Said, deal = v.ask && !types && !said;
     const int seen = FilterLook::RowsOf(Filters) * Columns;
     PictureKey frame(v.ask ? "shop.asks" : "shop.page"), box("shop.box");
     AddPage(frame, v);
@@ -149,7 +149,7 @@ void ShopLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, co
     {
         // all of it in one piece, dimmed: what is asked lies over it
         if (!deal) AddBox(frame, v);   // (a deal's changes with each step of the number: a piece of its own)
-        frame << v.top << v.all << deal;
+        frame << v.top << v.all << types << deal;
         for (const BagRow& r : v.rows) r.add(frame);
         v.filters.add(frame);
     }
@@ -157,11 +157,11 @@ void ShopLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, co
         DrawPage(ui, art, rosa, v);
         if (!v.ask) return;
         FilterLook::DrawRow(ui, v.filters);
-        for (int i = 0; deal && i < std::min(seen, int(v.rows.size())); i++) Row(ui, FilterLook::RowAt(Filters, i), v.rows[i], false);
+        for (int i = 0; !types && i < std::min(seen, int(v.rows.size())); i++) Row(ui, FilterLook::RowAt(Filters, i), v.rows[i], false);
         DrawScroll(ui, v);
         if (!deal) DrawBox(ui, rosa, Box, v, false);   // (a deal's stands higher, and bright)
         Dim(ui);
-        if (deal) MoneyPlate(ui, Plate, v.money);
+        if (!types) MoneyPlate(ui, Plate, v.money);
     });
     p.restore();
     if (!tips.empty()) page.piece(Tips, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips); });
@@ -174,7 +174,7 @@ void ShopLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, co
         {
             if (v.picked >= 0 && v.picked < std::min(seen, int(v.rows.size()))) row(v.picked, true);
             const QRect at(Box.x(), BoxAsking, Box.width(), Box.height());
-            page.piece(at, box, [&](UiPainter& ui) { DrawBox(ui, rosa, at, v, true); });
+            if (deal) page.piece(at, box, [&](UiPainter& ui) { DrawBox(ui, rosa, at, v, true); });
         }
         Ask(page, art, v.ask);
         return;

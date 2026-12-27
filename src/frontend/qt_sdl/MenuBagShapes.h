@@ -39,13 +39,13 @@ struct BagRow
 // What the page asks
 struct BagAsk
 {
-    enum class Kind { None, Choices, YesNo, Count } kind = Kind::None;
+    enum class Kind { None, Choices, YesNo, Count, Said } kind = Kind::None;   // Said: nothing is asked, it only has to be read; as wide as the page's right side
     QString words;             // the white box's, its own line breaks kept
     struct Answer { QString target, words; bool back = false; };   // back: with the arrow
-    std::vector<Answer> answers;   // Count: none, its targets are "<name>.plus", ".minus", ".ok"
+    std::vector<Answer> answers;   // Count: none, its targets are "<name>.plus", ".minus", ".ok". Said: none
     int picked = 0;
     QString count, under;      // Count: "×2", and what stands under it (a price)
-    QString name;              // Count: what its targets begin with ("bag.ask")
+    QString name;              // what its own targets begin with ("bag.ask"): the white box's is "<name>.say"
 
     explicit operator bool() const { return kind != Kind::None; }
     void add(PictureKey& key) const

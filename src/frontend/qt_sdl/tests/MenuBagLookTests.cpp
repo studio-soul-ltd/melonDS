@@ -207,6 +207,64 @@ Drawn paint(const BagView& v, QSize size = {1920, 1080}, bool rosa = false)
     return d;
 }
 
+// The white box and its answers, each kind where and as it was approved: written out here once more, so a change of
+// BagShapes::Ask for one page can't move or repaint another's
+void asks()
+{
+    struct Kind { const char* what; BagAsk ask; QRect say; std::vector<QRect> answers; };
+    BagAsk said;
+    said.kind = BagAsk::Kind::Said;
+    said.name = "bag.ask";
+    said.words = "Here you are!\nThank you!";
+    std::vector<QRect> five;
+    for (int i = 0; i < 5; i++) five.emplace_back(1418, 530 + 96 * i, 432, 96);
+    const Kind all[] = {{"the choices", actions(), {702, 850, 700, 156}, five}, {"YES / NO", sure(), {702, 850, 892, 156}, {{1610, 818, 240, 96}, {1610, 914, 240, 96}}},
+                        {"the number", howMany(), {702, 850, 652, 156}, {}}, {"what is only said", said, {702, 850, 1148, 156}, {}}};
+    auto draw = [](const std::function<void(UiPage&)>& what) {
+        Drawn d{QImage(1920, 1080, QImage::Format_ARGB32_Premultiplied), {}};
+        d.picture.fill(0xFF4A8A4A);
+        QPainter p(&d.picture);
+        UiPage page(p, QRectF(0, 0, 1920, 1080), art(), false, d.targets, true);
+        what(page);
+        return d;
+    };
+    for (const Kind& k : all)
+    {
+        const std::string where = std::string(k.what) + ": ";
+        const Drawn is = draw([&](UiPage& page) { BagShapes::Ask(page, art(), k.ask); });
+        const Drawn was = draw([&](UiPage& page) {
+            page.piece(k.say.adjusted(0, 0, 0, 4), PictureKey("test.say") << k.what, [&](UiPainter& ui) {
+                ui.message(k.say);
+                const QStringList lines = k.ask.words.split('\n');
+                for (int i = 0; i < lines.size(); i++)
+                    ui.text(QRect(k.say.x() + 22, k.say.y() + 18 + i * 64, k.say.width() - 40, UiText::High(UiType::Large)), UiLine{{lines[i], UiInks::Soft, true}}, UiType::Large);
+            });
+            for (size_t i = 0; i < k.answers.size(); i++)
+            {
+                const QRect r = k.answers[i];
+                const BagAsk::Answer& a = k.ask.answers[i];
+                const bool picked = int(i) == k.ask.picked;
+                page.piece(r, PictureKey("test.answer") << k.what << int(i), [&](UiPainter& ui) {
+                    UiPainter four = ui.at(4);
+                    four.pill(r, a.words, picked ? UiState::Picked : UiState::Plain, UiPainter::Left);
+                    if (a.back) four.part(QPoint(r.x() + r.width() - 96, r.y() + 16), 4, "sign.back");
+                });
+            }
+        });
+        check(BagShapes::SayAt(art(), k.ask) == k.say && BagShapes::AnswersAt(k.ask) == k.answers, where + "where they stand");
+        QImage now = is.picture, before = was.picture;
+        if (k.ask.kind == BagAsk::Kind::Count)   // (its panel is a shape of its own: only where it stands)
+        {
+            const QRect panel(1372, 818, 508, 192);
+            check(is.targets.rect("bag.ask.panel") == panel && is.targets.rect("bag.ask.plus") == QRect(1780, 822, 96, 92) && is.targets.rect("bag.ask.minus") == QRect(1780, 914, 96, 92) && is.targets.rect("bag.ask.ok") == QRect(1540, 866, 208, 96), where + "its panel, arrows and OK");
+            for (QImage* img : {&now, &before}) QPainter(img).fillRect(panel, Qt::black);
+        }
+        const QRect other = changed(before, now);
+        check(other.isNull(), where + "the same pixels as approved");
+        check(is.targets.rect("bag.ask.say") == k.say, where + "the white box is felt");
+    }
+}
+
 void taps()
 {
     const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
@@ -429,6 +487,7 @@ int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
+    asks();
     taps();
     kept();
     facts();
