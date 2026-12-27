@@ -79,27 +79,33 @@ void MenuDebugCorner::paint(QPainter& p, const Canvas& c, const Theme& t, qreal 
     p.restore();
     if (!keep) return;
     // (kept open or not: a tap right after the button's, before the next paint, finds its row;
-    // lift() reads the card and rows only while the menu is open)
+    // at() reads the card and rows only while the menu is open)
     button = b;
     card = cardR;
-    ready = slide >= 1 - 0.001;   // (the menus stop sliding within 0.001: MenuScreens' animating)
     for (int i = 0; i < RowCount; i++) rows[i] = rowR[i];
 }
 
-bool MenuDebugCorner::lift(MenuHost& host, QPointF from, QPointF to)
+std::vector<XMenuView::CornerRow> MenuDebugCorner::rowsShown() const
 {
-    // a tap = pressed and lifted on the same thing: a row (0..RowCount - 1), else one of these
-    enum Hit { OnButton = -1, OnCard = -2, Elsewhere = -3 };
-    auto hit = [&](QPointF pt) -> int {
-        if (button.contains(pt)) return OnButton;
-        for (int i = 0; i < RowCount; i++)
-            if (rows[i].contains(pt)) return i;
-        return card.contains(pt) ? OnCard : Elsewhere;   // (OnCard: between its rows)
-    };
-    const int a = hit(from), b = hit(to);
+    std::vector<XMenuView::CornerRow> out;
+    for (const Row& r : Rows) out.push_back({r.key, QString(r.label).toUpper(), r.sub});
+    return out;
+}
+
+QString MenuDebugCorner::at(QPointF pt) const
+{
+    if (button.contains(pt)) return "corner.button";
+    if (!open) return {};
+    for (int i = 0; i < RowCount; i++)
+        if (rows[i].contains(pt)) return QString("corner.") + Rows[i].key;
+    return card.contains(pt) ? "corner.card" : "";
+}
+
+bool MenuDebugCorner::tap(MenuHost& host, const QString& name)
+{
     if (!open)
     {
-        if (a != OnButton || b != OnButton) return false;   // (not the button: the X menu's)
+        if (name != "corner.button") return false;   // (the X menu's)
         if (!ready) return true;   // (the X menu still sliding in: see ready)
         open = true;
         focus = 0;
@@ -107,9 +113,10 @@ bool MenuDebugCorner::lift(MenuHost& host, QPointF from, QPointF to)
         host.redraw();
         return true;
     }
-    // open: every tap is the corner's; the button or a tap outside closes it, a row picks
-    if (a == b && a >= 0) pick(host, a);
-    else if (a == b && (a == OnButton || a == Elsewhere)) open = false;
+    // open: every tap is the corner's: a row picks, the button or a tap outside shuts it
+    for (int i = 0; i < RowCount; i++)
+        if (name == QString("corner.") + Rows[i].key) { pick(host, i); return true; }
+    if (name != "corner.card") open = false;
     host.redraw();
     return true;
 }
@@ -147,12 +154,13 @@ void MenuDebugCorner::pick(MenuHost& host, int row)
     host.close();
 }
 
-QJsonObject MenuDebugCorner::state() const
+QJsonObject MenuDebugCorner::state(const UiTargets* drawn) const
 {
+    const auto place = [&](const QString& name, const QRectF& today) { return drawn ? drawn->rect(name) : today; };
     QJsonArray rs;
-    for (int i = 0; i < RowCount; i++) rs.append(QJsonObject{{"key", Rows[i].key}, {"label", Rows[i].label}, {"rect", MenuGadgets::RectJson(rows[i])}});
-    return QJsonObject{{"button", MenuGadgets::RectJson(button)}, {"open", open}, {"focus", focus}, {"pad_shown", padShown}, {"ready", ready},
-                       {"card", MenuGadgets::RectJson(card)}, {"rows", rs}};
+    for (int i = 0; i < RowCount; i++) rs.append(QJsonObject{{"key", Rows[i].key}, {"label", Rows[i].label}, {"rect", MenuGadgets::RectJson(place(QString("corner.") + Rows[i].key, rows[i]))}});
+    return QJsonObject{{"button", MenuGadgets::RectJson(place("corner.button", button))}, {"open", open}, {"focus", focus}, {"pad_shown", padShown}, {"ready", ready},
+                       {"card", MenuGadgets::RectJson(place("corner.card", card))}, {"rows", rs}};
 }
 
 QString MenuDebugCorner::act(MenuHost& host, const QJsonObject& a)

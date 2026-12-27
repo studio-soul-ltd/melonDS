@@ -57,7 +57,7 @@ DuoGlyph DrawLetter(int face, char32_t c, const QFont& font, int advance)
                 for (int bx = -1; bx <= 1; bx++) shadow = shadow || there(x + bx, y + by);
             const int shade = there(x, y) ? 1 : shadow ? 2 : 0;
             g.shades[y * Side + x] = uint8_t(shade);
-            if (shade) g.width = uint8_t(x + 1);
+            if (shade) g.width = std::max(g.width, uint8_t(x + 1));   // (the widest row, not the lowest: a p is more than its stem)
         }
     g.advance = uint8_t(advance + rim);
     return g;

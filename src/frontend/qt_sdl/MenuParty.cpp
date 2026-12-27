@@ -49,6 +49,7 @@
 #include "MovesRom.h"
 #include "NDS.h"
 #include "NDSCart.h"
+#include "NewGameSetup.h"
 #include "PokeSprite.h"
 #include "TouchControls.h"
 #include "UiLook.h"
@@ -199,7 +200,8 @@ bool MenuParty::read(const MenuReader& r)
     if (monUse || evPage.up())
     {
         const std::vector<u8> records = GameRam::PartyRecordsAt(r.nds, party);
-        const MonUse::Source source{r.nds, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, got, records};
+        const bool affixesOn = !(NewGameSetup::CurrentSettings(r.nds, GameRam::PlayerStateOf(d.gameData)) & NewGameSetup::NoAffixes);
+        const MonUse::Source source{r.nds, d.gameData, r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, affixesOn, got, records};
         if (monUse) monUse->read(source);
         evPage.read(source, d.allows & AllowsEvs);
     }

@@ -778,6 +778,18 @@ void ours()
             for (int i = 0; i < g.wide * g.high; i++) inked += g.shades[i] == 1;
             check(inked > 0 && g.advance > 0 && g.width <= g.wide, "... drawn");
         }
+    // A letter is as wide as its widest row, not as its lowest: a p isn't its stem alone (Pixelbasel's own
+    // columns; the outlined font draws one further in)
+    for (const auto& [c, columns] : std::initializer_list<std::pair<char32_t, int>>{{U'o', 6}, {U'p', 6}, {U'f', 4}, {U'r', 4}, {U'y', 6}, {U'0', 6}, {U'7', 6}, {U'T', 7}, {U'e', 6}})
+        for (int face = 0; face < 3; face++)
+        {
+            a.letter(face, c, g);
+            int last = -1;
+            for (int i = 0; i < g.wide * g.high; i++) if (g.shades[i] == 1) last = std::max(last, i % g.wide);
+            const std::string sign = QString::fromUcs4(&c, 1).toStdString() + " in font " + std::to_string(face);
+            check(last == columns - 1 + (face == 2), "our " + sign + " has its last column (" + std::to_string(last) + ")");
+            check(g.width > last, "... and it is drawn: " + sign + " is " + std::to_string(g.width) + " wide");
+        }
     check(a.letter(0, U'あ', g) == RomArt::Letter::StandIn, "a sign it hasn't got is its \"?\"");
     check(a.part("pill", QSize(120, 38)).size() == QSize(120, 38), "our button in any size");
     g_ours = true;

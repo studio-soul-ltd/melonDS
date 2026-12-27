@@ -146,6 +146,7 @@ QJsonObject NamingScreen::state() const
     QJsonObject o = page.state();
     o["look"] = art ? "new" : "today";
     o["on"] = on();
+    o["fades"] = text.sceneFades();   // (the white it comes out of)
     o["sheet"] = slides;
     o["who"] = !who.isNull();
     o["rosa"] = rosa;

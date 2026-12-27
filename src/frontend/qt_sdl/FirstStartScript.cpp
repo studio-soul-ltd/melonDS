@@ -33,7 +33,12 @@ QString FirstStartScript::pick()
     return file;
 }
 
-bool FirstStartScript::still() const { return f->shown().state == -1; }   // (it asks, or it failed)
+// It asks, or it failed, and that is what was painted last: the work's page has nothing to tap, and the work may
+// end after its last paint
+bool FirstStartScript::still() const
+{
+    return f->shown().state == -1 && !(rectOf(FirstStartNames::Choose).isEmpty() && rectOf(FirstStartNames::Retry).isEmpty());
+}
 void FirstStartScript::buttons() { f->gamepad(); }
 
 QRectF FirstStartScript::rectOf(const QString& name) const
