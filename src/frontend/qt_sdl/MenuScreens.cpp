@@ -1163,6 +1163,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     // (a screen no longer drawn once this frame is read is told)
     const std::vector<Menu*> before = drawnNow();
     const bool changed = updateScreens(nds, field, playerState);
+    if (pressed != screen || !shown()) dropTouch();   // (the game changed the page under a finger: lifted later, it is no tap on this one if it comes back)
     tellHidden(before);
     return changed;
 }
