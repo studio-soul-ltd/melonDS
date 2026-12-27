@@ -50,6 +50,7 @@ public:
     // Lines from r's top, broken to its width, as many as fit; `gap` between them. False: some didn't fit
     bool paragraph(const QRect& r, const QString& words, UiInk ink, UiType type = UiType::Body, int gap = 0);
     int width(const QString& words, UiType type = UiType::Body) const { return UiText::Width(art, words, type); }
+    bool has(const QString& words, UiType type = UiType::Body) const { return UiText::Lacks(art, words, type).isEmpty(); }   // the font has every sign of it
 
     // ---- pictures ----
     void fill(const QRect& r, QRgb colour) { p.fillRect(r, QColor::fromRgba(colour)); }

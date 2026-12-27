@@ -89,19 +89,19 @@ QStringList UiTargets::crowded() const
 
 // ---- the page ------------------------------------------------------------------------------------
 
-UiPage::UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets)
-    : p(p), room(room), art(art), rosa(rosa), targets(targets), canvas(room, PanelStyle::DeviceScale(p))
+UiPage::UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped)
+    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), targets(targets ? *targets : own), canvas(room, PanelStyle::DeviceScale(p))
 {
-    if (!targets) return;
-    targets->all.clear();
-    targets->least = UiTargets::Least * unit();
+    this->targets.all.clear();
+    this->targets.least = UiTargets::Least * unit();
 }
 
 UiPage::~UiPage()
 {
-    if (!targets || !TextAudit::Listening()) return;
-    const QStringList crowded = targets->crowded();
-    for (const UiTargets::Target& t : targets->all) TextAudit::Target(p, t.name, t.drawn, crowded.contains(t.name));
+    if (!TextAudit::Listening()) return;
+    if (tapped && targets.all.empty()) TextAudit::NoTargets();
+    const QStringList crowded = targets.crowded();
+    for (const UiTargets::Target& t : targets.all) TextAudit::Target(p, t.name, t.drawn, crowded.contains(t.name));
 }
 
 QPoint UiPage::move(UiPlace place) const
@@ -140,6 +140,5 @@ void UiPage::piece(const QRect& r, const PictureKey& key, const std::function<vo
 
 void UiPage::touch(const QString& name, const QRect& r, UiPlace place, QPointF shift)
 {
-    if (!targets) return;
-    targets->all.push_back({name, toWindow(r, place).translated(shift * unit())});
+    targets.all.push_back({name, toWindow(r, place).translated(shift * unit())});
 }

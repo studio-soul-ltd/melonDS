@@ -1933,13 +1933,16 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const int w = c["w"].toInt(869), h = c["h"].toInt(400);
             AuditDevice dev(w, h, std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0));
             QJsonArray targets;
+            bool bare = false;
             {
                 QPainter p(&dev);
                 const TextAudit pictured(dev.engine.texts, targets);   // (the new look's letters)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);
+                bare = pictured.missedTargets();
             }
             const QRectF safe = TouchControls::ContentArea(w, h);
-            req->reply.set_value(answer({{"texts", dev.engine.texts}, {"targets", targets},
+            if (bare) req->reply.set_value(failure("a page of the new look lists nothing to tap (UiPage::touch)"));
+            else req->reply.set_value(answer({{"texts", dev.engine.texts}, {"targets", targets},
                                          {"safe", QJsonArray{safe.x(), safe.y(), safe.width(), safe.height()}},
                                          {"min_px", MenuStyle::PhoneTextMin()}}));
         }
