@@ -86,6 +86,11 @@ private:
     int hit(const QPoint& p) const;
     bool asking() const;
     void gamepad();
+    // what a picture shows of the work: the job's state (0 working, 1 done, -1 failed), whether the page
+    // asks for the Black 2, the words and how far it is (0-100)
+    struct Shown { int state = 0; bool ask = false; QString step, error; int progress = 0; };
+    Shown shown() const;
+    void paintScreen(QPainter& p, const Shown& now);   // FirstStartPaint.cpp
     void snap(const QString& name);
     void startRecording(const QString& path);
     void recordFrame();

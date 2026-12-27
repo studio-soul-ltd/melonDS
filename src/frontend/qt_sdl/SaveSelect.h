@@ -94,6 +94,7 @@ private:
     void doDelete();
     void gamepad();
     void loadData();
+    void paintScreen(QPainter& p);   // SaveSelectPaint.cpp, as portrait and placeVolume: the cards over the backdrop
     const QImage& portrait(int gender, QSize size);
     QString place(int zone) const;
 
@@ -123,7 +124,7 @@ private:
     bool uiHidden = false;                // the hide button: menus hidden so he can be seen alone
     float uiAlpha = 1.f;                  // the menus' opacity, easing toward shown / hidden
     void toggleUi();
-    // the volume + hide box above the picked save (VolumeControl in SaveSelect.cpp; the lead,
+    // the volume + hide box above the picked save (VolumeControl in SaveSelectParts.h; the lead,
     // 2026-12-02): the master volume, and Hide / Show with Kyurem behind
     QWidget* volume = nullptr;
     QTimer saveConfig;                    // Config::Save a moment after the last change

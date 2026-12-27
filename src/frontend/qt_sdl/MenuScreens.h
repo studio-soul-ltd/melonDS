@@ -269,6 +269,7 @@ public:
     KeyBindings::Hint controlHint(int action);   // what to press for an action: the shell's answer
     // the route Pokedex's data (zones, wild tables, seen areas: RouteDex.h), for our own pages
     virtual RouteDex* routeDex() { return nullptr; }
+    virtual Menu* screenOf(melonDS::u16 id) = 0;   // this window's own screen of that number, up or not (made on first use); null: not ours
     // write bytes into the DS's RAM (queued; the emulator thread writes them before the next
     // answer goes out): a buffer the game's side made for this (the card's signature)
     virtual void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) = 0;
@@ -591,6 +592,7 @@ public:
     bool isUp(const Menu& page) const override { return shown() && screen == &page; }
     void setShell(AppShellHost* s) { inShell = s; }   // (AppShell, once)
     RouteDex* routeDex() override { return dex; }
+    Menu* screenOf(melonDS::u16 id) override { return screenFor(id); }
     QJsonObject storeHead() override;
     QJsonObject storeView() override;
     QJsonObject storeChange(const QJsonObject& change) override;
