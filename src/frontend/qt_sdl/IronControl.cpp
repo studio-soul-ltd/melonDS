@@ -1936,13 +1936,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             bool bare = false;
             {
                 QPainter p(&dev);
-                const TextAudit pictured(dev.engine.texts, targets);   // (the new look's letters)
+                TextAudit pictured(dev.engine.texts, targets);   // (the new look's letters)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);
                 bare = pictured.missedTargets();
             }
             const QRectF safe = TouchControls::ContentArea(w, h);
-            if (bare) req->reply.set_value(failure("a page of the new look lists nothing to tap (UiPage::touch)"));
-            else req->reply.set_value(answer({{"texts", dev.engine.texts}, {"targets", targets},
+            req->reply.set_value(answer({{"texts", dev.engine.texts}, {"targets", targets}, {"no_targets", bare},   // (a page of the new look that is tapped, and lists nothing)
                                          {"safe", QJsonArray{safe.x(), safe.y(), safe.width(), safe.height()}},
                                          {"min_px", MenuStyle::PhoneTextMin()}}));
         }

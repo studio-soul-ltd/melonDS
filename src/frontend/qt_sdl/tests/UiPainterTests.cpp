@@ -333,7 +333,7 @@ void sides()
     check(targets.rect("video").isEmpty() && targets.at(QPointF(50, 50)) == "left", "a video's paint leaves the window's targets");
     {
         QJsonArray texts, seen;
-        const TextAudit listening(texts, seen);
+        TextAudit listening(texts, seen);
         UiPage(p, QRectF(0, 0, 500, 400), noRom(), false, targets, false).touch("audited", QRect(0, 0, 1920, 1080));
         check(seen.size() == 1 && seen[0].toObject()["name"] == "audited" && targets.rect("audited").isEmpty(), "... and ui_audit, which paints as one, hears of its own");
         check(!listening.missedTargets(), "... of one at least");
