@@ -149,7 +149,7 @@ NewGameLook::Places::Places(const UiPage& page, int count) : high(page.high())
     if (room < column.all)
     {
         column.scrolls = true;
-        column.shown = UiScroll::cut(page, room, column.all, 126);
+        column.shown = room;   // (it isn't rows of one height: with all its room the starts show whole, and what goes with them is cut)
         column.view = QRect(Column.x() - 16, Column.y(), Column.width() + 32, column.shown);   // (the sign, half of it out of the margins)
     }
 
