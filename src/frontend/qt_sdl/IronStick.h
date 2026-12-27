@@ -380,8 +380,8 @@ inline uint32_t PadToDS(uint32_t bits, float hatX, float hatY, bool byLabel)
 // Pushed further sideways than up or down it doesn't
 inline float ScrollPush(float x, float y, float deadzone)
 {
-    const float far = std::fabs(y), over = far - deadzone;
-    if (over <= 0 || far < std::fabs(x) || deadzone >= 1) return 0;
+    const float push = std::fabs(y), over = push - deadzone;   // (not "far": windows.h defines that away)
+    if (over <= 0 || push < std::fabs(x) || deadzone >= 1) return 0;
     return std::copysign(std::fmin(1.f, over / (1 - deadzone)), y);
 }
 
