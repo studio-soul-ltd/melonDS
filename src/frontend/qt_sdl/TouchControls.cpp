@@ -135,6 +135,8 @@ QRectF TouchControls::IntroArea(int w, int h)
     return QRectF(side, top, w - 2 * side, h - top - bottom);
 }
 
+constexpr qreal Beside = 8;   // a plate is felt so far round it, in window units
+
 TouchControls::Layout TouchControls::layout(int w, int h, bool newLook) const
 {
     Layout L;
@@ -187,7 +189,9 @@ TouchControls::Layout TouchControls::layout(int w, int h, bool newLook) const
     {
         const QSizeF ff(h * TouchControlsLook::FastForward.wide, h * TouchControlsLook::FastForward.high), ts(h * TouchControlsLook::TouchScreen.wide, h * TouchControlsLook::TouchScreen.high);
         L.ff = QRectF(QPointF(L.r.right() - ff.width(), L.ff.y()), ff);
-        L.touchScreen = QRectF(QPointF(w / 2.0 - ts.width() / 2, L.touchScreen.y()), ts);
+        // in the middle; in a window nearly as high as it is wide, a cutout moves L or R up to it: clear of what is felt as theirs
+        const qreal first = L.l.right() + Beside, last = L.r.left() - Beside - ts.width(), middle = w / 2.0 - ts.width() / 2;
+        L.touchScreen = QRectF(QPointF(first < last ? std::clamp(middle, first, last) : (first + last) / 2, L.touchScreen.y()), ts);
     }
     const qreal bw = h * (newLook ? TouchControlsLook::Small.wide : 0.17), bh = h * (newLook ? TouchControlsLook::Small.high : 0.07);
     const qreal bottomY = std::min(h * 0.84, h - std::max(k, in.bottom) - bh);
@@ -231,12 +235,12 @@ u32 TouchControls::hit(QPointF pt, int w, int h, bool faceButtons) const
         }
         if (best >= 0) return FaceKey[best];
     }
-    if (L.l.adjusted(-8, -8, 8, 8).contains(pt)) return KeyL;
-    if (L.r.adjusted(-8, -8, 8, 8).contains(pt)) return KeyR;
-    if (L.ff.adjusted(-8, -8, 8, 8).contains(pt)) return KeyFastForward;
-    if (L.touchScreen.adjusted(-8, -8, 8, 8).contains(pt)) return KeyTouchScreen;
-    if (L.select.adjusted(-8, -8, 8, 8).contains(pt)) return KeySelect;
-    if (L.start.adjusted(-8, -8, 8, 8).contains(pt)) return KeyStart;
+    if (L.l.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyL;
+    if (L.r.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyR;
+    if (L.ff.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyFastForward;
+    if (L.touchScreen.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyTouchScreen;
+    if (L.select.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeySelect;
+    if (L.start.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyStart;
     return 0;
 }
 
