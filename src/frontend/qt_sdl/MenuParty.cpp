@@ -1588,7 +1588,7 @@ private:
         M.oy += c.u(L.E / 2);   // (the box in the middle of a taller page)
         MenuStyle::Shade(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.6);
         const qreal cx = c.phone ? 664 : 512;
-        hits.usedOk = monUse->paintResult({p, c, t}, M.at(cx - 380, 64, 760, 448), keep);
+        hits.usedOk = monUse->paintResult({p, c, t}, monUse->resultBox(c, M.at(cx - 380, 64, 760, 448), L.panel), keep);
     }
 
     MenuHost* host = nullptr;

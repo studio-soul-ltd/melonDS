@@ -161,7 +161,9 @@ void PaintMonShort(QPainter& p, const Canvas& c, const Theme& t, const QRectF& i
 std::vector<QRectF> PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const Mon& m,
                                  const std::vector<AffixLines::Line>& affixes, const AffixLines::Asked& asked, const AffixLines::Key& key)
 {
-    const qreal isz = c.u(c.phone ? 120 : 104);
+    // (many affixes: the item and the ability go beside the picture, so they get the room)
+    const bool beside = affixes.size() > 4;
+    const qreal isz = c.u(c.phone && !beside ? 120 : 104);
     const QRectF ib(r.left(), r.top(), isz, isz);
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -187,8 +189,6 @@ std::vector<QRectF> PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, c
     }
     PaintTypes(p, QPointF(x + c.u(10), r.top() + c.u(92)), m, c.u(10));
     qreal y = ib.bottom() + c.u(14);
-    // (many affixes: beside the picture, so they get the room)
-    const bool beside = affixes.size() > 4;
     const qreal half = r.width() / 2 - c.u(8), right = r.center().x() + c.u(8);
     Row(p, c, beside ? QRectF(right, r.top() + c.u(56), half, c.u(20)) : QRectF(r.left(), y, half, c.u(20)), t, "Item",
         m.item ? Db().itemName(m.item) : QString("None"));

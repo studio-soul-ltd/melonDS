@@ -56,7 +56,10 @@ void WindowStack::paint(QPainter& p, const Canvas& c, const Theme& t, const QRec
     if (open_->size() == PcWindow::Size::Question)
         d = QRectF(dialog.center().x() - c.u(220), dialog.center().y() - c.u(100), c.u(440), c.u(200));
     else if (open_->size() == PcWindow::Size::Page)
-        d = page.adjusted(c.u(40), c.u(20), -c.u(40), -c.u(20));
+    {
+        const qreal edge = c.u(c.phone ? 8 : 20);   // (a phone's words have a smallest size: they need the height)
+        d = page.adjusted(c.u(40), edge, -c.u(40), -edge);
+    }
     Panel(p, c, d, t);
     const qreal pad = c.u(20);
     WinPaint wp{p, c, t, d.adjusted(pad, pad, -pad, -pad), c.u(c.phone ? 50 : 40), keep, under_ != nullptr, padShown ? focus_ : -1, rects_};

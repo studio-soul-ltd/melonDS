@@ -66,6 +66,8 @@ public:
     virtual void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const = 0;
     // The result card inside `box`; returns its OK button's place. keep false: a picture of another
     // size, whose places aren't the touches'
+    // (its box: `usual`, or another on the party's page when it has more to say)
+    virtual QRectF resultBox(const MenuStyle::Canvas& c, const QRectF& usual, const QRectF& page) const { (void)c; (void)page; return usual; }
     virtual QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const { (void)on; (void)box; (void)keep; return {}; }
 
     // The affixes' numbers on the result card (AffixLines.h): the key as it is now, before a paint; a

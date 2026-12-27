@@ -185,6 +185,7 @@ QJsonObject CurrencyPick::resultJson() const
     {
         QJsonObject o = AffixLines::Json(result.after.affixes[i].shown(asked.numbers(int(i))));
         o["changed"] = changes[int(Changed(result.after.affixes[i], result.before))];
+        if (i < cut.size()) o["cut"] = bool(cut[i]);
         if (i < asked.places().size()) o["rect"] = MenuGadgets::RectJson(asked.places()[i]);
         lines.append(o);
     }
@@ -226,6 +227,12 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     }
 }
 
+// A phone's words have a smallest size, so from four affixes on the card takes nearly the whole page
+QRectF CurrencyPick::resultBox(const Canvas& c, const QRectF& usual, const QRectF& page) const
+{
+    return c.phone && result.after.affixes.size() >= 4 ? page.adjusted(c.u(20), c.u(12), -c.u(20), -c.u(12)) : usual;
+}
+
 QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) const
 {
     QPainter& p = on.p;   // (plain names: the lambda below takes them)
@@ -244,8 +251,9 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
 
     const QRectF ok(box.right() - pad - c.u(140), box.bottom() - c.u(62), c.u(140), c.u(46));
     const qreal top = box.top() + c.u(66), bottom = ok.top() - c.u(10);
-    const qreal split = box.left() + box.width() * 0.36;
+    const qreal split = box.left() + std::min(box.width() * 0.36, c.u(290));   // (BEFORE has only names: a wide card's room is NOW's)
     std::vector<QRectF> rows;   // the NOW side's
+    std::vector<bool> tooLong;
     // one side: BEFORE / NOW, the rarity, an affix a row; `other` = the side it is compared with
     auto side = [&](const QRectF& r, const QString& title, const Affixed& mon, const Affixed& other, bool now) {
         MenuGadgets::Caption(p, c, QRectF(r.left(), r.top(), r.width() * 0.5, c.u(22)), t, title);
@@ -260,7 +268,7 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
         }
         // (many on the NOW side: two columns, so there's room for what one does)
         const int columns = now && n > 4 ? 2 : 1, down = (n + columns - 1) / columns;
-        const qreal gap = c.u(14), width = (r.width() - (columns - 1) * gap) / columns, row = std::min(c.u(columns > 1 ? 72 : 56), (r.bottom() - first) / down);
+        const qreal gap = c.u(14), width = (r.width() - (columns - 1) * gap) / columns, row = std::min(c.u(c.phone ? 96 : columns > 1 ? 72 : 56), (r.bottom() - first) / down);
         for (int i = 0; i < n; i++)
         {
             const QRectF cell(r.left() + i % columns * (width + gap), first + i / columns * row, width, row);
@@ -285,13 +293,20 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
                 MenuGadgets::Chip(p, c, QRectF(cell.right() - mark, name.center().y() - c.u(9), mark, c.u(18)),
                                   change == Change::Grade ? (stronger ? "STRONGER" : "WEAKER") : now ? "NEW" : "GONE", fill, ink);
             }
-            if (!texts) continue;
-            // (smaller until it fits)
-            const QString words = affix.split.isEmpty() ? affix.text : QString("%1 (%2)").arg(affix.text, affix.split);
+            if (!now) continue;
             const QRectF room(cell.left(), name.bottom(), cell.width(), cell.bottom() - name.bottom());
-            qreal size = 10;
-            for (Font(p, c, size); size > 7.5 && p.fontMetrics().boundingRect(room.toRect(), Qt::TextWordWrap, words).height() > room.height(); Font(p, c, size)) size -= 0.5;
-            Text(p, room, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, t.textDim);
+            auto wordsOf = [](const AffixLines::Shown& a) { return a.split.isEmpty() ? a.text : QString("%1 (%2)").arg(a.text, a.split); };
+            // the font for `words`, smaller until they fit; false: they don't, even so
+            auto fit = [&](const QString& words) {
+                auto high = [&] { return p.fontMetrics().boundingRect(room.toRect(), Qt::TextWordWrap, words).height() > room.height(); };
+                qreal size = 10;
+                for (Font(p, c, size); size > 7.5 && high(); Font(p, c, size)) size -= 0.5;
+                return !high();
+            };
+            if (keep) tooLong.push_back(!fit(wordsOf(mon.affixes[i].shown(false))) || !fit(wordsOf(mon.affixes[i].shown(true))));
+            if (!texts) continue;
+            fit(wordsOf(affix));
+            Text(p, room, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, wordsOf(affix), t.textDim);
         }
     };
     if (!result.after.affixes.empty())
@@ -300,7 +315,7 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
     p.setPen(QPen(t.frame, std::max<qreal>(1, c.u(2))));
     p.drawLine(QPointF(split, top), QPointF(split, bottom));
     side(QRectF(split + c.u(16), top, box.right() - pad - split - c.u(16), bottom - top), "NOW", result.after, result.before, true);
-    if (keep) asked.setPlaces(std::move(rows));
+    if (keep) { asked.setPlaces(std::move(rows)); cut = std::move(tooLong); }
     MenuGadgets::Button(p, c, ok, t, "OK", true, true);
     return ok;
 }

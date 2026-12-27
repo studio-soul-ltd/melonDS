@@ -32,6 +32,7 @@ public:
     // its rarity, its affixes in a line or two, or why it can't
     void paintOnCard(const Paint& on, const QRectF& card, int slot) const override;
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
+    QRectF resultBox(const MenuStyle::Canvas& c, const QRectF& usual, const QRectF& page) const override;
     QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const override;
     void setAffixKey(const AffixLines::Key& k) override { affixKey = k; asked.setHeld(k.held); }
     bool pressResult(QPointF at) override { return asked.press(at, AffixLines::NowMs()); }
@@ -68,6 +69,7 @@ private:
     Result result;
     AffixLines::Key affixKey;
     mutable AffixLines::Asked asked;      // an affix of the result card's NOW side
+    mutable std::vector<bool> cut;        // ... whose words, plain or in numbers, don't fit its row (tests)
 };
 
 #endif
