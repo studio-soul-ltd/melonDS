@@ -139,6 +139,14 @@ void view()
     same(ours[0].shown(true).name, "Touched by Dialga I", "ours in numbers");
     same(ours[1].shown(true).split, "c", "... the split");
     same(ours[1].shown(false).name, "the Swift", "... plain without asking");
+    // one that does nothing on this Pokemon now says so without asking too (a Prodigy at its last form)
+    const QJsonArray idle{numbers[0], QJsonObject{{"name", "the Swift III"}, {"detail", "Nothing."}, {"text", "Nothing now."}}};
+    const auto one = ReadView(names, idle, textOf);
+    same(one[1].shown(false).text, "Nothing now.", "a battle's idle affix says so");
+    same(one[0].shown(false).text, "text of Touched by Dialga", "... and the others keep the tables' words");
+    const auto read = Read(R"([{"id": 27, "name": "the Swift II", "text": "Nothing now.", "detail": "Nothing now."}])",
+                           [](int) { return std::optional<Words>({false, "rare", "the Swift", "It is faster."}); }, "");
+    same(read[0].shown(false).text, "Nothing now.", "a screen's idle affix says so");
     check(!ReadView(names, {numbers[0]}, textOf)[0].shown(true).numbers, "numbers that don't fit the names aren't used");
 }
 

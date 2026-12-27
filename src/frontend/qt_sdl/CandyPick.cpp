@@ -5,6 +5,7 @@
 
 #include <algorithm>
 
+#include "AffixStats.h"
 #include "DsRam.h"
 #include "EvFacts.h"
 #include "MenuGadgets.h"
@@ -44,7 +45,7 @@ CandyPick::Numbers CandyPick::numbersOf(const DuoMon& m) const
     Numbers n;
     n.evs = m.evs[stat];
     for (u8 e : m.evs) n.total += e;
-    n.stat = m.stats[stat];
+    n.stat = AffixStats::Of(m).shown[stat];   // (as the battle has it: its affixes in)
     n.hp = m.hp;
     return n;
 }

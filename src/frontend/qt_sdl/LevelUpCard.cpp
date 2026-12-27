@@ -8,6 +8,7 @@
 
 #include <QJsonArray>
 
+#include "AffixStats.h"
 #include "BattleDraw.h"
 #include "DsRam.h"
 #include "GameData.h"
@@ -36,8 +37,10 @@ bool PartyStats(NDS* nds, u32 pk, int& level, int st[6])
     DuoMon m;
     if (!GameData::Record(nds, pk, m)) return false;
     level = m.level;
-    // HP (max), Atk, Def, SpA, SpD, Spe (the card's order; the record's is Atk, Def, Spe, SpA, SpD)
-    st[0] = m.stats[0]; st[1] = m.stats[1]; st[2] = m.stats[2]; st[3] = m.stats[4]; st[4] = m.stats[5]; st[5] = m.stats[3];
+    // as the battle has them, its affixes in (AffixStats.h). HP (max), Atk, Def, SpA, SpD, Spe (the
+    // card's order; the record's is Atk, Def, Spe, SpA, SpD)
+    const auto shown = AffixStats::Of(m).shown;
+    st[0] = shown[0]; st[1] = shown[1]; st[2] = shown[2]; st[3] = shown[4]; st[4] = shown[5]; st[5] = shown[3];
     return level >= 1 && level <= 100 && st[0] > 0 && st[0] < 1000;
 }
 }

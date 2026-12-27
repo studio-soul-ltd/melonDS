@@ -12,6 +12,7 @@
 #include <QPainterPath>
 
 #include "StatTraining.h"
+#include "AffixStats.h"
 #include "GameData.h"
 #include "MenuScreens.h"
 #include "PanelStyle.h"
@@ -62,7 +63,8 @@ StatTraining::Mon FromReader(const DuoMon& d)
     m.level = d.level;
     m.nature = d.nature;
     m.item = d.item;
-    for (int i = 0; i < 6; i++) { m.evs[i] = d.evs[i]; m.ivs[i] = d.ivs[i]; m.stats[i] = d.stats[i]; }
+    const auto shown = AffixStats::Of(d).shown;   // (as the battle has them: its affixes in)
+    for (int i = 0; i < 6; i++) { m.evs[i] = d.evs[i]; m.ivs[i] = d.ivs[i]; m.stats[i] = shown[i]; }
     if (d.nicknamed) m.nickname = GameData::Name(d.nickname, 12);
     return m;
 }
