@@ -155,6 +155,29 @@ PartyView done(int stay = 1)
     return v;
 }
 
+// The longest result there is: every affix of a Legendary for another (the longest names and texts of src/affixes.json),
+// and what became of its moves (CurrencyPick.cpp, MovesSaid)
+PartyView rerolled(const QString& moves)
+{
+    constexpr const char* Now[][2] = {{"Graced by Virizion", "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn."},
+                                      {"the Hoarder", "The first Berry it eats in a battle works twice, and its Berries heal more and soften hits more."},
+                                      {"Kindled by Entei", "Its attacks are stronger at half HP or below, or while it or its target has a status. A burn doesn't weaken them."},
+                                      {"the Marksman", "Its moves that don't make contact are more accurate and may land critical hits more easily."},
+                                      {"Marked by Giratina", "Its attacks ignore part of the target's defenses and its raised stats. Most hit through Protect for less damage."},
+                                      {"the Scrapper", "Its Attack rises when a foe lowers its stats, a few times a battle at most."},
+                                      {"Cleansed by Suicune", "When it comes out, its partner heals some HP and may be cured of its status."},
+                                      {"the Electric Veteran", "Its moves of that type are stronger, and moves of that type hurt it less."}};
+    PartyView v = party();
+    v.whole = true;
+    v.paper = {PaperPart::Who("Fletchinder", "Legendary"), PaperPart::Words(moves), PaperPart::Section("BEFORE", PaperPart::Tone::Gone)};
+    for (const char* gone : {"Watched by Cresselia", "Spurred by Terrakion", "Struck by Thundurus", "Carried by Tornadus", "the Weathered", "the Stubborn", "the Swift", "the Fighting Veteran"})
+        v.paper.push_back(PaperPart::Affix(gone, PaperPart::Tone::Gone));
+    v.paper.push_back(PaperPart::Section("AFTER", PaperPart::Tone::Now));
+    for (int i = 0; i < int(std::size(Now)); i++) v.paper.push_back(affix(i, Now[i][0], Now[i][1]));
+    v.said = "Fletchinder's affixes changed.";
+    return v;
+}
+
 // A Pokemon's affixes in numbers, `count` of them
 PartyView numbers(int count)
 {
@@ -213,7 +236,9 @@ Drawn paint(const PartyView& v, QSize size = {1920, 1080}, bool rosa = false)
 std::map<std::string, PartyView> all()
 {
     std::map<std::string, PartyView> pages = {{"party", party()}, {"party-field", flying(1, 5)}, {"party-field-four", flying(4)}, {"party-item", heldItem()}, {"party-switch", moving()}, {"party-teach", teaching()}, {"party-currency", currency()},
-                                              {"party-candy", candy()}, {"party-currency-done", done()}, {"party-numbers", numbers(2)}, {"party-numbers-eight", numbers(8)}, {"party-give", giving(6)}, {"party-give-many", giving(40)},
+                                              {"party-candy", candy()}, {"party-currency-done", done()}, {"party-numbers", numbers(2)}, {"party-numbers-eight", numbers(8)},
+                                              {"party-rerolled-forgot", rerolled("It forgot Dazzling Gleam and learned Water Shuriken.")}, {"party-rerolled-waits", rerolled("It knows four moves, so Dazzling Gleam waits on its Moves page.")},
+                                              {"party-give", giving(6)}, {"party-give-many", giving(40)},
                                               {"party-give-none", giving(0)}, {"party-swap", swapping()}};
     PartyView ill = party(2);
     constexpr const char* Ails[] = {"SLP", "BRN", "FRZ", "PAR", "FNT"};
@@ -225,6 +250,9 @@ std::map<std::string, PartyView> all()
     pages["party-ill"] = ill;
     return pages;
 }
+
+// Its paper is so wide that it lies over the cards
+bool wide(const std::string& page) { return page == "party-numbers-eight" || page.find("rerolled") != std::string::npos; }
 
 // cards: a wide paper lies over them
 QStringList names(const PartyView& v, bool cards)
@@ -272,7 +300,7 @@ void onPhones()
             readable(phone, paints, where);
             check(fits, where + "the paper has room for all of it");
             check(signs == (v.give.open && v.give.all > PartyLook::GiveRows), where + "the sign is there when there is more, and only then");
-            for (const QString& name : names(v, one.first.find("numbers") == std::string::npos))
+            for (const QString& name : names(v, one.first.find("numbers") == std::string::npos && !wide(one.first)))
             {
                 const QRectF r = d.targets.rect(name);
                 check(!r.isEmpty() && phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(r) && d.targets.at(r.center()) == name, where + name.toStdString());
@@ -295,7 +323,7 @@ void taps()
         {
             const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", " + what + ": ";
             const UiTargets at = paint(v, size).targets;
-            for (const QString& name : names(v, what != "party-numbers-eight"))
+            for (const QString& name : names(v, !wide(what)))
             {
                 const QRectF r = at.rect(name);
                 check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
@@ -394,6 +422,8 @@ void papers()
         check(wide >= last && PartyLook::Fits(page, art(), v.paper, false), std::to_string(count) + " affixes have room, " + std::to_string(wide) + " wide");
         last = wide;
     }
+    for (const auto& [name, v] : all())
+        if (v.whole) check(PartyLook::Fits(page, art(), v.paper, false) && PartyLook::Fits(page, art(), v.paper, true), name + ": all of the paper has room");
     check(last > 608, "eight affixes take more than the right side");
     check(!PartyLook::Fits(page, art(), numbers(30).paper, false), "too many say so");
     paint(numbers(30));   // (and draw no further than the paper)
