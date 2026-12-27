@@ -550,8 +550,8 @@ bool Bindings::clear(Device d, int action)
 Hint HintFor(const Bindings& b, const PadFacts& pad, bool padInUse, int action)
 {
     const int button = b.at(Controller, action);
-    if (!padInUse || !pad.there || !pad.has(button)) return {Keyboard, KeyName(b.at(Keyboard, action)), {}, pad.style};
-    return {Controller, PadName(button, pad.style), PadPictureNames(button), pad.style};
+    if (!padInUse || !pad.there || !pad.has(button)) return {Keyboard, KeyName(b.at(Keyboard, action)), {}, pad.style, b.at(Keyboard, action)};
+    return {Controller, PadName(button, pad.style), PadPictureNames(button), pad.style, button};
 }
 
 void FillUnset(Stored& stored, Device d, bool first, bool desk)
