@@ -11,6 +11,8 @@
 */
 #include <cstdio>
 
+#include <QJsonArray>
+
 #include "RomArt.h"
 
 namespace
@@ -27,7 +29,7 @@ void check(bool ok, const char* what)
 
 void noRom()
 {
-    const RomArt art("/no/such.nds", "/no/such");
+    const RomArt art("/no/such.nds");
     DuoGlyph g;
     check(!art.whole(), "no ROM: not whole");
     check(art.report()["missing"].toObject().contains("xmenu.tile"), "no ROM: the tile is named as missing");
@@ -38,7 +40,7 @@ void noRom()
 
 void rom(const QString& path)
 {
-    const RomArt art(path, "/no/such");
+    const RomArt art(path);
     check(art.whole(), "the ROM: everything is there");
     const QImage own = art.part("pill"), wide = art.part("pill", QSize(125, 32)), red = art.part("pill", {{"face", 0xFFFF0000}});
     check(own.size() == QSize(22, 24), "a part at its own size");
@@ -47,8 +49,18 @@ void rom(const QString& path)
     check(red != own && red.pixel(11, 11) == 0xFFFF0000, "another colour for its face");
     DuoGlyph g;
     check(art.letter(0, 'A', g) && g.width > 0 && g.wide == 12 && g.high == 15, "a letter");
-    check(art.letter(0, 0x20BD, g) && g.width == 6, "our own money sign");
+    for (int face = 0; face < 3; face++) check(art.letter(face, 0x20BD, g) && g.width == (face == 0 ? 6 : face == 1 ? 4 : 5), "our own money sign");
     check(!art.letter(3, 'A', g), "no fourth font");
+
+    // slips in a screen's code: a plate of the size asked for, and each said once
+    const QJsonArray before = art.report()["mistakes"].toArray();
+    auto plate = [](const QImage& img, QSize size) { return img.size() == size && img.pixel(0, 0) == qRgb(0x41, 0x41, 0x41) && img.pixel(size.width() - 1, size.height() - 1) == img.pixel(0, 0); };
+    check(plate(art.part("pil", QSize(125, 32)), {125, 32}) && plate(art.part("pil", QSize(125, 32)), {125, 32}), "a wrong name");
+    check(plate(art.part("pill", QSize(125, 32), {{"fase", 0xFFFF0000}}), {125, 32}), "a wrong role");
+    check(plate(art.part("xmenu.tile", QSize(130, 50)), {130, 50}), "a size it can't be made in isn't squeezed");
+    check(plate(art.part("pill", QSize(125, 0)), {8, 8}), "no height");
+    const QJsonArray now = art.report()["mistakes"].toArray();
+    check(now.size() == before.size() + 4 && now[before.size()].toString() == "no part is called pil", "... said, once each");
 }
 }
 

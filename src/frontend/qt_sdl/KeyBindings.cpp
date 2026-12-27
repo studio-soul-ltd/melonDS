@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <initializer_list>
 #include <utility>
 
 #include <QKeySequence>
@@ -301,37 +302,170 @@ bool IsModifier(int code)
 
 // --- a controller's own numbers -----------------------------------------------------------------
 
-PadLayout::PadLayout()
+namespace
 {
-    button.fill(-1);
-    axis.fill(-1);
-    for (auto& h : hat) h.fill(-1);
+// SDL's names, by its numbers (SDL_GameControllerButton / Axis)
+int NumberOf(const QString& name, std::initializer_list<const char*> names)
+{
+    int n = 0;
+    for (const char* known : names)
+    {
+        if (!name.compare(QLatin1String(known), Qt::CaseInsensitive)) return n;
+        n++;
+    }
+    return -1;
+}
+
+// "+lefty", "dpup": what the input turns into
+bool ReadOutput(QString name, PadBind& b)
+{
+    const QChar half = name[0];
+    if (half == '+' || half == '-') name.remove(0, 1);
+    b.output = NumberOf(name, {"leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger"});
+    b.toAxis = b.output >= 0;
+    if (b.toAxis)
+    {
+        b.out = IsTrigger(b.output) || half == '+' ? UpperHalf : half == '-' ? LowerHalf : FullAxis;
+        return true;
+    }
+    b.output = NumberOf(name, {"a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick", "leftshoulder", "rightshoulder",
+                               "dpup", "dpdown", "dpleft", "dpright", "misc1", "paddle1", "paddle2", "paddle3", "paddle4", "touchpad"});
+    return b.output >= 0;
+}
+
+// "b3", "h0.4", "a2", "-a1", "a3~"
+bool ReadInput(QString from, PadBind& b)
+{
+    const QChar half = from[0];
+    if (half == '+' || half == '-') from.remove(0, 1);
+    const bool turned = from.endsWith('~');
+    if (turned) from.chop(1);
+    if (from.isEmpty()) return false;
+    const QChar kind = from[0];
+    const QStringList numbers = from.mid(1).split('.');
+    bool ok = false;
+    b.number = numbers[0].toInt(&ok);
+    if (!ok) return false;
+    if (kind == 'b') b.input = PadBind::Button;
+    else if (kind == 'h')
+    {
+        if (numbers.size() != 2) return false;
+        b.input = PadBind::HatWay;
+        b.ways = numbers[1].toInt(&ok);
+    }
+    else if (kind == 'a')
+    {
+        b.input = PadBind::AxisPart;
+        b.in = half == '+' ? UpperHalf : half == '-' ? LowerHalf : FullAxis;
+        if (turned) std::swap(b.in.from, b.in.to);
+    }
+    else return false;
+    return ok;
+}
+
+// The code by layout of what this input gives at `at` (an axis's value; a button or a hat: held); None: nothing
+int Given(const PadBind& b, int at)
+{
+    // how far along its range
+    const double way = b.input != PadBind::AxisPart ? 1 : double(at - b.in.from) / (b.in.to - b.in.from);
+    if (!b.toAxis) return way >= 0.5 ? Pad(b.output) : None;
+    const double value = b.out.from + way * (b.out.to - b.out.from);
+    if (std::abs(value) < 16384) return None;
+    return Stick(b.output, IsTrigger(b.output) ? 2 : value < 0 ? 1 : 0);
+}
+
+int ButtonToLayout(int raw, const PadLayout& layout)
+{
+    const bool hat = raw & Hat;
+    for (const PadBind& b : layout.binds)
+        if (hat ? b.input == PadBind::HatWay && b.number == (raw >> 4 & 0xF) && (b.ways & raw & 0xF) : b.input == PadBind::Button && b.number == raw)
+            return Given(b, 1);
+    return None;
+}
+
+// (pushed the way the code means: down for 1, up for the others)
+int AxisToLayout(int axis, int direction, const PadLayout& layout)
+{
+    const int at = direction == 1 ? FullAxis.from : FullAxis.to;
+    for (const PadBind& b : layout.binds)
+        if (b.input == PadBind::AxisPart && b.number == axis && at >= std::min(b.in.from, b.in.to) && at <= std::max(b.in.from, b.in.to))
+            return Given(b, at);
+    return None;
+}
+}   // namespace
+
+std::vector<PadBind> ParseMapping(const QString& mapping)
+{
+    std::vector<PadBind> out;
+    const QStringList parts = QString(mapping).remove(' ').split(',');
+    for (int i = 2; i < parts.size(); i++)   // (after the guid and the name)
+    {
+        const int colon = parts[i].indexOf(':');
+        if (colon < 1 || colon + 1 >= parts[i].size()) continue;
+        PadBind b;
+        if (ReadOutput(parts[i].left(colon), b) && ReadInput(parts[i].mid(colon + 1), b)) out.push_back(b);
+    }
+    return out;
+}
+
+bool HasSwitchLetters(const QString& mapping, int type)
+{
+    for (const QString& part : mapping.split(','))
+        if (part.startsWith("face:"))
+        {
+            if (part == "face:bayx") return true;
+            if (part == "face:abxy" || part == "face:axby" || part == "face:sony") return false;
+            break;
+        }
+    if (mapping.contains("SDL_GAMECONTROLLER_USE_GAMECUBE_LABELS")) return false;
+    if (mapping.contains("SDL_GAMECONTROLLER_USE_BUTTON_LABELS")) return true;
+    return type == 5 || (type >= 11 && type <= 13);   // a Switch Pro, the Joy-Cons
+}
+
+namespace
+{
+// A description from before SDL3 has the D-pad on buttons where SDL3's own drivers have a hat: the
+// buttons after it are four lower there (SDL_FixupHIDAPIMapping)
+void PutDpadOnHat(std::vector<PadBind>& binds)
+{
+    constexpr int up = 11, right = 14, ways[] = {1, 4, 8, 2};   // up, down, left, right
+    if (std::none_of(binds.begin(), binds.end(), [](const PadBind& b) { return b.input == PadBind::Button && !b.toAxis && b.output == up; })) return;
+    for (PadBind& b : binds)
+    {
+        if (b.input != PadBind::Button || b.toAxis || b.output < up) continue;
+        if (b.output > right) b.number -= 4;
+        else
+        {
+            b.input = PadBind::HatWay;
+            b.number = 0;
+            b.ways = ways[b.output - up];
+        }
+    }
+}
+}   // namespace
+
+PadLayout KnownLayout(const SdlPad& pad)
+{
+    PadLayout l;
+    l.pad = PadLayout::Known;
+    l.binds = ParseMapping(pad.mapping);
+    if (pad.dpadIsHat) PutDpadOnHat(l.binds);
+    const bool turn = pad.overSdl3 && HasSwitchLetters(pad.mapping, pad.type);
+    for (PadBind& b : l.binds)
+        if (!b.toAxis) b.output = ButtonNumber(turn ? ByLetter(b.output) : b.output, pad.style);
+    return l;
 }
 
 int ToLayout(int code, const PadLayout& layout)
 {
     if (code == None || (code & ByLayout)) return code;
-    int button = None, axis = None;
-    if (HasButton(code))
-    {
-        const int b = code & 0xFFFF;
-        int as = -1;
-        if (b & Hat)
-        {
-            const int hat = b >> 4 & 0xF, way = b & 1 ? 0 : b & 2 ? 1 : b & 4 ? 2 : 3;
-            if (hat < int(layout.hat.size())) as = layout.hat[hat][way];
-        }
-        else if (b < int(layout.button.size())) as = layout.button[b];
-        if (as < 0) return code;
-        button = Pad(as);
-    }
-    if (HasAxis(code))
-    {
-        const int as = layout.axis[code >> 24 & 0xF];
-        if (as < 0) return code;
-        axis = Stick(as, code >> 20 & 0xF);
-    }
-    return Join(button, axis);
+    const int first = HasButton(code) ? ButtonToLayout(code & 0xFFFF, layout) : None;
+    const int second = HasAxis(code) ? AxisToLayout(code >> 24 & 0xF, code >> 20 & 0xF, layout) : None;
+    if ((HasButton(code) && first == None) || (HasAxis(code) && second == None)) return code;
+    if (first == None || first == second) return second;
+    if (second == None) return first;
+    if (HasButton(first) == HasButton(second)) return code;
+    return HasButton(first) ? Join(first, second) : Join(second, first);
 }
 
 int AsRead(int code, const PadLayout& layout)

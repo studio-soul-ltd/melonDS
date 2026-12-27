@@ -247,6 +247,12 @@ bool virtualPad(EmuInstance* inst, const QJsonObject& c)
         desc.name = name.c_str();
         const int index = pad ? -1 : SDL_JoystickAttachVirtualEx(&desc);
         if (!pad && index < 0) return false;
+        if (index >= 0 && c.contains("mapping"))   // (SDL's description of it, for a controller with its inputs in other places: "dpup:-a1,...")
+        {
+            char guid[33];
+            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(index), guid, sizeof(guid));
+            if (SDL_GameControllerAddMapping((std::string(guid) + "," + name + "," + c["mapping"].toString().toStdString()).c_str()) < 0) return false;
+        }
         if (!pad) pad = SDL_JoystickOpen(index);
         if (!pad) return false;
         for (int axis : {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT})
@@ -2229,7 +2235,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
             }, Qt::QueuedConnection);
         }
-        else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name, known: false: not one SDL knows]}, {button: n, down: bool},
+        else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name, known: false: not one SDL knows, mapping: SDL's description of it]}, {button: n, down: bool},
         {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
             req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
         }
