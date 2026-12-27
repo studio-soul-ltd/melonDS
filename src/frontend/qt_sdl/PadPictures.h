@@ -30,8 +30,11 @@ public:
     // A button's pictures (PadPictureNames) side by side from r's left, in the middle of its height, at a
     // whole size; column: each in as wide a place. How wide they are; 0: none drawn, write the name
     qreal paint(QPainter& p, const QRectF& r, KeyBindings::PadStyle style, const std::vector<const char*>& buttons, bool column = false) const;
+    qreal width(qreal height, KeyBindings::PadStyle style, const std::vector<const char*>& buttons) const;   // ... in a row this high
 
 private:
+    static constexpr qreal Gap = 4;            // between two
+    static qreal Scale(qreal height);
     QString folder;
     std::optional<std::string> looked;          // the ROM's folder it looked from last
     mutable std::map<QString, QImage> loaded;   // (a missing one: a null image, asked for once)

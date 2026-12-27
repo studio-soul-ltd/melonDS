@@ -28,6 +28,7 @@
 #include "NewGameSetup.h"
 #include "PocketKeeper.h"
 #include "PokeSprite.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace SaveSelectParts;
@@ -324,6 +325,7 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
 void SaveSelect::loadData()
 {
     PanelStyle::LoadGameFont(QString::fromStdString(assets));
+    UiLook::SetGame(romPath);
     GameData::Open(romDir);   // (before the ROM boots: the names come from the game data reader)
     // the player's picture: Nate / Rosa as the game's own intro shows them when Juniper asks "Are
     // you a boy or a girl?" (PokeSprite::introArt: a texture of the intro's model, 2026-12-02, the

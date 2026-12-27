@@ -46,6 +46,20 @@ bool CompileVertexFragmentProgram(GLuint& result,
 
 bool CompileComputeProgram(GLuint& result, const std::string& source, const std::string& name);
 
+// What was bound, put back at the scope's end: for a stage that is built in the middle of a frame (its first use),
+// while the renderer has its own framebuffer, textures and vertices set. Of the textures: the active unit's 2D one.
+class KeepBindings
+{
+public:
+    KeepBindings();
+    ~KeepBindings();
+    KeepBindings(const KeepBindings&) = delete;
+    KeepBindings& operator=(const KeepBindings&) = delete;
+
+private:
+    GLint Program, Unit, Texture, Array, Buffer, Drawn, Read;
+};
+
 }
 
 #endif // OPENGLSUPPORT_H

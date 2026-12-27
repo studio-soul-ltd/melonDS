@@ -90,7 +90,7 @@ public:
     class Ramp
     {
     public:
-        explicit Ramp(qreal start = 0) : from(start), to(start) {}
+        explicit Ramp(qreal start = 0) : from(start), to(start), seen(start) {}
         void aim(qreal target, qreal perSecond, qint64 nowMs)
         {
             if (target == to && perSecond == speed) return;
@@ -103,8 +103,13 @@ public:
             return from < to ? std::min(to, from + d) : std::max(to, from - d);
         }
         qreal target() const { return to; }
+        // For what a screen paints and its animating(): paint() = value(), and the window's own paint (keep) is
+        // remembered; moving() until such a paint has shown it at the target. With value() alone it can arrive
+        // between the last paint and the next look at it, and the picture then stays short of its end.
+        qreal paint(qint64 nowMs, bool keep) { const qreal v = value(nowMs); if (keep) seen = v; return v; }
+        bool moving(qint64 nowMs) const { return seen != to || value(nowMs) != to; }
     private:
-        qreal from = 0, to = 0, speed = 0;
+        qreal from = 0, to = 0, speed = 0, seen = 0;
         qint64 at = 0;
     };
 

@@ -8,6 +8,7 @@
       - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher;
       - people where the ground is drawn lower than they walk: the shadow at the feet as seen, not in a hop;
       - a board over a roof, down to it; not a gate, a bridge or a sign on posts, on level ground or a hill;
+      - people alone, for a room's shadows: their feet and their size, the disc that is theirs, and which polygons of the picture they are;
       - all of these close to each limit, on both sides of it.
     A made camera and a few bytes of texture memory: no game, no GPU.
 
@@ -23,6 +24,7 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "SunCasters.h"
@@ -261,6 +263,76 @@ void casters()
     kinds.Begin(m);
     check(gather({camera.polygon(Upright(), Solid, m.solidDark)}).empty(), "water casts none");
     check(gather({camera.polygon(Upright(), Solid, m.window)}).size() == 6, "... what is beside it does");
+}
+
+Polygon Of(const Camera& camera, const std::vector<WorldVec>& corners, std::vector<Vertex>& vertices)
+{
+    vertices.assign(corners.size(), {});
+    Polygon p {};
+    p.NumVertices = u32(corners.size());
+    for (size_t i = 0; i < corners.size(); i++)
+    {
+        camera.clip(corners[i], vertices[i].Position);
+        p.Vertices[i] = &vertices[i];
+    }
+    return p;
+}
+
+void people()
+{
+    const Pictures m;
+    SurfaceKinds kinds;
+    kinds.Begin(m);
+    for (const float turned : {0.0f, 30.0f})
+    {
+        const Camera camera(50, turned);
+        const ScenePlaces view(camera.scene);
+        SunCasters casters;
+        casters.Begin(m, camera.scene);
+        const std::vector<SunCasters::Person>& all = casters.People({camera.polygon(Upright(), Solid, m.solidDark), camera.polygon(Ground(), Solid, m.solidDark),
+            camera.polygon(Facing(camera), Solid, m.solidDark)}, kinds);
+        check(all.size() == 1, "of a wall, the floor and a person: the person alone (" + std::to_string(all.size()) + ")");
+        if (all.size() != 1) continue;
+        const SunCasters::Person& person = all[0];
+        check(person.Count == 4 && Near(person.Feet.y, 0) && Near(Dot(person.Feet, person.Feet), 9), "their feet are on the floor, where they are seen (a picture has 3 units below them)");
+        float west = 1e9f, east = -1e9f, low = 1e9f, high = -1e9f;
+        for (const SunCasters::Person::Corner& k : person.Corners)
+        {
+            west = std::min(west, k.Across);
+            east = std::max(east, k.Across);
+            low = std::min(low, k.Up);
+            high = std::max(high, k.Up);
+        }
+        check(Near(west, -8) && Near(east, 8), "as wide as drawn, the feet in the middle (" + std::to_string(west) + " to " + std::to_string(east) + ")");
+        check(Near(low, -3) && Near(high, 29), "as tall as drawn, from the feet up (" + std::to_string(low) + " to " + std::to_string(high) + ")");
+        std::vector<WorldVec> small = Facing(camera);
+        for (WorldVec& at : small) at = at * 0.7f;
+        check(casters.People({}, kinds).size() == 1, "(asked again for the same picture: the same)");
+        SunCasters little;
+        little.Begin(m, camera.scene);
+        check(little.People({camera.polygon(small, Solid, m.solidDark)}, kinds).empty(), "what is smaller than any of them is no person");
+        // the disc under them, a little before their feet as a follower's is: theirs; one a tile away isn't
+        std::vector<Vertex> disc;
+        for (const auto& [z, theirs] : {std::pair {0.0f, true}, {2.0f, true}, {12.0f, false}})
+        {
+            std::vector<WorldVec> at = Raised(Ground(8), 1);
+            for (WorldVec& corner : at) corner.z += z;
+            const std::vector<GPU3D::SentPolygon> scene = {camera.polygon(Ground(), Solid, m.solidDark), camera.polygon(at, Solid, m.shadow), camera.polygon(Facing(camera), Solid, m.solidDark)};
+            SunCasters under;
+            under.Begin(m, camera.scene);
+            Polygon p = Of(camera, at, disc);
+            p.Attr = Solid;
+            p.TexParam = m.shadow;
+            check(under.UnderPerson(p, scene, kinds) == theirs, "a disc " + std::to_string(z) + " before their feet is " + (theirs ? "theirs" : "another's"));
+        }
+        std::vector<Vertex> kept;
+        check(casters.Stands(Of(camera, Facing(camera), kept)), "a person stands");
+        check(!casters.Stands(Of(camera, Upright(), kept)) && !casters.Stands(Of(camera, Ground(), kept)), "a wall, the floor don't");
+        std::vector<WorldVec> large = Facing(camera);
+        for (WorldVec& at : large) at = at * 10;
+        check(!casters.Stands(Of(camera, large, kept)), "nor what is far too large");
+        check(!casters.Stands(Of(camera, {{0, 0, 0}, {8, 0, 0}}, kept)), "nor a line");
+    }
 }
 
 // Sheets on the ground, over a solid square of it (6 corners).
@@ -509,6 +581,7 @@ int main()
     painted();
     cut();
     casters();
+    people();
     sheets();
     lowGround();
     boards();

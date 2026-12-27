@@ -1095,11 +1095,16 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
         return;
     }
     const bool typing = shell.typing();
+    // (a key held down stays with whom its press was for: Enter that opened a name doesn't end it, Esc that ended
+    // one doesn't close the page behind)
+    if (!event->isAutoRepeat()) keyWasTyped = typing;
+    else if (keyWasTyped != typing) return;
     // (a debug report at any moment, also over a name being typed: on a key that writes nothing)
     if (event->key() >= Qt::Key_Escape && !event->isAutoRepeat() && emuInstance->pageOnKey(event) == HK_DebugReport
         && !emuInstance->playsButton(event)) { shell.openPage(HK_DebugReport); return; }
     if (typing && shell.typeKey(event->text(), event->key())) return;   // (repeats too: Backspace)
-    if (!emuInstance->playsButton(event))
+    // (the player's key for the affix numbers is held over any screen: no shortcut takes it either)
+    if (!emuInstance->playsButton(event) && !emuInstance->hotkeyOnKey(event, HK_AffixNumbers))
     {
         // (with Shift held 1 is "!" on most keyboards, and only then 1 on a French one)
         const int key = event->key(), plain = emuInstance->plainKey(event);

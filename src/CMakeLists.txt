@@ -93,11 +93,15 @@ if (ENABLE_OGLRENDERER)
         GPU_OpenGL.cpp
         GPU_OpenGL_shaders.h
         GPU3D_OpenGL.cpp
+        GPU3D_OpenGL_People.cpp
+        GPU3D_OpenGL_People.h
         GPU3D_OpenGL_Sun.cpp
         GPU3D_OpenGL_Sun.h
         GPU3D_OpenGL_World.cpp
         GPU3D_OpenGL_World.h
         GPU3D_OpenGL_World_shaders.h
+        PeopleShadows.cpp
+        PeopleShadows.h
         ScenePlaces.h
         SunCasters.cpp
         SunCasters.h

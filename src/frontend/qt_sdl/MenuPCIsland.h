@@ -157,6 +157,8 @@ public:
     //   carries the Pokemon it began on, else looks around (true: redraw); the lift (on one of its
     //   ids, -1: none) puts the carried one down, else is a tap unless it was a drag (dragging())
     void press(QPointF at, int id);
+    // the touch was taken away: no tap, and a Pokemon dragged goes back
+    void lost();
     bool drag(QPointF from, QPointF to, qreal slop);
     bool dragging() const { return touch.is != Touch::Is::Tap; }
     // the touch is looking around (a drag that carries nothing)

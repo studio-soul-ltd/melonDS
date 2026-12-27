@@ -72,15 +72,25 @@ Weather OfField(int w)
     return w >= 0 && w < 15 ? of[w] : Clear;
 }
 
+Strengths StrengthsOf(Strength whole, const Choices& chosen)
+{
+    if (whole == Off) return All(Off);
+    Strengths s = All(whole);
+    for (int p = WindowLight; p < Pieces; p++) if (chosen[p] >= Off && chosen[p] <= Strong) s[p] = Strength(chosen[p]);
+    return s;
+}
+
+Piece PieceOf(const Param& p, Kind kind) { return p.piece == RoomMood && kind != Indoors ? Whole : p.piece; }
+
 const std::vector<Param>& Params()
 {
     static const std::vector<Param> params = {
-        {"grade", "exposure",   0, 0, 1, {1}},          // brightness, times
-        {"grade", "contrast",   0, 1, 1, {1}},          // away from the middle grey, times
-        {"grade", "saturation", 0, 2, 1, {1}},          // 0 grey, 1 as it is
-        {"grade", "vignette",   0, 3, 1, {0}},          // the corners darker, 0..1
-        {"grade", "light",      1, 0, 3, {1, 1, 1}},    // the bright parts' tint, times
-        {"grade", "shade",      2, 0, 3, {1, 1, 1}},    // the dark parts' tint, times
+        {"grade", "exposure",   0, 0, 1, {1}, false, RoomMood},          // brightness, times
+        {"grade", "contrast",   0, 1, 1, {1}, false, RoomMood},          // away from the middle grey, times
+        {"grade", "saturation", 0, 2, 1, {1}, false, RoomMood},          // 0 grey, 1 as it is
+        {"grade", "vignette",   0, 3, 1, {0}, false, RoomMood},          // the corners darker, 0..1
+        {"grade", "light",      1, 0, 3, {1, 1, 1}, false, RoomMood},    // the bright parts' tint, times
+        {"grade", "shade",      2, 0, 3, {1, 1, 1}, false, RoomMood},    // the dark parts' tint, times
         {"clouds", "dark",      3, 0, 1, {0}},          // how dark a cloud's shadow is, 0..1
         {"clouds", "cover",     3, 1, 1, {0.5f}},       // how much of the ground they shade, 0..1
         {"clouds", "soft",      3, 2, 1, {0.15f}},      // the width of a shadow's edge, 0..1
@@ -99,6 +109,7 @@ const std::vector<Param>& Params()
         {"glow", "warm",        7, 2, 1, {0}},          // how much brighter yellow and orange parts count (lamps, windows)
         {"glow", "wide",        7, 3, 1, {0.5f}},       // 0 a tight glow, 1 a wide one
         {"glow", "colour",      8, 0, 3, {1, 1, 1}},
+        {"glow", "black",       21, 3, 1, {1}},         // how much of it spills over the black round a room, where nothing is drawn, 0..1
         {"motes", "amount",     9, 0, 1, {0}},          // the specks in the air: how bright, 0..1
         {"motes", "many",       9, 1, 1, {0.4f}},       // of the places for one, how many have it, 0..1
         {"motes", "size",       9, 2, 1, {0.06f}},      // tiles across
@@ -122,6 +133,24 @@ const std::vector<Param>& Params()
         {"water", "flow",       18, 0, 2, {0.12f, 0.05f}, true},     // the way it drifts: tiles a second, east and south
         {"water", "texels",     18, 2, 1, {16}},        // drawn in squares, this many a tile (0: smooth)
         {"water", "shadow",     18, 3, 1, {1}},         // how much of the sun's shadows lies on it, 0..1
+        {"room", "pool",        19, 0, 1, {0}, false, WindowLight},         // daylight through a room's windows (RoomLights.h): how much brighter where it falls
+        {"room", "beam",        19, 1, 1, {0}, false, WindowLight},         // ... how much of it shows in the air at most, 0..1
+        {"room", "dust",        19, 2, 1, {0}, false, WindowLight},         // ... the specks in it (the motes' own many, size, speed), 0..1
+        {"room", "glass",       19, 3, 1, {0}, false, WindowLight},         // ... and how much the panes shine, 0..1
+        {"room", "colour",      20, 0, 3, {1, 1, 1}, false, WindowLight},
+        {"room", "slant",       20, 3, 1, {1}, false, WindowLight},         // how far into the room it goes, a unit down
+        {"room", "south",       21, 0, 1, {0}, false, WindowLight},         // ... and towards the camera
+        {"room", "streaks",     21, 1, 1, {0}, false, WindowLight},         // the threads in a beam, brighter and darker by so much, 0..1
+        {"room", "shadow",      22, 0, 1, {0}, false, PeopleShadows},       // people's shadows, away from the windows (melonDS::PeopleShadows.h): how much darker the floor is beside one, 0..1
+        {"room", "holds",       11, 3, 1, {0.5f}, false, PeopleShadows},    // ... and how much of the light on it they keep back, 0..1
+        {"room", "tall",        13, 3, 1, {1}, false, PeopleShadows},       // ... how long it is, times the person's height
+        {"room", "lean",        12, 2, 1, {0.5f}, false, PeopleShadows},    // ... how far it leans towards the camera, for each unit away from the window
+        {"room", "fades",       8, 3, 1, {0.5f}, false, PeopleShadows},     // ... how dark it is yet deep in the room, of what it is beside the window
+        {"room", "bloom",       22, 1, 1, {0}, false, WindowLight},         // the glow round its panes, times glow.amount
+        {"room", "spill",       22, 2, 1, {0}, false, WindowLight},         // the daylight round where it falls: how much brighter
+        {"room", "reach",       22, 3, 1, {4}, false, WindowLight},         // ... to how many tiles away
+        {"room", "shaft",       14, 3, 1, {4}, false, WindowLight},         // how wide a shaft of a beam is, tiles
+        {"room", "drift",       21, 2, 1, {0.05f}, true, WindowLight},   // how fast those change
     };
     return params;
 }
@@ -203,6 +232,11 @@ void Ease(Values& shown, const Values& wanted, float by)
 }
 
 bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
+bool Lit(const Values& v)
+{
+    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill"}) if (Get(v, "room", key) > 0) return true;
+    return false;
+}
 bool Moves(const Values& v)
 {
     for (const char* key : {"net", "swell", "glints"}) if (Get(v, "water", key) > 0) return true;
@@ -324,20 +358,21 @@ std::string Looks::load(const std::string& json)
     return "";
 }
 
-void Looks::apply(const Layer& layer, int strength, Values& to)
+void Looks::apply(const Layer& layer, Kind kind, const Strengths& strengths, Values& to)
 {
     for (const Setting& s : layer)
     {
         const Param& p = Params()[s.param];
-        for (int i = 0; i < p.size; i++) to[p.slot][p.at + i] = s.value[strength][i];
+        const Strength strength = strengths[PieceOf(p, kind)];
+        if (strength == Off) continue;
+        for (int i = 0; i < p.size; i++) to[p.slot][p.at + i] = s.value[strength == Strong][i];
     }
 }
 
-Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength,
+Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather, const Strengths& strengths,
                  const std::optional<DayClouds>& clouds) const
 {
-    if (strength == Off) return Neutral();
-    const int s = strength == Strong ? 1 : 0;
+    if (strengths[Whole] == Off) return Neutral();
     const auto area = areaOf.find(zone);
     Values out {};
     float total = 0;
@@ -349,10 +384,10 @@ Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather,
         for (const Layers* l : both)
         {
             if (!l) continue;
-            apply(l->all, s, v);
-            apply(l->part[part], s, v);
+            apply(l->all, kind, strengths, v);
+            apply(l->part[part], kind, strengths, v);
             if (l == both[0] && kind == Outdoors && clouds) Lay(*clouds, v);
-            apply(l->weather[weather], s, v);
+            apply(l->weather[weather], kind, strengths, v);
         }
         total += parts[part];
         for (int i = 0; i < Slots; i++)

@@ -68,6 +68,7 @@
 #include "RoundMenu.h"
 #include "SettingsPage.h"
 #include "KeyBindingsPage.h"
+#include "UiKeySheet.h"
 #include "CoopPage.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
@@ -98,6 +99,8 @@ public:
     OverlayClock& overlayClock() { return animClock; }
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
+    // ... instead of frame() while the game is paused: the keys a screen shows something for while held
+    void pausedFrame();
     // Emulator thread: the game in memory is another one than before, and the emulator knows it
     // (a save state loaded or undone, EmuInstance). Boots (power-on, any reset) frame() sees itself
     // through AppSignal. Drops what was asked for the game before (the play bits not yet written)
@@ -312,6 +315,7 @@ private:
     SettingsPage settingsPage{*this};   // the Settings page (SettingsPage.h; its Credits page inside; an App screen in the list)
     bool keyBindingsLinked = false;
     KeyBindingsPage keyBindings{*this};   // Settings, Controls, "Keys and buttons" (KeyBindingsPage.h)
+    UiKeySheet keys{*this};              // the new look's keyboard that slides up (UiKeySheet.h)
     EmuInstance* inst = nullptr;
     void applySetting(int tab, int row, int dir);   // a Settings / Options row changed: dir -1 / +1 (toggles flip either way)
     // the dev rooms (src/events/dev_room.py ROOMS, src/code/coop/devroom.cpp DevZones): in one of
@@ -410,6 +414,8 @@ private:
 #ifndef IRON_RELEASE
     DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
 #endif
+    AffixLines::Key affixKeyNow;         // the affix numbers' key this frame; every screen with affixes is told when it changes
+    void readAffixKey();                 // (shell lock held)
     AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
@@ -454,6 +460,7 @@ public:
     // message, or empty)
     QJsonObject controlState(melonDS::NDS* nds);
     // control port team_preview_pick: Pick four's picks straight in (an error message, or empty)
+    bool affixKeyDown() { std::lock_guard<ShellMutex> lock(mutex); return affixKeyNow.held; }   // tests: as every screen was told last
     void setHpBoxSize(int v) { std::lock_guard<ShellMutex> lock(mutex); battle.setHpBoxSize(v); stateVersion++; }   // tests: the setting, for now
     QString teamPreviewPick(const std::vector<int>& picks) { std::lock_guard<ShellMutex> lock(mutex); return teamPreview.testPick(picks); }
     // control port new_game_pick: the setup page's switches (and Start) straight in
@@ -462,6 +469,7 @@ public:
     // (only on the map with no event running: then X opens the game's menu; during a talk / a script
     // X keeps toggling the touch screen as before)
     bool menuWantsX() { std::lock_guard<ShellMutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
+    void repaint() { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; }   // control port ui_look: the overlays look different now
     QString menuAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return menus.act(a); }
     // the Moves screen (Moves.h): control port moves {"act": ...}
     QString movesAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); const QString r = moves.act(a); stateVersion++; return r; }
@@ -665,6 +673,9 @@ private:
     MessageTaps& messageTaps() override { return msgTaps; }
     FieldPlace::View topViewGiven() const override { return viewGiven; }
     KeyBindings::Hint controlHint(int action) const override;
+    bool padInUse() const override;
+    UiKeySheet& keySheet() override { return keys; }
+    const AffixLines::Key& affixKey() const override { return affixKeyNow; }
     PadPictures pads;
     const PadPictures& padPictures() override { pads.find(romDataDir); return pads; }
     bool overField() const override;
@@ -745,6 +756,7 @@ private:
         &moves.offer,         // 26b a move offer's card (a cover while up; the first Skip's hint)
         &moves.page,          // 26c the Moves page (a cover while up: over our party screen and the summary card)
         &keyBindings,         // 26d the Keys and buttons page (a cover while up: over Options or the Settings page)
+        &keys,                // 26e the keyboard that slides up over whichever page asked for it (takes every tap while up)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
     };
@@ -757,7 +769,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &keys};
 };
 
 #endif

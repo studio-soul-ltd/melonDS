@@ -24,6 +24,7 @@ QJsonObject MenuPC::state() const
     for (int s = 0; s < Slots; s++) cells.append(game.boxes[curBox][s].valid ? QJsonValue(monJson(game.boxes[curBox][s])) : QJsonValue());
     for (int b = 0; b < game.boxCount; b++) { names_.append(game.names[b]); counts.append(game.monsIn(b)); }
     o["party"] = party;
+    if (windows.top() == &details) o["details_affixes"] = details.affixes();
     o["cells"] = cells;
     o["names"] = names_;
     o["counts"] = counts;

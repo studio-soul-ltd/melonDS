@@ -34,6 +34,21 @@ const QImage* PadPictures::of(KeyBindings::PadStyle style, const char* button) c
     return it->second.isNull() ? nullptr : &it->second;
 }
 
+// (whole pixels; the pictures are at most 16 or so high)
+qreal PadPictures::Scale(qreal height) { return std::max<qreal>(1, std::floor(height / 16)); }
+
+qreal PadPictures::width(qreal height, KeyBindings::PadStyle style, const std::vector<const char*>& buttons) const
+{
+    qreal w = 0;
+    for (const char* b : buttons)
+    {
+        const QImage* im = of(style, b);
+        if (!im) return 0;
+        w += (w > 0 ? Gap : 0) + im->width() * Scale(height);
+    }
+    return w;
+}
+
 qreal PadPictures::paint(QPainter& p, const QRectF& r, KeyBindings::PadStyle style, const std::vector<const char*>& buttons, bool column) const
 {
     for (const char* b : buttons) if (!of(style, b)) return 0;
@@ -41,14 +56,14 @@ qreal PadPictures::paint(QPainter& p, const QRectF& r, KeyBindings::PadStyle sty
     for (const char* b : buttons)
     {
         const QImage& im = *of(style, b);
-        const qreal scale = std::max<qreal>(1, std::floor(r.height() / 16));   // (whole pixels; the pictures are at most 16 or so high)
+        const qreal scale = Scale(r.height());
         const QSizeF size(im.width() * scale, im.height() * scale);
         const qreal room = column ? std::max(size.width(), 16 * scale) : size.width();   // (the names beside them line up)
         p.save();
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);
         p.drawImage(QRectF(QPointF(std::round(x + (room - size.width()) / 2), std::round(r.center().y() - size.height() / 2)), size), im);
         p.restore();
-        x += room + 4;
+        x += room + Gap;
     }
-    return buttons.empty() ? 0 : x - 4 - r.left();
+    return buttons.empty() ? 0 : x - Gap - r.left();
 }

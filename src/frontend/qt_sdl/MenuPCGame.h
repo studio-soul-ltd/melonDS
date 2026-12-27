@@ -43,6 +43,7 @@ struct Mon
     int rarity = 0, veteranType = -1;
     std::vector<int> prefixes, suffixes;
     QString nickname;
+    DuoMon record{};           // all of it as read, for the engine's questions (AffixRead.h)
 };
 
 // The names and icons, from the game data reader (GameData.h: loaded once for every screen)
@@ -70,7 +71,6 @@ struct PcDb
         const QString n = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
         return n.isEmpty() ? QString("Affix %1").arg(id) : AffixScreens::WithType(n, m.veteranType);
     }
-    static QString affixText(int id) { return GameData::Text(DUO_TEXT_AFFIX_TEXT, id); }
     static QImage icon(int sp) { return GameData::MonIcon(sp); }
     static QImage itemIcon(int it) { return GameData::ItemIcon(it); }
 };
@@ -94,6 +94,7 @@ inline Mon ReadMon(const u8* pk, bool party)
     m.gender = d.gender;
     m.form = d.form;
     m.nature = d.nature % 25;
+    m.record = d;
     m.rarity = d.rarity;
     m.veteranType = GameData::Signed(d.veteran_type);
     m.prefixes.assign(d.prefixes, d.prefixes + std::min<int>(d.prefix_count, 4));
