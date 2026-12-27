@@ -36,6 +36,7 @@ int UiText::High(UiType type) { return LineRows[type.face] * type.scale; }
 QStringList UiText::Wrap(const RomArt& art, const QString& words, int wide, UiType type)
 {
     QStringList lines;
+    if (words.isEmpty()) return lines;
     for (const QString& paragraph : words.split('\n'))
     {
         QString line;

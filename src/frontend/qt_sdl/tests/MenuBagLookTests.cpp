@@ -293,7 +293,7 @@ void words()
     paint(v);
     v.rows[0].name = "Poké Ball";
     BagAsk ask = actions();
-    ask.words = "A Very Long Name of an Item is\nselected.";
+    ask.words = "A Truly Very Long Name of an Item is\nselected.";
     const QRect say = BagShapes::SayAt(art(), ask);
     check(say.height() > BagShapes::SayAt(art(), actions()).height() && say.bottom() == BagShapes::SayAt(art(), actions()).bottom(), "a question of three lines grows upwards");
 }

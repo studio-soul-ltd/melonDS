@@ -43,7 +43,8 @@ namespace UiText
 {
 int Width(const RomArt& art, const QString& words, UiType type);        // grid pixels, the gap after the last letter included
 int High(UiType type);                                                  // a line's height, grid pixels
-// `words` as lines no wider than `wide`: broken at spaces, at \n, and inside a word that alone is too wide
+// `words` as lines no wider than `wide`: broken at spaces, at \n, and inside a word that alone is too wide.
+// No words: no lines
 QStringList Wrap(const RomArt& art, const QString& words, int wide, UiType type);
 // `line` as it fits into `wide`: whole, or its start and "…"
 UiLine Fit(const RomArt& art, const UiLine& line, int wide, UiType type);
