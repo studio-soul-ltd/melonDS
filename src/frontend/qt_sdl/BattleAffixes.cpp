@@ -49,7 +49,8 @@ void BattleAffixes::collect(const GPU& gpu, const std::vector<BattleSprites::Spr
     const auto& list = gpu3d.RenderPolygonRAM;
     const u32 count = gpu3d.RenderNumPolygons;
     const u32 seeThrough = u32(std::find_if(list.begin(), list.begin() + count, [](const Polygon* p) { return p->Translucent; }) - list.begin());
-    Rows rows;
+    pieces.clear();
+    size_t drawn = 0;      // of `pictures`
     for (const BattleSprites::Sprite& sprite : onScreen)
     {
         const AffixGlow::Moment moment = stage.at(sprite.position);
@@ -60,56 +61,57 @@ void BattleAffixes::collect(const GPU& gpu, const std::vector<BattleSprites::Spr
         if (found.body.empty() || !shape.make(found.body, TexelOf(gpu, *found.body.front().second))) continue;
         AffixGlow::OwnColours own {};
         for (u32 i = 0; i < own.size(); i++) own[i] = gpu.ReadVRAM_TexPal<u16>(sprite.palette + 2 * i);
+        if (pictures.size() < drawn + 2) pictures.resize(drawn + 2);
+        AffixGlow::Picture &around = pictures[drawn++], &on = pictures[drawn++];
         AffixGlow::Draw(shape, moment, trails[sprite.position], own, around, on);
 
-        const auto add = [&](const AffixGlow::Picture& from, s32 depth, u32 before) {
-            int at[2];
-            if (from.used.empty() || !put(from, from.used, texture, rows, at)) return 0;
-            const u32 palette = picture.AddPalette(from.colours.data(), from.colours.size());
-            if (!palette) return 0;
+        const auto add = [&](const AffixGlow::Picture& from, s32 depth, u32 before, int Shown::*size) {
+            if (from.used.empty()) return;
             AddedQuad quad = shape.quad(from.used);
-            const int w = from.used.w() + 1, h = from.used.h() + 1, corners[4][2] = {{0, 0}, {0, h}, {w, h}, {w, 0}};
-            for (int i = 0; i < 4; i++)
-                for (int k = 0; k < 2; k++) quad.Corners[i].TexCoords[k] = s16((at[k] + corners[i][k]) * int(SpritePolygons::TexelUnit));
-            quad.TexParam = texture.At >> 3 | Wide512 | High256 | Format;
-            quad.TexPalette = palette;
             quad.Attr = (quad.Attr & ~(IdMask | AlphaMask | KeepsDepth)) | NearlySolid | ids.next-- << IdShift;
             quad.Depth = std::clamp(depth, 0, Farthest);
             quad.Before = before;
-            picture.Quads.push_back(quad);
-            return w * h;
+            pieces.push_back({&from, quad, shown.size(), size});
         };
+        add(around, shape.farthest + DepthStep * DepthsAway, shape.like->Translucent ? shape.first : seeThrough, &Shown::around);
+        add(on, shape.nearest - DepthStep * DepthsAway, count, &Shown::on);
         Shown s {sprite.position, sprite.species, moment.affix, entering ? moment.tier : 0};
-        const int before = rows.leftOut;
-        s.around = add(around, shape.farthest + DepthStep * DepthsAway, shape.like->Translucent ? shape.first : seeThrough);
-        s.on = add(on, shape.nearest - DepthStep * DepthsAway, count);
-        s.leftOut = rows.leftOut - before;
         s.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
         shown.push_back(s);
     }
+    send(picture);
 }
 
-bool BattleAffixes::put(const AffixGlow::Picture& picture, const SpriteShape::Box& pixels, AddedPolygons::TextureSlot& to, Rows& rows, int at[2]) const
+// The pieces' pictures onto the texture, and their quads into `picture`.
+void BattleAffixes::send(AddedPolygons& picture)
 {
-    const int w = pixels.w() + 1, h = pixels.h() + 1;
-    if (rows.x + w > SheetWide)
+    AddedPolygons::TextureSlot& texture = picture.Textures[0];
+    std::vector<PictureSheet::Picture> places;
+    for (const Piece& p : pieces) places.push_back({p.picture->used.w() + 1, p.picture->used.h() + 1});
+    PictureSheet::Place(places);
+    for (size_t n = 0; n < pieces.size(); n++)
     {
-        rows.y += rows.high;
-        rows.x = rows.high = 0;
+        Piece& piece = pieces[n];
+        const PictureSheet::Picture& at = places[n];
+        Shown& of = shown[piece.shown];
+        const u32 palette = at.placed ? picture.AddPalette(piece.picture->colours.data(), piece.picture->colours.size()) : 0;
+        if (!palette)
+        {
+            of.leftOut++;
+            continue;
+        }
+        const SpriteShape::Box& used = piece.picture->used;
+        for (int y = 0; y < at.h; y++)
+            std::memcpy(texture.Texels + (at.y + y) * PictureSheet::Wide + at.x, piece.picture->texels.data() + SpriteShape::At(used.x0, used.y0 + y), size_t(at.w));
+        texture.Used = std::max(texture.Used, u32((at.y + at.h) * PictureSheet::Wide));
+        const int corners[4][2] = {{at.x, at.y}, {at.x, at.y + at.h}, {at.x + at.w, at.y + at.h}, {at.x + at.w, at.y}};
+        for (int i = 0; i < 4; i++)
+            for (int k = 0; k < 2; k++) piece.quad.Corners[i].TexCoords[k] = s16(corners[i][k] * int(SpritePolygons::TexelUnit));
+        piece.quad.TexParam = texture.At >> 3 | Wide512 | High256 | Format;
+        piece.quad.TexPalette = palette;
+        picture.Quads.push_back(piece.quad);
+        of.*piece.size = at.w * at.h;
     }
-    if (rows.y + h > SheetHigh)
-    {
-        rows.leftOut++;
-        return false;
-    }
-    at[0] = rows.x;
-    at[1] = rows.y;
-    for (int y = 0; y < h; y++)
-        std::memcpy(to.Texels + (rows.y + y) * SheetWide + rows.x, picture.texels.data() + SpriteShape::At(pixels.x0, pixels.y0 + y), size_t(w));
-    rows.x += w;
-    rows.high = std::max(rows.high, h);
-    to.Used = std::max(to.Used, u32((rows.y + rows.high) * SheetWide));
-    return true;
 }
 
 QJsonArray BattleAffixes::state() const

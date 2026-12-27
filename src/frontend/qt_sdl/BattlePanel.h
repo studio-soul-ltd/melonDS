@@ -423,6 +423,7 @@ private:
     static int panelColumn(int i);       // a panel target slot's column on the field: 0 left, 1 centre, 2 right
     int tripleChooser(melonDS::NDS* nds, int byte, bool settled, const std::function<bool(melonDS::u32)>& alive);
     void faintSwitch(melonDS::NDS* nds, bool found, const State& s);
+    QString shownName(melonDS::NDS* nds, melonDS::u32 recStart) const;
     void readNickname(melonDS::NDS* nds, melonDS::u32 recStart, melonDS::u16 out[11]) const;
     QString displayName(melonDS::u16 species, const melonDS::u16* nick) const;
     // An affix card's name: the engine's nickname (raw units, as the message matching wants it) through

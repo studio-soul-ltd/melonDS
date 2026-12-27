@@ -368,6 +368,18 @@ void BattlePanel::readNickname(NDS* nds, u32 recStart, u16 out[11]) const
     if (GameData::Record(nds, pk, m)) GameData::Nickname(m, out);
 }
 
+// The name it goes by in the battle: under Illusion the disguise's, with a nickname or without.
+QString BattlePanel::shownName(NDS* nds, u32 recStart) const
+{
+    u32 pk = Rd32(nds, recStart + 4);
+    if (pk < 0x02000000 || pk + 220 > 0x02400000) pk = Rd32(nds, recStart);
+    DuoMon m;
+    if (!GameData::Record(nds, pk, m)) return {};
+    u16 nick[11] = {};
+    GameData::Nickname(m, nick);
+    return displayName(m.species, nick);
+}
+
 QString BattlePanel::displayName(u16 species, const u16* nick) const
 {
     if (nick && nick[0])
@@ -651,7 +663,7 @@ namespace
 // The game's own numbers for the places of a battle, from the left as we see them: [ours, the foe's]
 constexpr int AlonePosition[2] = {0, 1};
 constexpr int DoublePosition[2][2] = {{2, 4}, {5, 3}};
-constexpr int TriplePosition[2][3] = {{2, 6, 4}, {5, 7, 3}};
+constexpr int TriplePosition[2][3] = {{2, 4, 6}, {7, 5, 3}};
 // SEQ_SE_W248_TIKIRIN: Future Sight's rising chime; SEQ_SE_W234_HIKARI: Morning Sun's shimmering arpeggio
 const char* const EntranceSounds[5] = {nullptr, nullptr, nullptr, "SEQ_SE_W248_TIKIRIN", "SEQ_SE_W234_HIKARI"};
 }
@@ -804,9 +816,8 @@ void BattlePanel::readStage(NDS* nds, const State& s)
         f.places.push_back({place[i].position, id, place[i].side == 0});
         const auto mon = f.mons.find(id);
         if (mon == f.mons.end()) continue;
-        u16 nick[11] = {};
-        readNickname(nds, rec, nick);       // (under Illusion the name it goes by; the engine's is its own)
-        if (nick[0]) mon->second.name = displayName(0, nick);
+        const QString name = shownName(nds, rec);       // (the engine's is its own, also under Illusion)
+        if (!name.isEmpty()) mon->second.name = name;
     }
     if (s.showMessage && s.messageLen > 0)
         f.named = FlatText(QString::fromUtf16(reinterpret_cast<const char16_t*>(s.message), s.messageLen)).contains("appeared");

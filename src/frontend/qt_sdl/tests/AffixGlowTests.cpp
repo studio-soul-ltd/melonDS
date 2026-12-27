@@ -14,6 +14,7 @@
 
 #include "AffixGlow.h"
 #include "AffixLooks.h"
+#include "PictureSheet.h"
 
 using namespace melonDS;
 
@@ -186,6 +187,28 @@ void Effects(const std::string& folder)
     AffixGlow::Draw(shape, {}, trail, {}, around, on);
     Check(around.used.empty() && on.used.empty(), "a Pokemon with nothing to show: nothing");
 }
+void Sheet()
+{
+    // Six pictures of three large Pokemon coming out at once, in the order they are drawn, with three auras
+    std::vector<PictureSheet::Picture> all {{150, 120}, {96, 80}, {110, 128}, {90, 96}, {140, 110}, {80, 70}, {100, 100}, {96, 90}, {60, 70}};
+    PictureSheet::Place(all);
+    bool room = true, apart = true;
+    for (size_t i = 0; i < all.size(); i++)
+    {
+        const auto& a = all[i];
+        room = room && a.placed && a.x + a.w <= PictureSheet::Wide && a.y + a.h <= PictureSheet::High;
+        for (size_t k = 0; k < i; k++)
+        {
+            const auto& b = all[k];
+            apart = apart && (a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+        }
+    }
+    Check(room && apart, "the pictures of three large Pokemon and three auras all fit, none over another");
+    std::vector<PictureSheet::Picture> full {{300, 60}, {400, 200}, {400, 100}};
+    PictureSheet::Place(full);
+    Check(full[1].placed && !full[2].placed, "too much: the highest one stays");
+}
+
 }
 
 int main(int argc, char** argv)
@@ -193,6 +216,7 @@ int main(int argc, char** argv)
     // (on a thread of its own, whose stack is as small as the emulator thread's)
     std::thread([&] {
         Shapes();
+    Sheet();
         Effects(argc > 1 ? argv[1] : "");
     }).join();
     std::printf("%d failed\n", failed);

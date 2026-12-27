@@ -8,6 +8,7 @@
 #ifndef BATTLEAFFIXES_H
 #define BATTLEAFFIXES_H
 
+#include <deque>
 #include <map>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include "AffixGlow.h"
 #include "AffixStage.h"
 #include "BattleSprites.h"
+#include "PictureSheet.h"
 #include "SpriteShape.h"
 
 namespace melonDS { class GPU; }
@@ -31,16 +33,16 @@ public:
     QJsonArray state() const;
 
 private:
-    // The slot is one picture of these many pixels; the effects' pictures stand on it in rows.
-    static constexpr int SheetWide = 512, SheetHigh = 256;
-    struct Rows { int x = 0, y = 0, high = 0, leftOut = 0; };    // leftOut: pictures it had no room for
-    bool put(const AffixGlow::Picture& picture, const SpriteShape::Box& pixels, melonDS::AddedPolygons::TextureSlot& to, Rows& rows, int at[2]) const;
-
     struct Shown { int position = 0, species = 0, affix = 0, tier = 0, around = 0, on = 0, leftOut = 0; double ms = 0; };
+    // A picture to send: its polygon, all but where on the texture it stands.
+    struct Piece { const AffixGlow::Picture* picture; melonDS::AddedQuad quad; size_t shown; int Shown::*size; };
+    void send(melonDS::AddedPolygons& picture);
+
     const AffixStage& stage;
     std::map<int, AffixGlow::Trail> trails;     // by position
     SpriteShape shape;
-    AffixGlow::Picture around, on;
+    std::deque<AffixGlow::Picture> pictures;    // (kept from frame to frame: each is large)
+    std::vector<Piece> pieces;
     std::vector<Shown> shown;
 };
 
