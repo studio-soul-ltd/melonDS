@@ -6,6 +6,7 @@
     tapped goes to the page. While nothing is asked: "bag.window" and in it "bag.pocket.<key>", "bag.prev" and
     "bag.next" (the arrows at the pocket's name), each row's own name, "bag.close" and "bag.back". While
     something is asked, only that: "bag.ask.say" and the answers.
+    The list's sign on a phone (UiScroll) is the screen's: it comes over the page, at BagShapes::Places::scroll.
 */
 #ifndef MENUBAGLOOK_H
 #define MENUBAGLOOK_H

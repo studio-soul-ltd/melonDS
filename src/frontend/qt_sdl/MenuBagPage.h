@@ -81,6 +81,7 @@ public:
     void press(MenuHost& h, QPointF at) override;
     void drag(MenuHost& h, QPointF, QPointF to) override;
     void wheel(MenuHost& h, int steps) override;
+    bool scrollStick(MenuHost& h, float y) override;   // the new look, where there is more than shows
     bool animating() override { return scroll[pocket].moving(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
     void lost(MenuHost& h) override;
@@ -116,6 +117,7 @@ private:
         std::vector<std::pair<int, QRectF>> cards;
         std::vector<std::pair<QString, QRectF>> actions, modal;
         qreal rowStep = 1;
+        int rows = 5;                  // the new look: how many of the list show
     };
     struct Layout;   // (MenuBagPaint.cpp)
     Layout layout(const Canvas& c) const;
@@ -127,7 +129,7 @@ private:
     int nextPocket(int dir) const;
     static QString nameOf(const Slot& s) { return s.material >= 0 ? s.name : Db().name(s.item); }
     const Slot* selected() const;
-    int visibleRows(int p) const { return look ? BagShapes::Rows : (listLayout(p) ? 7 + int(extraU / ((host && host->phone()) ? 56 : 52)) : (host && host->phone() ? 3 : 4) + int(extraU / ((host && host->phone()) ? 122 : 90))); }
+    int visibleRows(int p) const { return look ? lastHits.rows : (listLayout(p) ? 7 + int(extraU / ((host && host->phone()) ? 56 : 52)) : (host && host->phone() ? 3 : 4) + int(extraU / ((host && host->phone()) ? 122 : 90))); }
     qreal extraU = 0;   // (the canvas's extra height, from the last paint: Canvas::extraH)
     int columns(int p) const { return look ? BagShapes::Columns : listLayout(p) ? 1 : (host && host->phone() ? 4 : 5); }
     void clampCursor(int p, bool show = true);
@@ -193,6 +195,7 @@ private:
     std::vector<int> tmMoves, registrable;
     int pocket = 0, cursor[PocketCount] = {};
     MenuScroll scroll[PocketCount];   // each pocket's scroll (rows; MenuScroll.h)
+    UiScroll more;                    // on a phone: the sign that the list scrolls
     Zone zone = Grid;
     Modal modal = NoModal;
     int actionFocus = 0, tossCount = 1, moving = -1, sortFocus = 0, sortBy = 0;

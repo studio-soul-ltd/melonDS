@@ -20,8 +20,9 @@
 #include "MenuBagShapes.h"
 #include "MenuPictures.h"
 #include "TextAudit.h"
-#include "UiPage.h"
 #include "TouchControls.h"
+#include "UiPage.h"
+#include "UiScroll.h"
 
 bool TouchControls::PhoneLayout() { return false; }   // (UiPrompts asks)
 
@@ -125,6 +126,61 @@ template <typename Paint> void readable(const Phone& phone, const Paint& paint, 
     check(!texts.isEmpty(), where + "it writes something");
     for (const QJsonValue& text : texts)
         if (const qreal high = text["px"].toDouble() / unit; high < Least - 0.1) check(false, where + "too small to read, " + std::to_string(high) + ": " + text["t"].toString().toStdString());
+}
+
+// A Bag's or a Shop's page as the screen fills it where the list shows only so many rows: the picked item among them
+template <typename View> View inView(View v, int rows)
+{
+    const int most = rows * BagShapes::Columns;
+    while (v.picked >= most)
+    {
+        v.rows.erase(v.rows.begin(), v.rows.begin() + BagShapes::Columns);
+        v.picked -= BagShapes::Columns;
+        v.top++;
+    }
+    if (int(v.rows.size()) > most) v.rows.resize(most);
+    return v;
+}
+
+// ... and on every phone: all of it in reach and readable, the rows clear of what is under them, the sign where there
+// are more. paint: (painter, page, view); places: (page, view); names: what can be tapped
+template <typename View, typename Paint, typename PlacesOf, typename Names>
+void listsOnPhones(const std::map<std::string, View>& pages, int least, const Paint& paint, const PlacesOf& places, const Names& names, const std::string& file)
+{
+    for (const Phone& phone : phones())
+        for (const auto& one : pages)
+        {
+            const std::string& what = one.first;
+            const View& all = one.second;
+            const std::string where = std::string(phone.name) + ", " + what + ": ";
+            View v = all;
+            int shown = 0;
+            bool clear = false, signs = false;
+            UiScroll more;
+            const auto draw = [&](QPainter& p, UiPage& page) {
+                const BagShapes::Places at = places(page, all);
+                v = inView(all, at.rows);
+                shown = at.rows;
+                const int end = at.rowAt((at.rows - 1) * BagShapes::Columns).y() + BagShapes::Places::RowHigh;
+                clear = end <= at.box.y() && at.box.y() + at.box.height() <= at.message.y() && at.message.y() + at.message.height() < at.window.y() + at.window.height() && at.rowAt(1).x() + at.rowWide <= at.list.x() + at.list.width();
+                paint(p, page, v);
+                if (!v.ask) more.paint(page, at.scroll, {qreal(v.all), qreal(at.rows), qreal(v.top)}, 0, true);
+                signs = more.state()["shown"].toBool();
+            };
+            const OnPhone d = onPhone(phone, false, false, draw);
+            onThePhone(phone, d, where);
+            readable(phone, draw, where);
+            check(shown >= least, where + std::to_string(shown) + " rows of the list");
+            check(clear, where + "the rows, the box and the foot stand clear of each other");
+            check(signs == (!v.ask && v.all > shown), where + "the sign is there when there is more, and only then");
+            for (const QString& name : names(v))
+            {
+                const QRectF r = d.targets.rect(name);
+                check(!r.isEmpty() && phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(r) && d.targets.at(r.center()) == name, where + name.toStdString());
+            }
+            if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty() && (&phone == &phones()[0] || &phone == &phones()[4]))
+                check(d.picture.save(dir + "/" + QString::fromStdString(file + "-phone-" + what).replace(' ', '-') + (&phone == &phones()[0] ? ".png" : "-low.png")), where + "saved");
+        }
 }
 
 QRect changed(const QImage& a, const QImage& b)

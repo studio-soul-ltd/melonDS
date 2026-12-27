@@ -55,10 +55,9 @@ struct ShopView
 
 namespace ShopLook
 {
-// How many rows of the list are in view: the kinds stand over it while buying
-constexpr int RowsOf(ShopView::Side side) { return side == ShopView::Side::Counter ? 4 : 5; }
-QRect ListOf(ShopView::Side side);   // where a finger pulls the list, and its bar
-QRect BarFeltOf(ShopView::Side side);
+// The page's places with a list of `all` rows: the kinds stand over it while buying. On a phone its sign (UiScroll) is the
+// screen's, at Places::scroll, unless something is asked
+BagShapes::Places PlacesOf(const UiPage& page, ShopView::Side side, int all);
 
 void PaintClerk(QPainter& p, UiPage& page, const RomArt& art, const ClerkView& v, const UiPrompts& tips);
 void Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const ShopView& v, const UiPrompts& tips);

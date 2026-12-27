@@ -41,6 +41,7 @@
     Terminal, MenuPCIslandCrates.h); no moving or sorting.
 */
 #include "MenuBagPage.h"
+#include "AppScreen.h"
 #include "MenuBagArt.h"
 #include "MenuTownMap.h"
 
@@ -249,6 +250,7 @@ void MenuBag::opened()
     moving = -1;
     sortMoves.clear();
     leaveWait = 0;
+    more.opened();
 }
 
 // ---- the buttons (emulator thread) ---------------------------------------------------------
@@ -358,6 +360,13 @@ void MenuBag::lost(MenuHost&)
 void MenuBag::wheel(MenuHost& h, int steps)
 {
     if (modal == NoModal && !(look && zone == Actions)) { scroll[pocket].wheel(steps); h.redraw(); }
+}
+
+bool MenuBag::scrollStick(MenuHost& h, float y)
+{
+    if (!look || !h.shell() || modal != NoModal || zone == Actions || !sortMoves.empty() || scroll[pocket].maxTop() <= 0) return false;
+    if (scroll[pocket].stick(y, h.shell()->clock().nowMs())) h.redraw();
+    return true;
 }
 
 void MenuBag::lift(MenuHost& h, QPointF from, QPointF to)
@@ -515,7 +524,7 @@ QJsonObject MenuBag::state() const
                        {"busy", carriedOut()}, {"results", int(data.results)},
                        {"last_result", lastResult}, {"last_line", lastLine},
                        {"panel", RectJson(look ? targets.rect("bag.window") : lastHits.panel)}, {"close", RectJson(placeOf("bag.back"))},
-                       {"look", look != nullptr}, {"held", targets.pressed()}, {"scroll_bar", RectJson(lastHits.scrollBar)},
+                       {"look", look != nullptr}, {"held", targets.pressed()}, {"scroll_bar", RectJson(lastHits.scrollBar)}, {"more", more.state()},
                        {"out", RectJson(placeOf("bag.close"))}, {"prev", RectJson(placeOf("bag.prev"))}, {"next", RectJson(placeOf("bag.next"))},
                        {"list", listLayout(pocket)}, {"texts", int(db.bagText.size())}, {"materials_on", materialsOn}};
 }
@@ -942,7 +951,7 @@ std::vector<UiPrompt> MenuBag::prompts() const
 
 void MenuBag::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
-    UiPage page(p, c.room(), *look, data.rosa, targets, keep);
+    UiPage page(p, c.room(UiPage::Low), *look, data.rosa, targets, keep);
     const std::vector<Slot>& view = data.view[pocket];
     const std::vector<int> order = shownOrder();
     BagView v;
@@ -956,10 +965,11 @@ void MenuBag::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     constexpr int Columns = BagShapes::Columns;
     MenuScroll& sc = scroll[pocket];
     v.all = (int(view.size()) + Columns - 1) / Columns;
-    sc.layout(BagShapes::RowStep * page.unit(), BagShapes::Rows, v.all);
+    const BagShapes::Places at(page, v.all);
+    sc.layout(at.step * page.unit(), at.rows, v.all);
     sc.step();
     v.top = sc.top();
-    v.pushed = sc.offsetPx() / (BagShapes::RowStep * page.unit());
+    v.pushed = sc.offsetPx() / (at.step * page.unit());
     for (int i = v.top * Columns; i < int(order.size()) && i < (v.top + sc.drawCount()) * Columns; i++)
     {
         if (i == cursor[pocket]) v.picked = int(v.rows.size());
@@ -985,9 +995,11 @@ void MenuBag::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     v.ask = asked();
 
     BagLook::Paint(p, page, *look, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts()));
+    if (!v.ask) more.paint(page, at.scroll, {qreal(v.all), qreal(at.rows), sc.at()}, h.shell() ? h.shell()->clock().nowMs() : 0, keep);
     if (!keep) return;
-    lastHits.items = page.toWindow(BagShapes::List);
-    lastHits.scrollBar = page.toWindow(BagShapes::BarFelt);
+    lastHits.rows = at.rows;
+    lastHits.items = page.toWindow(at.list);
+    lastHits.scrollBar = at.barFelt.isEmpty() ? QRectF() : page.toWindow(at.barFelt);
 }
 
 // ---- drawing helpers -----------------------------------------------------------------------
