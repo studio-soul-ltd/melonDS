@@ -3,7 +3,7 @@
     "Full screen"):
       - what the window says is what is kept, once a change;
       - a start in full screen: the window's messages before it got there don't switch the setting off;
-      - a window that is never let into full screen keeps the player's setting for the next start.
+      - a start that the system turns back into a window: the setting follows.
 
         cmake --build <build> --target duotone-fullscreen-tests && <build>/duotone-fullscreen-tests
         (Duotone: make emulator-fullscreen-test)
@@ -47,11 +47,11 @@ void AStart()
     check(f.windowIs(false) && f.toSave() == false && !f.atStart(), "left again: kept");
 }
 
-void NeverLetIn()
+void TurnedBack()
 {
     FullScreen f(true);
-    f.windowIs(false);
-    check(!f.now() && !f.toSave() && f.atStart(), "the row says Off, the next start tries again");
+    f.windowIs(true);
+    check(f.windowIs(false) && f.toSave() == false, "the system made it a window again: the setting says so too");
 }
 }
 
@@ -59,7 +59,7 @@ int main()
 {
     OnAndOff();
     AStart();
-    NeverLetIn();
+    TurnedBack();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
