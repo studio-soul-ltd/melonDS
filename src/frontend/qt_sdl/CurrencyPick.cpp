@@ -27,8 +27,8 @@ using namespace MenuStyle;
 
 namespace
 {
-// Every job's words (DRAFT: Playwright's to settle). %n = how many affixes it has, %who = the
-// Pokemon, %r = its new rarity.
+// Every job's words (DRAFT: Playwright's to settle; the Startled Heart's are settled, 2026-12-27).
+// %n = how many affixes it has, %who = the Pokemon, %r = its new rarity.
 struct JobWords
 {
     int job;
