@@ -425,12 +425,17 @@ void RunLink::sayProps(melonDS::NDS* nds, u32 box, const Run& next, const u8* fo
     Wr32(nds, box + Mb::OffPropsFor, next.number);   // (last)
 }
 
-// The props held since the last step (the same run has more of them, each a line at the end): events.
+// The props held since the last step (the same run has more of one than before, a second on its first's line too): events.
 void RunLink::noteProps(const Run& next)
 {
     if (!next.on || !now.on || next.number != now.number) return;
-    for (size_t i = now.held.size(); i < next.held.size(); i++)
-        if (next.held[i].kind == Mb::LootProp) events.push_back(Event{Event::Held, next.held[i], 0, false});
+    for (const Loot& l : next.held)
+    {
+        if (l.kind != Mb::LootProp) continue;
+        const auto before = std::find_if(now.held.begin(), now.held.end(), [&](const Loot& h) { return h.kind == l.kind && h.id == l.id; });
+        const u8 had = before == now.held.end() ? 0 : before->count;
+        if (l.count > had) events.push_back(Event{Event::Held, Loot{l.id, u8(l.count - had), l.kind}, 0, false});
+    }
 }
 
 void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop, const u8* follower)
