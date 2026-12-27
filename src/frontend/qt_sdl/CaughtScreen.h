@@ -136,6 +136,7 @@ private:
         int hp = 0, stats[6] = {}, moves[4] = {}, pp[4] = {}, ppUps[4] = {};   // stats: HP, Atk, Def, Spe, SpA, SpD (the game's)
         DuoMon record{};                                 // all of it as read (AffixStats.h)
         std::vector<AffixLines::Line> affixes;           // prefixes first
+        QString mewsMove;                                // "Taught by Mew": which move, in which one's place ("" without)
         int affixCount() const { return int(affixes.size()); }
     };
     // a tap area as last painted and what it does
@@ -146,6 +147,7 @@ private:
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, Mon& m) const;
     melonDS::u32 findSetup(melonDS::NDS* nds, melonDS::u32* header) const;
     void loadRom(const melonDS::u8* rom, melonDS::u32 len);
+    void sayMewsMove(melonDS::NDS* nds, Mon& m) const;
     QString speciesName(int sp) const;
     int dexIndex(int species, int form) const;
     int unovaNumber() const;          // the regional number, 0 = none (the National one is shown)

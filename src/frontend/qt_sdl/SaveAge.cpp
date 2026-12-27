@@ -18,10 +18,10 @@ SaveAge::Saved SaveAge::of(const std::string& save)
             date = written;
             game = HoldsGame(file);
         }
-        else if (save != path) return {};   // (another program holds it: asked again next time. A save read before keeps its game)
+        else if (save != path) return {false, false};   // (another program holds it: asked again next time. A save read before keeps its game)
     }
     const qint64 seconds = written.secsTo(QDateTime::currentDateTime());
-    return {game, seconds < -60 ? -1 : int(std::max<qint64>(0, seconds) / 60)};
+    return {game, true, seconds < -60 ? -1 : int(std::max<qint64>(0, seconds) / 60)};
 }
 
 bool SaveAge::HoldsGame(QIODevice& save)

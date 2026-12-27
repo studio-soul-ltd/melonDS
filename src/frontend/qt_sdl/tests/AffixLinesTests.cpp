@@ -147,6 +147,11 @@ void view()
     const auto read = Read(R"([{"id": 27, "name": "the Swift II", "text": "Nothing now.", "detail": "Nothing now."}])",
                            [](int) { return std::optional<Words>({false, "rare", "the Swift", "It is faster."}); }, "");
     same(read[0].shown(false).text, "Nothing now.", "a screen's idle affix says so");
+    // ... and the one that gave a move names it, and says which it is
+    const auto mew = Read(R"([{"id": 50, "name": "Taught by Mew II", "text": "It knows Surf.", "detail": "It knows Surf.", "taught": 57}])",
+                          [](int) { return std::optional<Words>({true, "common", "Taught by Mew", "It knows a move."}); }, "");
+    same(mew[0].shown(false).text, "It knows Surf.", "the move's name without asking for numbers");
+    check(mew[0].taught == 57 && read[0].taught == 0, "the move, on that affix only");
     check(!ReadView(names, {numbers[0]}, textOf)[0].shown(true).numbers, "numbers that don't fit the names aren't used");
 }
 

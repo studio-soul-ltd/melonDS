@@ -250,9 +250,11 @@ public:
     bool wheel(int steps) override;
     bool typing() const override;
     bool key(int qtKey, const QString& typed) override;
+    const void* keyPage() const override { return menus.page(); }   // (each of its pages by itself)
     bool numberKey(int digit) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool stick(float x, float y) override;
+    bool scrollStick(float y) override;
 
 private:
     MenuScreens& menus;

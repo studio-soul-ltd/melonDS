@@ -21,6 +21,7 @@
 #define UIKEYSHEET_H
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <QRect>
@@ -38,8 +39,7 @@ public:
     // Code: only capitals, no Shift. Address: opens on the digits, small letters. Those two are never in a video
     enum class Letters { Name, Words, Code, Address };
 
-    // Each function may close the sheet, or open it for the next field. A page that is itself typing() ends or pauses that
-    // before it opens the sheet: the window knows only that some text is typed into, not which (Window.cpp, keyWasTyped)
+    // Each function may close the sheet, or open it for the next field
     struct Field
     {
         std::function<QString()> text;                 // what is typed now
@@ -51,6 +51,7 @@ public:
         int most = 0;                                  // how many it can have; 0: any number
         bool priv = false;                             // the player's alone: not in a video
         QString label;                                 // not empty: a band over the keys with this and the text, for a screen whose own field the sheet covers
+        std::optional<UiRoom> over;                    // the room of the page below, as it was last painted: on a phone the keys are as large as that page
     };
 
     explicit UiKeySheet(AppShellHost& host) : host(host) {}

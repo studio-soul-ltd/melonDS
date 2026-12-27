@@ -421,6 +421,8 @@ public:
         if (view == List && !searchOpen) { sc.wheel(steps); h.redraw(); }
     }
     bool animating() override { return view == List && sc.moving(); }
+    void lost(MenuHost& h) override { sc.letGo(); holdStart = -1; h.redraw(); }
+
     void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         host = &h;

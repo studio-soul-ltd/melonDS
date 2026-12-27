@@ -99,6 +99,8 @@ constexpr QRgb Box = 0xFFFBFBFB, BoxShadow = 0xFF515151;
 constexpr QRgb Groove = 0xFF414141, GrooveIn = 0xFF202020, HandleEdge = 0xFF797979, HandleSoft = 0xFFBABABA, Handle = 0xFFE3E3E3;
 // The bar whose handle is as long as what is seen: its frame and groove; the handle, its first quarter lighter
 struct Scroll { QRgb frame, groove, light, handle; };
+// ... and the route Pokedex's, the sign that a page scrolls on a phone (UiScroll)
+constexpr Scroll ScrollGold = {0xFF282828, 0xFFBABABA, 0xFFFBCB38, 0xFFFBCB38};
 constexpr Scroll ScrollBlue = {0xFF4A4580, 0xFF181530, 0xFFA8D8FF, 0xFF3A8CFF};
 // The four stripes at a tabbed card's tab: a light and a dark part each
 struct Stripe { QRgb light, dark; };
@@ -198,6 +200,9 @@ inline RomArt::Tones Pill(UiState state, bool rosa, bool large = false)
 }
 constexpr double IconOff = 0.55;    // how much of an icon shows on what is off or locked
 inline RomArt::Tones ToggleOff() { return {{"rim", 0xFF8A8A8A}, {"rim_soft", 0xFF595959}, {"face", 0xFF282828}}; }
+// The arrows over and under a list: the game's glow, brighter and darker; ours keep one of its steps, the approved pictures'
+inline RomArt::Tones More() { return {{"edge", 0xFFD3B259}, {"face", 0xFFFBE38A}}; }
+constexpr double MoreOff = 0.3;     // how much of one shows where the list ends
 inline RomArt::Tones TabOn() { return {{"edge", 0xFF415971}, {"rim", 0xFFD3FBFB}, {"face", 0xFF59718A}}; }
 }
 
