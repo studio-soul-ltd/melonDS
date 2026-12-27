@@ -273,15 +273,18 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
     if (const int playMs = qEnvironmentVariableIntValue("IRON_SAVE_SELECT_PLAY_MS"); playMs > 0)
         QTimer::singleShot(playMs, this, [this]() { play(); });
     // IRON_SAVE_SELECT_KEY=<key>[,<key>...] presses these keys of the PC keyboard here, one after the other (the
-    // control port only answers when a game runs: tools/debug/mapped_keys.py, full_screen.py): "1", "Delete,Alt+Return"
+    // control port only answers when a game runs: tools/debug/mapped_keys.py, full_screen.py): "1", "Delete,Alt+Return"; "Return*": as a
+    // key held down sends it again
     int at = 2500;
-    for (const QString& name : qEnvironmentVariable("IRON_SAVE_SELECT_KEY").split(',', Qt::SkipEmptyParts))
+    for (QString name : qEnvironmentVariable("IRON_SAVE_SELECT_KEY").split(',', Qt::SkipEmptyParts))
     {
+        const bool again = name.endsWith('*');
+        if (again) name.chop(1);
         const QKeySequence k = QKeySequence::fromString(name);
         if (k.isEmpty()) continue;
         for (const auto& [ms, type] : {std::pair{at, QEvent::KeyPress}, std::pair{at + 200, QEvent::KeyRelease}})
-            QTimer::singleShot(ms, this, [this, k = k[0], type = type]() {
-                QKeyEvent e(type, k.key(), k.keyboardModifiers());
+            QTimer::singleShot(ms, this, [this, k = k[0], type = type, again]() {
+                QKeyEvent e(type, k.key(), k.keyboardModifiers(), QString(), again);
                 QCoreApplication::sendEvent(this, &e);
             });
         at += 600;
