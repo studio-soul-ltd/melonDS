@@ -140,6 +140,7 @@ public:
     // Emulator thread, each frame before the stick becomes the D-pad: true = a screen of ours takes it
     // as it is (AppScreen::stick). Asked at rest too (0, 0), so it knows when it was let go.
     bool takeStick(float x, float y);
+    bool takeScrollStick(float y);   // the same for the stick that doesn't walk (AppScreen::scrollStick)
     // the on-screen DS controls are hidden and not hit-tested: a choice screen, or a list played
     // by touch (Test battles: drag to scroll, tap, Close)
     bool hidesControls();

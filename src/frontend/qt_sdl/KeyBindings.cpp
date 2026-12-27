@@ -483,6 +483,16 @@ int AsPlayed(int code, const PadLayout& layout) { return layout.pad == PadLayout
 
 // --- the bindings -------------------------------------------------------------------------------
 
+bool StickGiven(const Codes& pad, int axis, int own, bool negative)
+{
+    for (int i = 0; i < Actions; i++)
+    {
+        if (IsDirection(i) || !HasAxis(pad[i])) continue;
+        if ((pad[i] >> 24 & 0xF) == (pad[i] & ByLayout ? axis : own) && (pad[i] >> 20 & 0xF) == (negative ? 1 : 0)) return true;
+    }
+    return false;
+}
+
 Bindings Bindings::Defaults()
 {
     Bindings b;

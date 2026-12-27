@@ -1021,6 +1021,12 @@ bool AppShell::takeStick(float x, float y)
     return walk([&](AppScreen& s) { return s.stick(x, y); }).end == WalkEnd::Taken;
 }
 
+bool AppShell::takeScrollStick(float y)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return walk([&](AppScreen& s) { return s.scrollStick(y); }).end == WalkEnd::Taken;
+}
+
 AppShell::FieldInfo AppShell::fieldInfo(NDS* nds)
 {
     std::lock_guard<ShellMutex> lock(mutex);

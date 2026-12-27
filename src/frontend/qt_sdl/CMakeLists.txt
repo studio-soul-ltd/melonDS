@@ -178,6 +178,7 @@ set(SOURCES_QT_SDL
     IronDebug.cpp
     CrashGuard.cpp
     CrashNow.cpp
+    ScrollTestPage.cpp
     CrashModules.cpp
     CrashSignals.cpp
     CrashWrite.cpp
@@ -302,7 +303,7 @@ set(SOURCES_QT_SDL
 option(IRON_RELEASE "Duotone player build: no control port, test tools, save states or cheats" OFF)
 if (IRON_RELEASE)
     # (and the crash reports' crash_now switch: a player's app has no way to crash itself)
-    list(REMOVE_ITEM SOURCES_QT_SDL IronControl.cpp CrashNow.cpp)
+    list(REMOVE_ITEM SOURCES_QT_SDL IronControl.cpp CrashNow.cpp ScrollTestPage.cpp)
 endif()
 
 # Duotone: the app's version (emulator/android/build.sh and the release scripts: DUOTONE_VERSION
