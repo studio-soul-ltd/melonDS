@@ -1099,7 +1099,8 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     if (event->key() >= Qt::Key_Escape && !event->isAutoRepeat() && emuInstance->pageOnKey(event) == HK_DebugReport
         && !emuInstance->playsButton(event)) { shell.openPage(HK_DebugReport); return; }
     if (typing && shell.typeKey(event->text(), event->key())) return;   // (repeats too: Backspace)
-    if (!emuInstance->playsButton(event))
+    // (the player's key for the affix numbers is held over any screen: no shortcut takes it either)
+    if (!emuInstance->playsButton(event) && !emuInstance->hotkeyOnKey(event, HK_AffixNumbers))
     {
         // (with Shift held 1 is "!" on most keyboards, and only then 1 on a French one)
         const int key = event->key(), plain = emuInstance->plainKey(event);

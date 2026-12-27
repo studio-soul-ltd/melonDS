@@ -57,6 +57,10 @@ public:
     // the open window's list that scrolls, if it has one
     ShownList list() { return open_ ? open_->list(focus_) : ShownList{}; }
 
+    // a touch on the open window (PcWindow::hold): true while it holds a part of it
+    bool hold(QPointF at) { holding_ = open_ && open_->hold(at); return holding_; }
+    bool letGo(bool lost) { const bool was = holding_; holding_ = false; if (was && open_) open_->letGo(lost); return was; }
+
     // a tap on one of the window's ids
     void tap(int id) { if (open_) open_->hit(id); }
     // a tap that met none of its rects: outside the dialog closes it
@@ -73,6 +77,7 @@ private:
     PcWindow* open_ = nullptr;
     PcWindow* under_ = nullptr;   // the one it was opened over
     int focus_ = 1, underFocus_ = 1;
+    bool holding_ = false;
     WinRects rects_;
     QRectF dialog_;               // the full dialog's rect as painted last (a tap outside it closes)
     QRectF page_;                 // the area dimmed under it, as painted last

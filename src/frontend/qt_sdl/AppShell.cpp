@@ -215,6 +215,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
         if (newGame.update(nds, routeDex.inField())) stateVersion++;
+        readAffixKey();
         // Duotone's menu screens (MenuScreens.h): the game's X menu asks, we attach and draw ours
         menus.load(romDir);
         // the Options screen (MenuOptions.cpp) changes Duotone's settings with this page's code
@@ -1742,6 +1743,23 @@ int AppShell::takeOverlayRequest()
     int r = overlayRequest;
     overlayRequest = 0;
     return r;
+}
+
+void AppShell::readAffixKey()
+{
+    const AffixLines::Key now{inst && inst->inputHotkeyDown(HK_AffixNumbers), menus.phone(), controlHint(KeyBindings::Buttons + HK_AffixNumbers), &padPictures()};
+    if (now == affixKeyNow) return;
+    affixKeyNow = now;
+    menus.setAffixKey(now);
+    affixScreens.setAffixKey(now);
+    caught.setAffixKey(now);
+    stateVersion++;
+}
+
+void AppShell::pausedFrame()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    readAffixKey();
 }
 
 KeyBindings::Hint AppShell::controlHint(int action) const { return inst ? inst->controlHint(action) : KeyBindings::Hint(); }

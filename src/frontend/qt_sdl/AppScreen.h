@@ -42,6 +42,7 @@
 #include <QString>
 #include <QTransform>
 
+#include "AffixLines.h"
 #include "FieldPlace.h"
 #include "GameFacts.h"
 #include "KeyBindings.h"
@@ -191,6 +192,9 @@ public:
     // Empty on Android, but for the pages' letters: no other key is bound there and its controllers go
     // another way (IronStick::PadToDS), so a screen that must name a button on a phone needs its own words
     virtual KeyBindings::Hint controlHint(int action) const = 0;
+    // The affixes' grades and numbers (AffixLines.h): is their key held now, and which one is it.
+    // The same at every call of a frame
+    virtual const AffixLines::Key& affixKey() const = 0;
     // The pictures of a hint's buttons (PadPictures::paint), one set for every screen
     virtual const PadPictures& padPictures() = 0;
 };
