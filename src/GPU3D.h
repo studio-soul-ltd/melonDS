@@ -87,6 +87,10 @@ struct Polygon
     // buffer's words 7-8). Not in savestates (their format stays melonDS's): a loaded state's are
     // taken from its stored, clipped vertices, for the one frame before the game draws again.
     s16 TexRect[4];
+    // ... and those vertices' places likewise (clip coordinates), 3 or 4 of them: what a polygon is goes by its whole
+    // shape (SunCasters::Stands). A loaded state's: the first four of its stored ones.
+    s32 Whole[4][4];
+    u32 NumWhole;
     // Duotone: the viewport it was sent with (GPU3D::Viewport), for a polygon of ours that goes with it
     // (AddedPolygons.h). Not in savestates: a loaded state's is the viewport the state has.
     u32 Viewport[6];
@@ -96,6 +100,8 @@ struct Polygon
 
 // Duotone: the bounds of `n` vertices' texture coordinates into `out` (Polygon::TexRect's order).
 void TexCoordBounds(const Vertex* const* vertices, u32 n, s16 out[4]) noexcept;
+// ... and its vertices as the whole polygon's (Polygon::TexRect, Whole).
+void KeepWhole(const Vertex* const* vertices, u32 n, Polygon& polygon) noexcept;
 
 class Renderer3D;
 class NDS;

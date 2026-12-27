@@ -541,8 +541,8 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
 
             if (poly->YBottom > 192) poly->Degenerate = true;
 
-            // (Duotone: Polygon::TexRect isn't saved; from the stored, clipped, vertices)
-            if (poly->NumVertices) TexCoordBounds(poly->Vertices, poly->NumVertices, poly->TexRect);
+            // (Duotone: Polygon::TexRect and Whole aren't saved; from the stored, clipped, vertices)
+            if (poly->NumVertices) KeepWhole(poly->Vertices, poly->NumVertices, *poly);
             std::copy_n(Viewport, 6, poly->Viewport);
         }
     }
@@ -1025,6 +1025,13 @@ void TexCoordBounds(const Vertex* const* vertices, u32 n, s16 out[4]) noexcept
         }
 }
 
+void KeepWhole(const Vertex* const* vertices, u32 n, Polygon& polygon) noexcept
+{
+    TexCoordBounds(vertices, n, polygon.TexRect);
+    polygon.NumWhole = std::min(n, 4u);
+    for (u32 i = 0; i < polygon.NumWhole; i++) std::copy_n(vertices[i]->Position, 4, polygon.Whole[i]);
+}
+
 void GPU3D::VertexToScreen(Vertex& vertex, const u32* viewport) noexcept
 {
     Vertex* vtx = &vertex;
@@ -1189,7 +1196,7 @@ bool GPU3D::IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* ve
     }
 
     polygon = {};
-    TexCoordBounds(whole, 4, polygon.TexRect);
+    KeepWhole(whole, 4, polygon);
     polygon.NumVertices = ClipPolygon<true>(quad.Attr, corners, 4, 0);
     if (!polygon.NumVertices) return false;
     for (u32 i = 0; i < polygon.NumVertices; i++)
@@ -1344,13 +1351,13 @@ void GPU3D::SubmitPolygon() noexcept
         // TODO
     }
 
-    // (Duotone: the texture rectangle of the polygon's own vertices, before clipping moves any:
-    // a strip's two shared ones are reused only when unclipped, so all are still whole here)
-    s16 texRect[4];
+    // (Duotone: the polygon's own vertices, before clipping moves any: a strip's two shared ones
+    // are reused only when unclipped, so all are still whole here)
+    Polygon own;
     {
         const Vertex* whole[4];
         for (int i = 0; i < nverts; i++) whole[i] = &clippedvertices[i];
-        TexCoordBounds(whole, nverts, texRect);
+        KeepWhole(whole, nverts, own);
     }
 
     // clipping
@@ -1438,7 +1445,9 @@ void GPU3D::SubmitPolygon() noexcept
     poly->Attr = CurPolygonAttr;
     poly->TexParam = TexParam;
     poly->TexPalette = TexPalette;
-    for (int k = 0; k < 4; k++) poly->TexRect[k] = texRect[k];
+    std::copy_n(own.TexRect, 4, poly->TexRect);
+    std::copy_n(&own.Whole[0][0], 16, &poly->Whole[0][0]);
+    poly->NumWhole = own.NumWhole;
 
     poly->Degenerate = false;
     poly->Type = 0;

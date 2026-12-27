@@ -71,7 +71,8 @@ public:
     // (By the disc People found under their feet, whole or cut by the picture's edge.)
     bool UnderPerson(const Polygon& p, const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
 
-    // Whether a polygon of the picture is a person or a Pokemon: it faces the camera, and is no wider than one.
+    // Whether a polygon of the picture is a person or a Pokemon, whole or cut by the picture's edge: flat to the camera
+    // (FlatToCamera), and no wider than one.
     bool Stands(const Polygon& p) const;
 
     const ScenePlaces& Places() const { return View; }
@@ -98,6 +99,7 @@ private:
     bool Holed(u32 texParam);
     bool Holes(const DsPicture& picture);
     void Load(const DsPicture& picture);
+    bool FlatToCamera(const WorldVec* at, u32 count) const;
     void FindShapes(const std::vector<GPU3D::SentPolygon>& sent);
     void FindFeet();
     void FindDiscs();

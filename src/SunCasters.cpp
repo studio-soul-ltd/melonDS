@@ -18,6 +18,9 @@ namespace
 constexpr float MaxAlpha = 0.75f, MinAlpha = 0.06f, MaxBright = 0.3f, UpLeast = 0.5f;
 // A picture that faces the camera: how closely (the cosine).
 constexpr float CameraLeast = 0.9999f;
+// ... and how closely each edge of a person's runs across or up the picture (the cosine). A thing with many sides turns
+// one of them to the camera now and then (the globe in a Pokemon Center, 2026-12-27): that one narrows, or has three corners.
+constexpr float EdgeLeast = 0.999f;
 // ... its feet are drawn this far up it (units), and that much further from the camera than its lower
 // edge: the shadow of the feet lies at the feet.
 constexpr float FeetUp = 3;
@@ -331,14 +334,23 @@ SunCasters::Paint SunCasters::Painted(const Polygon& p)
     return Painted(p.Attr, p.TexParam, p.TexPalette, corners);
 }
 
+// Whether it is a picture as people's are: a rectangle that faces the camera, upright on the screen.
+bool SunCasters::FlatToCamera(const WorldVec* at, u32 count) const
+{
+    if (count != 4 || std::abs(Dot(Normal(at), View.Back)) <= CameraLeast) return false;
+    for (u32 i = 0; i < count; i++)
+    {
+        const WorldVec edge = at[(i + 1) % count] - at[i];
+        if (std::max(std::abs(Dot(edge, View.Right)), std::abs(Dot(edge, View.Up))) < std::sqrt(Dot(edge, edge)) * EdgeLeast) return false;
+    }
+    return true;
+}
+
 bool SunCasters::Stands(const Polygon& p) const
 {
-    if (p.NumVertices < 3) return false;
-    const WorldVec at[3] = {View.Of(p.Vertices[0]->Position), View.Of(p.Vertices[1]->Position), View.Of(p.Vertices[2]->Position)};
-    if (std::abs(Dot(Normal(at), View.Back)) <= CameraLeast) return false;
-    for (u32 i = 1; i < p.NumVertices; i++)
-        if (Apart(at[0], View.Of(p.Vertices[i]->Position)) > PersonWide) return false;
-    return true;
+    WorldVec at[4];
+    for (u32 i = 0; i < p.NumWhole; i++) at[i] = View.Of(p.Whole[i]);
+    return FlatToCamera(at, p.NumWhole) && Apart(at[0], at[2]) <= PersonWide;
 }
 
 // Whether light stops at it: not at glass, water (its top layer would darken the ones below) or a painted shadow.
@@ -394,7 +406,7 @@ const std::vector<SunCasters::Person>& SunCasters::People(const std::vector<GPU3
     FindFloors(kinds);
     for (const Shape& s : Shapes)
     {
-        if (!s.FacesCamera || s.Count() != 4 || Apart(s.At[0], s.At[2]) > PersonWide || !Casts(s, kinds)) continue;
+        if (!FlatToCamera(s.At, s.Count()) || Apart(s.At[0], s.At[2]) > PersonWide || !Casts(s, kinds)) continue;
         if (std::min(Apart(s.At[0], s.At[1]), Apart(s.At[1], s.At[2])) < PersonLeast) continue;
         const GPU3D::SentPolygon& p = *s.Sent;
         const WorldVec feet = s.Foot();
