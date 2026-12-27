@@ -250,10 +250,14 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     Text(p, QRectF(r.left() + pad, r.top() + c.u(8), w - c.u(104), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, who, t.text);
     PaintRarity(p, c, t, QRectF(r.right() - pad - c.u(98), r.top() + c.u(11), c.u(98), c.u(20)), mon.rarity);
     Font(p, c, 12);
-    Text(p, QRectF(r.left() + pad, r.top() + c.u(40), w, c.u(50)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, says(slot),
-         able(slot) ? t.text : MenuStyle::Danger);
+    // (all of the words: a long warning, or a phone's bigger text, moves the affixes down)
+    const int wrapped = Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap;
+    const QString words = says(slot);
+    const qreal wordsH = std::max(c.u(50), QFontMetricsF(p.font()).boundingRect(QRectF(0, 0, w, r.height()), wrapped, words).height());
+    Text(p, QRectF(r.left() + pad, r.top() + c.u(40), w, wordsH), wrapped, words, able(slot) ? t.text : MenuStyle::Danger);
     // its affixes now, in two columns of four
-    const qreal top = r.top() + c.u(94), row = std::min(c.u(20), (r.bottom() - top - c.u(6)) / 4);
+    const int down = std::clamp(int(mon.affixes.size()), 1, 4);
+    const qreal top = r.top() + c.u(44) + wordsH, row = std::min(c.u(20), (r.bottom() - top - c.u(6)) / down);
     Font(p, c, 10);
     for (int i = 0; i < int(mon.affixes.size()) && i < 8; i++)
     {
