@@ -12,7 +12,10 @@ using namespace PokedexLook;
 // ---- AREA ------------------------------------------------------------------------------------------------
 PokedexLook::Places::Places(int high, bool phone, bool more) : Rows(high, phone), top(low ? 47 : 53), step(low ? 28 : 35), rows(4), wide(phone ? 165 : 179)
 {
-    if (low) rows = std::max(1, (foot - top - (more ? 34 : 2)) / step);
+    if (!low) return;
+    const int room = foot - top - (more ? 34 : 2);
+    rows = std::max(1, room / step);
+    step = std::clamp(room / rows, step, 35);   // (what is left over goes to the rows)
 }
 
 QImage PokedexLook::LitPlaces(UnovaMap& map, const std::vector<int>& places)
@@ -96,9 +99,9 @@ void PokedexLook::PaintArea(QPainter& p, UiPage& page, const RomArt& art, const 
                 grid(d, r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Orange);
                 box(d, r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), false);
                 d.onto(ui);
-                const int y = r.y() + (at.low ? 4 : 6), right = r.x() + r.width() - 7;
+                const int air = at.step - 28, y = r.y() + (at.low ? 4 + air / 4 : 6), right = r.x() + r.width() - 7;
                 fitted(ui, 283, y, right - 283, w.name, OnBox);
-                const int next = y + (at.low ? 11 : 13), chance = 26;
+                const int next = y + (at.low ? 11 + std::min(2, air / 2) : 13), chance = 26;
                 fitted(ui, 283, next, 74, w.how, OnBoxDim);
                 fitted(ui, 360, next, right - chance - 360, w.levels, OnBoxDim);
                 large(ui, right - chance, next, chance, w.chance, OnBoxDim, UiPainter::Right);
