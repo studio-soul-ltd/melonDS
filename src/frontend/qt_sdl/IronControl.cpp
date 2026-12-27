@@ -11,6 +11,7 @@
 #include "MenuTownMap.h"
 #include <QJsonArray>
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
 #include <QKeyEvent>
 #include <QHash>
@@ -2260,6 +2261,16 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [win = inst->getMainWindow()]() { win->close(); }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
+        }
+        else if (cmd == "menu_pick")   // tests: {entry}: the player picks the window's menu entry that begins so (a question may come up: "question")
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [req, win = inst->getMainWindow(), entry = c["entry"].toString()]() {
+                QAction* found = nullptr;
+                for (QAction* a : win->findChildren<QAction*>())
+                    if (!found && a->isEnabled() && a->text().remove('&').startsWith(entry)) found = a;
+                req->reply.set_value(found ? answer({}) : failure("no such menu entry"));
+                if (found) found->trigger();   // (after the answer: it may wait for a question's)
+            }, Qt::QueuedConnection);
         }
         else if (cmd == "question")   // tests: the message box that is up -> {text, buttons} ({} none); {press}: that button of it
         {

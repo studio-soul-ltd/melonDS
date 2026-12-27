@@ -204,6 +204,23 @@ void saidFull(const QString& sav)
     check(m.trouble() == Trouble::Fine && bytesOf(sav) == after, "room again: written by itself");
 }
 
+// The saves' folder changes to one that has a save, before the game wrote anything
+void nothingToWrite(const QString& dir)
+{
+    const QString here = dir + "/here.sav", there = dir + "/there.sav";
+    put(here, QByteArray(Size, 'h'));
+    put(there, QByteArray(Size, 't'));
+    {
+        SaveManager m(here.toStdString());
+        m.SetPath(there.toStdString(), false);
+        m.CheckFlush();
+        check(m.FlushLast() && m.trouble() == Trouble::Fine, "nothing written yet: all is well");
+    }
+    check(bytesOf(here) == QByteArray(Size, 'h') && bytesOf(there) == QByteArray(Size, 't'), "nothing written yet: both saves as they were");
+    QString why;
+    check(SaveFile::Write(there, QByteArray(), SaveManager::RescueFolder(), why) == SaveFile::Result::CantWrite && bytesOf(there).size() == Size, "no empty save is ever written");
+}
+
 // Presses `button` of the box that is up
 void press(const QString& button)
 {
@@ -290,6 +307,7 @@ int main(int argc, char** argv)
         safeWay(own.path() + "/saves/safe.sav");
         inPlace(own.path() + "/saves/place.sav");
         saidFull(own.path() + "/saves/full.sav");
+        nothingToWrite(own.path() + "/saves");
         news();
         closing();
     }

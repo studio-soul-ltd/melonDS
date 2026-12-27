@@ -132,6 +132,7 @@ public:
 
     bool preloadROMs(QStringList file, QStringList gbafile, bool boot);
     QStringList splitArchivePath(const QString& filename, bool useMemberSyntax);
+    bool openROM(const QStringList& file);   // Duotone: this DS game instead of the one that runs; says why when it can't
 
     void onAppStateChanged(Qt::ApplicationState state);
 

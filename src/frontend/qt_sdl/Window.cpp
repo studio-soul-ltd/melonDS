@@ -1206,11 +1206,8 @@ void MainWindow::dropEvent(QDropEvent* event)
     QString errorstr;
     if (isNdsRom)
     {
-        if (!emuThread->bootROM(file, errorstr))
-        {
-            QMessageBox::critical(this, "melonDS", errorstr);
+        if (!openROM(file))
             return;
-        }
 
         const QString barredFilename = file.join('|');
         recentFileList.removeAll(barredFilename);
@@ -1359,11 +1356,8 @@ bool MainWindow::preloadROMs(QStringList file, QStringList gbafile, bool boot)
     {
         if (boot)
         {
-            if (!emuThread->bootROM(file, errorstr))
-            {
-                QMessageBox::critical(this, "melonDS", errorstr);
+            if (!openROM(file))
                 return false;
-            }
         }
         else
         {
@@ -1574,6 +1568,14 @@ void MainWindow::updateCartInserted(bool gba)
     }
 }
 
+bool MainWindow::openROM(const QStringList& file)
+{
+    QString errorstr;
+    if (emuThread->bootROM(file, errorstr)) return true;
+    QMessageBox::critical(this, "melonDS", errorstr);
+    return false;
+}
+
 void MainWindow::onOpenFile()
 {
     if (!verifySetup())
@@ -1583,12 +1585,8 @@ void MainWindow::onOpenFile()
     if (file.isEmpty())
         return;
 
-    QString errorstr;
-    if (!emuThread->bootROM(file, errorstr))
-    {
-        QMessageBox::critical(this, "melonDS", errorstr);
+    if (!openROM(file))
         return;
-    }
 
     QString filename = file.join('|');
     recentFileList.removeAll(filename);
@@ -1696,12 +1694,8 @@ void MainWindow::onClickRecentFile()
     if (file.isEmpty())
         return;
 
-    QString errorstr;
-    if (!emuThread->bootROM(file, errorstr))
-    {
-        QMessageBox::critical(this, "melonDS", errorstr);
+    if (!openROM(file))
         return;
-    }
 
     recentFileList.removeAll(filename);
     recentFileList.prepend(filename);
