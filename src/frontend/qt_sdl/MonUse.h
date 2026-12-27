@@ -21,6 +21,7 @@
 
 #include "GameData.h"
 #include "MenuScreens.h"
+#include "MonPaper.h"
 
 class MonUse
 {
@@ -69,6 +70,17 @@ public:
     // (its box: `usual`, or another on the party's page when it has more to say)
     virtual QRectF resultBox(const MenuStyle::Canvas& c, const QRectF& usual, const QRectF& page) const { (void)c; (void)page; return usual; }
     virtual QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const { (void)on; (void)box; (void)keep; return {}; }
+
+    // ---- the new look (MenuPartyLook.h): the same as the four above, told and not drawn ----
+    // On a card: its rarity, or what it gets ("+12 EVs"); neither: nothing
+    struct OnCard { int rarity = -1; QString gain; };
+    virtual OnCard onCard(int slot) const = 0;
+    virtual MonPaper target(int slot, const QString& who) const = 0;
+    virtual QString headline() const { return {}; }   // the result's
+    // The result; every: with all its affixes in numbers, whatever is asked for (does it fit even then?)
+    virtual MonPaper outcome(bool every = false) const { (void)every; return {}; }
+    // Where the result's affixes were drawn, each by its PaperPart::affix; fits: with all of them in numbers too
+    virtual void placeAffixes(const std::vector<std::pair<int, QRectF>>& at, bool fits) { (void)at; (void)fits; }
 
     // The affixes' numbers on the result card (AffixLines.h): the key as it is now, before a paint; a
     // touch on it going down (true = on an affix: it doesn't close the card) and let go (lost: taken away)

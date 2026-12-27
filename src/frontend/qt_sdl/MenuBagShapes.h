@@ -1,6 +1,6 @@
 /*
     Duotone: what the Bag and the Shop are both built of in the new look (GPL-3.0, same as melonDS).
-    Duotone docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups' groupA/bag.html and shop.html.
+    The party has its white box and its way to ask from here. Duotone docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups' groupA/bag.html and shop.html.
 
     The page with its title, the two columns of items, the item's box, and the game's way to ask: never a window.
     The page is dimmed, a white box asks at its foot, the answers stand at the bottom right: a stack of
@@ -87,7 +87,10 @@ struct Move
 };
 void MoveFacts(UiPainter& ui, bool rosa, const QRect& box, const Move& m);
 // `words` in the white box, up to two lines; `theirs`: a last part that isn't ours to write (names)
-void Said(UiPainter& ui, const QString& words, const QString& theirs = QString());
+void Said(UiPainter& ui, const QString& words, const QString& theirs = QString(), const QRect& at = Message);
+// The arrow between how much there is and how much there will be, for a line of UiType::Note that starts at `line`
+constexpr int ArrowWide = 10;
+void Arrow(UiPainter& ui, QPoint line, QRgb colour);
 
 // The dimming, the white box and the answers over it. The page asks with its picked row bright: draw that
 // between Dim and Ask

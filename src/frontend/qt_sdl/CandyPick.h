@@ -27,6 +27,10 @@ public:
     void paintOnCard(const Paint& on, const QRectF& card, int slot) const override;
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
     QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const override;
+    OnCard onCard(int slot) const override;
+    MonPaper target(int slot, const QString& who) const override;
+    QString headline() const override;
+    MonPaper outcome(bool every = false) const override;
     QJsonObject monJson(int slot) const override;
     QJsonObject resultJson() const override;
 
@@ -47,7 +51,11 @@ private:
     struct Result { int item = 0, gain = 0; QString who; Numbers before, after; };
 
     Numbers numbersOf(const DuoMon& m) const;
-    // The three rows "HP EVs 20 -> 32", "Max. HP 45 -> 46", "All EVs 40 -> 52 of 510"
+    // Three numbers, as they were and as they are: "HP EVs", "Max. HP", "All EVs (of 510)"
+    struct Count { QString label; int from, to; };
+    std::array<Count, 3> counts(const Numbers& before, const Numbers& after) const;
+    static void addCounts(MonPaper& paper, const std::array<Count, 3>& counts);
+    // ... the three rows "HP EVs 20 -> 32", "Max. HP 45 -> 46", "All EVs 40 -> 52 of 510"
     void paintNumbers(const Paint& on, const QRectF& r, const Numbers& before, const Numbers& after, qreal size) const;
 
     int item = 0, stat = 0, amount = 0, ceiling = 0;

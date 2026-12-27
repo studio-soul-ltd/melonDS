@@ -204,19 +204,24 @@ void BagShapes::MoveFacts(UiPainter& ui, bool rosa, const QRect& box, const Move
     ui.text(QRect(box.x() + 1090, y, 58, 30), m.pp, ink, UiType::Note);
 }
 
-void BagShapes::Said(UiPainter& ui, const QString& words, const QString& theirs)
+void BagShapes::Said(UiPainter& ui, const QString& words, const QString& theirs, const QRect& at)
 {
-    if (!theirs.isEmpty()) return ui.message(Message, UiLine{{words, UiInks::Soft}, {theirs, UiInks::Soft, true}});
+    if (!theirs.isEmpty()) return ui.message(at, UiLine{{words, UiInks::Soft}, {theirs, UiInks::Soft, true}});
     constexpr int In = 18, High = 30;
-    const QStringList lines = ui.lines(words, Message.width() - 2 * In, UiType::Note);
-    if (lines.size() <= 1) return ui.message(Message, UiLine{{words, UiInks::Soft, true}});   // (the game's own words, a player's name in them)
-    ui.message(Message);
+    const QStringList lines = ui.lines(words, at.width() - 2 * In, UiType::Note);
+    if (lines.size() <= 1) return ui.message(at, UiLine{{words, UiInks::Soft, true}});   // (the game's own words, a player's name in them)
+    ui.message(at);
     for (int i = 0; i < 2; i++)
     {
         // (a third line: what is left of the words ends in "…")
         const QString line = i == 0 ? lines[0] : QStringList(lines.mid(1)).join(' ');
-        ui.text(QRect(Message.x() + In, Message.y() + 12 + i * (High + 2), Message.width() - 2 * In, High), UiLine{{line, UiInks::Soft, true}}, UiType::Note);
+        ui.text(QRect(at.x() + In, at.y() + 12 + i * (High + 2), at.width() - 2 * In, High), UiLine{{line, UiInks::Soft, true}}, UiType::Note);
     }
+}
+
+void BagShapes::Arrow(UiPainter& ui, QPoint line, QRgb colour)
+{
+    ui.pixels(line + QPoint(0, 8), 2, {"##...", ".##..", "..##.", "...##", "..##.", ".##..", "##..."}, {{'#', colour}});
 }
 
 void BagShapes::Dim(UiPainter& ui) { ui.fill(Window.adjusted(6, 6, -6, -6), Dimmed); }

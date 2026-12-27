@@ -75,8 +75,8 @@ void DrawSum(UiPainter& ui, QPoint at, UiInk ink, const QString& what, const QSt
     auto word = [&](const QString& words) { x += ui.text(QRect(x, at.y(), at.x() + Wide - x, High), words, ink, UiType::Note) + Gap; };
     word(what);
     word(now);
-    ui.pixels(QPoint(x, at.y() + 8), 2, {"##...", ".##..", "..##.", "...##", "..##.", ".##..", "##..."}, {{'#', ink.letter}});
-    x += 5 * 2 + Gap;
+    Arrow(ui, QPoint(x, at.y()), ink.letter);
+    x += ArrowWide + Gap;
     word(then);
 }
 

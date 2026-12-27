@@ -34,6 +34,11 @@ public:
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
     QRectF resultBox(const MenuStyle::Canvas& c, const QRectF& usual, const QRectF& page) const override;
     QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const override;
+    OnCard onCard(int slot) const override { return {mon(slot).rarity, {}}; }
+    MonPaper target(int slot, const QString& who) const override;
+    QString headline() const override;
+    MonPaper outcome(bool every = false) const override;
+    void placeAffixes(const std::vector<std::pair<int, QRectF>>& at, bool fits) override;
     void setAffixKey(const AffixLines::Key& k) override { affixKey = k; asked.setHeld(k.held); }
     bool pressResult(QPointF at) override { return asked.press(at, AffixLines::NowMs()); }
     void releaseResult(bool lost) override { asked.release(lost, AffixLines::NowMs()); }

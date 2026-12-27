@@ -105,6 +105,18 @@ void ExpPick::paintTarget(const Paint& on, const QRectF& r, int slot, const QStr
     }
 }
 
+MonUse::OnCard ExpPick::onCard(int slot) const { return {-1, able(slot) ? QString("+%1 EXP").arg(Number(offer(slot).exp)) : QString()}; }
+
+MonPaper ExpPick::target(int slot, const QString& who) const
+{
+    const DuoExpGain o = offer(slot);
+    MonPaper paper{PaperPart::Who(who), PaperPart::Words(says(slot), o.exp ? PaperPart::Tone::Plain : PaperPart::Tone::Alarm)};
+    if (!o.level || o.why == DUO_EXP_CANDY_EGG) return paper;
+    paper.push_back(PaperPart::Number("Level", QString::number(o.level), o.level_then > o.level ? QString::number(o.level_then) : QString()));
+    paper.push_back(PaperPart::Number("Level cap", cap < 100 ? QString::number(cap) : QString("none")));
+    return paper;
+}
+
 QJsonObject ExpPick::monJson(int slot) const
 {
     const DuoExpGain o = offer(slot);

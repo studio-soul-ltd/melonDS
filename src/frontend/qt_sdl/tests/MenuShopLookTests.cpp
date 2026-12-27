@@ -294,7 +294,7 @@ void words()
     v.said = "Here you are! Thank you! You also get a Premier Ball as an added bonus.";
     paint(v);
     ShopView most = howMany(sell(), 4900, 999);
-    most.sums = {"999", "0", "₽999,999", "₽999,999", ""};
+    most.sums = {"999", "0", "₽999,999", "₽999,999", "", "MAX 999"};
     most.ask.under = "+₽999,999";
     paint(most);
 }

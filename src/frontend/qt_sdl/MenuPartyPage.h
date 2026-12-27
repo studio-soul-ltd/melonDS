@@ -1,7 +1,7 @@
 /*
     Duotone: the party, its page's class (GPL-3.0, same as melonDS). One class with its data, input and
-    state in MenuParty.cpp (what the page is and does: its head) and today's look in MenuPartyPaint.cpp.
-    paint() is the one way into a look. This header is these files' alone.
+    state in MenuParty.cpp (what the page is and does: its head), today's look in MenuPartyPaint.cpp and the new
+    one in MenuPartyLook.cpp (which one: UiLook.h). paint() is the one way into a look. This header is these files' alone.
 */
 #pragma once
 
@@ -21,10 +21,12 @@
 #include "GameBag.h"
 #include "GameData.h"
 #include "MenuAffixes.h"
+#include "MenuPartyLook.h"
 #include "MenuScroll.h"
 #include "OutfitDraw.h"
 #include "PanelStyle.h"
 #include "PartyTierView.h"
+#include "UiPrompts.h"
 
 // the party page's own names (only its files include this header)
 namespace PartyScreen
@@ -81,7 +83,7 @@ public:
     void wheel(MenuHost& h, int steps) override { if (modal == GivePick) { giveScroll.wheel(steps); h.redraw(); } }
     bool animating() override { return modal == GivePick && giveScroll.moving(); }
     void tick(MenuHost& h) override;
-    void lost(MenuHost& h) override { letGoAffixes(true); h.redraw(); }
+    void lost(MenuHost& h) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
     bool key(MenuHost& h, int qtKey, const QString&) override;
     bool numberKey(MenuHost& h, int digit) override;
@@ -113,6 +115,8 @@ private:
         u8 checks[11] = {};
         u32 results = 0;
         QString player;
+        bool rosa = false;
+        int itemCount = 0;   // of the pick's item, in the Bag
         PartyTierView::Now tier;   // the party tier (the header's chip and count)
     };
     enum Zone { Cards, Actions };
@@ -144,8 +148,33 @@ private:
     bool evolvesWith(const Mon& m, int item) const;
     QString tagFor(int i) const;
 
+    // ---- what is tapped, by name: the one thing the two looks tell the rest of the page ----------------
+    // "party.mon.<slot>", "party.do.<action>", "party.close", "party.back"; while the page asks "party.give.<n>",
+    // ".back", "party.ask.yes", ".no"; or Beside: nothing of the page's (of the question's, while there is one).
+    // onto: the card a finger went to from the card `name`
+    struct Tap { QString name, onto; };
+    static inline const QString Beside = "beside";
+    bool inLook() const { return look && !evPage.up(); }   // (the Stats page has today's look)
+    std::vector<std::pair<QString, QRectF>> todaysTargets() const;
+    Tap tappedToday(QPointF from, QPointF to) const;
+    Tap tappedInLook(QPointF from, QPointF to);
+    void tap(MenuHost& h, const Tap& t);
+    void goBack(MenuHost& h);
+
+    // ---- the new look (MenuPartyLook.h) ---------------------------------------------------------
+    void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    PartyCard cardOf(int i) const;
+    PartyView::Tier tierNow() const;
+    PartyView::Held heldNow() const;
+    std::vector<PartyView::Button> buttons() const;
+    MonPaper affixPaper(const Mon& m) const;
+    QString said() const;
+    std::vector<UiPrompt> prompts() const;
+    void keepPlaces(const UiPage& page, const PartyView& v);
+
     // ---- what the game offers for the Pokemon picked (its sub-menu: SUMMARY, field moves, SWITCH, ITEM)
-    std::vector<Action> actions() const;
+    // behind: also while a place for it is being picked, when none of them does anything (the new look shows them)
+    std::vector<Action> actions(bool behind = false) const;
     static const Theme& themeFallback() { static const Theme th = MenuStyle::ForPlayer(false); return th; }
     int actionCol(int i) const { const auto acts = actions(); return i >= 0 && i < int(acts.size()) ? std::max(0, acts[i].col) : 0; }
     int stepAction(const std::vector<Action>& acts, int i, int dx, int dy) const;
@@ -195,6 +224,8 @@ private:
     void paintUsed(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, Hits& hits, bool keep) const;
 
     MenuHost* host = nullptr;
+    const RomArt* look = nullptr;   // the new look's parts, or none: today's look
+    UiTargets targets;              // ... what can be tapped on it
     Data data;
     CurrencyPick currency;
     CandyPick candy;
