@@ -338,7 +338,7 @@ void UiPainter::message(const QRect& r, const UiLine& words, BoxKind kind)
         fill(QRect(line.x(), r.y() + r.height(), r.width() - dot, 2 * dot), UiColours::BoxShadow);
     }
     const int in = (slanted ? 15 : 9) * dot;
-    if (!words.empty() && !words.front().words.isEmpty()) text(r.adjusted(in, 0, -in, 0), words, letters());
+    text(r.adjusted(in, 0, -in, 0), words, letters());
 }
 
 void UiPainter::heading(const QRect& r, const QString& words, UiInk ink, QRgb rule)
