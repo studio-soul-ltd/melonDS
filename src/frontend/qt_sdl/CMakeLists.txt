@@ -203,6 +203,7 @@ set(SOURCES_QT_SDL
     sseq/SYMBSection.cpp
     sseq/Track.cpp
     TouchControls.cpp
+    TouchControlsPaint.cpp
     Window.cpp
     EmuInstance.cpp
     EmuInstanceAudio.cpp
