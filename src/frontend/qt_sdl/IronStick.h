@@ -382,7 +382,7 @@ inline float ScrollPush(float x, float y, float deadzone)
 {
     const float far = std::fabs(y), over = far - deadzone;
     if (over <= 0 || far < std::fabs(x) || deadzone >= 1) return 0;
-    return std::copysign(std::min(1.f, over / (1 - deadzone)), y);
+    return std::copysign(std::fmin(1.f, over / (1 - deadzone)), y);
 }
 
 // A stick's axis inside the device's flat area (its own rest wobble, InputDevice.MotionRange
