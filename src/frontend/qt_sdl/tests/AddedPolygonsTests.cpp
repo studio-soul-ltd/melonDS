@@ -40,7 +40,7 @@ const u32 Viewport[6] = {0, 191, 255, 0, 256, 192};
 // A square `half` wide each way around (x, y), in clip coordinates (the screen: -One to One).
 AddedQuad Quad(u32 before, s32 x = 0, s32 y = 0, s32 half = One / 4)
 {
-    AddedQuad quad;
+    AddedQuad quad {};   // (the corners have no values of their own: a depth left unset put it out of the picture on Windows)
     const s32 corners[4][2] = {{-1, 1}, {-1, -1}, {1, -1}, {1, 1}};
     for (int i = 0; i < 4; i++)
     {
