@@ -35,8 +35,14 @@
 
 #include "DsRam.h"
 #include "CharacterPicker.h"
+#include "PlayerArt.h"
+#include "UiPage.h"
 
+class AppShellHost;
 class OpeningScreen;
+class RomArt;
+class UiPrompts;
+struct NewGameView;
 class QJsonArray;
 
 // The page's drawing, shared with its picker (CharacterPicker): a canvas of fixed units scaled to
@@ -58,7 +64,7 @@ QJsonArray RectJson(const QRectF& r);
 class NewGameSetup
 {
 public:
-    explicit NewGameSetup(OpeningScreen& opening) : opening(opening) {}
+    NewGameSetup(const AppShellHost& host, OpeningScreen& opening) : host(host), opening(opening) {}
 
     // The settings bits (src/code/save/new_game.cpp, iron_level_cap.h IRON_SETTING_*; append-only;
     // Duotone's tests/test_save_block.py checks every one against the game's header).
@@ -131,7 +137,7 @@ public:
     // which the emulator never sees, and System → Reset), so it needs no idea of when a boot starts.
     // inField = a zone has been known (RouteDex keeps the last one, so it stays true after a reset):
     // only the full-RAM scans slow down. true = what shows changed.
-    bool update(melonDS::NDS* nds, bool inField);
+    bool update(melonDS::NDS* nds, bool inField);   // once a frame
     // the page, or the picker after it (Picking: no prologue picked the character)
     bool shown() const { return watch.box != 0 && (phase == Showing || phase == Picking); }
     // Emulator thread: the DS buttons (active low) while shown. Up / Down pick a preset, Right goes
@@ -149,7 +155,7 @@ public:
     // "pocket": true, "mode": "story|house|veteran", "starter": "snivy|tepig|oshawott", "partner": "scraggy|mienfoo|cleffa", "start": true}
     QJsonObject state() const;
     QString testPick(const QJsonObject& args);
-    melonDS::u32 version() const { return ver + picker.version(); }
+    melonDS::u32 version() const { return ver + picker.version() + runnerStep(); }
 
 private:
     // Prologue: Start was pressed, the opening plays (the answer waits for its pick); Picking: no
@@ -161,7 +167,6 @@ private:
     // features on the right ("In this game", switches in Custom), an explanation, Start
     enum Preset { PresetDuotone = 0, PresetBlack2 = 1, PresetCustom = 2, Presets = 3 };
     enum Area { AreaPresets = 0, AreaRows = 1, AreaStart = 2, AreaMode = 3, AreaPocket = 4 };
-    enum { HitNone = -1, HitRow = 0, HitStart = 10, HitPreset = 20, HitMode = 30, HitStarter = 40, HitPartner = 50, HitPocket = 60 };
     // how the story starts (the "Start" rows under the presets; Veteran shows two more: starter, partner)
     enum Mode { ModeStory = 0, ModeHouse = 1, ModeVeteran = 2, Modes = 3 };
     melonDS::u16 modeBits() const { return mode == ModeHouse ? melonDS::u16(StartHouse) : mode == ModeVeteran ? melonDS::u16(StartVeteran) : 0; }
@@ -189,12 +194,25 @@ private:
     void start();
     void move(int dx, int dy);
     void activate();
-    int hit(int x, int y) const;
-    void act(int target);
+    bool follows(melonDS::NDS* nds, bool inField);       // update()'s: what the game asks and does
+    struct Place { QString name; QRectF rect; };
+    std::vector<Place> places() const;                   // today's look: what can be tapped, by the new look's names
+    QString nameAt(QPointF at) const;                    // ... and what of it is there
+    QRectF rectOf(const char* key) const;                // where a thing is, in either look
+    void act(const QString& name);                       // it was tapped
     QString explanation() const;
     void paintScreen(QPainter& p, int winW, int winH);
     void paintPocketRow(QPainter& p, const QRectF& r);
+    // the new look (NewGameSetupView.cpp; Duotone docs/UI_LOOK_BUILD.md)
+    const RomArt* look() const;                          // null: today's
+    void readArt(melonDS::NDS* nds);                     // emulator thread: Nate and Rosa from this game, once
+    melonDS::u32 runnerStep() const;                     // the picker's runner: which of his pictures is due
+    void paintLook(QPainter& p, int winW, int winH, bool keep);
+    NewGameView view() const;
+    QString cursorName() const;                          // what the controller is on, as the page names it
+    UiPrompts prompts() const;
 
+    const AppShellHost& host;
     OpeningScreen& opening;         // plays the prologue and the flight (OpeningScreen.h)
     MailboxWatch watch;             // the live IRONNEWG (DsRam.h)
     Phase phase = Looking;
@@ -207,7 +225,7 @@ private:
     bool padShown = false;          // the highlight shows after the first D-pad / A press
     melonDS::u32 prevPressed = 0;
     int repeatDir = 0, repeatFrames = 0;
-    int pressTarget = HitNone;
+    QString pressed;                // what a finger went down on (today's look; the new one's: targets)
     melonDS::u32 ver = 1;
     int mode = ModeStory, starter = 1, partner = 1;   // (Tepig, Mienfoo)
     int modeRow = 0;                // AreaMode: which of its rows the controller is on
@@ -220,6 +238,13 @@ private:
     qreal scale = 1;
     QRectF presetRects[Presets], rowRects[Features], pocketRect, startRect, cardRect, modeRects[3][3];
     bool upright = false;
+
+    UiTargets targets;              // the new look's places, and its touch
+    const RomArt* art = nullptr;    // the page is in the new look, with these parts; null: today's
+    PlayerArt players;
+    const void* playersFrom = nullptr;   // the ROM they were read from
+    QImage logo;                    // (the GUI thread's)
+    bool logoTried = false;
 };
 
 #endif

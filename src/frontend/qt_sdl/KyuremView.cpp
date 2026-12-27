@@ -1799,9 +1799,13 @@ void Paint(QObject* view, QPainter& p, const QRectF& target)
     p.drawImage(target, im);
     p.restore();
 }
+namespace { QImage g_still; }   // (the GUI thread's, as all of this)
+QImage Still() { return g_still; }
 void StartPick(QObject* view, std::function<void()> done, float cryVolume)
 {
     auto* k = static_cast<KyuremView*>(view);
+    const QImage& now = k->frame();
+    if (!now.isNull()) g_still = now.width() > 1280 ? now.scaledToWidth(1280, Qt::SmoothTransformation) : now.copy();
     QObject::connect(k, &KyuremView::pickDone, k, [done]() { done(); }, Qt::SingleShotConnection);
     k->startPick(cryVolume);
 }

@@ -1,6 +1,6 @@
 /*
-    Duotone: the shapes UiPainter draws its windows and controls from (GPL-3.0, same as melonDS). Only
-    UiPainter.cpp uses it.
+    Duotone: the shapes UiPainter draws its windows and controls from (GPL-3.0, same as melonDS). UiPainter.cpp
+    uses it, and BeforeGameLook.cpp for a line round a slanted card.
 
     A shape = rows of the game's pixels in a rectangle, each from its first to its last column; `dot` = grid
     pixels per game pixel.

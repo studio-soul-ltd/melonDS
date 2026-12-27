@@ -1,0 +1,53 @@
+/*
+    Duotone: what the pages before the game share in the new look (GPL-3.0, same as melonDS). Duotone
+    docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups' groupC/setup.html, picker.html.
+
+    The dark window over Black Kyurem, its head (the logo, what the page asks, the prompts), the button
+    that begins, and the white line round what the controller is on. The picture and the window are one
+    piece (UI_LOOK_BUILD.md "A page over a picture"): a page draws Page() first in its own.
+*/
+#ifndef BEFOREGAMELOOK_H
+#define BEFOREGAMELOOK_H
+
+#include <QImage>
+#include <QPainter>
+#include <QRectF>
+
+#include "UiPage.h"
+#include "UiPrompts.h"
+#include "UiShape.h"
+
+namespace BeforeGame
+{
+// The picture behind the page, over the whole window: a phone's page keeps to its clear area, he doesn't.
+// No picture: black
+struct Behind
+{
+    QImage still;    // Kyurem::Still
+    QRectF window;   // in the painter's units
+
+    // What of the picture lies at `r` of the window: it covers the window, its middle in the middle
+    QRectF at(const QRectF& r) const;
+};
+
+inline constexpr QRect Start(754, 922, 1096, 76);   // the button that begins
+inline constexpr QRect Note(78, 918, 652, 86);      // what the player should know before that
+
+// The window beyond the page's room; before the page's pieces
+void Around(QPainter& p, const UiPage& page, const Behind& behind);
+// In a piece that covers page.all()
+void Page(UiPainter& ui, const UiPage& page, const Behind& behind, const QImage& logo, const QString& question);
+void AddPage(PictureKey& key, const Behind& behind, const QImage& logo);
+// A piece of its own: what the pad is on changes them
+void Prompts(UiPage& page, const UiPrompts& tips);
+// One or two lines in the white box
+void Say(UiPainter& ui, const QStringList& lines);
+void Begin(UiPainter& ui, bool pressed);   // START, in the player's colour
+
+// The white line round what the controller is on, as round a toggle: drawn under the control, `Line` further out
+inline constexpr int Line = 4;
+void PillLine(UiPainter& ui, const QRect& r);
+void CardLine(UiPainter& ui, const QRect& r);
+}
+
+#endif

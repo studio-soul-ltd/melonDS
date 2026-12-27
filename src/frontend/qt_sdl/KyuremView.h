@@ -21,6 +21,7 @@
 // in the main window: one there left the emulator's own OpenGL screen white after the pick); the
 // save screen sets the size it wants and paints the latest frame itself.
 #include <functional>
+#include <QImage>
 #include <QRectF>
 #include <QSize>
 #include <QString>
@@ -35,6 +36,9 @@ bool Available(const QString& dir);                        // the converted mode
 QObject* Create(const QString& dir, QWidget* screen);      // the renderer; `screen` is repainted per frame
 void SetSize(QObject* view, QSize pixels);                 // the frame's size in device pixels
 void Paint(QObject* view, QPainter& p, const QRectF& target);   // the latest frame
+// The picture he made as a save was picked, for the pages that come right after (the new-game setup); at most
+// 1280 wide. Null: no save screen with him was up in this run
+QImage Still();
 void StartPick(QObject* view, std::function<void()> done, float cryVolume);   // the flourish (his cry
                                                            // at cryVolume 0-1), then done()
 }

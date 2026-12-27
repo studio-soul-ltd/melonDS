@@ -24,6 +24,11 @@
 
 #include "types.h"
 
+class UiPage;
+class UiPrompts;
+class UiTargets;
+struct PickerView;
+
 class CharacterPicker
 {
 public:
@@ -34,25 +39,26 @@ public:
 
     // the DS buttons newly pressed (bits: A 0, Start 3, Right 4, Left 5)
     void pad(melonDS::u32 edge);
-    void press(int x, int y);
-    void lift(int x, int y);
+    // what can be tapped, by name: today's look at a place; and the tap itself, in either look
+    static constexpr const char *Nate = "picker.nate", *Rosa = "picker.rosa", *Start = "picker.start";
+    QString nameAt(QPointF at) const;
+    void act(const QString& name);
     bool typeKey(int qtKey);   // Left / Right move; false for the rest (they reach the game)
     QString testPick(const QJsonObject& args);   // {"character": "boy|girl"}: picked and confirmed
     // keepRects false: a picture of another size (a screenshot, the recorder)
     void paint(QPainter& p, int winW, int winH, bool keepRects);
-    QJsonObject state() const;
+    // ... in the new look (CharacterPickerLook.h); `v`: the page's part of what to show
+    void paintLook(UiPage& page, PickerView& v, const UiPrompts& tips) const;
+    QJsonObject state(const UiTargets* look) const;   // look: the new look's places; null: today's
 
 private:
-    enum { HitNone = -1, HitNate = 0, HitRosa = 1, HitStart = 2 };
     void move(int dx);   // Left = Nate, Right = Rosa
     void confirm();
-    int hit(int x, int y) const;
     void paintScreen(QPainter& p, int winW, int winH);   // CharacterPickerPaint.cpp
 
     melonDS::u32 pick = 0;
     bool confirmed = false;
     melonDS::u32 ver = 0;
-    int pressTarget = HitNone;
     QRectF cards[2], startRect;   // window pixels (set by paint)
 };
 
