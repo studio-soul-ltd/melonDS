@@ -733,10 +733,10 @@ BagAsk MenuShop::asked(const Card& cd) const
     return ask;
 }
 
-ShopView::Sums MenuShop::sums(const Card& cd) const
+ShopView::Sums MenuShop::sums(const Card& cd, int most) const
 {
     const u32 total = cd.price * u32(qty), then = selling ? std::min<u32>(MostMoney, data.money + total) : data.money - std::min(data.money, total);
-    ShopView::Sums s{QString::number(cd.have), QString::number(cd.have + (selling ? -qty : qty)), Yen(data.money), Yen(then), QString()};
+    ShopView::Sums s{QString::number(cd.have), QString::number(cd.have + (selling ? -qty : qty)), Yen(data.money), Yen(then), QString(), QString("MAX %1").arg(most)};
     if (!selling && cd.item == ItemPokeBall) s.bonus = qty >= 10 ? "Bonus: 1 Premier Ball" : "Buy 10 for a Premier Ball";
     return s;
 }
@@ -818,7 +818,7 @@ void MenuShop::paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep
         if (sheet)
         {
             v.ask = asked(cd);
-            v.sums = sums(cd);
+            v.sums = sums(cd, maxQty(cards));
         }
     }
     ShopLook::Paint(p, page, *look, data.rosa, v, tips);

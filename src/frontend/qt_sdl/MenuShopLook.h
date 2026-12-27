@@ -50,7 +50,7 @@ struct ShopView
     QString said;                    // the white box's
 
     BagAsk ask;                      // how many
-    struct Sums { QString bagNow, bagThen, moneyNow, moneyThen, bonus; } sums;   // ... and what that changes
+    struct Sums { QString bagNow, bagThen, moneyNow, moneyThen, bonus, most; } sums;   // ... what that changes, and the most there can be ("MAX 16")
 };
 
 namespace ShopLook

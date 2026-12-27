@@ -120,7 +120,7 @@ ShopView howMany(ShopView v, int each, int n, bool bonus = false)
     v.ask.count = QString("×%1").arg(n);
     v.ask.under = (sells ? "+" : "") + yen(n * each);
     v.corner = yen(each) + " each";
-    v.sums = {"10", QString::number(sells ? 10 - n : 10 + n), "₽10,444", yen(10444 + (sells ? n : -n) * each), bonus ? "Bonus: 1 Premier Ball" : ""};
+    v.sums = {"10", QString::number(sells ? 10 - n : 10 + n), "₽10,444", yen(10444 + (sells ? n : -n) * each), bonus ? "Bonus: 1 Premier Ball" : "", QString("MAX %1").arg(sells ? 10 : std::min(99, 10444 / each))};
     return v;
 }
 
@@ -260,7 +260,7 @@ void facts()
     differ(howMany(mart(), 200, 3), box, "how many: ");
     differ(howMany(mart(), 200, 3),
            Shop{{"the number", [](ShopView& v) { v.ask.count = "×4"; }, true}, {"what it comes to", [](ShopView& v) { v.ask.under = "₽800"; }, true}, {"what is asked", [](ShopView& v) { v.ask.words = "How many?"; }, true}, {"the Bag now", [](ShopView& v) { v.sums.bagNow = "7"; }, true},
-                {"the Bag then", [](ShopView& v) { v.sums.bagThen = "7"; }, true}, {"the money now", [](ShopView& v) { v.sums.moneyNow = "₽7"; }, true}, {"the money then", [](ShopView& v) { v.sums.moneyThen = "₽7"; }, true}, {"the bonus", [](ShopView& v) { v.sums.bonus = "Bonus: 1 Premier Ball"; }, true}},
+                {"the Bag then", [](ShopView& v) { v.sums.bagThen = "7"; }, true}, {"the money now", [](ShopView& v) { v.sums.moneyNow = "₽7"; }, true}, {"the money then", [](ShopView& v) { v.sums.moneyThen = "₽7"; }, true}, {"the bonus", [](ShopView& v) { v.sums.bonus = "Bonus: 1 Premier Ball"; }, true}, {"the most", [](ShopView& v) { v.sums.most = "MAX 7"; }, true}},
            "how many: ");
     check(!changed(paint(mart()).picture, paint(mart(), {1920, 1080}, true).picture).isNull(), "Rosa's is red");
 }

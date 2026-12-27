@@ -96,11 +96,12 @@ void DrawBox(UiPainter& ui, bool rosa, const QRect& r, const ShopView& v)
     DrawSum(ui, r.topLeft() + QPoint(38, 150), ink, "In Bag", v.sums.bagNow, v.sums.bagThen);
     DrawSum(ui, r.topLeft() + QPoint(438, 150), ink, "Money", v.sums.moneyNow, v.sums.moneyThen);
     ui.text(QRect(r.x() + 38, r.y() + 190, 600, 30), v.sums.bonus, Bonus, UiType::Note);
+    ui.text(QRect(r.x() + 658, r.y() + 190, r.width() - 700, 30), v.sums.most, ink, UiType::Note, UiPainter::Right);
 }
 
 void AddBox(PictureKey& key, const ShopView& v)
 {
-    key << v.name << v.words << v.left << v.corner << v.icon.cacheKey() << bool(v.ask) << v.sums.bagNow << v.sums.bagThen << v.sums.moneyNow << v.sums.moneyThen << v.sums.bonus;
+    key << v.name << v.words << v.left << v.corner << v.icon.cacheKey() << bool(v.ask) << v.sums.bagNow << v.sums.bagThen << v.sums.moneyNow << v.sums.moneyThen << v.sums.bonus << v.sums.most;
 }
 
 void DrawScroll(UiPainter& ui, const ShopView& v)

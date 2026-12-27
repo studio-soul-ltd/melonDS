@@ -121,7 +121,7 @@ private:
     void paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep);
     BagRow rowOf(const Card& cd) const;
     BagAsk asked(const Card& cd) const;
-    ShopView::Sums sums(const Card& cd) const;
+    ShopView::Sums sums(const Card& cd, int most) const;
     QString said(const std::vector<Card>& cards) const;
     std::vector<UiPrompt> prompts() const;
 
