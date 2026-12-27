@@ -18,6 +18,7 @@
 
 #include <QGuiApplication>
 #include <QImage>
+#include <QJsonArray>
 
 #include "MenuPictures.h"
 #include "TextAudit.h"
@@ -321,6 +322,7 @@ int main(int argc, char** argv)
         const RomArt art(qEnvironmentVariable("DUO_ROM"));
         letters(art);
         if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) gallery(art, qEnvironmentVariable("DUO_LOOK_PICTURES"));
+        check(art.report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be");
     }
     else printf("(DUO_ROM isn't set: no letters)\n");
     printf("%d checks, %d failed\n", g_checks, g_failed);
