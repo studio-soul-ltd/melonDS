@@ -83,10 +83,11 @@ public:
     // room: where the screen may draw (the window; a phone's clear area), in the painter's units.
     // targets, keep: emptied and filled by touch() when this paint is the window's own. A screen is painted for
     // videos, screenshots and tests too, at other sizes: `keep` is what the screen's paint() was told
-    // (MenuScreen's keep, AppView::keeps()), and without it the targets stay the window's
-    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets& targets, bool keep) : UiPage(p, room, art, rosa, keep ? &targets : nullptr) {}
+    // (MenuScreen's keep, AppView::keeps()), and without it the targets stay the window's (the page has its own then,
+    // for ui_audit)
+    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets& targets, bool keep) : UiPage(p, room, art, rosa, keep ? &targets : nullptr, true) {}
     // A picture nobody taps
-    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa) : UiPage(p, room, art, rosa, nullptr) {}
+    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa) : UiPage(p, room, art, rosa, nullptr, false) {}
     ~UiPage();   // (the tests' ui_audit hears of the targets)
     UiPage(const UiPage&) = delete;
     UiPage& operator=(const UiPage&) = delete;
@@ -104,13 +105,14 @@ public:
     qreal unit() const;             // window units per grid pixel
 
 private:
-    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets);
+    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped);
     QPoint move(UiPlace place) const;   // from the design's coordinates to the grid's
     QPainter& p;
     const QRectF room;
     const RomArt& art;
-    const bool rosa;
-    UiTargets* targets;
+    const bool rosa, tapped;
+    UiTargets own;         // this paint's, when they aren't the window's
+    UiTargets& targets;
     PixelCanvas canvas;
 };
 

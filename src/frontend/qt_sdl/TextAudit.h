@@ -28,9 +28,13 @@ public:
     static void Wrote(const QPainter& p, const QString& text, const QRectF& r, qreal px);
     // `name` can be tapped in `r`; crowded: a finger can't be sure of it (UiTargets::crowded)
     static void Target(const QPainter& p, const QString& name, const QRectF& r, bool crowded);
+    // A page that is to be tapped (UiPage was given targets) listed none: no finding would be a pass that checked nothing
+    static void NoTargets() { if (Now) Now->bare = true; }
+    bool missedTargets() const { return bare; }
 
 private:
     QJsonArray *texts, *targets;
+    bool bare = false;
     static thread_local TextAudit* Now;
 };
 
