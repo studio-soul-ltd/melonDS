@@ -624,7 +624,7 @@ bool AffixScreens::press(int x, int y)
     {
         // a tap flips (decided when lifted: release()); held HoldMs = its credits (SpriteCredits.h)
         if (!look && SpriteCredits::HoldEnabled()) holdStart = holdClock.elapsed();
-        else if (scrolls()) flipOnLift = true;   // (or the finger scrolls)
+        else if (look) flipOnLift = true;   // (or the finger scrolls, or swipes)
         else flip();
         return true;
     }
@@ -645,8 +645,9 @@ bool AffixScreens::release(int x, int y)
         const bool lost = x < 0;
         if (lost) scroll.letGo();
         else if (!touch.dragging && scroll.lift(QPointF(x, y), holdClock.elapsed())) { dropTouch(); return true; }
-        if (std::exchange(flipOnLift, false) && !lost && (!touch.on || std::abs(x - touch.at.x()) < cardRect.width() * 0.18)) { touch = Touch(); flip(); return true; }
     }
+    // (the new look's figure: turned by a tap alone. Today's: holdStart)
+    if (std::exchange(flipOnLift, false) && x >= 0 && (!touch.on || std::abs(x - touch.at.x()) < cardRect.width() * 0.18)) { touch = Touch(); flip(); return true; }
     if (asked.release(x < 0, AffixLines::NowMs())) { ver++; return true; }   // (x < 0: the touch was lost)
     if (releaseExtras(x, y)) { holdStart = -1; return true; }   // (a swipe that started on the sprite: no flip)
     if (holdStart < 0) return false;
