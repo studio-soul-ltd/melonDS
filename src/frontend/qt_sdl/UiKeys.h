@@ -1,6 +1,6 @@
 /*
     Duotone: a key of our keyboards in the new look (GPL-3.0, same as melonDS), as those of the game's naming
-    screen: the keyboard that slides up (UiKeySheet.h) and the page with all the keys (UiNamePage.h). Duotone
+    screen: the keyboard that slides up (SlidingKeys.h) and the page with all the keys (UiNamePage.h). Duotone
     docs/UI_LOOK_BUILD.md. The paint alone.
 */
 #ifndef UIKEYS_H
@@ -24,6 +24,10 @@ enum class Kind { Sign, Word };        // what is on it: a sign it types, or wha
 struct State { bool can = true, lit = false, on = false; };   // lit: under the finger, or the controller's; on: Shift, held down
 void Draw(UiPainter& ui, const QRect& r, const QString& label, Kind kind, State state, bool rosa);
 void Enter(UiPainter& ui, QPoint at);  // OK's arrow, 40 x 28
+
+// What is typed, a line under each letter's place, the one where the next goes brighter. at: the first letter's corner
+inline constexpr int PlaceStep = 64, PlaceWide = 56, PlaceHigh = 76;
+void Letters(UiPainter& ui, QPoint at, const QString& text, int most);
 }
 
 #endif

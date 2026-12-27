@@ -18,8 +18,6 @@ constexpr Tone Upper[] = {{0, 0xFF103851}, {2, 0xFF184159}, {4, 0xFF205169}, {6,
                Lower[] = {{55, 0xFF41798A}, {57, 0xFF306982}, {59, 0xFF286171}, {61, 0xFF205169}, {63, 0xFF184159}, {96, 0xFF103851}, {104, 0xFF082841}, {GridTo, 0xFF082030}};
 constexpr QRgb Stripe[] = {0xFF308261, 0xFF419271}, Shaded[] = {0xFF287151, 0xFF387961}, Edge = 0xFFCBFBFB, EdgeShaded = 0xFF71BAA2;   // the banner
 constexpr QRgb Light = 0xFFAACBCB, Middle = 0xFF71929A, Dark = 0xFF415969;                                                            // the bracket
-struct Under { QRgb edge, end, line; };                // the line under a letter's place, and where the next one goes
-constexpr Under ALetter = {0xFF204149, 0xFF518A9A, 0xFF51B2CB}, NextLetter = {0xFF305961, 0xFF61A2B2, 0xFF79CBE3};
 }
 
 namespace
@@ -27,7 +25,7 @@ namespace
 using namespace NamePageColours;
 using UiKeys::Dot;                                     // one of the game's pixels: 4 grid pixels
 // ---- the approved picture's places, grid pixels. The band's own keep to the window's sides, the keys to its middle
-constexpr int Slots = 364, SlotStep = 64, SlotWide = 56, LineTop = 184;   // the letters' places and the lines under them
+constexpr QPoint Slots(364, 128);                      // the letters' places (UiKeys::Letters)
 constexpr int AskLeft = 368, RightEdge = 1856;
 constexpr QRect Ask(AskLeft, 50, 1488, 60), Count(1560, 152, 296, 48), Tips(700, 50, 1156, UiPrompts::High);
 constexpr int KeysLeft = 104, KeysTop = 264, Step = 156, RowStep = 152, KeyHigh = 144, KeyGap = 8, Rows = 5;
@@ -88,18 +86,6 @@ void DrawBracket(UiPainter& ui)
             if (const char c = Corner[row][x]; c != ' ')
                 for (int y : {Top + row, Foot - row}) dot(Left + x, y, 1, c == 'b' ? Light : c == 'm' ? Middle : Dark);
     dot(Left, Top + High, Foot - Top + 1 - 2 * High, Light);
-}
-
-// The line under a letter's place; next: where the next one goes
-void DrawLine(UiPainter& ui, int x, bool next)
-{
-    const auto& [edge, end, line] = next ? NextLetter : ALetter;
-    auto dots = [&](int from, int row, int n, QRgb ink) { ui.fill(QRect(x + from * Dot, LineTop + row * Dot, n * Dot, Dot), ink); };
-    dots(1, 1, 12, edge);
-    dots(0, 2, 14, edge);
-    dots(1, 2, 12, end);
-    dots(2, 2, 10, line);
-    dots(1, 3, 12, edge);
 }
 }
 
@@ -270,15 +256,8 @@ void UiNamePage::paint(UiPage& page, const QRectF& window, const View& v, const 
 
     // the text, a place a letter
     const int most = std::max(field.most, int(v.text.size()));
-    const QRect letters(Slots, 128, most * SlotStep, LineTop + 5 * Dot - 128);
-    page.piece(letters, PictureKey("name.text") << v.text << most, [&](UiPainter& ui) {
-        for (int i = 0; i < most; i++)
-        {
-            const int x = Slots + i * SlotStep;
-            DrawLine(ui, x, i == v.text.size());
-            if (i < v.text.size()) ui.text(QRect(x, letters.y(), SlotWide, 64), UiLine{{v.text.mid(i, 1), KeyColours::Letter, true}}, UiType::Large, UiPainter::Centre);
-        }
-    }, AtLeft);
+    const QRect letters(Slots, QSize(most * UiKeys::PlaceStep, UiKeys::PlaceHigh));
+    page.piece(letters, PictureKey("name.text") << v.text << most, [&](UiPainter& ui) { UiKeys::Letters(ui, Slots, v.text, most); }, AtLeft);
     const QString count = QString("%1 / %2").arg(v.text.size()).arg(most);
     page.piece(Count, PictureKey("name.count") << count, [&](UiPainter& ui) { ui.text(Count, count, KeyColours::Count, UiType::Body, UiPainter::Right); }, AtRight);
 

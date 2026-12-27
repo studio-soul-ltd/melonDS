@@ -42,6 +42,16 @@ public:
     // Code: only capitals, no Shift. Address: opens on the digits, small letters. Those two are never in a video
     enum class Letters { Name, Words, Code, Address };
 
+    // Something the player confirms by typing it: over the keys the words, a line for each of the field's `most` letters and
+    // two answers. Whatever else the player closes the keys with (a tap above them, B with nothing typed, Back) is `keep`
+    struct Question
+    {
+        std::function<UiLine()> words;
+        QString keep, go;                              // what is on the answers
+        std::function<bool()> ready;                   // `go` can be given now (OK gives it too)
+        std::function<void(bool go)> answer;           // the player has; the keys are on their way down
+    };
+
     // Each function may close the keys, or open them for the next field. A page that is itself typing() ends or pauses that
     // before it opens the sheet: the window knows only that some text is typed into, not which (Window.cpp, keyWasTyped)
     struct Field
@@ -58,6 +68,7 @@ public:
         std::optional<UiRoom> over;                    // the room of the page below, as it was last painted: on a phone the keys are as large as that page
         bool stays = false;                            // only OK, or the screen, closes it: for a screen that is there for nothing but typing
         std::optional<bool> rosa = {};                 // whose colours; none: the save's player's (a new game's name comes before its save)
+        std::optional<Question> asks = {};             // in the band's place
 
         bool takes(QChar sign, const QString& now) const;   // it can have this sign, with `now` in it
     };
@@ -94,11 +105,12 @@ private:
     enum Pages { Alphabet, Signs, Pictures };          // Pictures: a name's
     struct Key
     {
-        enum What { Sign, Space, Shift, Page, Erase, Ok } what = Sign;
+        enum What { Sign, Space, Shift, Page, Erase, Ok, Keep, Go } what = Sign;   // Keep, Go: a question's answers, over the keys
         QString label;                                 // what is on it; a Sign: what it types
         QRect at;                                      // grid pixels, from the keys' top left
         int page = Alphabet;                           // a Page: the one it shows
         bool can = true;                               // the field takes it now
+        bool answers() const { return what == Keep || what == Go; }
     };
     std::vector<Key> keys() const;
     bool takes(QChar sign) const { return field.takes(sign, field.text()); }
@@ -107,8 +119,11 @@ private:
     void use(Key::What what);                          // the first such key, if there is one
     void type(QChar sign);
     void erase();
+    void leave();                                      // the player closes it
     bool startsName() const { return field.letters == Letters::Name && field.text().isEmpty(); }
     const Key* picked(const std::vector<Key>& all) const;
+    void drawQuestion(UiPainter& ui, int top, const UiLine& words, const QString& text, const std::vector<Key>& all, const Key* chosen) const;
+    bool lit(const Key& k, const Key* chosen) const { return targets.pressed() == nameOf(k) || &k == chosen; }   // under the finger, or the controller's
     void drawKey(UiPainter& ui, const Key& k, QPoint from, bool lit, bool rosa) const;
 
     const Owner owner;
@@ -117,7 +132,7 @@ private:
     bool up = false, capitals = false;
     bool leaving = false;                              // closed, and a button is still held: it isn't the page's
     int shown = Alphabet;                              // the page of keys
-    struct { QString text; std::vector<Key> keys; } last;   // as last painted: what it goes down with
+    struct { QString text; UiLine words; std::vector<Key> keys; } last;   // as last painted: what it goes down with
     UiKeyCursor cursor;                                // a controller's key: it is lit
     OverlayClock::Ramp slide;                          // 0 down, 1 up
     UiTargets targets, savedTargets;

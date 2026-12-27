@@ -16,6 +16,8 @@ namespace
 using UiKeys::Dot;
 constexpr int Left = 44, Step = 184, RowStep = 128, KeyHigh = 120, Gap = 8;
 constexpr int KeysTop = 24, KeysHigh = 552, BandHigh = 136;
+constexpr QRect Ask(48, 18, 1180, 30), KeepAt(1268, 30, 296, 76), GoAt(1580, 30, 296, 76);   // a question's, from the band's top
+constexpr QPoint LettersAt(44, 54);
 constexpr qreal PerSecond = 1000.0 / 180;              // it slides for 180 ms
 
 // A page: three rows of signs, the last one between the function keys at its ends; and what those at the left are
@@ -50,9 +52,17 @@ void SlidingKeys::close()
     leaving = true;
     // (whoever asked may be gone already, or go while it still slides down)
     field.text = nullptr; field.type = nullptr; field.erase = nullptr; field.done = nullptr; field.may = nullptr;
+    if (field.asks) field.asks->words = nullptr, field.asks->ready = nullptr, field.asks->answer = nullptr;
     targets.lost();
     slide.aim(0, PerSecond, owner.now());
     owner.changed();
+}
+
+void SlidingKeys::leave()
+{
+    const auto asks = field.asks;
+    close();
+    if (asks) asks->answer(false);
 }
 
 // ---- the keys ------------------------------------------------------------------------------------
@@ -91,6 +101,12 @@ std::vector<SlidingKeys::Key> SlidingKeys::keys() const
     add(Key::Space, "Space", 3, 2.5, ok ? 4 : 6.5);
     add(Key::Sign, ".", 3, ok ? 6.5 : 9, 1);
     if (ok) add(Key::Ok, "OK", 3, 7.5, 2.5);
+    if (field.asks)
+    {
+        const QPoint band(0, -BandHigh - KeysTop);
+        all.push_back({Key::Keep, field.asks->keep, KeepAt.translated(band)});
+        all.push_back({Key::Go, field.asks->go, GoAt.translated(band), Alphabet, field.asks->ready()});
+    }
     return all;
 }
 
@@ -141,9 +157,17 @@ void SlidingKeys::use(const Key& k)
     case Key::Shift: capitals = !capitals; break;
     case Key::Page: shown = k.page; break;
     case Key::Ok:
+    {
         const auto done = field.done;
         close();
         done();
+        return;
+    }
+    case Key::Keep: leave(); return;
+    case Key::Go:
+        const auto asks = field.asks;
+        close();
+        asks->answer(true);
         return;
     }
     owner.changed();
@@ -176,7 +200,7 @@ bool SlidingKeys::buttons(const AppButtons& b)
     else if (go & DsButton::B)
     {
         if (!field.text().isEmpty()) use(Key::Erase);
-        else if (b.pressed & DsButton::B && !field.stays) close();
+        else if (b.pressed & DsButton::B && !field.stays) leave();
     }
     else if (b.pressed & DsButton::L) use(Key::Shift);
     else if (b.pressed & DsButton::R)
@@ -184,7 +208,7 @@ bool SlidingKeys::buttons(const AppButtons& b)
         shown = (shown + 1) % (field.letters == Letters::Name ? 3 : 2);
         owner.changed();
     }
-    else if (b.pressed & DsButton::Start) use(Key::Ok);
+    else if (b.pressed & DsButton::Start) use(field.asks ? Key::Go : Key::Ok);
     return true;
 }
 
@@ -193,7 +217,7 @@ bool SlidingKeys::press(QPoint at)
     if (!up) return false;
     cursor.hide();
     targets.press(at);
-    if (targets.pressed().isEmpty() && at.y() < covered.top() && !field.stays) close();
+    if (targets.pressed().isEmpty() && at.y() < covered.top() && !field.stays) leave();
     owner.changed();
     return true;
 }
@@ -218,12 +242,13 @@ void SlidingKeys::release(QPoint at, bool lost)
 bool SlidingKeys::key(int qtKey, const QString& text)
 {
     if (!up) return false;
-    if ((qtKey == Qt::Key_Escape || qtKey == Qt::Key_Back) && !field.stays) close();   // (a phone's Back)
+    if ((qtKey == Qt::Key_Escape || qtKey == Qt::Key_Back) && !field.stays) leave();   // (a phone's Back)
     else if (qtKey == Qt::Key_Backspace) erase();
-    else if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) use(Key::Ok);
+    else if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) use(field.asks ? Key::Go : Key::Ok);
     else if (!text.isEmpty() && text[0].isPrint())
         for (QChar c : field.letters == Letters::Code ? text.toUpper() : text) type(c);
     else return false;                                 // (F12, an arrow the player walks with)
+    if (field.asks) cursor.hide();                     // (what Enter gives is lit then)
     owner.changed();
     return true;
 }
@@ -237,13 +262,30 @@ void SlidingKeys::drawKey(UiPainter& ui, const Key& k, QPoint from, bool lit, bo
     if (k.what == Key::Ok) UiKeys::Enter(ui, QPoint(r.x() + r.width() - 88, r.y() + 46));
 }
 
+void SlidingKeys::drawQuestion(UiPainter& ui, int top, const UiLine& words, const QString& text, const std::vector<Key>& all, const Key* chosen) const
+{
+    ui.text(Ask.translated(0, top), words, UiType::Note);
+    UiKeys::Letters(ui, LettersAt + QPoint(0, top), text, field.most);
+    for (const Key& k : all)
+    {
+        if (!k.answers()) continue;
+        const bool on = lit(k, chosen);
+        // (what can't be undone is lit as soon as it can be given, but for a controller on another key)
+        const UiState state = k.what == Key::Keep ? (on ? UiState::Picked : UiState::Plain)
+                            : !k.can ? (on ? UiState::LockedPicked : UiState::Locked)
+                            : on || !chosen ? UiState::WarnPicked : UiState::Warn;
+        ui.pill((k.what == Key::Keep ? KeepAt : GoAt).translated(0, top), k.label, state);
+    }
+}
+
 void SlidingKeys::paint(QPainter& p, const UiRoom& room, QSizeF window, bool players, bool keep)
 {
     if (!art) return;
-    const bool rosa = field.rosa.value_or(players), band = !field.label.isEmpty();
+    const bool rosa = field.rosa.value_or(players), band = !field.label.isEmpty() || field.asks;
     const std::vector<Key> all = keys();
     const QString text = up ? field.text() : last.text;
-    if (keep) last = {text, all};
+    const UiLine words = !field.asks ? UiLine() : up ? field.asks->words() : last.words;
+    if (keep) last = {text, words, all};
     UiPage page(p, room, *art, rosa, targets, keep);
     const int high = KeysHigh + (band ? BandHigh : 0), top = PixelCanvas::High - high, keysTop = PixelCanvas::High - KeysHigh + KeysTop;
 
@@ -258,16 +300,25 @@ void SlidingKeys::paint(QPainter& p, const UiRoom& room, QSizeF window, bool pla
     if (band) line(BandHigh - Dot, KeyColours::Band);
     if (keep) covered = at;
 
-    if (band)
+    const Key* chosen = cursor.shown() && up ? picked(all) : nullptr;
+    if (field.asks)
+    {
+        PictureKey key("keys.asks");
+        key << text << field.most << (chosen != nullptr);
+        for (const UiRun& run : words) key << run.words;
+        for (const Key& k : all) if (k.answers()) key << k.label << k.can << lit(k, chosen);
+        page.piece(QRect(LettersAt.x(), top + 2 * Dot, GoAt.right() + 1 - LettersAt.x(), BandHigh - 3 * Dot), key, [&](UiPainter& ui) { drawQuestion(ui, top, words, text, all, chosen); }, UiPage::Foot, down);
+    }
+    else if (band)
     {
         const QRect r(Left, top + 2 * Dot, PixelCanvas::Wide - 2 * Left, BandHigh - 3 * Dot);
         page.piece(r, PictureKey("keys.band") << field.label << text, [&](UiPainter& ui) {
             const int from = ui.text(r, field.label, KeyColours::Word) + 32;
-            const QRect words = r.adjusted(from, 0, -14 * Dot, 0);
+            const QRect rest = r.adjusted(from, 0, -14 * Dot, 0);
             QString end = text;   // (a long one: its end, where the next letter goes)
-            for (int cut = 1; ui.width(end, UiType::Large) > words.width() && cut < text.size(); cut++) end = QStringLiteral("\u2026") + text.mid(cut);
-            ui.text(words, UiLine{{end, KeyColours::Letter, true}}, UiType::Large);
-            ui.fill(QRect(words.x() + ui.width(end, UiType::Large) + Dot, r.y() + 88, 12 * Dot, Dot), KeyColours::Top);
+            for (int cut = 1; ui.width(end, UiType::Large) > rest.width() && cut < text.size(); cut++) end = QStringLiteral("\u2026") + text.mid(cut);
+            ui.text(rest, UiLine{{end, KeyColours::Letter, true}}, UiType::Large);
+            ui.fill(QRect(rest.x() + ui.width(end, UiType::Large) + Dot, r.y() + 88, 12 * Dot, Dot), KeyColours::Top);
         }, UiPage::Foot, down);
     }
 
@@ -278,15 +329,17 @@ void SlidingKeys::paint(QPainter& p, const UiRoom& room, QSizeF window, bool pla
     key << capitals;
     for (const Key& k : all)
     {
-        area |= k.at.translated(from);
-        key << k.label << k.can;
+        if (!k.answers())
+        {
+            area |= k.at.translated(from);
+            key << k.label << k.can;
+        }
         // (felt to halfway to the next one)
         page.touch(nameOf(k), k.at.translated(from).adjusted(-Gap / 2, -Gap / 2, Gap / 2, Gap / 2), UiPage::Foot, down);
     }
-    page.piece(area, key, [&](UiPainter& ui) { for (const Key& k : all) drawKey(ui, k, from, false, rosa); }, UiPage::Foot, down);
-    const Key* chosen = cursor.shown() && up ? picked(all) : nullptr;
+    page.piece(area, key, [&](UiPainter& ui) { for (const Key& k : all) if (!k.answers()) drawKey(ui, k, from, false, rosa); }, UiPage::Foot, down);
     for (const Key& k : all)
-        if (targets.pressed() == nameOf(k) || &k == chosen)
+        if (!k.answers() && lit(k, chosen))
             page.piece(k.at.translated(from), PictureKey("keys.lit") << k.label << capitals << k.can, [&](UiPainter& ui) { drawKey(ui, k, from, true, rosa); }, UiPage::Foot, down);
 }
 
