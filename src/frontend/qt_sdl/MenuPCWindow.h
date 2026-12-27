@@ -145,6 +145,8 @@ public:
     virtual void setWallpaper(int box, int wallpaper) = 0;
 
     // ---- the page
+    // the affix numbers' key as it is now (MenuHost::affixKey)
+    virtual const AffixLines::Key& affixKey() const = 0;
     virtual void say(const QString& message) = 0;
     // a window over this one (its Pokemon: the picked one); canOpen: whether it may open now
     // (Release: never on an Egg, the game refuses it)
@@ -169,8 +171,8 @@ struct ShownList
 class PcWindow
 {
 public:
-    // the dialog: the full one, or a question's (smaller, centred)
-    enum class Size { Full, Question };
+    // the dialog: the full one, a question's (smaller, centred), or nearly all of the page
+    enum class Size { Full, Question, Page };
 
     explicit PcWindow(PcView& view) : view(view) {}
     virtual ~PcWindow() = default;
@@ -183,6 +185,12 @@ public:
     virtual ShownList list(int focus) { (void)focus; return {}; }
     // the pad's focus kept on a button that is there (a row gone since: ResultsWindow)
     virtual int keepFocus(int focus) const { return focus; }
+    // a touch going down on a part of it that shows something while it is held (true: it is no tap on
+    // the window's buttons), and let go; lost: the touch was taken away, no tap
+    virtual bool hold(QPointF at) { (void)at; return false; }
+    virtual void letGo(bool lost) { (void)lost; }
+    // it comes up (not: back from a window over it)
+    virtual void opened() {}
     // shown again from its top (closeToFresh over it)
     virtual void fresh() {}
     // the keyboard: types into it now; a character (false: it doesn't fit), Backspace, Enter

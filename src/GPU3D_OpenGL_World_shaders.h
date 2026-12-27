@@ -26,6 +26,7 @@ void main()
 const char* kWorldPrelude = R"(#version 140
 #define DUO_STAGE_WORLD 1
 #define DUO_HOST_MELONDS 1
+#define DUO_SURFACE_STANDING 15     // DuoPixel.surface: a person, a Pokemon (SurfaceKinds::Standing)
 
 smooth in vec2 fUv;
 out vec4 oColor;
@@ -37,8 +38,12 @@ uniform sampler2D DuoGlowTex0;
 uniform sampler2D DuoGlowTex1;
 uniform sampler2D DuoGlowTex2;
 uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
+uniform sampler2D DuoPeopleTex;     // GPU3D_OpenGL_People.h
 
 uniform vec4 duo_values[24];        // the look's numbers (the frontend names them)
+uniform vec4 duo_lights[40];        // the place's lights, five each (the frontend's part knows them)
+uniform int duo_light_count;
+uniform vec3 duo_people_map;        // the map of people's shadows: its north-west corner and side (0: there is none)
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
 uniform float duo_aspect;           // the picture's shape as the player sees it: width / height
 uniform int duo_wbuffer;
@@ -110,6 +115,24 @@ vec3 duo_normal_at(vec2 uv, float depth)
     vec3 x = abs(e - depth) < abs(w - depth) ? duo_world_at(uv + across, e) - here : here - duo_world_at(uv - across, w);
     vec3 y = abs(s - depth) < abs(n - depth) ? duo_world_at(uv + down, s) - here : here - duo_world_at(uv - down, n);
     return normalize(cross(y, x));
+}
+
+// How much of a person's shadow lies on a place of a room, 0..1, a little more at their feet: on the floor they stand on, no more than
+// a few units over or under it.
+float duo_people_shadow(vec3 world)
+{
+    if (duo_people_map.z <= 0.0) return 0.0;
+    vec2 at = (world.xz - duo_people_map.xy) / duo_people_map.z;
+    if (any(lessThan(at, vec2(0.002))) || any(greaterThan(at, vec2(0.998)))) return 0.0;
+    float most = 0.0;       // (where the shadows of two sides meet, the darker: no blot at the feet)
+    for (int side = 0; side < 2; side++)
+    {
+        // how much of one lies there; times that, how dark it is and the floor's height
+        vec3 shadow = texture(DuoPeopleTex, vec2((at.x + float(side)) * 0.5, at.y)).rgb;
+        if (shadow.r < 0.002) continue;
+        most = max(most, min(shadow.r, 1.0) * shadow.g / shadow.r * (1.0 - smoothstep(2.0, 6.0, abs(world.y - shadow.b / shadow.r))));
+    }
+    return most;
 }
 
 // How much of the sunlight reaches a place, 0..1, looked up over a square `soft` tiles to each side

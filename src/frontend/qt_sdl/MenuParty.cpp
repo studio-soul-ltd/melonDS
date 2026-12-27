@@ -42,6 +42,8 @@
 #include <QFile>
 #include <QImage>
 #include <QJsonArray>
+#include <QLineF>
+#include <utility>
 #include <QPainterPath>
 #include <algorithm>
 #include <array>
@@ -49,6 +51,7 @@
 #include <cstring>
 #include <map>
 
+#include "AffixRead.h"
 #include "AffixScreens.h"
 #include "CandyPick.h"
 #include "CurrencyPick.h"
@@ -57,6 +60,7 @@
 #include "EvPage.h"
 #include "ExpPick.h"
 #include "GameData.h"
+#include "MenuAffixes.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
 #include "NDS.h"
@@ -217,6 +221,7 @@ public:
             if (g.species)
             {
                 m.valid = true;
+                m.record = g;
                 m.pid = g.pid;
                 m.species = g.species;
                 m.item = g.item;
@@ -280,6 +285,7 @@ public:
 
     void opened() override
     {
+        letGoAffixes(true);   // (the party closed under a finger: that touch is no hold here)
         // The game asks again after carrying out an answer (Give from the X menu or a pick from
         // the Bag), so the host calls opened() again once that answer's result is in (taken while
         // it waited): keep what it brought (the "already holding ... switch?" question with its
@@ -381,6 +387,8 @@ public:
         const Theme& t = h.theme();
         const Layout L = layout(c);
         Hits hits;
+        affixKey = h.affixKey();
+        if (monUse) monUse->setAffixKey(affixKey);
         p.setRenderHint(QPainter::Antialiasing);
         MenuStyle::Dim(p, c);
         MenuStyle::Panel(p, c, L.panel, t);
@@ -392,7 +400,12 @@ public:
         Text(p, L.title, Qt::AlignLeft | Qt::AlignVCenter, "Pokémon", t.accent(AccentPokemon));
         paintTier(p, c, t, QRectF(L.title.left() + p.fontMetrics().horizontalAdvance("Pokémon") + c.u(18), L.title.top(), c.u(220), L.title.height()));
         Font(p, c, 12);
-        if (!c.phone) Text(p, L.title, Qt::AlignRight | Qt::AlignVCenter, hintText(), t.textDim);
+        // (with affixes in the party: how to see them, under the other hints, which move up a little:
+        // a controller's button is higher than the words)
+        const bool affixes = anyAffixes();
+        const QRectF half(L.title.left(), L.title.top(), L.title.width(), L.title.height() / 2);
+        if (!c.phone) Text(p, affixes ? half.translated(0, -c.u(4)) : L.title, Qt::AlignRight | Qt::AlignVCenter, hintText(), t.textDim);
+        if (affixes) MenuAffixes::Help(p, c, c.phone ? L.title : half.translated(0, half.height()), t, true, affixKey, "a Pokémon", "affixes");
 
         // the six cards
         for (int i = 0; i < int(data.mons.size()); i++)
@@ -447,23 +460,54 @@ public:
         hits.panel = L.panel;
         hits.tier = tierRect;
 
+        if (showsAffixes()) paintAffixes(p, c, t, L, *m, hits);   // (over all of it: it can be wide)
         if (modal == GivePick) paintGivePick(p, c, t, L, hits);
         if (modal == SwapAsk) paintSwapAsk(p, c, t, L, hits);
-        if (pick == PickIsDone && monUse) paintUsed(p, c, t, L, hits);
-        if (keep) lastHits = hits;
+        if (pick == PickIsDone && monUse) paintUsed(p, c, t, L, hits, keep);
+        if (!keep) return;
+        lastHits = hits;
+        std::vector<QRectF> places(data.mons.size());
+        for (const auto& [i, r] : hits.cards)
+            if (hasAffixes(data.mons[i]) && !data.tier.affixesOff) places[i] = r;
+        cards.setPlaces(std::move(places));
     }
 
     // ---- touch (GUI thread) --------------------------------------------------------------------
     // the Give list follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    void press(MenuHost& h, QPointF at) override { if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw(); }
-    void drag(MenuHost& h, QPointF, QPointF to) override { if (giveScroll.drag(to)) h.redraw(); }
+    void press(MenuHost& h, QPointF at) override
+    {
+        if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw();
+        letGoAffixes(true);
+        onAffixes = lastHits.affixCard.contains(at);
+        if (pick == PickIsDone) { onResult = monUse && monUse->pressResult(at); if (onResult) h.redraw(); return; }
+        if (modal == NoModal && !evPage.up() && !onAffixes) cards.press(at, AffixLines::NowMs());
+    }
+    void drag(MenuHost& h, QPointF from, QPointF to) override
+    {
+        if (giveScroll.drag(to)) h.redraw();
+        // (moved: a drag onto another card, not a hold)
+        if (!cardHeld && QLineF(from, to).length() > lastHits.panel.height() * 0.03) cards.release(true, AffixLines::NowMs());
+    }
     void wheel(MenuHost& h, int steps) override { if (modal == GivePick) { giveScroll.wheel(steps); h.redraw(); } }
     bool animating() override { return modal == GivePick && giveScroll.moving(); }
+
+    void tick(MenuHost& h) override
+    {
+        // a finger that has stayed on a card: that Pokemon's affixes, until it is let go
+        if (cardHeld || modal != NoModal || evPage.up() || !cards.heldLong(AffixLines::NowMs()) || !validMon(cards.pressedOn())) return;
+        cardHeld = true;
+        cursor = cards.pressedOn();
+        h.redraw();
+    }
+    void lost(MenuHost& h) override { letGoAffixes(true); h.redraw(); }
 
     void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         tookResult = false;
         host = &h;
+        if (letGoAffixes(false)) { h.redraw(); return; }   // (held for its affixes: no tap)
+        // (the affix card is no button, and hides those under it. onAffixes: it may be gone by now)
+        if (std::exchange(onAffixes, false) || lastHits.affixCard.contains(to)) return;
         if (giveScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
         const Hits& H = lastHits;
         auto same = [&](const QRectF& r) { return r.contains(from) && r.contains(to); };
@@ -592,7 +636,8 @@ public:
                            {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                            {"texts", int(db.text.size())}, {"player", data.player},
                            {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
-                           {"tier_rect", RectJson(lastHits.tier)}};
+                           {"tier_rect", RectJson(lastHits.tier)}, {"affix_card", affixCardJson()},
+                           {"affix_help", anyAffixes() ? AffixLines::HelpFor(affixKey, "a Pokémon", "affixes").full() : QString()}};
     }
 
     // menu_act: {"act": "select", "slot": n}, {"act": "action", "key": "summary" | "switch" | "take" |
@@ -660,6 +705,7 @@ private:
         int moves[4] = {};
         u16 skills = 0;   // the game's field moves (bit code - 11)
         QString nickname;
+        DuoMon record{};   // all of it as read (AffixRead.h)
     };
     struct BagItem { int item, count; };
     struct Data
@@ -682,6 +728,8 @@ private:
     struct Hits
     {
         QRectF close, panel, modalBox, giveArea, tier, usedOk;
+        QRectF affixCard;                    // over what is under it: a touch on it is its own
+        std::vector<QRectF> affixPlaces;     // ... each affix on it
         std::vector<std::pair<int, QRectF>> cards;
         std::vector<std::pair<QString, QRectF>> actions, modal;
     };
@@ -938,6 +986,7 @@ private:
     void uncovered(MenuHost& h) override
     {
         host = &h;
+        letGoAffixes(true);
         const int slot = flyFrom;
         flyFrom = -1;
         TownMap::FlyChoice choice;
@@ -1107,6 +1156,60 @@ private:
         lastHits = {};
         lastHits.close = L.close;
         lastHits.panel = L.panel;
+    }
+
+    // ---- the affixes ---------------------------------------------------------------------------
+    // The Pokemon under the cursor's affixes in numbers, over the right column, while their key is held
+    // (AffixLines.h) or a finger stays on its card
+    bool anyAffixes() const
+    {
+        return !data.tier.affixesOff && std::any_of(data.mons.begin(), data.mons.end(), [](const Mon& m) { return hasAffixes(m); });
+    }
+    static bool hasAffixes(const Mon& m) { return m.valid && !m.egg && (m.record.prefix_count || m.record.suffix_count); }
+    bool showsAffixes() const
+    {
+        const Mon* m = selected();
+        return m && hasAffixes(*m) && !data.tier.affixesOff && modal == NoModal && pick != PickIsDone && (affixKey.held || cardHeld);
+    }
+    // The touch on a card or on the result card's affixes is over; true: it was a hold, so no tap
+    bool letGoAffixes(bool lost)
+    {
+        const qint64 now = AffixLines::NowMs();
+        cards.release(lost, now);
+        if (onResult && monUse) monUse->releaseResult(lost);
+        const bool held = cardHeld || onResult;
+        cardHeld = onResult = false;
+        return held;
+    }
+    void paintAffixes(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, const Mon& m, Hits& hits)
+    {
+        QRectF& affixCard = hits.affixCard;
+        const std::vector<AffixLines::Line>& lines = affixLines.of(m.record);
+        affixCard = QRectF(L.rightX, L.head.top(), L.rightW, (c.phone ? L.strip.bottom() : L.close.top() - c.u(8)) - L.head.top());
+        const auto inside = [&] { return affixCard.adjusted(c.u(14), c.u(12), -c.u(14), -c.u(12)); };
+        const auto words = [&] { return inside().adjusted(0, c.u(32), 0, 0); };
+        // (too much to say for the column: over the party too, as far as it takes)
+        while (!MenuAffixes::FitsIn(p, c, words(), lines) && affixCard.left() > L.strip.left()) affixCard.setLeft(std::max(L.strip.left(), affixCard.left() - c.u(60)));
+        MenuStyle::Panel(p, c, affixCard, t);
+        const QRectF in = inside();
+        Font(p, c, 17);
+        Text(p, QRectF(in.left(), in.top(), in.width() - c.u(104), c.u(24)), Qt::AlignLeft | Qt::AlignVCenter,
+             p.fontMetrics().elidedText(monName(m), Qt::ElideRight, int(in.width() - c.u(104))), t.text);
+        chip(p, c, QRectF(in.right() - c.u(98), in.top() + c.u(1), c.u(98), c.u(22)), AffixScreens::TierName(m.rarity).toUpper(), AffixScreens::TierColor(m.rarity));
+        hits.affixPlaces = MenuAffixes::Paint(p, c, t, words(), lines, [](int) { return true; });
+    }
+    QJsonObject affixCardJson() const
+    {
+        const Mon* m = selected();
+        if (lastHits.affixCard.isEmpty() || !m) return {};
+        QJsonArray lines;
+        for (const AffixLines::Line& l : affixLines.of(m->record))
+        {
+            QJsonObject o = AffixLines::Json(l.shown(true));
+            if (lines.size() < int(lastHits.affixPlaces.size())) o["rect"] = RectJson(lastHits.affixPlaces[size_t(lines.size())]);
+            lines.append(o);
+        }
+        return {{"slot", cursor}, {"rect", RectJson(lastHits.affixCard)}, {"lines", lines}};
     }
 
     // ---- drawing helpers -----------------------------------------------------------------------
@@ -1479,13 +1582,13 @@ private:
         paintButton(p, c, t, no, "No", QColor(), true, !confirmYes, true);
     }
 
-    void paintUsed(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, Hits& hits) const
+    void paintUsed(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, Hits& hits, bool keep) const
     {
         Layout M = L;
         M.oy += c.u(L.E / 2);   // (the box in the middle of a taller page)
         MenuStyle::Shade(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.6);
         const qreal cx = c.phone ? 664 : 512;
-        hits.usedOk = monUse->paintResult({p, c, t}, M.at(cx - 380, 64, 760, 448));
+        hits.usedOk = monUse->paintResult({p, c, t}, monUse->resultBox(c, M.at(cx - 380, 64, 760, 448), L.panel), keep);
     }
 
     MenuHost* host = nullptr;
@@ -1519,6 +1622,13 @@ private:
     u32 lastResults = 0;
     int lastResult = 0, lastLine = 0, lastRefusal = 0;
     Hits lastHits;
+    // the affixes (paintAffixes): their key now; a finger on a Pokemon's card (cardHeld: long enough,
+    // its affixes are up) or on the result card's affixes
+    AffixLines::Key affixKey;
+    AffixLines::Asked cards;   // (its places: the cards of the Pokemon with affixes)
+    bool cardHeld = false, onResult = false;
+    bool onAffixes = false;    // the touch went down on the affix card
+    mutable AffixRead::Kept affixLines;
 };
 
 DUO_MENU_SCREEN(ScreenParty, "party", MenuParty);

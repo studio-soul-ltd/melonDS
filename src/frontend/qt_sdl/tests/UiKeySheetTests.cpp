@@ -73,6 +73,7 @@ struct Shell : AppShellHost
     FieldPlace::View topViewGiven() const override { return {}; }
     KeyBindings::Hint controlHint(int) const override { return {}; }
     bool padInUse() const override { return controller; }
+    const AffixLines::Key& affixKey() const override { static const AffixLines::Key none; return none; }
     const PadPictures& padPictures() override { return pads; }
     UiKeySheet& keySheet() override { return *sheet; }
 };

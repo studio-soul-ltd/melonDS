@@ -42,6 +42,7 @@
 #include <QString>
 #include <QTransform>
 
+#include "AffixLines.h"
 #include "FieldPlace.h"
 #include "GameFacts.h"
 #include "KeyBindings.h"
@@ -197,6 +198,9 @@ public:
     virtual bool padInUse() const = 0;
     // The keyboard that slides up where the player has none at hand (UiKeySheet.h), one for every screen
     virtual UiKeySheet& keySheet() = 0;
+    // The affixes' grades and numbers (AffixLines.h): is their key held now, and which one is it.
+    // The same at every call of a frame
+    virtual const AffixLines::Key& affixKey() const = 0;
     // The pictures of a hint's buttons (PadPictures::paint), one set for every screen
     virtual const PadPictures& padPictures() = 0;
 };

@@ -352,6 +352,7 @@ private:
     // Duotone: the page on this key (KeyBindings::IsPage), else -1; one on Shift, Ctrl ... opens by onKeyRelease
     int pageOnKey(QKeyEvent* event) const;
     bool hotkeyOnKey(QKeyEvent* event) const;   // any hotkey is on it
+    bool hotkeyOnKey(QKeyEvent* event, int hotkey) const;
 
     void inputProcess();
 

@@ -70,6 +70,8 @@
 #include <string>
 #include <vector>
 
+#include "AffixLines.h"
+#include "duo_engine.h"
 #include "PocketWarnings.h"
 #include "PokeSprite.h"
 #include "TextUI.h"
@@ -112,6 +114,9 @@ public:
     // screen is under the screen there)
     void paintBackdrop(QPainter& p, const QRectF& r) const;
     bool click(int x, int y, TextUI& text);   // true = ours (every touch is, while shown)
+    void lifted(bool lost);                   // the touch let go (an affix held)
+    // Emulator thread, when it changes: the affix numbers' key (AppShellHost::affixKey)
+    void setAffixKey(const AffixLines::Key& k) { if (k == affixKey) return; affixKey = k; asked.setHeld(k.held); ver++; }
     bool typing() const { return shown() && step == Step::Name; }   // the nickname
     bool typeKey(const QString& s, int qtKey, TextUI& text);
     int takeCry() { int c = cryReq; cryReq = 0; return c; }
@@ -129,9 +134,9 @@ private:
         bool valid = false, shiny = false;
         int species = 0, form = 0, gender = 0, level = 0, nature = 0, ability = 0, item = 0, rarity = 0, veteranType = -1;
         int hp = 0, stats[6] = {}, moves[4] = {}, pp[4] = {}, ppUps[4] = {};   // stats: HP, Atk, Def, Spe, SpA, SpD (the game's)
-        std::vector<int> prefixes, suffixes;
-        int affixCount() const { return int(prefixes.size() + suffixes.size()); }
-        int affix(int i) const { return i < int(prefixes.size()) ? prefixes[i] : suffixes[i - prefixes.size()]; }
+        DuoMon record{};                                 // all of it as read (AffixStats.h)
+        std::vector<AffixLines::Line> affixes;           // prefixes first
+        int affixCount() const { return int(affixes.size()); }
     };
     // a tap area as last painted and what it does
     enum class Hit { Nickname, Details, Done, Back, Keep, Tab, Affix };
@@ -142,7 +147,6 @@ private:
     melonDS::u32 findSetup(melonDS::NDS* nds, melonDS::u32* header) const;
     void loadRom(const melonDS::u8* rom, melonDS::u32 len);
     QString speciesName(int sp) const;
-    QString affixName(int id) const;
     int dexIndex(int species, int form) const;
     int unovaNumber() const;          // the regional number, 0 = none (the National one is shown)
     QString category() const;         // "the Devious Pokemon"
@@ -170,6 +174,7 @@ private:
     void paintStats(QPainter& p, const QRectF& area, qreal s);
     void paintMoves(QPainter& p, const QRectF& area, qreal s);
     void paintAffixes(QPainter& p, const QRectF& area, qreal s, bool phone);
+    void paintNumbersHelp(QPainter& p, const QRectF& r, qreal s);
     void paintSprite(QPainter& p, const QRectF& box, qreal s, qint64 ms) const;
     // a button: primary = the step's main one (Duo blue rim); its tap area noted
     void button(QPainter& p, const QRectF& r, qreal s, const QString& label, bool primary, Hit what, int index = 0);
@@ -208,7 +213,13 @@ private:
     melonDS::u32 lastMask = 0xFFF;
     melonDS::u32 heldOff = 0;       // buttons held when the nickname step opened: our keys never see them (active high)
     int tab = 0;                    // step 2: 0 Info, 1 Stats, 2 Moves, 3 Affixes
-    int openAffix = 0;              // step 2's Affixes: the affix whose description shows (-1 none)
+    // step 2's Affixes: the affix whose words show (-1 none). A press opens it, another shows its
+    // numbers, the next closes it; held, it shows the numbers until it is let go
+    int openAffix = 0;
+    void pressAffix(int index, bool held);
+    AffixLines::Key affixKey;       // the numbers' key now
+    AffixLines::Asked asked;        // whose numbers show
+    bool stepOnLift = false;        // the touch on an open affix goes on to its next state, if it was a tap
     int focus = 0;                  // the controller's place on step 1 (0-2) / step 2 (detailItems())
     bool padUsed = false;           // the controller moved last (its place shows)
     int cryReq = 0;

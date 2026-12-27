@@ -22,8 +22,8 @@
       5  where to read them: the HP box in battle, the summary's Affixes tab
     Odds and counts: src/affixes.json (wild_odds, rarities[].count) as constants below (keep them
     equal); the affixes' names and words come from battle_data.tsv's A lines (the same file:
-    gen_battle_data.summary_lines / engine/ondevice), the constants are only the fallback. The
-    example Pokemon are the ROM's battle sprites (PokeSprite: their idle loops).
+    gen_battle_data.summary_lines / engine/ondevice). The example Pokemon
+    are the ROM's battle sprites (PokeSprite: their idle loops).
 
     Threads: read() / pad() on the emulator thread, the rest on the GUI thread, all under the
     battle panel's mutex (MenuScreens.h).
@@ -54,7 +54,6 @@ namespace Duo = PanelStyle::Duo;
 namespace
 {
 // ---- the words and facts (edit here; odds / counts = src/affixes.json) -----------------------
-struct Example { int id; const char* name; const char* text; };   // fallback words (A lines win)
 struct Tier
 {
     const char* name;
@@ -64,21 +63,21 @@ struct Tier
     const char* odds;     // wild odds, src/affixes.json wild_odds
     const char* pill;     // the short form on the card
     const char* count;    // rarities[].count
-    Example ex[2];        // one prefix, one suffix (src/affixes.json ids)
+    int ex[2];            // one prefix, one suffix (src/affixes.json ids)
     const char* note;
 };
 const Tier Tiers[4] = {
     {"Trained", Duo::Green, 504, "Patrat", "About 1 in 10 wild Pokémon", "10% of wild", "1-2 affixes",
-     {{7, "Watched by Cresselia", "It heals a little at the end of each turn."}, {27, "the Swift", "Its Speed is a little higher."}},
+     {7, 27},
      "An affix is a power with a name. It goes before the Pokémon's name or after it."},
     {"Gifted", Duo::Blue, 506, "Lillipup", "About 1 in 25 wild Pokémon", "4% of wild", "2-4 affixes",
-     {{5, "Kissed by Zekrom", "Its attacks may paralyze the target."}, {24, "the Brawler", "Its moves that make contact are stronger."}},
+     {5, 24},
      "Gifted ones can carry the rarest powers too."},
     {"Champion", Duo::Pink, 509, "Purrloin", "About 1 in 110 wild Pokémon", "0.9% of wild", "4-6 affixes",
-     {{17, "Lit by Victini", "Its attacks land critical hits more easily."}, {33, "the Trickster", "Its first two status moves in a battle move first (+1 priority)."}},
+     {17, 33},
      "Like Bianca's Purrloin. A Champion is a real catch."},
     {"Legendary", Duo::Amber, 0, "", "About 1 in 1,000 wild Pokémon", "0.1% of wild", "6-8 affixes",
-     {{14, "Wished by Jirachi", "Once a battle, it survives a hit from full HP with 1 HP."}, {29, "the Survivor", "Below half its HP, its Defense and Sp. Def go up."}},
+     {14, 29},
      "Nobody round here has seen one yet."},
 };
 const int Steps = 6;
@@ -317,14 +316,8 @@ private:
         return QString("%1 · %2").arg(Tiers[step - 1].odds, Tiers[step - 1].count);
     }
 
-    // the affix's name and words (battle_data.tsv A lines, through the game data reader), else the
-    // example's own
-    static std::pair<QString, QString> words(const Example& e)
-    {
-        const QString name = GameData::Text(DUO_TEXT_AFFIX_NAME, e.id);
-        if (name.isEmpty()) return {e.name, e.text};
-        return {name, GameData::Text(DUO_TEXT_AFFIX_TEXT, e.id)};
-    }
+    // an example affix's name and words, as the data has them now
+    static std::pair<QString, QString> words(int id) { return {GameData::Text(DUO_TEXT_AFFIX_NAME, id), GameData::Text(DUO_TEXT_AFFIX_TEXT, id)}; }
 
     void paintSprite(QPainter& p, const QRectF& box, int i, qreal T)
     {

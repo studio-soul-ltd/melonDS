@@ -528,6 +528,12 @@ void PcIsland::pan(QPointF by)
     link->ask.pan += by / toPage.m11();   // (page pixels to the picture's)
 }
 
+void PcIsland::lost()
+{
+    touch = {};
+    if (carry.is == Carry::Is::Dragged) putBack();
+}
+
 PcIsland::Asked PcIsland::lift(int id, QPointF at)
 {
     const Touch::Is was = std::exchange(touch, Touch{}).is;
