@@ -286,6 +286,8 @@ public:
         h.redraw();
     }
 
+    void lost(MenuHost& h) override { backScroll.letGo(); drawing = false; h.redraw(); }
+
     void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         host = &h;

@@ -97,6 +97,7 @@ void MenuPC::lost(MenuHost& host)
     if (dragging) held = -1;   // (the Pokemon dragged goes back)
     dragging = false;
     windows.letGo(true);
+    if (const ShownList l = windows.list(); l.scroll) l.scroll->letGo();
     island.lost();
     host.redraw();
 }
