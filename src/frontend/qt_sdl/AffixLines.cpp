@@ -22,8 +22,8 @@ int StatOf(const QString& key)
     return at == StatKeys.end() ? -1 : int(at - StatKeys.begin());
 }
 
-// The affix's plain text: the tables' own, but what the engine says in its place when it does nothing
-// on this Pokemon now (`text`: a Prodigy at its last form)
+// The affix's plain text: the tables' own, but what the engine says in its place (`text`: it does
+// nothing on this Pokemon now, as a Prodigy at its last form; or it names this one's move)
 QString PlainText(const QJsonObject& engine, const QString& tables)
 {
     const QString now = engine["text"].toString();
@@ -59,6 +59,7 @@ std::vector<Line> Read(const QByteArray& strengths, const Lookup& words, const Q
         else line.plain = {QString("Affix %1").arg(line.id), {}, {}, false};
         line.grade = o["grade"].toInt();
         line.grades = o["grades"].toInt();
+        line.taught = o["taught"].toInt();
         for (const QJsonValue& s : o["ev_stats"].toArray())
             if (const int stat = StatOf(s.toString()); stat >= 0) line.evStats.push_back(stat);
         line.now = o["now"].toString();

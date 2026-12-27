@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "MovingParts.h"
 #include "PanelStyle.h"
 #include "TextAudit.h"
 
@@ -89,11 +90,11 @@ QStringList UiTargets::crowded() const
 
 // ---- the page ------------------------------------------------------------------------------------
 
-UiPage::UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped)
-    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), targets(targets ? *targets : own), canvas(room, PanelStyle::DeviceScale(p))
+UiPage::UiPage(QPainter& p, const UiRoom& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped)
+    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), targets(targets ? *targets : own), canvas(room.at, PanelStyle::DeviceScale(p), room.low)
 {
     this->targets.all.clear();
-    this->targets.least = UiTargets::Least * unit();
+    this->targets.least = finger() * unit();
 }
 
 UiPage::~UiPage()
@@ -108,20 +109,24 @@ QPoint UiPage::move(UiPlace place) const
 {
     const int wider = canvas.size().width() - PixelCanvas::Wide, higher = canvas.size().height() - PixelCanvas::High;
     return QPoint(place.across == UiPlace::Left ? 0 : place.across == UiPlace::Right ? wider : wider / 2,
-                  place.down == UiPlace::Top ? 0 : place.down == UiPlace::Foot ? higher : higher / 2);
+                  place.down == UiPlace::Top ? 0 : place.down == UiPlace::Foot ? higher : std::max(0, higher) / 2);
 }
+
+int UiPage::high() const { return std::min(canvas.size().height(), PixelCanvas::High); }
+
+int UiPage::finger() const { return (UiTargets::Least * high() + PixelCanvas::High - 1) / PixelCanvas::High; }
 
 qreal UiPage::unit() const { return canvas.toWindow(QRect(0, 0, PixelCanvas::Wide, 1)).width() / PixelCanvas::Wide; }
 
 QRect UiPage::all() const { return QRect(-move(Middle), canvas.size()); }
 
 // (further than any window goes: on a phone the room is only its clear area, and the page stands in the middle of more)
-void UiPage::back(QRgb colour) { p.fillRect(room.adjusted(-room.width(), -room.height(), room.width(), room.height()), QColor::fromRgba(colour)); }
+void UiPage::back(QRgb colour) { p.fillRect(room.at.adjusted(-room.at.width(), -room.at.height(), room.at.width(), room.at.height()), QColor::fromRgba(colour)); }
 
 void UiPage::band(int y, int high, QRgb colour, UiPlace place, QPointF shift)
 {
     const QRectF at = toWindow(QRect(0, y, PixelCanvas::Wide, high), place).translated(0, shift.y() * unit());
-    p.fillRect(QRectF(room.x() - room.width(), at.y(), 3 * room.width(), at.height()), QColor::fromRgba(colour));
+    p.fillRect(QRectF(room.at.x() - room.at.width(), at.y(), 3 * room.at.width(), at.height()), QColor::fromRgba(colour));
 }
 
 QRectF UiPage::toWindow(const QRect& r, UiPlace place) const { return canvas.toWindow(r.translated(move(place))); }
@@ -130,13 +135,15 @@ void UiPage::piece(const QRect& r, const PictureKey& key, const std::function<vo
 {
     const QPoint by = move(place);
     PictureKey whole = key;
-    whole << rosa << quintptr(&art) << by.x() << by.y();
+    whole << rosa << quintptr(&art) << by.x() << by.y() << high();   // (a drawing may ask the page how high it is)
     canvas.paint(p, r.translated(by), whole, [&](QPainter& into) {
         into.translate(by);
         UiPainter ui(into, art, rosa);
         draw(ui);
     }, shift * unit());
 }
+
+void UiPage::moves(const QRect& r, UiPlace place) { MovingParts::Note(p, toWindow(r, place)); }
 
 void UiPage::touch(const QString& name, const QRect& r, UiPlace place, QPointF shift)
 {

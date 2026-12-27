@@ -321,7 +321,7 @@ public:
         }
         fact("POKÉDEX", QString::number(data.dex), t.text);
         fact("PLAY TIME", QString("%1:%2").arg(data.hours).arg(data.minutes, 2, 10, QChar('0')), t.text);
-        fact("LAST SAVED", lastSaved(h), t.textDim);
+        if (const QString when = lastSaved(h); !when.isEmpty()) fact("LAST SAVED", when, t.textDim);
 
         // the bottom: Save / Cancel, or the progress
         const qreal bh = c.u(c.phone ? 56 : 52);
@@ -698,11 +698,14 @@ private:
         const QString place = GameData::Text(DUO_TEXT_ZONE_PLACE, data.zone);
         return place.isEmpty() ? QString("Unova") : place;
     }
+    // empty: nobody can say
     QString lastSaved(MenuHost& h)
     {
         const int slot = h.saveSlot();
         const SaveAge::Saved saved = saveAge.of(h.savePath());
-        const QString when = savedAt && QDateTime::currentMSecsSinceEpoch() - savedAt < 60000 ? SaveAge::Words(0) : saved.game ? SaveAge::Words(saved.minutes) : QString("never");
+        const bool justNow = savedAt && QDateTime::currentMSecsSinceEpoch() - savedAt < 60000;
+        if (!justNow && !saved.known) return lastSavedText = QString();
+        const QString when = justNow ? SaveAge::Words(0) : saved.game ? SaveAge::Words(saved.minutes) : QString("never");
         const QString in = slot > 0 ? QString("Slot %1").arg(slot) : QString();
         lastSavedText = when.isEmpty() || in.isEmpty() ? when + in : when + " · " + in;
         return lastSavedText;

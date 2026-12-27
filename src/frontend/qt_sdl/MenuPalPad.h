@@ -50,6 +50,7 @@ public:
     void wheel(MenuHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override;
+    void lost(MenuHost& host) override { sc.letGo(); host.redraw(); }
     bool key(MenuHost& host, int qtKey, const QString&) override;
     void refused(int why) override { message = QString("The game didn't take that (reason %1).").arg(why); }
 

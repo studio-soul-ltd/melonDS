@@ -152,10 +152,11 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         Font(p, c, 12);
         Text(p, QRectF(r.x() + c.u(282), r.y(), r.width() - c.u(282 + 130), r.height()), Qt::AlignLeft | Qt::AlignVCenter,
              knows ? QString("Knows it") : has ? MoveFacts(mi, -1, 0) : QString(), t.textDim);
-        const QString when = row.level < 0 ? QString("New") : row.from ? QString("%1 Lv. %2").arg(GameData::SpeciesNamed(row.from)).arg(row.level)
+        const bool byMew = row.level == MoveRow::ByMew;
+        const QString when = byMew ? QString("Taught by Mew") : row.level == MoveRow::Asked ? QString("New") : row.from ? QString("%1 Lv. %2").arg(GameData::SpeciesNamed(row.from)).arg(row.level)
                            : row.level == 0 ? QString("On evolving") : QString("Lv. %1").arg(row.level);
         Text(p, QRectF(r.right() - c.u(140), r.y(), c.u(128), r.height()), Qt::AlignRight | Qt::AlignVCenter, when,
-             row.from ? Duo::Pink : row.level < 0 ? Duo::Amber : t.textDim);
+             row.from ? Duo::Pink : byMew ? Duo::Blue : row.level == MoveRow::Asked ? Duo::Amber : t.textDim);
         if (padUsed && zone == 1 && i == rowCursor) Focus(p, c, r, c.u(9), t);
         if (!knows && r.bottom() <= area.bottom() + 1 && r.top() >= area.top() - 1) keep(r, HitRow + i);
     }
