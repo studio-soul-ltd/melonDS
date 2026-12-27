@@ -282,12 +282,14 @@ set(SOURCES_QT_SDL
     MenuTownMapPaint.cpp
     MenuRouteDexPaint.cpp
     MenuPartyPaint.cpp
+    MenuBagView.cpp
     MenuBagLook.cpp
     MenuBagShapes.cpp
     MenuShopLook.cpp
     MenuPartyLook.cpp
     MenuOptionsLook.cpp
     MenuTownMapLook.cpp
+    MenuRouteDexView.cpp
     MenuRouteDexLook.cpp
     UnovaMapLook.cpp
     MenuBagArt.cpp
