@@ -4,8 +4,9 @@
       - against the service's own code (DUO_ACCOUNT_STANDIN = Duotone's tools/sync/standin/standin.js, run with node): sign
         in, cancel at Discord, the switches, a start with the session from the store, signed out on another device,
         Disconnect;
-      - against one that goes wrong on purpose (a small server in here): no answer, too slow, 429, 5xx, a hotel's login
-        page, answers with something missing, a page in the browser that isn't the service's, an answer after a cancel;
+      - against one that goes wrong on purpose (a small server in here): no answer, too slow, without an end, 429, 5xx, a
+        hotel's login page, answers with something missing or to another request, a page in the browser that isn't the
+        service's, an answer after a cancel, a sign-in nobody finishes, two actions at once;
       - what is written to the log holds no session, secret, name or address;
       - the store: one that says no, one that takes its time; with --keys this system's own, under a name of the test's,
         deleted at the end.
@@ -33,11 +34,13 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QNetworkReply>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include "Account.h"
 
@@ -82,6 +85,8 @@ struct Shelf   // what the pretend store holds, for the test to look at (another
     std::mutex mutex;
     QByteArray session;
     std::atomic<bool> refuses{false}, unreadable{false};
+    std::atomic<bool> stuck{false};   // it waits (for the player's password, say) until this is off
+    QByteArray refused;               // it says no to this one session. Set before the store is used
     int slowMs = 0;
     std::atomic<int> saves{0}, forgets{0};   // how many are through
     QByteArray get() { std::lock_guard<std::mutex> lock(mutex); return session; }
@@ -92,12 +97,16 @@ class TestKeys : public AccountKeys
 {
 public:
     explicit TestKeys(std::shared_ptr<Shelf> shelf) : shelf(std::move(shelf)) {}
-    bool save(const QByteArray& s) override { wait(); if (shelf->refuses) return false; shelf->set(s); shelf->unreadable = false; shelf->saves++; return true; }
+    bool save(const QByteArray& s) override { wait(); if (shelf->refuses || s == shelf->refused) return false; shelf->set(s); shelf->unreadable = false; shelf->saves++; return true; }
     Stored read() override { wait(); return shelf->unreadable ? Stored{{}, true} : Stored{shelf->get()}; }
     void forget() override { wait(); shelf->set({}); shelf->forgets++; }
 
 private:
-    void wait() const { std::this_thread::sleep_for(std::chrono::milliseconds(shelf->slowMs)); }
+    void wait() const
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(shelf->slowMs));
+        while (shelf->stuck) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     std::shared_ptr<Shelf> shelf;
 };
 
@@ -128,6 +137,7 @@ struct Game
     std::shared_ptr<Marks> marks = std::make_shared<Marks>();
     std::vector<QUrl> opened;
     std::unique_ptr<Account> account;
+    int fetchMs = 120 * 1000;   // from the next start()
 
     explicit Game(const QString& service, int limitMs = 3000) : service(service), limitMs(limitMs) { start(); }
 
@@ -136,7 +146,7 @@ struct Game
     {
         account.reset();
         account = std::make_unique<Account>(Account::Parts{AddressOf(service), std::make_unique<TestKeys>(shelf), std::make_unique<TestMarks>(marks),
-                                                           [this](const QUrl& u) { opened.push_back(u); }, 30, limitMs});
+                                                           [this](const QUrl& u) { opened.push_back(u); }, 30, limitMs, fetchMs});
     }
     Account* operator->() const { return account.get(); }
     Account::View view() const { return account->view(); }
@@ -164,6 +174,7 @@ void address()
     check(!parse("service = https://a.example\nprivacy = file:///etc/passwd\nterms = https://a.example/t"), "address: a file as a page: no account");
     const AccountAddress a = *parse(good);
     check(a.ownPage(QUrl("https://account.example/connect/1")), "address: a page of the service's own");
+    check(a.ownPage(QUrl("https://account.example:443/connect/1")), "address: ... also with https' own port written out");
     for (const char* other : {"https://account.example.evil.test/", "http://account.example/", "https://account.example:8443/", "https://x@account.example/", "file:///account.example", ""})
         check(!a.ownPage(QUrl(other)), std::string("address: not a page of the service's own: ") + other);
     QTemporaryDir dir;
@@ -183,6 +194,9 @@ struct Reply
     bool silent = false;          // takes the request and says nothing
     QByteArray head = {};         // more header lines
     bool cut = false;             // the line breaks in the middle
+    bool held = false;            // comes when the test says release()
+    int dripMs = 0;               // a byte at a time, so long apart
+    bool endless = false;         // the body, then more and more
 };
 
 class Broken : public QTcpServer
@@ -190,6 +204,8 @@ class Broken : public QTcpServer
 public:
     std::map<QByteArray, std::vector<Reply>> says;   // "GET /v1/me" -> its answers in turn, the last for good
     std::vector<QByteArray> heard;                   // the whole requests
+    std::vector<std::function<void()>> held;
+    void release() { for (const auto& say : held) say(); held.clear(); }
 
     Broken()
     {
@@ -221,9 +237,36 @@ private:
         const Reply r = left.empty() ? Reply{404, "{\"error\": \"not found\"}"} : left.front();
         if (left.size() > 1) left.erase(left.begin());
         if (r.silent) return;
+        // (the game may have hung up by then)
+        if (r.held) held.push_back([this, s = QPointer<QTcpSocket>(s), r] { if (s) say(s, r); });
+        else say(s, r);
+    }
+    void say(QTcpSocket* s, const Reply& r)
+    {
         s->write("HTTP/1.1 " + QByteArray::number(r.status) + " X\r\nConnection: close\r\n" + r.head
-                 + (r.status == 204 ? QByteArray() : "Content-Length: " + QByteArray::number(r.body.size()) + "\r\n") + "\r\n" + (r.cut ? r.body.left(r.body.size() / 2) : r.body));
-        s->disconnectFromHost();
+                 + (r.status == 204 || r.endless ? QByteArray() : "Content-Length: " + QByteArray::number(r.body.size()) + "\r\n") + "\r\n");
+        if (r.endless)
+        {
+            s->write(r.body);
+            const auto more = [s] { if (s->bytesToWrite() < 1 << 20) s->write(QByteArray(1 << 20, ' ')); };
+            connect(s, &QTcpSocket::bytesWritten, s, more);
+            more();
+        }
+        else if (r.dripMs)
+        {
+            auto* t = new QTimer(s);
+            connect(t, &QTimer::timeout, s, [s, left = r.body]() mutable {
+                s->write(left.left(1));
+                left.remove(0, 1);
+                if (left.isEmpty()) s->disconnectFromHost();
+            });
+            t->start(r.dripMs);
+        }
+        else
+        {
+            s->write(r.cut ? r.body.left(r.body.size() / 2) : r.body);
+            s->disconnectFromHost();
+        }
     }
 };
 
@@ -243,10 +286,10 @@ Reply Signin(const Broken& b, QJsonObject other = {})
     return {201, json(o)};
 }
 
-Reply Session()
+Reply Session(const QString& session = TokenA)
 {
     QJsonObject o = QJsonDocument::fromJson(Me().body).object();
-    o["session"] = TokenA;
+    o["session"] = session;
     return {200, json(o)};
 }
 
@@ -254,7 +297,16 @@ const Reply Waits{202, "{\"state\": \"waiting\"}"};
 
 struct Trouble { const char* name; Reply reply; };
 
-// Answers that say nothing about the session
+// An account's answer with one switch missing
+Reply HalfMe()
+{
+    QJsonObject o = QJsonDocument::fromJson(Me().body).object(), switches = o["switches"].toObject();
+    switches.remove("may_message");
+    o["switches"] = switches;
+    return {200, json(o)};
+}
+
+// Answers that are no request's yes, and say nothing about the session
 std::vector<Trouble> troubles()
 {
     return {{"no answer in time", {200, {}, true}},
@@ -266,7 +318,11 @@ std::vector<Trouble> troubles()
             {"a proxy's own 401", {401, "{\"error\": \"proxy login\"}"}},
             {"a hotel's page, 403", {403, Html}},
             {"sent elsewhere", {302, "{\"error\": \"x\"}", false, "Location: http://127.0.0.1:1/login\r\n"}},
-            {"the line breaks", {200, Me().body, false, {}, true}}};
+            {"the line breaks", {200, Me().body, false, {}, true}},
+            {"200 with something else", {200, "{\"x\": 1}"}},
+            {"200 with an error", {200, "{\"error\": \"x\"}"}},
+            {"an account with a switch missing", HalfMe()},
+            {"an account without a name", {200, "{\"switches\": {\"sync_team\": true, \"telemetry\": true, \"report_name\": true, \"may_message\": true}}"}}};
 }
 
 // A game that was connected before, against `b`
@@ -337,12 +393,121 @@ void unreachable()
             check(until([&] { return g.shelf->get() == TokenA.toLatin1(); }), name + ": ... and the store has the session");
         }
     }
+    // A yes, but another request's
+    for (const Trouble& t : {Trouble{"200 with the account", Me(true)}, Trouble{"202", Waits}, Trouble{"201", {201, "{\"x\": 1}"}}})
+    {
+        Broken b;
+        auto g = connectedTo(b);
+        b.says["DELETE /v1/me"] = {t.reply};
+        (*g)->disconnectAccount();
+        check(g->comesTo(Phase::Failed) && keepsAll(*g), std::string(t.name) + " at Disconnect: not deleted, keeps everything");
+    }
+    for (const Trouble& t : {Trouble{"204", {204, {}}}, Trouble{"202", Waits}, Trouble{"201", {201, Me().body}}})
+    {
+        Broken b;
+        auto g = connectedTo(b);
+        b.says["GET /v1/me"] = {Me(true)};
+        (*g)->visit();
+        check(until([&] { return g->view().on[Account::SyncTeam]; }), "(a switch is on)");
+        b.says["GET /v1/me"] = {t.reply};
+        b.says["PATCH /v1/me"] = {t.reply};
+        (*g)->change(Account::Telemetry, true);
+        check(until([&] { return !g->view().changing; }) && g->view().changeFailed && g->view().on[Account::SyncTeam] && !g->view().name.isEmpty(), std::string(t.name) + " at a switch: the others stay as they were");
+        (*g)->visit();
+        check(g->comesTo(Phase::Failed) && keepsAll(*g), std::string(t.name) + " at a visit: says so, keeps everything");
+    }
     Broken gone;
     Game g(gone.url(), 300);
     g.shelf->set(TokenA.toLatin1());
     gone.close();
     g->visit();
     check(g.comesTo(Phase::Failed) && g.shelf->get() == TokenA.toLatin1(), "nobody there: says so, keeps the session");
+}
+
+// A switch whose answer got lost: the service is asked how things are
+void lostAnswer()
+{
+    Broken b;
+    auto g = connectedTo(b);
+    b.says["PATCH /v1/me"] = {{200, {}, true}};
+    b.says["GET /v1/me"] = {Me(true)};
+    (*g)->change(Account::SyncTeam, true);
+    check(until([&] { return g->view().on[Account::SyncTeam]; }) && !g->view().changing && !g->view().changeFailed, "a switch's answer lost, but it is on: shown on");
+    b.says["GET /v1/me"] = {{401, SignedOut}};
+    (*g)->change(Account::SyncTeam, false);
+    check(g->comesTo(Phase::NotConnected) && g->isGone() && g->view().ended == Account::Ended::SignedOut, "... and signed out meanwhile: that");
+}
+
+// What the requests promise, whatever the service does
+void requests()
+{
+    {
+        Broken b, elsewhere;
+        elsewhere.says["GET /v1/me"] = {Me()};
+        Game g(b.url(), 1000);
+        g.shelf->set(TokenA.toLatin1());
+        for (int status : {301, 302, 303, 307, 308})
+        {
+            b.says["GET /v1/me"] = {{status, "{}", false, "Location: " + elsewhere.url().toLatin1() + "/v1/me\r\n"}};
+            g->visit();
+            check(g.comesTo(Phase::Failed) && elsewhere.heard.empty(), "sent elsewhere, " + std::to_string(status) + ": nobody there hears of the session");
+        }
+    }
+    {
+        Broken b;
+        Game g(b.url(), 300);
+        g.shelf->set(TokenA.toLatin1());
+        Reply slow = Me();
+        slow.dripMs = 20;   // (some three seconds, never still for long)
+        b.says["GET /v1/me"] = {slow};
+        g->visit();
+        check(g.comesTo(Phase::Failed), "an answer a byte at a time: given up when the time is over");
+    }
+    {
+        Broken b;
+        Game g(b.url(), 8000);
+        g.shelf->set(TokenA.toLatin1());
+        Reply more = Me();
+        more.endless = true;
+        b.says["GET /v1/me"] = {more};
+        g->visit();
+        check(until([&] { return g.view().phase == Phase::Failed; }, 4000), "an answer without an end: given up long before the time is over");
+    }
+    {
+        Broken b;
+        auto g = connectedTo(b);
+        Reply sweet = Me();
+        sweet.head = "Set-Cookie: who=me; Path=/\r\n";
+        b.says["GET /v1/me"] = {sweet};
+        (*g)->visit();
+        check(until([&] { return b.count("GET /v1/me") == 2; }) && g->comesTo(Phase::Connected), "(a cookie came)");
+        (*g)->visit();
+        check(until([&] { return b.count("GET /v1/me") == 3; }) && g->comesTo(Phase::Connected), "(once more)");
+        check(!b.heard.back().toLower().contains("\r\ncookie:"), "a cookie isn't kept");
+    }
+    {
+        Broken b;
+        auto g = connectedTo(b);
+        b.says["PATCH /v1/me"] = {{200, Me(true).body, false, {}, false, true}};
+        (*g)->change(Account::SyncTeam, true);
+        check(until([&] { return b.held.size() == 1; }), "(a switch is on its way)");
+        (*g)->change(Account::Telemetry, true);
+        (*g)->visit();
+        (*g)->disconnectAccount();
+        pass(100);
+        check(b.count("PATCH /v1/me") == 1 && b.count("GET /v1/me") == 1 && b.count("DELETE /v1/me") == 0 && g->view().changing, "while a switch is on its way nothing else is asked");
+        b.release();
+        check(until([&] { return g->view().on[Account::SyncTeam]; }) && !g->view().on[Account::Telemetry], "... and it alone is changed");
+    }
+    {
+        Broken b;
+        auto g = connectedTo(b);
+        b.says["GET /v1/me"] = {{200, {}, true}};
+        (*g)->visit();
+        check(until([&] { return b.count("GET /v1/me") == 2; }), "(asked)");
+        g->account.reset();   // (the app ends during a request: a crash here fails the whole run)
+        pass(50);
+    }
 }
 
 void signedOut()
@@ -419,9 +584,37 @@ void signinOddities()
         Broken b;
         Game g(b.url());
         b.says["POST /v1/signin"] = {Signin(b)};
-        b.says["POST /v1/signin/poll"] = {{200, json({{"session", "short"}, {"name", "x"}})}};
+        b.says["POST /v1/signin/poll"] = {{200, json({{"session", "short"}, {"name", "x"}})}, {200, json({{"session", TokenA}})}, {410, "{\"error\": \"over\"}"}};
         g->connectAccount();
-        check(g.comesTo(Phase::Failed) && g.shelf->get().isEmpty(), "a session that is none isn't kept");
+        check(g.comesTo(Phase::NotConnected) && b.count("POST /v1/signin/poll") == 3 && g.shelf->get().isEmpty(), "a session that is none, or without its account, isn't kept");
+    }
+    {
+        Broken b;
+        Game g(b.url());
+        Reply late = Session();
+        late.held = true;
+        b.says["POST /v1/signin"] = {Signin(b)};
+        b.says["POST /v1/signin/poll"] = {late};
+        g->connectAccount();
+        check(until([&] { return b.held.size() == 1; }), "(the answer is on its way)");
+        g->cancel();
+        check(g.view().phase == Phase::NotConnected, "(cancelled)");
+        b.release();
+        pass(150);
+        check(g.view().phase == Phase::NotConnected && g.shelf->get().isEmpty() && g.shelf->saves == 0, "Cancel, and then the session comes: not connected, and nothing is stored");
+    }
+    {
+        Broken b;
+        Game g(b.url());
+        g.fetchMs = 200;
+        g.start();
+        b.says["POST /v1/signin"] = {Signin(b, {{"expires_in", 0}})};
+        b.says["POST /v1/signin/poll"] = {Waits};
+        g->connectAccount();
+        check(g.comesTo(Phase::Waiting) && g.comesTo(Phase::Failed), "a sign-in nobody finishes: the waiting ends");
+        const int asked = b.count("POST /v1/signin/poll");
+        pass(150);
+        check(asked > 1 && b.count("POST /v1/signin/poll") == asked, "... and nobody asks any more");
     }
     {
         Broken b;
@@ -473,6 +666,62 @@ void stores()
         check(g->comesTo(Phase::Connected), "(connected)");
         g->account.reset();
         check(g->shelf->get() == TokenA.toLatin1(), "the app ends right after: the session is saved first");
+    }
+    {
+        // The first session's save fails late, when the second is connected already
+        Broken b;
+        Game g(b.url());
+        g.shelf->refused = TokenA.toLatin1();
+        g.shelf->stuck = true;
+        b.says["POST /v1/signin"] = {Signin(b)};
+        b.says["POST /v1/signin/poll"] = {Session(TokenA), Session(TokenB)};
+        b.says["DELETE /v1/me"] = {{204, {}}};
+        g->connectAccount();
+        check(g.comesTo(Phase::Connected), "(connected)");
+        g->disconnectAccount();
+        check(g.comesTo(Phase::NotConnected), "(disconnected)");
+        g->connectAccount();
+        check(g.comesTo(Phase::Connected), "(connected again)");
+        bool saidNo = false;
+        g->onChange([&] { saidNo |= !g.view().kept; });
+        g.shelf->stuck = false;
+        check(until([&] { return g.shelf->saves == 1; }), "(the second is saved)");
+        pass(50);
+        check(!saidNo && g.view().kept && g.shelf->get() == TokenB.toLatin1(), "the store's no to an earlier session says nothing about this one");
+    }
+    {
+        Broken b;
+        Game g(b.url());
+        g.shelf->set("not a session\r\nX: y");
+        g->visit();
+        check(g.comesTo(Phase::NotConnected) && b.heard.empty(), "something else in the store: not connected, and it isn't sent");
+    }
+    {
+        Broken b;
+        Game g(b.url(), 200);
+        g.shelf->set(TokenA.toLatin1());
+        g.shelf->stuck = true;
+        b.says["GET /v1/me"] = {Me()};
+        g->visit();
+        check(g.comesTo(Phase::Failed), "a store that waits for ever: the page doesn't");
+        g.shelf->stuck = false;
+        pass(50);
+        check(g.view().phase == Phase::Failed && b.heard.empty(), "... its late answer changes nothing");
+        g->retry();
+        check(g.comesTo(Phase::Connected), "... and the next try connects");
+    }
+    {
+        Broken b;
+        Game g(b.url(), 200);
+        g->visit();
+        check(g.comesTo(Phase::NotConnected), "(nothing stored)");
+        pass(100);
+        g.shelf->stuck = true;
+        QElapsedTimer t;
+        t.start();
+        g->visit();
+        check(g.comesTo(Phase::Failed) && t.elapsed() >= 190, "each visit gives the store its whole time");
+        g.shelf->stuck = false;
     }
     {
         // A Mac after an update: the entry is there, and the new version can't read it
@@ -593,10 +842,11 @@ void realService(const QString& script)
     const auto signIn = [&](Game& game) {
         game->connectAccount();
         check(game.comesTo(Phase::Waiting), "(waiting)");
+        const QString code = game.view().code;
         const QString page = browser.signin(game.opened.back(), "Authorize");
         QString letters = page;
         letters.remove(QRegularExpression("<[^>]*>|\\s"));
-        check(letters.contains(game.view().code) || game.view().phase == Phase::Connected, "service: the browser's page shows the same four letters");
+        check(code.size() == 4 && letters.contains(code), "service: the browser's page shows the same four letters");
         return game.comesTo(Phase::Connected);
     };
     check(signIn(g), "service: Authorize: connected");
@@ -670,6 +920,8 @@ int main(int argc, char** argv)
 
     address();
     unreachable();
+    lostAnswer();
+    requests();
     signedOut();
     signinOddities();
     stores();
