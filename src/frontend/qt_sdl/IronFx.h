@@ -77,13 +77,8 @@ bool LeaveActive();                 // (tests, IronLeave) one is running
 constexpr float RarityMaxSpeed = 2.0f;
 float RarityLength(int tier);   // seconds: Trained 0.6, Gifted 0.9, Champion 1.2, Legendary 1.5
 bool RarityActive();            // (tests) any rarity flash running
-// Mega Evolution's scene in the battle (MegaCutIn.h, shaders/mega_stone.glsl), told anew every frame while
-// the game plays it: `seconds` = where the stone's clock stands, taken from the game's own frames, so it
-// needs no Tick (negative = the scene plays, the stone isn't up). The burst of a Mega Evolution without
-// the scene (StartMega) ends with it: the scene has its own.
-void SetMegaScene(float seconds);
-void EndMegaScene();
-constexpr float StoneBurst = 3.2f;   // on that clock, the stone bursts (mega_stone.glsl MS_BURST)
+// Ends the burst of StartMega: Mega Evolution's scene in the battle (MegaCutIn.h) has its own, in the game's 3D.
+void StopMega();
 // Ends every effect (a battle ending).
 void StopAll();
 // The emulator thread, once per emulated frame.
@@ -103,7 +98,7 @@ struct Params
     float focusX = 0.5f, focusY = 0.5f;   // the Pokemon's place, uv of the top screen ((0,0) bottom-left), for the shown aspect
     float color[4] = {1, 1, 1, 1};        // duo_color
     float strength = 1;      // duo_strength
-    int effect = 0;          // duo_effect (0 = Mega burst, 1 = the rarity flashes, 2 / 3 = a trainer leaving: time / rift, 4 = Mega Evolution's stone)
+    int effect = 0;          // duo_effect (0 = Mega burst, 1 = the rarity flashes, 2 / 3 = a trainer leaving: time / rift)
     // effect 1 (uniform arrays duo_spots / duo_spot_info, MaxSpots each): (focus uv x, y,
     // progress 0..1 or -1 = none, seconds since it started), (tier, strength, seed, length s);
     // effects 2 / 3: spotInfo[0] = (the sprite's height in screen heights, hideAt, seed, length s)

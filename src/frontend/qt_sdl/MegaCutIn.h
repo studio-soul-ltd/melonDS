@@ -12,9 +12,6 @@
     The trainer's picture is the game's from before a battle with a leader (the VS pictures, a/2/6/7), read
     from the running game as PokeSprite reads the battle sprites; nothing of it is in this repository.
 
-    After the cut-in the ribbons and the stone round the Pokemon (IronFx::SetMegaScene,
-    shaders/mega_stone.glsl) run on the same frame count.
-
     An App screen (AppScreen.h), draw only, in front of the battle panel. Threads: frame() on the
     emulator thread, paint() / state() on the GUI thread, all with the shell's mutex held.
 */
@@ -37,14 +34,13 @@ public:
     bool covers() const override { return scene; }   // the Pokemon alone on the screen: no HP boxes, message or buttons
     bool hidesControls(const AppView&) const override { return visible(); }
     void paint(QPainter& p, const AppView& v) override;
-    // control port state.mega_cut_in: known (this battle has the scene), shown, scene, frame, scenes (how many were drawn), stone
+    // control port state.mega_cut_in: known (this battle has the scene), shown, scene, frame, scenes (how many were drawn)
     QJsonObject state() const override;
 
     // A trainer with a VS picture: its tiles and its palette in that archive, and how it is shown
     struct Trainer { int tiles, palette; MegaCutInPaint::Trainer look; };
 
 private:
-    void endStone();
     AppShellHost& host;
     MailboxWatch watch;
     const Trainer* trainer = nullptr;
@@ -52,7 +48,6 @@ private:
     bool shown = false;   // the band is drawn
     bool scene = false;   // the battle's boxes are away: from when the band has covered them until the camera is back
     int now = 0, scenes = 0;
-    double stone = -1;    // where the stone's clock stands (seconds); negative: not up
 };
 
 #endif

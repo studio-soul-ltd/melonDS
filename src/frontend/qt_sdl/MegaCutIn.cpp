@@ -3,7 +3,6 @@
 */
 #include "MegaCutIn.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "IRONMEGA_reader.h"
@@ -29,17 +28,6 @@ constexpr u32 TilesAt = 0x30, ColoursAt = 0x28;         // in an NCGR and an NCL
 
 const MegaCutIn::Trainer Nate {47, 72, {0xFFDB1A24, {40, 22}, {82, 14}, 10}};
 const MegaCutIn::Trainer Rosa {50, 74, {0xFFF24785, {47, 30}, {77, 16}, 8.5}};
-
-// The stone's clock (seconds) by the scene's part and its frames: it runs through the charge and stands just
-// before the burst until the game has the Mega's picture up, however long that took.
-double StoneClock(int part, int frames)
-{
-    const double t = frames / FramesPerSecond, beforeBurst = IronFx::StoneBurst - 1 / FramesPerSecond;
-    if (part == Mega::MegaCharge) return std::min(t, beforeBurst);
-    if (part == Mega::MegaSwap) return beforeBurst;
-    if (part == Mega::MegaShow) return IronFx::StoneBurst + t;
-    return -1;
-}
 
 QImage VsPicture(melonDS::NDS* nds, const MegaCutIn::Trainer& who)
 {
@@ -76,7 +64,6 @@ void MegaCutIn::frame(const AppFrame& f)
     if (!f.game.battleLoaded)   // the game's side comes with each battle
     {
         watch = {};
-        endStone();
         if (was) host.redraw();
         return;
     }
@@ -98,15 +85,8 @@ void MegaCutIn::frame(const AppFrame& f)
     now = watch.box ? int(Rd32(f.nds, watch.box + Mega::OffFrame)) : 0;
     shown = part == Mega::MegaCutIn && !picture.isNull();
     scene = part != 0 && (part != Mega::MegaCutIn || (shown && now >= BandOpen));
-    if (part == 0) endStone();
-    else IronFx::SetMegaScene(float(stone = StoneClock(part, now)));
+    if (part != 0) IronFx::StopMega();
     if (visible() || was) host.redraw();
-}
-
-void MegaCutIn::endStone()
-{
-    stone = -1;
-    IronFx::EndMegaScene();
 }
 
 void MegaCutIn::paint(QPainter& p, const AppView& v)
@@ -117,5 +97,5 @@ void MegaCutIn::paint(QPainter& p, const AppView& v)
 
 QJsonObject MegaCutIn::state() const
 {
-    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}, {"stone", stone}};
+    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}};
 }
