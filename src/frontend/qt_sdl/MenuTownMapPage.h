@@ -93,8 +93,9 @@ public:
     void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
 
     // ---- touch: what is tapped, by name, the one thing the two looks tell the rest of the page ----
-    // "townmap.map" (a place on it, or none), "townmap.wild", "townmap.fly", "townmap.zoom", "townmap.back" and
-    // "townmap.close" (both leave the page, as every way out of it), "townmap.away" (beside it)
+    // "townmap.map" (a place on it, or none), "townmap.list" (what is there, on the new look's card), "townmap.wild",
+    // "townmap.fly", "townmap.zoom", "townmap.back" (as B: an open list first), "townmap.close" and "townmap.away"
+    // (beside it): both leave the page
     void press(MenuHost& h, QPointF at) override { targets.press(at); if (look) h.redraw(); }
     void drag(MenuHost&, QPointF, QPointF to) override { targets.drag(to); }
     void lost(MenuHost&) override { targets.lost(); }
@@ -129,6 +130,13 @@ private:
     std::vector<UnovaMap::Mark> marks(bool forStep = false) const;
     int placeNear(QPointF at, qreal reach) const;
     const Spot* spot() const { return cursor >= 0 && cursor < int(spots.size()) ? &spots[cursor] : nullptr; }
+    void moveTo(int place);
+    void back(MenuHost& h);
+    void turnList();
+    static QStringList listOf(const Spot& s);
+    static QString shakingOf(const Spot& s);
+    bool hasList() const { return spot() && (!listOf(*spot()).isEmpty() || !shakingOf(*spot()).isEmpty()); }
+    bool listShown() const { return look && listOpen && hasList(); }
     bool wild(MenuHost& h);
     bool fly(MenuHost& h);
     QString tappedToday(QPointF from, QPointF to) const;
@@ -138,7 +146,7 @@ private:
     static QString kindName(const Spot& s);
 
     // ---- the new look ------------------------------------------------------------------------------------
-    TownMapView viewNow();
+    TownMapView viewNow(const TownMapLook::Places& at);
     std::vector<UiPrompt> prompts() const;
 
     // ---- drawing ---------------------------------------------------------------------------------------
@@ -178,6 +186,7 @@ private:
     int askedSource = 0, askedModeByte = 0;
     int cursor = -1, viewFocus = -1;
     bool zoom = true;
+    bool listOpen = false;   // the new look's card shows what is at the place
     QString message;
     Hits hits;
     const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read()), the answer for all of the page

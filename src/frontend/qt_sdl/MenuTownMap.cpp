@@ -209,6 +209,7 @@ void MenuTownMap::startPage(TownMap::Mode m, bool byGame)
     zoom = true;                   // (starts zoomed on the places reached: UnovaMap::reachedArea)
     cursor = viewFocus = -1;       // -> where the player is, once the places are known
     built = false;
+    listOpen = false;
     message.clear();
     targets.lost();
 }
@@ -223,13 +224,15 @@ void MenuTownMap::pad(MenuHost& h, const MenuPad& p)
 {
     hostNow = &h;
     askedPending = false;   // (opened() has run, or the page was up already)
-    if (p.start || p.x || p.b) { h.close(); return; }
-    if ((p.dx || p.dy) && cursor >= 0) { cursor = map.step(cursor, p.dx, p.dy, marks(true)); message.clear(); }
+    if (p.start || p.x) { h.close(); return; }
+    if (p.b) { back(h); return; }
+    if ((p.dx || p.dy) && cursor >= 0) { moveTo(map.step(cursor, p.dx, p.dy, marks(true))); message.clear(); }
     if (p.l || p.r) zoom = !zoom;
-    if (p.y && here >= 0 && pickable(here)) { cursor = here; message.clear(); }
+    if (p.y && here >= 0 && pickable(here)) { moveTo(here); message.clear(); }
     viewFocus = cursor;   // (the close-up follows the controller; a tap leaves the map where it is)
     if (p.a) { if (mode == TownMap::Fly) fly(h); else wild(h); }
-    if (p.select && mode != TownMap::Fly) wild(h);
+    if (p.select && look) turnList();
+    else if (p.select && mode != TownMap::Fly) wild(h);
     h.redraw();
 }
 
@@ -244,7 +247,7 @@ void MenuTownMap::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 
 // ---- the new look (MenuTownMapLook.h) --------------------------------------------------------------
 // The map as it is seen now, what the picked place is, and what the page says
-TownMapView MenuTownMap::viewNow()
+TownMapView MenuTownMap::viewNow(const TownMapLook::Places& at)
 {
     TownMapView v;
     v.flying = mode == TownMap::Fly;
@@ -259,21 +262,19 @@ TownMapView MenuTownMap::viewNow()
     GameMapView& m = v.map;
     m.map = map.gameMap(drawn);
     m.town = townMark;
-    const QSize seen = zoom ? UnovaMapLook::CloseUp : UnovaMapLook::Whole;
-    const UnovaMap::Place& focus = map.places()[viewFocus];
-    m.shown = QRect(zoom ? UnovaMap::closeUpAt(seen, QPoint(focus.x, focus.y), map.reachedArea(drawn)) : QPoint(), seen);
+    const UnovaMap::Place &focus = map.places()[viewFocus], &picked = map.places()[cursor];
+    m.shown = QRect(TownMapLook::ViewAt(at, zoom, QPoint(focus.x, focus.y), QPoint(picked.x, picked.y), map.reachedArea(drawn)), at.seen(zoom));
     int been = 0;
     for (size_t i = 0; i < spots.size(); i++)
     {
         const Spot& s = spots[i];
         if (s.name.empty() || !s.visited) continue;
-        const UnovaMap::Place& at = map.places()[i];
+        const UnovaMap::Place& place = map.places()[i];
         been++;
         if (int(i) == cursor) m.picked = int(m.marks.size());
-        m.marks.push_back({QPoint(at.x, at.y), at.kind, s.ours, s.canFly, s.rift});
-        v.dungeons = v.dungeons || s.ours;
+        m.marks.push_back({QPoint(place.x, place.y), place.kind, s.ours, s.canFly, s.rift});
         v.rift = v.rift || s.rift;
-        if (s.here) { m.youThere = true; m.you = QPoint(at.x, at.y); }
+        if (s.here) { m.youThere = true; m.you = QPoint(place.x, place.y); }
     }
     v.been = QString("Been to %1 place%2").arg(been).arg(been == 1 ? "" : "s");
     if (here >= 0)
@@ -281,20 +282,24 @@ TownMapView MenuTownMap::viewNow()
         const QString name = QString::fromStdString(spots[here].name);
         v.youAre = QString("You're %1 %2").arg(name.startsWith("Route") ? "on" : "in", name);
     }
-    v.said = !message.isEmpty() ? message : v.flying ? "Fly to where?" : "Where would you like to look?";
+    v.said = !message.isEmpty() ? message : v.flying ? "Fly to where?" : "Look where?";
     const Spot* s = spot();
     if (!s) return v;
     v.name = QString::fromStdString(s->name);
     v.words = s->desc;
-    if (s->ours) v.there << kindName(*s);
-    if (s->rift) v.there << "Today's Rift";
-    for (const QString& line : s->there) v.there << line;
+    v.canFly = s->canFly;
+    v.there = listOf(*s);
+    v.shaking = shakingOf(*s);
+    v.list = listShown();
     v.can = v.flying ? s->canFly : s->visited && s->hasWild;
     v.wild = !s->visited ? TownMapView::Wild::NotYet : s->hasWild ? TownMapView::Wild::Some : TownMapView::Wild::None;
     v.caught = s->caught;
     v.all = int(s->kinds.size());
-    if (s->visited && s->locked) v.shaking = QString("Shaking grass: %1 Trainer%2 left").arg(s->trainersLeft).arg(s->trainersLeft == 1 ? "" : "s");
-    for (int i = 0; i < v.all && i < TownMapLook::Kinds; i++) v.kinds.push_back(statusOf(s->kinds[i]) ? Db().monIcon({}, s->kinds[i]) : QImage());
+    for (int i = 0; i < v.all && i < TownMapLook::Kinds; i++)
+    {
+        const int status = statusOf(s->kinds[i]);
+        v.kinds.push_back({status > 0, status == 2, status ? Db().monIcon({}, s->kinds[i]) : QImage()});
+    }
     return v;
 }
 
@@ -302,17 +307,21 @@ std::vector<UiPrompt> MenuTownMap::prompts() const
 {
     using namespace UiButton;
     const bool flying = mode == TownMap::Fly;
-    std::vector<UiPrompt> tips = {{{A}, flying ? "FLY HERE" : "WILD POKÉMON"}, {{L, R}, "ZOOM"}};
+    std::vector<UiPrompt> tips = {{{A}, flying ? "FLY HERE" : "WILD POKÉMON"}};
+    const bool list = listShown();
+    if (hasList()) tips.push_back({{Select}, list ? "CLOSE LIST" : "WHAT'S HERE"});
+    tips.push_back({{L, R}, "ZOOM"});
     if (here >= 0 && pickable(here)) tips.push_back({{Y}, "BACK TO YOU"});
-    tips.push_back({{B}, flying ? "CANCEL" : "BACK"});
+    tips.push_back({{B}, flying && !list ? "CANCEL" : "BACK"});
     return tips;
 }
 
 void MenuTownMap::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
-    const TownMapView v = viewNow();
     UiPage page(p, c.room(UiPage::Low), *look, h.theme().rosa, targets, keep);
-    const QRectF onWindow = page.toWindow(TownMapLook::Places(page.high()).map);
+    const TownMapLook::Places at(page.high());
+    const TownMapView v = viewNow(at);
+    const QRectF onWindow = page.toWindow(at.map);
     map.placed(onWindow, v.map.shown);
     TownMapLook::Paint(page, *look, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts()));
     if (!keep) return;
@@ -355,15 +364,17 @@ void MenuTownMap::lift(MenuHost& h, QPointF from, QPointF to)
 
 void MenuTownMap::tap(MenuHost& h, const QString& name, QPointF at)
 {
-    if (name == "townmap.back" || name == "townmap.close" || name == "townmap.away") { h.close(); return; }
-    if (name == "townmap.wild") wild(h);
+    if (name == "townmap.close" || name == "townmap.away") { h.close(); return; }
+    if (name == "townmap.back") { back(h); return; }
+    if (name == "townmap.list") turnList();
+    else if (name == "townmap.wild") wild(h);
     else if (name == "townmap.fly") fly(h);
     else if (name == "townmap.zoom") { zoom = !zoom; viewFocus = cursor; }
     else if (name == "townmap.map")
     {
         const int place = placeNear(at, std::max<qreal>(hits.reach, map.scale() * 6));
         if (place < 0) return;
-        if (place != cursor) { cursor = place; message.clear(); }
+        if (place != cursor) { moveTo(place); message.clear(); }
         else if (mode == TownMap::Fly) fly(h);   // (a second tap chooses it)
     }
     else return;
@@ -378,7 +389,7 @@ void MenuTownMap::wheel(MenuHost& h, int steps)
 
 bool MenuTownMap::key(MenuHost& h, int qtKey, const QString&)
 {
-    if (qtKey == Qt::Key_Escape) { h.close(); return true; }
+    if (qtKey == Qt::Key_Escape) { back(h); return true; }
     if (qtKey == Qt::Key_Plus || qtKey == Qt::Key_Equal) { zoom = true; viewFocus = cursor; h.redraw(); return true; }
     if (qtKey == Qt::Key_Minus) { zoom = false; viewFocus = cursor; h.redraw(); return true; }
     return false;
@@ -417,6 +428,8 @@ QJsonObject MenuTownMap::state() const
     o["fog"] = true;
     o["message"] = message;
     o["look"] = look != nullptr;
+    o["list"] = listShown();
+    o["list_rect"] = RectJson(look ? targets.rect("townmap.list") : QRectF());
     o["held"] = targets.pressed();
     o["back"] = RectJson(look ? targets.rect("townmap.back") : hits.close);
     o["fly_chosen"] = g_flyChosen ? QString::fromStdString(g_fly.name) : QString();
@@ -443,13 +456,15 @@ QString MenuTownMap::act(MenuHost& h, const QJsonObject& a)
         if (!name.empty()) for (size_t i = 0; i < spots.size(); i++) if (spots[i].name == name) at = int(i);
         if (at < 0 || at >= int(spots.size()) || spots[at].name.empty()) return "no such place";
         if (!pickable(at)) return "that place can't be picked now";
-        cursor = viewFocus = at;
+        moveTo(at);
+        viewFocus = at;
         message.clear();
     }
     else if (what == "zoom") { zoom = a["on"].toBool(!zoom); viewFocus = cursor; }
+    else if (what == "list" && look) turnList();
     else if (what == "wild") { if (!wild(h)) return message; }
     else if (what == "fly") { if (!fly(h)) return message; }
-    else return "unknown act (place, zoom, wild, fly, close, townmap_screen)";
+    else return "unknown act (place, zoom, list, wild, fly, close, townmap_screen)";
     h.redraw();
     return {};
 }
@@ -608,7 +623,7 @@ void MenuTownMap::placeCursor()
 {
     if (cursor < 0 || cursor >= int(spots.size()) || !pickable(cursor))
     {
-        cursor = here >= 0 && pickable(here) ? here : firstPickable();
+        moveTo(here >= 0 && pickable(here) ? here : firstPickable());
         viewFocus = cursor;
     }
     if (viewFocus < 0 || viewFocus >= int(spots.size())) viewFocus = cursor;
@@ -650,6 +665,43 @@ int MenuTownMap::placeNear(QPointF at, qreal reach) const
     return best;
 }
 
+// Another place: its card shows its wild Pokemon first
+void MenuTownMap::moveTo(int place)
+{
+    if (place != cursor) listOpen = false;
+    cursor = place;
+}
+
+// B, Esc and the back sign: what the card has turned to goes first, then the page
+void MenuTownMap::back(MenuHost& h)
+{
+    if (!listShown()) { h.close(); return; }
+    listOpen = false;
+    h.redraw();
+}
+
+// What is at the place on the card, or its wild Pokemon again
+void MenuTownMap::turnList()
+{
+    if (!hasList()) { message = "Nothing to list here."; return; }
+    listOpen = !listOpen;
+    message.clear();
+}
+
+QStringList MenuTownMap::listOf(const Spot& s)
+{
+    QStringList lines;
+    if (s.ours) lines << kindName(s);
+    if (s.rift) lines << "Today's Rift";
+    for (const QString& line : s.there) lines << line;
+    return lines;
+}
+
+QString MenuTownMap::shakingOf(const Spot& s)
+{
+    return s.visited && s.locked ? QString("Shaking grass: beat %1 more Trainer%2").arg(s.trainersLeft).arg(s.trainersLeft == 1 ? "" : "s") : QString();
+}
+
 // "Wild Pokemon here": the route Pokedex's panel for this place, over this page
 bool MenuTownMap::wild(MenuHost& h)
 {
@@ -689,9 +741,11 @@ QJsonObject MenuTownMap::spotJson(int i, const Spot& s) const
     const QPointF at = map.placePoint(i);
     QJsonArray there, kinds;
     for (const QString& l : s.there) there.append(l);
+    QStringList lines = listOf(s);
+    if (const QString shaking = shakingOf(s); !shaking.isEmpty()) lines << shaking;
     for (int sp : s.kinds) kinds.append(sp);
     return QJsonObject{{"i", i}, {"name", QString::fromStdString(s.name)}, {"zone", s.zone}, {"row", s.row}, {"kind", s.kind},
-                       {"ours", s.ours}, {"desc", s.desc}, {"there", there}, {"visited", s.visited}, {"here", s.here}, {"rift", s.rift},
+                       {"ours", s.ours}, {"desc", s.desc}, {"there", there}, {"lines", QJsonArray::fromStringList(lines)}, {"visited", s.visited}, {"here", s.here}, {"rift", s.rift},
                        {"fly_point", s.flyPoint}, {"fly", s.canFly}, {"wild", s.hasWild}, {"locked", s.locked}, {"kinds", kinds},
                        {"caught", s.caught}, {"trainers_left", s.trainersLeft}, {"pickable", pickable(i)},
                        {"at", QJsonArray{int(at.x()), int(at.y())}}, {"shown", s.visited},
