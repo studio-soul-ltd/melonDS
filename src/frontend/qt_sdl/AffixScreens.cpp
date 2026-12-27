@@ -43,6 +43,7 @@ const char BoxSeqName[] = "box2_seq.c", BoxSaveName[] = "box_savedata.c";
 const u32 BoxProcSetup = 0x00, BoxProcWork = 0x2C, BoxProcShown = 0x14, BoxSetupSave = 0x04, BoxSetupParty = 0x08,
           BoxCursor = 0xA548, BoxesAt = 0x400, BoxSize = 0x1000;
 const int BoxCount = 24;
+const int TripScan = 4;   // frames between two looks for the summary, on the way to it (else 15)
 // summary work (a procsys.c block): +0x08 its set-up data, u8 +0x18 the Pokemon shown
 const u32 SumData = 0x08, SumPos = 0x18;
 // the party: u32 capacity (6), u32 count, then 220-byte records
@@ -276,6 +277,9 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
     const size_t oldCount = party.mons.size();
     capOn = cap;
     const bool oldBox = pcBox.valid;
+    if (steps.leaves() && !trip.leaving()) steps = {};
+    if (trip.moves()) scanWait = std::min(scanWait, TripScan);
+    standing = false;
     if (inBattle || !nds)
     {
         summary = Summary();
@@ -355,6 +359,7 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
             summaryHeld = true;   // (the game stepping to the next Pokemon: the last picture stays)
         else { summary.valid = false; readMiss = 0; }
     }
+    if (!summary.valid && oldSum.valid && trip.leaving()) summaryHeld = standing = true;
     if (summaryHeld)
     {
         // The Pokemon the game steps to doesn't read for a frame (2026-12-03: on the frame its place
@@ -410,6 +415,7 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
         { hideCredits(); holdStart = -1; }
     look = summary.valid ? UiLook::For(UiLook::Screen::Summary, Phone()) : nullptr;
     if (look) readLook();
+    if (!look) evsButton = QRectF();
     if (summary.valid != oldSum.valid) newPage();
     if (scrolls())
     {
@@ -506,10 +512,12 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
         }
     }
     if (pcBox.valid != oldBox) ver++;
+    ownParty = trip.door().open || trip.leaving();
     // the badges (the level cap): the save's data in RAM, found from the party's place in it
     if (playerState && InRAM(playerState))
     {
         const u32 partyAt = Rd32(nds, playerState - GameDataFromPlayerState + GameDataParty);
+        ownParty |= summary.valid && !summary.mon.boxForm && summary.list == partyAt;
         if (InRAM(partyAt) && InRAM(partyAt - SaveParty + SaveBadges))
         {
             const u8 bits = Rd8(nds, partyAt - SaveParty + SaveBadges);
@@ -517,6 +525,12 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
             for (int b = 0; b < 8; b++) n += (bits >> b) & 1;
             badges = n;
         }
+    }
+    if (summary.valid && trip.returning())   // (it shows from this frame on, as it was left)
+    {
+        scroll.put(placeKept);
+        trip.end();
+        ver++;
     }
     // a gap in the card (state flashes: the frames the game's own summary showed between two of
     // ours, a gap of up to 30 frames; the test wants 0 through Up / Down / the strip)
@@ -547,6 +561,11 @@ bool AffixScreens::Phone()
 
 u32 AffixScreens::pad(u32 mask)
 {
+    if (trip.moves())   // (the player's buttons are nobody's: ButtonHold)
+    {
+        lastMask = ownMask = mask;
+        return trip.leaving() && summary.valid && !standing ? mask & ~steps.held(summary.pos, true) : mask;
+    }
     const u32 own = ~mask & ownMask;   // pressed this frame by the player (active low)
     ownMask = mask;
     if (own & (SummarySteps::Up | SummarySteps::Down | SummarySteps::B)) steps.drop();
@@ -562,7 +581,7 @@ u32 AffixScreens::pad(u32 mask)
     // Y: a tap flips; held HoldMs (Settings, Game "Hold a sprite to see its artists") = the
     // sprite's credits while it's held (SpriteCredits.h); B closes them (the game doesn't see it)
     const bool yHeld = !(mask & Y);
-    if (look || !SpriteCredits::HoldEnabled()) { if (down & Y) flip(); }   // (the new look says the artists all the time)
+    if (look || !SpriteCredits::HoldEnabled()) { if (!(down & Y)) {} else if (hasEvsButton()) toStats(); else flip(); }   // (the new look says the artists all the time)
     else if (down & Y) yDownAt = holdClock.elapsed();
     else if (!yHeld && yDownAt >= 0)
     {
@@ -600,6 +619,7 @@ void AffixScreens::stepTab(int by)
 bool AffixScreens::press(int x, int y)
 {
     if (!summaryShown()) return false;
+    if (trip.moves()) return true;
     if (look)
     {
         const QPointF at = felt(QPointF(x, y));
@@ -646,6 +666,7 @@ bool AffixScreens::press(int x, int y)
 
 bool AffixScreens::release(int x, int y)
 {
+    if (trip.moves()) { dropTouch(); return true; }
     if (scrolls())
     {
         const bool lost = x < 0;

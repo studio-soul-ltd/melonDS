@@ -10,6 +10,7 @@
 
 #include "AffixScreens.h"
 #include "AffixStats.h"
+#include "EvPage.h"
 #include "GameData.h"
 #include "SpriteCredits.h"
 #include "SummaryToday.h"
@@ -42,6 +43,44 @@ void AffixScreens::readLook()
     learns = learnable && !m.egg ? learnable(m.species, m.form, m.level) : std::vector<MoveRow>{};
     learns.erase(std::remove_if(learns.begin(), learns.end(), [&](const MoveRow& row) { return std::find(m.moves, m.moves + 4, row.move) != m.moves + 4; }), learns.end());
     ver++;
+}
+
+// ---- CHANGE, by the EVs -------------------------------------------------------------------------------
+namespace
+{
+// (DRAFT: Playwright's to settle; an Egg's and a place's are the Stats page's own)
+const char* const InThePc = "Take it out of the PC first.";
+const char* const NotFromParty = "Open it from your party to change this.";
+}
+
+// (somebody else's Pokemon has none)
+bool AffixScreens::hasEvsButton() const { return look && summaryShown() && tabNow() == TabInfo && summaryMode() == 0 && (summary.mon.boxForm || ownParty); }
+
+QString AffixScreens::whyNoStats() const
+{
+    const Mon& m = summary.mon;
+    if (trip.leaving()) return {};   // (as it was: the party doesn't wait behind it any more)
+    const QString why = EvPage::WhyNot(m.egg, true);
+    if (!why.isEmpty()) return why;
+    return m.boxForm ? InThePc : !trip.door().open ? NotFromParty : EvPage::WhyNot(false, trip.door().mayChange);
+}
+
+void AffixScreens::toStats()
+{
+    ver++;
+    const QString why = whyNoStats();
+    noteIsWhy = !why.isEmpty();
+    if (noteIsWhy)
+    {
+        note = why;
+        noteAt = clock.elapsed();
+        return;
+    }
+    noteAt = -1;
+    moveMode = markMode = false;
+    placeKept = scroll.at();
+    trip.go(summary.pos);
+    steps.leave();
 }
 
 QString AffixScreens::noteNow() const { return noteAt >= 0 && clock.elapsed() - noteAt < NoteMs ? note : QString(); }
@@ -169,6 +208,8 @@ void AffixScreens::viewInfo(SummaryView& v) const
     v.markings = m.markings;
     v.mark = markMode ? markFocus : -1;
     v.ribbons = m.ribbons;
+    v.evsChange = !hasEvsButton() ? SummaryView::Evs::None : whyNoStats().isEmpty() ? SummaryView::Evs::Open : SummaryView::Evs::Shut;
+    if (noteIsWhy) v.said = noteNow();
 }
 
 void AffixScreens::viewMoves(SummaryView& v) const
@@ -258,10 +299,11 @@ std::vector<UiPrompt> AffixScreens::prompts() const
     std::vector<UiPrompt> tips;
     if (extrasOn() && now == TabMoves) tips.push_back({{A}, "REORDER"});
     if (extrasOn() && now == TabInfo) tips.push_back({{A}, "MARKINGS"});
+    if (hasEvsButton()) tips.push_back({{Y}, "CHANGE EVS"});
     tips.push_back({{L, R}, "TABS"});
     tips.push_back({{B}, "BACK"});
     if (now == TabAffixes && summary.mon.rarity) tips.push_back({{KeyBindings::Buttons + HK_AffixNumbers}, "HOLD FOR NUMBERS"});
-    tips.push_back({{Y}, "TURN IT ROUND"});
+    if (!hasEvsButton()) tips.push_back({{Y}, "TURN IT ROUND"});
     return tips;
 }
 
@@ -295,6 +337,7 @@ void AffixScreens::keepPlaces(const QRectF& window)
     spriteRect = at("figure");
     detailRect = at("words");
     changeButton = at("change");
+    evsButton = at("evs");
     swapButton = tipRect = QRectF();
     phoneButtons[0] = at("up");
     phoneButtons[1] = at("down");
@@ -340,6 +383,7 @@ bool AffixScreens::otherEnd()
 
 bool AffixScreens::scrollStick(float y)
 {
+    if (trip.moves()) return true;
     if (!scrolls()) return false;
     if (scroll.stick(y, clock.elapsed())) ver++;
     return true;

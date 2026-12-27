@@ -20,6 +20,7 @@
 class PageScroll
 {
 public:
+    void put(qreal at) { reset(); now = std::max<qreal>(0, at); }   // it comes up there (the next layout knows how long it is)
     void reset() { *this = PageScroll(); }   // the page comes up, or another one of its tabs: its top
 
     // The window's own paint. unit: window units a grid pixel

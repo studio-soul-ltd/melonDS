@@ -40,6 +40,7 @@
 #include <QJsonArray>
 #include <QLineF>
 #include <algorithm>
+#include <cstring>
 #include <utility>
 
 #include "AffixScreens.h"
@@ -94,6 +95,14 @@ qint64 NowMs(MenuHost& h) { return h.shell() ? h.shell()->clock().nowMs() : 0; }
 // The X menu and the Bag ask: is the party screen ours? (MenuXMenu.cpp, MenuBag.cpp)
 bool MenuPartyWanted() { return g_partyWanted; }
 void MenuPartySetWanted(bool on) { g_partyWanted = on; }
+
+StatsTrip::Door SummaryDoor(const u8* mailbox)
+{
+    const auto word = [&](u32 off) { u32 v; std::memcpy(&v, mailbox + off, 4); return v; };
+    const u8* data = mailbox + OffData;
+    const bool ours = g_partyWanted && u16(word(OffCmd)) == CmdPartyLeave && word(OffArgs + 4) == u32(CodeSummary) && data[PartyData::OffMode] == PickNone;
+    return {ours, ours && (data[PartyData::OffAllows] & AllowsEvs)};
+}
 
 namespace PartyScreen
 {
@@ -247,6 +256,24 @@ bool MenuParty::read(const MenuReader& r)
     return true;
 }
 
+// The summary's CHANGE (StatsTrip.h): the Stats page is up before the first read(), which fills it
+void MenuParty::askedFor(MenuHost& h)
+{
+    host = &h;
+    fromSummary = h.statsTrip().leaving();
+    if (!fromSummary) return;
+    h.statsTrip().arrived();
+    cursor = h.statsTrip().slot();
+    openStats();
+}
+
+void MenuParty::openStats()
+{
+    evPage.open(cursor);
+    evScroll.reset();
+    evMore.opened();
+}
+
 void MenuParty::opened()
 {
     letGoAffixes(true);   // (the party closed under a finger: that touch is no hold here)
@@ -255,10 +282,13 @@ void MenuParty::opened()
     // it waited): keep what it brought (the "already holding ... switch?" question with its
     // Yes / No, the game's line) instead of wiping it. Only until the player's next input
     // (pad / lift / key / act clear tookResult). Before, the question showed for a frame.
-    if (tookResult) { tookResult = false; return; }
-    tookResult = false;
+    if (std::exchange(tookResult, false) && !fromSummary) return;
     endPick();
-    evPage.close();
+    if (!std::exchange(fromSummary, false))
+    {
+        evPage.close();
+        if (host) host->statsTrip().end();
+    }
     zone = Cards;
     modal = NoModal;
     moving = -1;
@@ -278,7 +308,7 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
     if (evPage.up())
     {
         if (p.start || p.x) { h.close(); return; }
-        if (p.b) evPage.close();
+        if (p.b) leaveStats(h);
         else sendEvs(h, evPage.pad(p));
         if (p.dy && evScrolls()) evScroll.go(evScroll.end() * evPage.row() / 5);   // (every row shows, the last one with the page's end)
         if (p.any()) h.redraw();
@@ -422,10 +452,10 @@ void MenuParty::lift(MenuHost& h, QPointF from, QPointF to)
     if (evScrolls() && evScroll.lift(to, NowMs(h))) { h.redraw(); return; }
     if (evPage.up())
     {
-        // (the look's cross leaves the menus, as on every page of it; its arrow and today's button lead to the party)
+        // (the look's cross leaves the menus, as on every page of it; its arrow and today's button lead back)
         if (tapped.name == "party.close" && statsLook) { h.close(); return; }
         const QString key = statsLook ? (tapped.name.startsWith(EvPageLook::Target) ? tapped.name.mid(int(qstrlen(EvPageLook::Target))) : QString()) : evPage.keyAt(from, to);
-        if (tapped.name == "party.close" || tapped.name == "party.back") evPage.close();
+        if (tapped.name == "party.close" || tapped.name == "party.back") leaveStats(h);
         else if (!key.isEmpty()) sendEvs(h, evPage.press(key));
         h.redraw();
         return;
@@ -517,13 +547,27 @@ void MenuParty::goBack(MenuHost& h)
     h.redraw();
 }
 
+// Back from the Stats page: to the party, or to the summary it was opened from (StatsTrip.h)
+void MenuParty::leaveStats(MenuHost& h)
+{
+    StatsTrip& trip = h.statsTrip();
+    if (trip.there())
+    {
+        trip.goBack();
+        sent = "summary";
+        h.answer(CmdPartyLeave, u32(trip.slot()), u32(CodeSummary));
+    }
+    else evPage.close();
+    h.redraw();
+}
+
 bool MenuParty::key(MenuHost& h, int qtKey, const QString&)
 {
     tookResult = false;
     host = &h;
     if (qtKey == Qt::Key_Escape)
     {
-        if (evPage.up()) { evPage.close(); h.redraw(); }
+        if (evPage.up()) leaveStats(h);
         else if (modal != NoModal) { modal = NoModal; h.redraw(); }
         else if (moving >= 0 || sharing >= 0) { moving = sharing = -1; h.redraw(); }
         else backToBag(h);
@@ -543,6 +587,7 @@ bool MenuParty::numberKey(MenuHost& h, int digit)
 void MenuParty::refused(int why)
 {
     lastRefusal = why;
+    if (host) host->statsTrip().refused();
     if (evPage.up()) { evPage.refused(why); return; }
     endPick();
     zone = Cards;
@@ -620,7 +665,7 @@ QString MenuParty::act(MenuHost& h, const QJsonObject& a)
     if (what == "townmap_screen") { TownMap::SetWanted(a["on"].toBool(true)); return {}; }   // (Fly: ours or the game's town map)
     if (what == "back")
     {
-        if (evPage.up()) { evPage.close(); h.redraw(); }
+        if (evPage.up()) leaveStats(h);
         else h.answer(CmdPartyBack);
         return {};
     }
@@ -754,7 +799,7 @@ std::vector<MenuParty::Action> MenuParty::actions(bool behind) const
     out.push_back({"summary", "Summary", "", t.accent(AccentPokemon), true, 0, 2});
     out.push_back({"moves", "Moves", "", t.accent(AccentPokemon), !m->egg, 1, 2});
     const int second = dressUp ? 3 : 2;
-    out.push_back({"stats", "Stats", "", t.accent(AccentPokemon), !m->egg, 0, second});
+    out.push_back({"stats", "Stats", "", t.accent(AccentPokemon), EvPage::WhyNot(m->egg, true).isEmpty(), 0, second});
     if (dressUp) out.push_back({"dress", "Dress up", "", t.accent(AccentPokemon), true, 1, second});   // (an Egg: it says why not)
     out.push_back({"switch", "Switch", "", QColor(), data.mons.size() > 1, second - 1, second});
     const std::vector<int> codes = m->egg ? std::vector<int>() : fieldCodes(*m);
@@ -816,7 +861,7 @@ void MenuParty::perform(MenuHost& h, const QString& key)
         h.redraw();
         return;
     }
-    if (key == "stats") { if (!m->egg) { evPage.open(cursor); evScroll.reset(); evMore.opened(); } h.redraw(); return; }
+    if (key == "stats") { if (EvPage::WhyNot(m->egg, true).isEmpty()) openStats(); h.redraw(); return; }
     if (key == "dress")
     {
         message = Dressing::Open(h, data.party, cursor, m->egg, GameRam::PlayerStateOf(data.gameData));

@@ -162,7 +162,7 @@ void AffixScreens::applyEdits(NDS* nds)
     for (const Edit& e : edits)
     {
         if (rewrite(nds, e)) writes++;
-        else { writeFails++; note = "Couldn't change it here."; noteAt = clock.elapsed(); }
+        else { writeFails++; note = "Couldn't change it here."; noteIsWhy = false; noteAt = clock.elapsed(); }
     }
     edits.clear();
 }
@@ -192,6 +192,7 @@ bool AffixScreens::rewrite(NDS* nds, const Edit& e)
     });
     if (!n) return false;
     note = what;
+    noteIsWhy = false;
     noteAt = clock.elapsed();
     ver++;
     return true;
@@ -269,8 +270,9 @@ void AffixScreens::padExtras(u32 down, u32& mask)
 bool AffixScreens::pressExtras(int x, int y)
 {
     touch = Touch();
-    if (!extrasOn()) return false;
     const QPointF pt(x, y);
+    if (evsButton.contains(pt)) { touch.on = true; touch.at = pt; touch.kind = 4; return true; }   // (an Egg's too: it says why)
+    if (!extrasOn()) return false;
     for (int k = 0; k < 6; k++)
         if (stripRects[k].contains(pt)) { stepTo(k); ver++; return true; }
     const int cur = tabNow();
@@ -318,10 +320,11 @@ bool AffixScreens::pressExtras(int x, int y)
 
 bool AffixScreens::drag(int x, int y)
 {
+    if (trip.moves()) return false;
     if (scrolls() && !touch.dragging && scroll.drag(QPointF(x, y), holdClock.elapsed())) { dropTouch(); return true; }
     if (!touch.on || !summaryShown()) return false;
     const QPointF pt(x, y);
-    if (touch.kind == 3) return true;
+    if (touch.kind >= 3) return true;
     if (touch.kind == 1 && scrolls() && !touch.dragging) return true;   // (not lifted yet: update())
     if (touch.kind == 1)
     {
@@ -369,6 +372,11 @@ bool AffixScreens::releaseExtras(int x, int y)
     if (t.kind == 3)
     {
         if (x >= 0) { markFocus = t.index; queueMark(t.index); }
+        return true;
+    }
+    if (t.kind == 4)
+    {
+        if (evsButton.contains(x, y)) toStats();
         return true;
     }
     if (t.kind == 2)
@@ -447,6 +455,9 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     e["strip_rects"] = srects;
     e["swap_button"] = rect(swapButton);
     e["change_button"] = rect(changeButton);
+    e["evs_button"] = rect(evsButton);
+    e["evs"] = QJsonArray{m.evs[0], m.evs[1], m.evs[2], m.evs[3], m.evs[4], m.evs[5]};
+    e["evs_why"] = hasEvsButton() ? whyNoStats() : QString();
     e["card_rect"] = rect(cardRect);
     QJsonArray trects;   // the tabs' tap areas (window units, as last painted; phone 56 tall, PC 40)
     for (const QRectF& r : tabRects) trects.append(rect(r));

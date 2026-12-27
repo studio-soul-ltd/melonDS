@@ -18,6 +18,9 @@ constexpr UiColours::Bar Exp = {0xFF202020, 0xFFFBFBFB, 0xFF2848F8, 0xFF0000D3},
 // a marking: its octagon and its sign, on and off; the picked one has the player's lines
 constexpr UiColours::Octagon MarkOff = {{0xFF6D757D, 0xFFFFFFFF, 0xFFE4EAEE, 0xFFBEC7CF}}, MarkOn = {{0xFF000000, 0xFFFFD0DC, 0xFFFF7AA8, 0xFF9C2440}};
 constexpr UiInk SignOff = {0xFF9AA2B0, 0xFFFFFFFF}, SignOn = {0xFFFFFFFF, 0xFF9C2440};
+// CHANGE where the EVs can't be: pale, on the paper
+constexpr UiColours::Octagon Shut = {{0xFF8A929A, 0xFFF7FFFF, 0xFFDFE6EA, 0xFFCDD5DC}};
+constexpr UiInk ShutWords = {0xFF9AA2B0, 0xFFE8EEF4};
 // a move's plate, from outside: its edge, its line (lighter at the top, darker at the foot), the line's shade, the face
 struct PlateTones { QRgb edge, top, line, foot, shade, inner, face; };
 constexpr PlateTones Plain = {0xFF202020, 0xFFC369F3, 0xFFBA59F3, 0xFFB249EB, 0xFF7130AA, 0xFF202020, 0xFF303030},
@@ -111,6 +114,18 @@ void DrawFact(UiPainter& ui, const QRect& table, int y, const SummaryView::Fact&
     if (more) ui.text(large ? QRect(at.x() + wide + 12, at.y(), more, Line) : QRect(at.x() + wide + 12, at.y() + 4, more, 18), f.more, Aside, FineOn(large));
 }
 
+// (what an affix adds to its HP stands under the bar)
+int StatRow(const SummaryView& v, size_t i) { return StatHigh + (i == 0 && !v.stats[i].why.isEmpty() ? StatMore : 0); }
+
+// CHANGE, at the end of the EVs' row
+QRect EvsAt(const SummaryView& v)
+{
+    int y = StatsAt.y() + 32;
+    for (size_t i = 0; i < v.stats.size(); i++) y += StatRow(v, i);
+    const int right = StatsAt.x() + StatsAt.width() - 16;
+    return v.phone ? QRect(right - 176, y + 1, 176, 64) : QRect(right - 148, y + 8, 148, 50);
+}
+
 void DrawStats(UiPainter& ui, const SummaryView& v)
 {
     ui.table(StatsAt, Labels, {16, 0});
@@ -120,7 +135,7 @@ void DrawStats(UiPainter& ui, const SummaryView& v)
     {
         const SummaryView::Stat& s = v.stats[i];
         const bool health = i == 0, raised = !s.why.isEmpty();
-        const int high = StatHigh + (health && raised ? StatMore : 0);
+        const int high = StatRow(v, i);
         RowName(ui, QRect(StatsAt.x(), y, StatsAt.width(), StatHigh), s.name, NatureInk(s.nature), NatureSign(s.nature), v.phone);
         // what an affix adds stands under the value, across the paper
         const int line = health || raised ? y + 4 : y + (StatHigh - Line) / 2 + 2;
@@ -141,6 +156,11 @@ void DrawStats(UiPainter& ui, const SummaryView& v)
         y += StatHigh;
         if (&value == &v.evs) ValueLine(ui, StatsAt, Labels, y - 2);
     }
+    const QRect change = EvsAt(v);
+    if (v.evsChange == SummaryView::Evs::Open) ui.pill(change, "CHANGE", UiState::Plain);
+    if (v.evsChange != SummaryView::Evs::Shut) return;
+    ui.octagon(change, 7, Shut);
+    ui.text(change, "CHANGE", ShutWords, UiType::Note, UiPainter::Centre);
 }
 
 UiColours::Octagon MarkTone(bool on, bool picked, bool rosa)
@@ -215,7 +235,7 @@ void AddInfo(PictureKey& key, const SummaryView& v)
 {
     for (const std::vector<SummaryView::Fact>* list : {&v.facts, &v.exp})
         for (const SummaryView::Fact& f : *list) key << f.label << f.value << f.ink.letter << f.more << f.signs[0].cacheKey() << f.signs[1].cacheKey();
-    key << v.cap << v.until << v.expNow << v.expMost << v.full << v.hp << v.maxHp << v.evs << v.ivs << v.markings << v.mark << v.ribbons << v.phone;
+    key << v.cap << v.until << v.expNow << v.expMost << v.full << v.hp << v.maxHp << v.evs << v.ivs << v.evsChange << v.markings << v.mark << v.ribbons << v.phone;
     for (const SummaryView::Stat& s : v.stats) key << s.name << s.value << s.why << s.nature << s.evs;
 }
 
@@ -467,6 +487,7 @@ void TouchTabs(const Touch& touch)
 
 void TouchBody(const Touch& touch, const SummaryView& v, const AffixPage& laid)
 {
+    if (v.tab == Tab::Info && v.evsChange != SummaryView::Evs::None) touch("summary.evs", EvsAt(v));
     if (v.tab == Tab::Info)
         for (int i = 0; i < 6; i++) touch(QString("summary.mark.%1").arg(i), MarkAt(i, v.phone));
     if (v.tab == Tab::Moves)
@@ -547,6 +568,8 @@ int SummaryLook::MoveTop(int move) { return MoveAt(std::clamp(move, 0, 3), true)
 QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, bool rosa, SummaryView v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep)
 {
     v.phone = true;
+    const bool says = v.tab == Tab::Moves || (v.tab == Tab::Info && !v.said.isEmpty());   // (the white box)
+    if (says) v.foot.clear();
     const bool moves = v.tab == Tab::Moves, affixes = v.tab == Tab::Affixes;
     const AffixPage laid = affixes ? LayAffixes(art, v) : AffixPage();
     // the last line, who made the picture, stands under the longest of the columns
@@ -559,7 +582,7 @@ QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, boo
     else
         for (const auto& [table, count] : {std::pair(FactsAt, v.facts.size()), std::pair(ExpAt, v.exp.size() + 1)})
             for (int i = 0; i < int(count); i++) rows.emplace_back(table.x(), table.y() + 12 + i * FactHigh, table.width(), FactHigh);
-    MonPhone::Page on(p, page, {last + LastHigh, moves ? MonPhone::SaidHigh : 0, rows}, scroll, more, nowMs, keep);
+    MonPhone::Page on(p, page, {last + LastHigh, says ? MonPhone::SaidHigh : 0, rows}, scroll, more, nowMs, keep);
 
     page.back(UiColours::Black);
     PictureKey head("summary.phone.head");
@@ -568,9 +591,9 @@ QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, boo
     on.head(head, [&](UiPainter& ui) { DrawPhoneHead(ui, v); });
     const QRect change(1592, on.bottom() + 8, 256, 76), said = on.said().adjusted(0, 0, v.change ? -292 : 0, 0);
     PictureKey foot("summary.phone.foot");
-    if (moves) foot << v.said << v.change;
+    if (says) foot << v.said << v.change;
     on.foot(foot, [&](UiPainter& ui) {
-        if (!moves) return;
+        if (!says) return;
         BagShapes::Said(ui, v.said, QString(), said);
         if (v.change) ui.pill(change, "CHANGE MOVES", UiState::Plain);
     });

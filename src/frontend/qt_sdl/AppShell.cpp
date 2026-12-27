@@ -284,6 +284,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                 !(facts.gameSettings & NewGameSetup::NoLevelCap), facts.levelCap,
                                 !(facts.gameSettings & NewGameSetup::NoAffixes)))
             stateVersion++;
+        statsTrip.saw(menus.shown() || affixScreens.shown());
         if (const int cry = affixScreens.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the card's flip)
         // the Moves screen (Moves.h): the IRONMOVE mailbox's offers, the page's swaps, the skip hint
         moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
@@ -1401,6 +1402,10 @@ bool AppShell::rawKey(int code, bool repeated)
 
 void AppShell::openPage(int hotkey)
 {
+    {   // (a page only stands there until the next one comes: nothing opens over it)
+        std::lock_guard<ShellMutex> lock(mutex);
+        if (statsTrip.moves() && hotkey != HK_DebugReport) return;
+    }
     if (hotkey == HK_StatTraining) toggleTraining();        // the stat training mini-games (outside battle)
     else if (hotkey == HK_RouteDex) toggleRouteDex();       // the route Pokedex (outside battle)
     else if (hotkey == HK_DuotoneMenu) toggleMenu();        // the X menu; in battle the round button's menu
@@ -2376,6 +2381,7 @@ void AppShell::buttonsScreens(NDS* nds, u32& mask)
 {
     const AppFrame f = frameFacts(nds);
     hold.begin(~mask & DsButton::All, IronStick::HeldDirection(inst ? inst->getInstanceID() : 0));
+    if (statsTrip.moves()) hold.nobodys();   // (a page only stands there until the next one comes)
     u32 kept = 0;
     // (asked also while hidden: a screen may note what's held; the battle forgets its last choices)
     const Walked w = walk([&](AppScreen& s)

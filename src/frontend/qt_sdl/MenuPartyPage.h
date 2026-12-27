@@ -68,7 +68,9 @@ public:
 
     // ---- reading (emulator thread) -------------------------------------------------------------
     bool read(const MenuReader& r) override;
+    void askedFor(MenuHost& h) override;
     void opened() override;
+    bool keepWhileWaiting() const override { return host && host->statsTrip().returning(); }   // (the Stats page, until the summary shows)
 
     // ---- the buttons (emulator thread) ---------------------------------------------------------
     void pad(MenuHost& h, const MenuPad& p) override;
@@ -164,6 +166,8 @@ private:
     Tap tappedInLook(QPointF from, QPointF to);
     void tap(MenuHost& h, const Tap& t);
     void goBack(MenuHost& h);
+    void openStats();                          // the picked Pokemon's
+    void leaveStats(MenuHost& h);
 
     // ---- the new look (MenuPartyLook.h) ---------------------------------------------------------
     void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
@@ -239,6 +243,7 @@ private:
     PageScroll evScroll;                       // ... on a phone in the new look: how far down it is, and the sign for that
     UiScroll evMore;
     QRectF evView;                             // what scrolls, as last painted
+    bool fromSummary = false;                  // asked for by the summary's CHANGE: opened() leaves the Stats page up
     EvPage evPage;                             // the picked Pokemon's Stats page, over the cards while it is up
     MonUse* monUse = nullptr;                  // the pick's item in mode PickMonUse: one of the three above; else none
     // A pick carried out here (a Give, a MonUse): open, sent to the game, done (its line or

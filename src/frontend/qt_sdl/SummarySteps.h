@@ -1,9 +1,10 @@
 /*
     Duotone: what the player asked for last on the game's summary with a finger or the mouse (GPL-3.0, same as
-    melonDS): another Pokemon of the party (the strip, a swipe, the signs up and down), or back. AffixScreens.h's.
+    melonDS): another Pokemon of the party (the strip, a swipe, the signs up and down), back, or on to its Stats page
+    (StatsTrip.h). AffixScreens.h's.
 
     The game takes no key while it loads a Pokemon or fades in, so a key is pressed until the game has done it. One
-    thing is asked for at a time: a newer one takes its place, but nothing takes back's. The game may also have
+    thing is asked for at a time: a newer one takes its place, but only the Stats page takes back's, and nothing its. The game may also have
     taken a key and not show it yet, so what is asked for counts as done once it shows after the last press.
 */
 #ifndef SUMMARYSTEPS_H
@@ -17,12 +18,14 @@ public:
     // Place `place` of the party; the one shown now is `shown`. false: it shows already, or the player goes back
     bool to(int place, int shown)
     {
-        if (want == Back || (want == None && place == shown && pressedAt < 0)) return false;
+        if (goes() || (want == None && place == shown && pressedAt < 0)) return false;
         ask(Place);
         wanted = place;
         return true;
     }
-    void back() { ask(Back); }
+    void back() { if (want != Leave) ask(Back); }
+    void leave() { ask(Leave); }          // as back, for as long as it takes: the trip gives up, not this
+    bool leaves() const { return want == Leave; }
     // The game's own key, once: a step in a box, or past the party's ends
     void once(unsigned button)
     {
@@ -44,11 +47,12 @@ public:
     }
 
 private:
-    enum Want { None, Place, Once, Back };
+    enum Want { None, Place, Once, Back, Leave };
     // A press: so many frames, the last ones let go (the game reads a press on its edge). Settle: a key the game
     // hasn't shown by then was dropped
     static constexpr int Frames = 6, Gap = 2, Presses = 12, Settle = 60;
 
+    bool goes() const { return want == Back || want == Leave; }
     void ask(Want w) { want = w; presses = waited = 0; }
 
     void next(int shown, bool inParty)
@@ -61,9 +65,9 @@ private:
             pressedAt = -1;
         }
         if (want == None) return;
-        if (++presses > Presses) { drop(); return; }
+        if (++presses > Presses && want != Leave) { drop(); return; }
         frames = Frames;
-        key = want == Back ? B : want == Once ? unsigned(wanted) : shown < wanted ? Down : Up;
+        key = goes() ? B : want == Once ? unsigned(wanted) : shown < wanted ? Down : Up;
         if (want == Place) { pressedAt = shown; waited = 0; }
         if (want == Once) drop();
     }
