@@ -164,7 +164,7 @@ void TouchRow(UiPage& page, const RomArt& art, const OptionRow& row, const QRect
         for (int i = 0; i < int(values.size()); i++) touch("set", values[i], QString(".%1").arg(i));
         return;
     }
-    if (row.kind == OptionRow::Kind::Action) return touch("do", QRect(1000, r.y(), r.x() + r.width() - 1000, r.height()));
+    if (row.kind == OptionRow::Kind::Action) return touch("do", QRect(1000, r.y(), r.x() + r.width() - Dot - 1000, r.height()));   // (inside its row, clear of its end)
     touch("less", at.less);
     touch("more", at.more);
     if (row.kind == OptionRow::Kind::Step) touch("next", at.between);
