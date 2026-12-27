@@ -9,7 +9,8 @@
       - everything the page says is on it, and in a piece's key: whatever changes alone changes the picture;
       - the Pokemon's next frame draws the Pokemon alone; a marking the markings' side alone;
       - affixes up to eight, with long words, stay on their table;
-      - what one paint keeps stays within what a screen may.
+      - what one paint keeps stays within what a screen may;
+      - what a finger asks for last is what a game that drops keys does (SummarySteps.h).
 
         cmake --build <build> --target duotone-summarylook-tests && [DUO_ROM=<ROM>] <build>/duotone-summarylook-tests
         (Duotone: make emulator-look-test)
@@ -28,6 +29,7 @@
 #include "BagShapesTests.h"
 #include "MenuPictures.h"
 #include "SummaryLook.h"
+#include "SummarySteps.h"
 
 namespace
 {
@@ -400,6 +402,61 @@ void still()
         check(last.bottom() <= 1004 && last.height() >= 84, std::to_string(count) + " affixes have room on their table");
     }
 }
+
+// The game as SummarySteps.h knows it: it reads a press on its edge, and none while it is busy (it fades in, or loads
+// a Pokemon). `late`: the place it shows changes only when that is over.
+struct Game
+{
+    int place, busy;
+    bool late;
+    SummarySteps steps{};
+    int shown = place, back = 0;
+    unsigned before = 0;
+
+    void frames(int n)
+    {
+        for (; n > 0 && !back; n--)
+        {
+            const unsigned held = steps.held(shown, true), edge = held & ~before;
+            before = held;
+            if (busy > 0) busy--;
+            else if (edge & SummarySteps::B) back = 1;
+            else if (edge) { place = qBound(0, place + (edge & SummarySteps::Down ? 1 : -1), 5); busy = 25; }
+            if (!late || !busy) shown = place;
+        }
+    }
+    void step(int by) { steps.to(steps.from(shown) + by, shown); }
+};
+
+void askedLast()
+{
+    constexpr int Long = 400;
+    for (bool late : {false, true})
+        for (int busy : {0, 40})        // (it still fades in)
+            for (int between : {0, 1, 3, 7, 12, 30})
+            {
+                const std::string when = std::string(late ? ", shown late" : "") + (busy ? ", fading in" : "") + ", " + std::to_string(between) + " frames between";
+                Game twice{0, busy, late}, turned{0, busy, late}, left{0, busy, late}, kept{0, busy, late};
+                twice.step(1); twice.frames(between); twice.step(1); twice.frames(Long);
+                check(twice.shown == 2 && !twice.steps.pressing(), "down, down: two on" + when);
+                turned.step(1); turned.frames(between); turned.step(-1); turned.frames(Long);
+                check(turned.shown == 0 && turned.steps.target() < 0, "down, up: where it was" + when);
+                left.step(1); left.frames(between); left.steps.back(); left.frames(60);
+                check(left.back, "down, back: it goes back" + when);
+                kept.steps.back(); kept.frames(between); kept.step(1); kept.frames(60);
+                check(kept.back && kept.place == 0, "back, down: back all the same" + when);
+            }
+    Game own{0, 40, false};
+    own.step(3);
+    own.frames(10);
+    own.steps.drop();
+    own.frames(Long);
+    check(own.shown == 0, "the player's own key ends what a finger asked for");
+    Game never{0, 100000, false};
+    never.steps.back();
+    never.frames(Long);
+    check(!never.steps.pressing(), "a game that takes no key isn't pressed for ever");
+}
 }
 
 int main(int argc, char** argv)
@@ -412,6 +469,7 @@ int main(int argc, char** argv)
     kept();
     facts();
     still();
+    askedLast();
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
         for (bool rosa : {false, true})
             for (const auto& [name, v] : all()) check(paint(v, {1920, 1080}, rosa).picture.save(dir + "/" + QString::fromStdString(name) + (rosa ? "-rosa.png" : ".png")), name + " is saved");

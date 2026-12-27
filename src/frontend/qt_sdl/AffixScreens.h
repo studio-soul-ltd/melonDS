@@ -62,6 +62,7 @@
 #include "OutfitDraw.h"
 #include "PageScroll.h"
 #include "PokeSprite.h"
+#include "SummarySteps.h"
 #include "UiPage.h"
 #include "UiScroll.h"
 #include "types.h"
@@ -232,7 +233,7 @@ private:
     bool capOn = true, affixesOn = true;
     int gameCap = 0;   // the game's own cap (update's `gameCap`)
     int tab = -1;          // -1 = the Pokemon's default (Affixes when it has some, else Info)
-    melonDS::u32 lastMask = 0xFFF;
+    melonDS::u32 lastMask = 0xFFF, ownMask = 0xFFF;   // the buttons last frame: with those pressed for a finger, the player's own
     QRectF tabRects[4];
     melonDS::u32 ver = 0;
 
@@ -272,8 +273,7 @@ public:
     std::function<std::vector<MoveRow>(int species, int form, int level)> learnable;
 private:
     QRectF phoneButtons[3];                // Up, Down, B (window coordinates; empty = not painted)
-    melonDS::u32 pendKey = 0;              // a DS key a phone button presses (pad() holds it)
-    int pendFrames = 0;
+    SummarySteps steps;                    // what a finger asked for last: another Pokemon, or back (pad() presses the game's keys for it)
 
     // ---- SummaryExtras.cpp: what the game's summary has and the card lacked (2026-12-02) ------
     // Moves: details of the focused move, reordering (the game's swap: two moves trade places
@@ -286,7 +286,6 @@ private:
     struct Edit { int kind = 0; int a = 0, b = 0; melonDS::u32 pid = 0; };   // kind 1 swap moves a, b; 2 toggle marking a
     std::vector<Edit> edits;               // queued on the GUI thread, written by update() (emulator thread)
     std::vector<melonDS::u32> keyQueue;    // DS keys pressed one after another
-    int stepTarget = -1, stepPresses = 0;  // the strip, the signs up and down: Up / Down pressed until the game shows place stepTarget (gives up after 12)
     int moveFocus = 0, grab = -1, markFocus = 0;
     bool moveMode = false, markMode = false;
     QRectF moveRects[4], markRects[6], stripRects[6], swapButton, detailRect, cardRect;   // (window; empty = not painted)
@@ -313,7 +312,7 @@ private:
     bool rewrite(melonDS::NDS* nds, const Edit& e);
     void queueSwap(int a, int b);
     void queueMark(int k);
-    void stepTo(int place);                // the strip: Up / Down presses until the game shows `place`
+    void stepTo(int place);                // the strip, a swipe, the signs: the party's place `place`
     void padExtras(melonDS::u32 down, melonDS::u32& mask);
     bool pressExtras(int x, int y);
     bool releaseExtras(int x, int y);

@@ -201,9 +201,8 @@ bool AffixScreens::rewrite(NDS* nds, const Edit& e)
 
 void AffixScreens::stepTo(int place)
 {
-    if (summary.mon.boxForm || place < 0 || place >= summary.count || place == summary.pos) return;
-    stepTarget = place;
-    stepPresses = 0;
+    if (summary.mon.boxForm || place < 0 || place >= summary.count) return;
+    if (!steps.to(place, summary.pos)) return;
     moveMode = markMode = false;
     grab = -1;
 }
@@ -220,13 +219,6 @@ int AffixScreens::firstMove(int from, int dir) const
 
 void AffixScreens::padExtras(u32 down, u32& mask)
 {
-    // the strip: one Up / Down at a time until the game shows the place asked for (the game
-    // walks its own list: Eggs, a box's empty places)
-    if (stepTarget >= 0 && !pendFrames)
-    {
-        if (summary.pos == stepTarget || ++stepPresses > 12 || summary.mon.boxForm) stepTarget = -1;
-        else { pendKey = summary.pos < stepTarget ? KeyDown : KeyUp; pendFrames = 6; }
-    }
     if (!extrasOn()) { moveMode = markMode = false; grab = -1; return; }
     const int cur = tabNow();
     if (cur == 2)   // Moves: A = choose (the game's moves page); then the D-pad walks, A picks / swaps
@@ -386,8 +378,8 @@ bool AffixScreens::releaseExtras(int x, int y)
         if (x >= 0 && std::abs(dx) >= need && std::abs(dx) > 1.5 * std::abs(dy))
         {
             // finger left = the next one (as the phone's choice screens)
-            const int n = summary.count;
-            stepTo(dx < 0 ? (summary.pos + 1) % n : (summary.pos + n - 1) % n);
+            const int n = summary.count, from = steps.from(summary.pos);
+            stepTo((from + (dx < 0 ? 1 : n - 1)) % n);
             ver++;
             return true;
         }
@@ -437,7 +429,7 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     QJsonArray strip;
     for (int sp : summary.strip) strip.append(sp);
     e["strip"] = strip;
-    e["step_target"] = stepTarget;
+    e["step_target"] = steps.target();
     e["writes"] = writes;
     e["write_fails"] = writeFails;
     e["note"] = noteNow();
