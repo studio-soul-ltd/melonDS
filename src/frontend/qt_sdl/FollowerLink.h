@@ -33,6 +33,8 @@ public:
         melonDS::u8 count;
         melonDS::u8 outcome;    // FindOutcome (IRONFIND.json): OutcomeHeld = run loot now, as RunLink::Loot
         QString note() const;   // what to say of one that isn't run loot
+        // Whether the note stands under the Pokemon's name. Not a full Bag's: it would read as the Pokemon's own words.
+        bool named() const { return outcome != IronMailbox::Find::OutcomeFull; }
     };
     // `today`: days since 1970-01-01, 0 = not known.
     std::optional<Find> step(melonDS::NDS* nds, melonDS::u32 today);

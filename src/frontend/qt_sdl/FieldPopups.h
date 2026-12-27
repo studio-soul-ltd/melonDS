@@ -89,7 +89,7 @@ public:
                                   const std::vector<QRectF>& msgs);
     // Emulator thread (any time): the Pocket Dimension's note (PocketWarnings::BoxNoteTitle /
     // BoxNoteLine); a second one before the first has gone takes its place. With the setting off,
-    // nothing (the game's own "sent to the PC" line stays)
+    // nothing (the game's own "sent to the PC" line stays). An empty title: the line alone, in a lower box
     void boxNote(const QString& title, const QString& line);
     // ... a note of the app's own, longer up, shown whatever the setting. It waits for the Pocket's to go,
     // and comes back after one that takes its place

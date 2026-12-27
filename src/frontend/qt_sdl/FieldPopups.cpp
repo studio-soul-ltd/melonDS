@@ -792,7 +792,8 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         const qreal w = std::min((phone ? 560 : 480) * u, area.width() - 24 * u), pad = 20 * u;
         Font(p, 15 * u);
         const qreal lineH = p.fontMetrics().boundingRect(QRectF(0, 0, w - 2 * pad, 1e5).toRect(), Qt::TextWordWrap, nt.line).height();
-        const qreal h = pad + 20 * u + 8 * u + lineH + pad;
+        const qreal titleH = nt.title.isEmpty() ? 0 : 28 * u;
+        const qreal h = pad + titleH + lineH + pad;
         const qreal y = msgTop ? bandTop + 16 * u : area.top() + 24 * u;
         const QRectF r(area.center().x() - w / 2, y, w, h);
         drawn |= r.adjusted(-30 * u, -20 * u, 30 * u, 40 * u);
@@ -804,7 +805,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         p.drawText(QRectF(r.left() + pad, r.top() + pad, w - 2 * pad, 20 * u), Qt::AlignLeft | Qt::AlignVCenter, nt.title);
         Font(p, 15 * u);
         p.setPen(t.text);
-        p.drawText(QRectF(r.left() + pad, r.top() + pad + 28 * u, w - 2 * pad, lineH + 2), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, nt.line);
+        p.drawText(QRectF(r.left() + pad, r.top() + pad + titleH, w - 2 * pad, lineH + 2), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, nt.line);
         p.restore();
     }
     p.restore();
