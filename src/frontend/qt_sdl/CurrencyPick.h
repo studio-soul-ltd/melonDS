@@ -46,7 +46,8 @@ private:
     {
         int rarity = 0;            // 0 plain ... 4 Legendary
         std::vector<AffixLines::Line> affixes;   // prefixes first
-        QString taught;                          // the move Mew taught it, if it knows it now
+        QString taught;                          // the move Mew taught it
+        bool knows = false;                      // ... and it's one of its four (else it waits on the Moves page)
         QStringList names() const;               // ... without their grades
         QJsonObject json() const;
     };
