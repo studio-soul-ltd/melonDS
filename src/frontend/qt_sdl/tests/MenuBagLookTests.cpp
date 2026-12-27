@@ -42,7 +42,7 @@ const FilterNames Names = {"bag.filter.", "bag.ask."};
 
 struct Thing { const char* name; int count, icon; };
 
-FilterView nothingOn(Pocket pocket) { return pressed(MenuFilters::Of(pocket), {}).view(Names, false); }
+FilterView nothingOn(Pocket pocket) { return pressed(MenuFilters::Of(pocket), {}).view(Names); }
 
 BagView page(Pocket pocket, const std::vector<Thing>& things, int picked)
 {
@@ -177,10 +177,10 @@ BagAsk sorting()
 template <typename Ask> BagView with(BagView v, const Ask& ask) { v.ask = ask; return v; }
 
 // The page with its filters as these buttons leave them
-BagView filtered(BagView v, const std::vector<const char*>& buttons, bool phone = false)
+BagView filtered(BagView v, const std::vector<const char*>& buttons)
 {
     const MenuFilters f = pressed(MenuFilters::Of(v.pocket), buttons);
-    v.filters = f.view(Names, phone);
+    v.filters = f.view(Names);
     v.ask = f.ask(Names);
     if (f.inRow()) { v.picked = -1; v.said = "Choose what to show."; }
     if (const ItemFilter* t = f.told())
@@ -288,22 +288,22 @@ QStringList names(const BagView& v)
 
 void onPhones()
 {
-    const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"key items", keyItems()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
-                                                  {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())}};
-    listsOnPhones(pages, 3, [](QPainter& p, UiPage& page, const BagView& v) { BagLook::Paint(p, page, art(), false, v, tips()); },
-                  [](const UiPage& page, const BagView& v) { return BagLook::PlacesOf(page, v); }, names, "bag");
+    const auto draw = [](QPainter& p, UiPage& page, const BagView& v) { BagLook::Paint(p, page, art(), false, v, tips()); };
+    const auto places = [](const UiPage& page, const BagView& v) { return BagLook::PlacesOf(page, v); };
+    listsOnPhones<BagView>({{"key items", keyItems()}, {"materials", materials()}, {"no materials", materials(false)}}, 4, draw, places, names, "bag");
+    // with the filters over the list
+    listsOnPhones<BagView>({{"items", items()}, {"tms", tms()}, {"actions", with(items(), actions())}, {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())},
+                            {"on a filter", filtered(items(), {"x", "right"})}, {"a filter is on", filtered(items(), {"x", "right", "a", "x"})}, {"types", filtered(tms(), ToTypes)}}, 3, draw, places, names, "bag");
 }
 
 void taps()
 {
     const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
                                                   {"how many", with(items(), howMany())}, {"sure", with(items(), sure())}, {"sort", with(tms(), sorting())}, {"medicine", page(Pocket::Medicine, {{"Potion", 4, 17}}, 0)},
-                                                  {"free", page(Pocket::Free, {{"Potion", 4, 17}}, 0)}, {"types", BagView()}};
+                                                  {"free", page(Pocket::Free, {{"Potion", 4, 17}}, 0)}, {"types", filtered(tms(), ToTypes)}};
     for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
-        for (auto [what, v] : pages)
+        for (const auto& [what, v] : pages)
         {
-            const bool phone = size.height() == 400, types = what == "types";
-            if (types) v = filtered(tms(), ToTypes, phone);
             const UiTargets at = paint(v, size).targets;
             const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", " + what + ": ";
             for (const QString& name : names(v))
@@ -311,7 +311,7 @@ void taps()
                 const QRectF r = at.rect(name);
                 check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
             }
-            if (phone || !types) check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+            if (what != "types") check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());   // (a mouse has the types as close as they are drawn)
             check(bool(v.ask) == at.rect("bag.window").isEmpty() && bool(v.ask) == at.rect("bag.pocket.items").isEmpty(), where + "the page's own only while nothing is asked");
             check(at.at(QPointF(2, 2)).isEmpty(), where + "beside the page is nothing of it");
         }
@@ -418,7 +418,7 @@ void filters()
     f.clear();
     check(!f.any(), "all off");
 
-    for (const FilterToggle& t : pressed(moves, ToTypes).view(Names, false).types)
+    for (const FilterToggle& t : pressed(moves, ToTypes).view(Names).types)
         if (t.types == std::vector<int>{17}) check(t.words == "FAIRY", "Fairy has its name, though the game has none for it");
     const BagView asks = filtered(tms(), ToTypes);
     BagView other = asks;
@@ -439,13 +439,13 @@ void filters()
     f.pad(button("a"));
     check(f.asksTypes() && f.shows("physical", 10), "ALL TYPES: none is chosen any more");
     f.pad(button("up"));
-    check(f.view(Names, false).typeAt == 15, "up from it: the type over it");
+    check(f.view(Names).typeAt == 15, "up from it: the type over it");
     f.pad(button("a"));
     check(f.pad(button("b")) && !f.asksTypes() && f.inRow() && !f.shows("physical", 10), "B: done, and what was chosen counts");
-    check(f.view(Names, false).row[3].types == std::vector<int>{16}, "the toggle shows its sign");
+    check(f.view(Names).row[3].types == std::vector<int>{16}, "the toggle shows its sign");
     f.pad(button("a"));
     for (int i = 0; i < 4; i++) { f.pad(button("a")); f.pad(button("right")); if (i == 2) for (const char* b : {"down", "a"}) f.pad(button(b)); }
-    const FilterToggle many = f.view(Names, false).row[3];
+    const FilterToggle many = f.view(Names).row[3];
     check(many.types.empty() && many.words.endsWith(" TYPES"), "more than three are counted");
 
     // taps
@@ -455,7 +455,7 @@ void filters()
     f.tap(Names, "bag.filter.mega", false);
     check(!f.any(), "a tap turns it off again");
     f = pressed(moves, {});
-    check(f.tap(Names, "bag.filter.type", false) && f.asksTypes() && f.view(Names, true).typeAt == -1, "a tap on TYPE asks for the types, without a cursor");
+    check(f.tap(Names, "bag.filter.type", false) && f.asksTypes() && f.view(Names).typeAt == -1, "a tap on TYPE asks for the types, without a cursor");
     check(f.tap(Names, "bag.ask.type.5", false) && !f.shows("status", 0) && f.shows("status", 5), "a tap on a type");
     check(f.tap(Names, "bag.filter.special", false) && f.asksTypes() && !f.shows("status", 5) && f.shows("special", 5), "the categories over them can be tapped meanwhile");
     check(f.tap(Names, "bag.ask.all", false) && f.shows("special", 0), "a tap on ALL TYPES");
@@ -520,7 +520,7 @@ int main(int argc, char** argv)
         const std::vector<const char*> two = {"x", "a", "right", "right", "right", "a", "down", "down", "down", "a", "right", "right", "right", "a"};   // ROCK, DARK
         std::vector<const char*> done = two;
         done.insert(done.end(), {"b", "x"});
-        const std::map<const char*, BagView> all = {{"bag-filter", few}, {"bag-choose-2", choose}, {"bag-choose-4", filtered(tms(), ToTypes)}, {"bag-choose-5", filtered(tms(), two)}, {"bag-choose-6", filtered(tms(), done)}, {"bag-choose-phone", filtered(tms(), two, true)},
+        const std::map<const char*, BagView> all = {{"bag-filter", few}, {"bag-choose-2", choose}, {"bag-choose-4", filtered(tms(), ToTypes)}, {"bag-choose-5", filtered(tms(), two)}, {"bag-choose-6", filtered(tms(), done)},
                                                     {"bag-list", items()}, {"bag-key", with(keyItems(), actions())}, {"bag-key-list", keyItems()}, {"bag-tms", tms()}, {"bag-materials", materials()}, {"bag-materials-empty", materials(false)},
                                                     {"bag-actions", with(items(), actions())}, {"bag-trash", with(items(), howMany())}, {"bag-confirm", with(items(), sure())}, {"bag-sort", with(items(), sorting())}, {"bag-move", moving}};
         for (const auto& [name, v] : all)

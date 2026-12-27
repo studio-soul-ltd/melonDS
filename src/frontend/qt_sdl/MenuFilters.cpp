@@ -133,10 +133,9 @@ bool MenuFilters::tap(const FilterNames& names, const QString& name, bool beside
 
 QImage MenuFilters::IconOf(const ItemFilter& f) { return f.category.isEmpty() ? GameData::ItemIcon(f.item) : GameData::CategoryIcon(f.category); }
 
-FilterView MenuFilters::view(const FilterNames& names, bool phone) const
+FilterView MenuFilters::view(const FilterNames& names) const
 {
     FilterView v;
-    v.phone = phone;
     v.at = at;
     for (const ItemFilter& f : offered)
     {

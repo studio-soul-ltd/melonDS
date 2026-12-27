@@ -17,7 +17,7 @@ namespace
 {
 constexpr int High = 60, Lower = 84, RowGap = 20, Ring = 4;    // Lower: the list begins so much lower under them. Ring: the cursor's line, all round
 constexpr int WideOfFour = 272, WideOfFive = 224;              // of four and fewer, of more
-constexpr int TypeColumns = 4, TypeStep = 80, TypeStepPhone = UiTargets::Least;
+constexpr int TypeColumns = 4, TypeStep = 80;
 
 void Draw(UiPainter& ui, const QRect& r, const FilterToggle& t, bool picked)
 {
@@ -57,10 +57,11 @@ std::vector<QRect> TogglesAt(const std::vector<FilterToggle>& row, int top)
     return at;
 }
 
-// The types stand where the list does
-QRect TypeAt(int i, const Places& at, bool phone)
+// The types stand where the list does, on a phone at least a finger apart
+QRect TypeAt(int i, const Places& at, const UiPage& page)
 {
-    return QRect(Box.x() + i % TypeColumns * (WideOfFour + RowGap), at.list.y() + i / TypeColumns * (phone ? TypeStepPhone : TypeStep), WideOfFour, High);
+    const int step = page.onPhone() ? std::max(TypeStep, page.finger()) : TypeStep;
+    return QRect(Box.x() + i % TypeColumns * (WideOfFour + RowGap), at.list.y() + i / TypeColumns * step, WideOfFour, High);
 }
 
 void PaintOne(UiPage& page, const QRect& r, const FilterToggle& t, bool picked)
@@ -102,5 +103,5 @@ void FilterLook::PaintTypes(UiPage& page, const FilterView& v, const Places& at)
 {
     const std::vector<QRect> row = TogglesAt(v.row, at.top);
     for (size_t i = 0; i < row.size(); i++) PaintOne(page, row[i], v.row[i], false);   // (the cursor's line stays dimmed round the one it came from)
-    for (size_t i = 0; i < v.types.size(); i++) PaintOne(page, TypeAt(int(i), at, v.phone), v.types[i], int(i) == v.typeAt);
+    for (size_t i = 0; i < v.types.size(); i++) PaintOne(page, TypeAt(int(i), at, page), v.types[i], int(i) == v.typeAt);
 }

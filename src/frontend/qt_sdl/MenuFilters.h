@@ -57,7 +57,7 @@ public:
     bool pad(const MenuPad& p);
     bool tap(const FilterNames& names, const QString& name, bool beside);   // beside: nothing of the page's
 
-    FilterView view(const FilterNames& names, bool phone) const;
+    FilterView view(const FilterNames& names) const;
     BagAsk ask(const FilterNames& names) const;      // the types' question; none: not asked
     std::vector<UiPrompt> prompts() const;           // ... of the toggles and the types; B on a toggle is the screen's to name
     const ItemFilter* told() const;                  // the toggle the cursor is on, when it has words

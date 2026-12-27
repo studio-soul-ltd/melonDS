@@ -34,13 +34,13 @@ struct FilterView
 {
     std::vector<FilterToggle> row, types;   // types: while they are asked for
     int at = -1, typeAt = -1;               // the cursor's place in each; -1: not there
-    bool phone = false;                     // the types stand a finger apart
     void add(PictureKey& key) const;        // the row, for a piece that has all of it
 };
 
 namespace FilterLook
 {
-// The page's places with a list of `all` rows, the filters over it or not
+// The page's places with a list of `all` rows, the filters over it or not. Under them it shows a row less: four, on a
+// phone's lowest pages three
 BagShapes::Places PlacesOf(const UiPage& page, int all, bool filters);
 
 void DrawRow(UiPainter& ui, const FilterView& v, const BagShapes::Places& at);     // into a piece that has more in it

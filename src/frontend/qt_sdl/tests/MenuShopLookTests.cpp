@@ -70,7 +70,7 @@ ShopView mart(int picked = 0, int money = 10444, bool five = false)
     v.place = "Aspertia City";
     std::vector<ItemFilter> kinds = {{"balls", "POKÉ BALLS", 4}, {"medicine", "MEDICINE", 17}, {"training", "TRAINING", 45}, {"other", "OTHER", 78}};
     if (five) kinds.insert(kinds.begin() + 2, {"battle", "BATTLE", 57});
-    v.filters = pressed(kinds, {}).view(Names, false);
+    v.filters = pressed(kinds, {}).view(Names);
     list(v, {{"Poké Ball", 200, 10, 4}, {"Great Ball", 600, 0, 3}, {"Potion", 300, 4, 17}, {"Super Potion", 700, 0, 26}, {"Hyper Potion", 1200, 0, 25}, {"Revive", 1500, 3, 28}, {"Antidote", 100, 0, 18},
              {"Parlyz Heal", 200, 0, 22}, {"Awakening", 250, 0, 21}, {"Burn Heal", 250, 0, 19}, {"Ice Heal", 250, 0, 20}, {"Escape Rope", 550, 2, 78}, {"Repel", 350, 5, 79}, {"Super Repel", 500, 0, 76}}, picked, money);
     v.words = "A device for catching wild Pokémon. It is thrown like a ball at the target. It is designed as a capsule system.";
@@ -85,7 +85,7 @@ ShopView dealer(bool evolution = false)
     v.title = "Daily dealer";
     v.right = "New stock at midnight";
     v.place = "Saturday's stock";
-    v.filters = pressed({{"battle", "BATTLE ITEMS", 287}, {"evolution", "EVOLUTION", 82}}, evolution ? std::vector<const char*>{"x", "right", "a", "x"} : std::vector<const char*>{"x", "a", "x"}).view(Names, false);
+    v.filters = pressed({{"battle", "BATTLE ITEMS", 287}, {"evolution", "EVOLUTION", 82}}, evolution ? std::vector<const char*>{"x", "right", "a", "x"} : std::vector<const char*>{"x", "a", "x"}).view(Names);
     if (evolution) list(v, {{"Fire Stone", 2100, 1, 82}, {"Thunderstone", 2100, 0, 83}}, 0);
     else list(v, {{"Big Root", 200, 0, 296}, {"Eviolite", 200, 0, 538}, {"Eject Button", 200, 0, 547}, {"Choice Scarf", 200, 0, 287}, {"Flame Orb", 100, 0, 273}, {"Black Sludge", 200, 0, 281}, {"Smooth Rock", 200, 0, 283}, {"BrightPowder", 10, 0, 213}}, 0);
     for (size_t i = 0; i < v.rows.size(); i++)
@@ -106,7 +106,7 @@ ShopView sell(int picked = 0)
     v.title = "Sell";
     v.right = "Nate";
     v.pocketName = "ITEMS";
-    v.filters = pressed(MenuFilters::Of(BagPocket::Items), {}).view(Names, false);
+    v.filters = pressed(MenuFilters::Of(BagPocket::Items), {}).view(Names);
     v.pockets = {{"shop.pocket.items", BagPocket::Items}, {"shop.pocket.medicine", BagPocket::Medicine}, {"shop.pocket.tms", BagPocket::Tms}, {"shop.pocket.berries", BagPocket::Berries}};
     list(v, {{"Poké Ball", 100, 10, 4}, {"Repel", 175, 5, 79}, {"Great Ball", 300, 7, 3}, {"Escape Rope", 275, 2, 78}, {"Leftovers", 100, 1, 234}, {"Super Repel", 250, 3, 76}, {"Fire Stone", 1050, 1, 82}, {"Thunderstone", 1050, 1, 83},
              {"X Attack", 250, 4, 57}, {"Lucarionite", 0, 1, 682}, {"Nugget", 5000, 2, 92}, {"Pearl", 700, 5, 88}}, picked);
@@ -161,19 +161,19 @@ ShopView medicine()
     list(v, {{"Potion", 300, 4, 17}, {"Super Potion", 700, 0, 26}, {"Hyper Potion", 1200, 0, 25}, {"Revive", 1500, 3, 28}, {"Antidote", 100, 0, 18}, {"Parlyz Heal", 200, 0, 22}, {"Awakening", 250, 0, 21}, {"Burn Heal", 250, 0, 19}, {"Ice Heal", 250, 0, 20}}, 2);
     v.words = "A spray-type medicine for wounds. It restores the HP of one Pokémon by 200 points.";
     v.said = "What would you like?";
-    v.filters = pressed({{"balls", "POKÉ BALLS", 4}, {"medicine", "MEDICINE", 17}, {"training", "TRAINING", 45}, {"other", "OTHER", 78}}, {"x", "right", "a"}).view(Names, false);
+    v.filters = pressed({{"balls", "POKÉ BALLS", 4}, {"medicine", "MEDICINE", 17}, {"training", "TRAINING", 45}, {"other", "OTHER", 78}}, {"x", "right", "a"}).view(Names);
     v.picked = -1;
     return v;
 }
 
 // Selling TMs, and which types are to be shown
-ShopView types(bool phone = false)
+ShopView types()
 {
     ShopView v = sell();
     const MenuFilters f = pressed(MenuFilters::Of(BagPocket::Tms), {"x", "right", "right", "right", "a", "down", "a"});
     v.pocket = BagPocket::Tms;
     v.pocketName = "TMs & HMs";
-    v.filters = f.view(Names, phone);
+    v.filters = f.view(Names);
     v.ask = f.ask(Names);
     return v;
 }
@@ -233,8 +233,8 @@ void onPhones()
 {
     const auto draw = [](QPainter& p, UiPage& page, const ShopView& v) { ShopLook::Paint(p, page, art(), false, v, tips(v)); };
     const auto places = [](const UiPage& page, const ShopView& v) { return ShopLook::PlacesOf(page, v.all); };
-    listsOnPhones<ShopView>({{"mart", mart()}, {"five kinds", mart(13, 10444, true)}, {"dealer", dealer()}, {"how many", howMany(mart(5), 700, 11, true)}}, 3, draw, places, names, "shop");
-    listsOnPhones<ShopView>({{"sell", sell()}, {"how many to sell", howMany(sell(9), 100, 3)}}, 3, draw, places, names, "shop");
+    listsOnPhones<ShopView>({{"mart", mart()}, {"five kinds", mart(13, 10444, true)}, {"dealer", dealer()}, {"how many", howMany(mart(5), 700, 11, true)}, {"is that OK", sure(howMany(mart(5), 700, 11, true))}, {"thanks", told(mart(), Thanks)},
+                             {"sell", sell()}, {"how many to sell", howMany(sell(9), 100, 3)}, {"types", types()}}, 3, draw, places, names, "shop");
     for (const Phone& phone : phones())
     {
         const auto clerks = [](QPainter& p, UiPage& page) {
@@ -265,7 +265,7 @@ void taps()
         check(at.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
     };
     const std::map<std::string, ShopView> pages = {{"mart", mart()}, {"five kinds", mart(0, 10444, true)}, {"dealer", dealer()}, {"sell", sell()}, {"how many", howMany(mart(), 200, 11, true)}, {"how many to sell", howMany(sell(), 100, 3)},
-                                                   {"is that OK", sure(howMany(mart(), 200, 11, true))}, {"is that OK, selling", sure(howMany(sell(), 100, 3))}, {"types", types()}, {"types, on a phone", types(true)},
+                                                   {"is that OK", sure(howMany(mart(), 200, 11, true))}, {"is that OK, selling", sure(howMany(sell(), 100, 3))}, {"types", types()},
                                                    {"thanks", told(mart(), Thanks)}, {"sold", told(sell(), Sold)}};
     for (const QSize size : sizes)
     {
@@ -274,9 +274,7 @@ void taps()
         for (const auto& [what, v] : pages)
         {
             const UiTargets at = paint(v, size).targets;
-            const bool asksTypes = !v.filters.types.empty(), phone = size.height() == 400;
-            if (asksTypes && v.filters.phone != phone) continue;
-            there(at, names(v), size, in + what + ": ", !asksTypes || phone);   // (a mouse has the types as close as they are drawn)
+            there(at, names(v), size, in + what + ": ", v.filters.types.empty());   // (a mouse has the types as close as they are drawn)
             check(bool(v.ask) == at.rect("shop.window").isEmpty() && bool(v.ask) == at.rect(v.rows[0].target).isEmpty(), in + what + ": the page's own only while nothing is asked");
         }
     }

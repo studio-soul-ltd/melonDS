@@ -145,7 +145,7 @@ void MenuBag::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 
     constexpr int Columns = BagShapes::Columns;
     const MenuFilters& f = filtersNow();
-    v.filters = f.view(Names, c.phone);
+    v.filters = f.view(Names);
     MenuScroll& sc = scroll[pocket];
     v.all = (int(view.size()) + Columns - 1) / Columns;
     const BagShapes::Places at = BagLook::PlacesOf(page, v);

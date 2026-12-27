@@ -930,7 +930,7 @@ void MenuShop::paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep
     v.money = Yen(data.money);
     v.place = dealer ? english.toString(dealerDate(), "dddd") + "'s stock" : GameData::Text(DUO_TEXT_ZONE_PLACE, data.zone);
     const MenuFilters& f = filtersNow();
-    v.filters = f.view(Names, c.phone);
+    v.filters = f.view(Names);
     if (selling)
     {
         const std::vector<Tab> tl = tabList();
