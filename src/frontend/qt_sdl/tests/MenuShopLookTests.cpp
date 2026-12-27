@@ -286,6 +286,12 @@ void moves()
     const QRect way = changed(at.picture, rest.picture), list = QRect(702, 238, 1127, 357) | QRect(1832, 238, 20, 356);   // (the approved picture's)
     check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("shop.item.3").y() < rest.targets.rect("shop.item.3").y() && !at.targets.rect("shop.item.900").isEmpty(), "and its rows are felt where they are");
+    // asked how many while the list is still on its way: the rows behind the question and their bar stand whole
+    ShopView asked = howMany(mart(1), 600, 2), going = asked;
+    going.pushed = 0.3;
+    const QImage stands = paint(asked).picture;
+    MenuPictures::ClearThisThread();   // (drawn anew: the key is the same)
+    check(changed(stands, paint(going).picture).isNull(), "behind a question the list stands still");
 }
 
 void words()

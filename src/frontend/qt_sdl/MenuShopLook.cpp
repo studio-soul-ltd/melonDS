@@ -111,8 +111,8 @@ void AddBox(PictureKey& key, const ShopView& v)
 
 void DrawScroll(UiPainter& ui, const ShopView& v, const Places& at)
 {
-    constexpr int Fine = 100;   // (a list on its way stands between two rows)
-    ui.scrollBar(at.bar, qRound((v.top + v.pushed) * Fine), at.rows * Fine, std::max(v.all, at.rows) * Fine);
+    constexpr int Fine = 100;   // (a list on its way stands between two rows; behind a question the rows stand whole)
+    ui.scrollBar(at.bar, qRound((v.ask ? v.top : v.top + v.pushed) * Fine), at.rows * Fine, std::max(v.all, at.rows) * Fine);
 }
 }
 

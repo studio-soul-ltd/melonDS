@@ -281,6 +281,14 @@ void moves()
     const QRect way = changed(at.picture, rest.picture), list = QRect(702, 154, 1127, 448) | QRect(1832, 154, 20, 448);   // (the approved picture's)
     check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("bag.item.3").y() < rest.targets.rect("bag.item.3").y() && !at.targets.rect("bag.item.900").isEmpty(), "and its rows are felt where they are");
+
+    // asked something while the list is still on its way: the rows behind the question and their bar stand whole, or what is
+    // kept of them would be another picture than a new one
+    BagView asked = with(items(), actions()), going = asked;
+    going.pushed = 0.3;
+    const QImage stands = paint(asked).picture;
+    MenuPictures::ClearThisThread();   // (drawn anew: the key is the same)
+    check(changed(stands, paint(going).picture).isNull(), "behind a question the list stands still");
 }
 
 void words()
