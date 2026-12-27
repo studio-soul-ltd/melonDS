@@ -92,7 +92,7 @@ std::vector<Spot> Spots(const View& v);       // everything that can be tapped, 
 void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips);
 
 struct Wait { Player you, other; QString line; int moved = 0; };
-void PaintWait(UiPage& page, const Wait& w);
+void PaintWait(UiPage& page, const RomArt& art, const Wait& w);
 }
 
 #endif

@@ -31,6 +31,7 @@ namespace DebugCardLook
 QSize Size(int rows, int dot);
 QRect RowAt(QPoint corner, int row, int dot);
 QRect CloseAt(QPoint corner, int dot);
+QRect CloseTouchAt(QPoint corner, int dot);   // where it is felt: the title bar's end, room enough for a finger over the first row
 void Draw(UiPainter& ui, QPoint corner, const DebugCard& card, int dot, bool rosa);
 }
 PictureKey& operator<<(PictureKey& key, const DebugCard& card);   // all that its drawing depends on

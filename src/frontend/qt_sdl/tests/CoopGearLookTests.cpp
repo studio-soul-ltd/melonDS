@@ -277,7 +277,7 @@ void longNames()
 
 void waits()
 {
-    const auto wait = [](const Wait& w) -> Paints { return [w](UiPage& page) { PaintWait(page, w); }; };
+    const auto wait = [](const Wait& w) -> Paints { return [w](UiPage& page) { PaintWait(page, art(), w); }; };
     const Wait some{{Who::Nate, "YOU", QString()}, {Who::Rosa, "ROSA", QString()}, "Rosa is learning how picking works…", 3};
     kept("the wait", wait(some));
     save("wait", wait(some));
@@ -300,6 +300,30 @@ void figures()
     check(f.who == Who::None, "another partner isn't");
     f.see("Kit", 231);
     check(f.who == Who::Nate, "... until they walk");
+    if (!art().whole()) return;
+
+    // what of a figure stands clear of the name's plate, at a room's two places
+    const auto stands = [](const QImage& picture, const char* part, QPoint corner) {
+        const QImage strip = art().part(part);
+        int seen = 0;
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 32; x++)
+            {
+                const QRgb c = strip.pixel(32 + x, y);
+                if (qAlpha(c) == 0) continue;
+                if (picture.pixel(corner + QPoint(6 * x + 3, 6 * y + 3)) != c) return false;
+                seen++;
+            }
+        return seen > 50;
+    };
+    const QPoint you(256, 232), other(1472, 232);
+    View v = room();
+    const QImage both = paint(shown(v)).picture;
+    check(stands(both, "figure.nate", you) && stands(both, "figure.rosa", other), "the two stand over their names");
+    v.other.who = Who::None;
+    const QImage alone = paint(shown(v)).picture;
+    check(stands(alone, "figure.nate", you) && !stands(alone, "figure.rosa", other) && !stands(alone, "figure.nate", other),
+          "a partner nobody has seen on foot has no figure");
 }
 }
 

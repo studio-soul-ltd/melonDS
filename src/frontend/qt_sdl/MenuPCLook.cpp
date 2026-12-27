@@ -647,7 +647,8 @@ void addOpen(PictureKey& key, const View& v)
 void touchOpen(UiPage& page, const RomArt& art, const View& v)
 {
     using Over = View::Over;
-    page.touch("pc.dialog", v.over == Over::Search ? Mid : v.over == Over::Marks ? FolderSmall : v.over == Over::Ask ? At(344, 170, 108, 49) : Folder);
+    // (a question has no window of its own: the place round its two buttons, clear of their ends)
+    page.touch("pc.dialog", v.over == Over::Search ? Mid : v.over == Over::Marks ? FolderSmall : v.over == Over::Ask ? At(342, 168, 112, 53) : Folder);
     const std::vector<QRect> places = affixPlaces(art, v);
     if (v.over == Over::Details)
         for (int i = 0; i < int(places.size()); i++) page.touch(QString("pc.affix.%1").arg(i), places[i]);
@@ -661,7 +662,7 @@ void touchOpen(UiPage& page, const RomArt& art, const View& v)
     for (int k = 0; k < int(v.walls.size()); k++) page.touch(v.walls[k].target, wallAt(k).adjusted(0, 0, 0, 14 * Dot));
     if (v.over == Over::Rename) page.touch("pc.win.1008", NameField);
     if (v.over == Over::Marks)
-        for (int k = 0; k < 6; k++) page.touch(QString("pc.win.%1").arg(10 + k), At(markAt(k).x() - 15, markAt(k).y() - 12, 31, 25));
+        for (int k = 0; k < 6; k++) page.touch(QString("pc.win.%1").arg(1010 + k), At(markAt(k).x() - 15, markAt(k).y() - 12, 31, 25));
     if (v.over == Over::Search)
     {
         page.touch("pc.win.1008", Wanted);

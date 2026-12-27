@@ -55,7 +55,7 @@ void CoopWait::paint(QPainter& p, const AppView& v)
     {
         using namespace CoopGearLook;
         UiPage page(p, area, *art, v.game.rosa);
-        PaintWait(page, {{v.game.rosa ? Who::Rosa : Who::Nate, "YOU", QString()}, {partner.who, partner.whose.toUpper(), QString()}, line, StepAt(clock.nowMs())});
+        PaintWait(page, *art, {{v.game.rosa ? Who::Rosa : Who::Nate, "YOU", QString()}, {partner.who, partner.whose.toUpper(), QString()}, line, StepAt(clock.nowMs())});
         return;
     }
     const qreal m = std::min(area.width(), area.height());

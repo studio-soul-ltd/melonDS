@@ -217,15 +217,25 @@ PictureKey& operator<<(PictureKey& k, const Bar& b)
     return k;
 }
 
-// Who is where. The approved picture has their figure from the map over the name: the reader for the map's
-// sprites isn't there yet, and the place is left for it
-void player(UiPage& page, const char* key, QPoint at, int wide, const Player& p, bool room)
+// Someone as the map shows them, facing you: the second of the running pictures, which stand side by side in their part
+void figure(UiPainter& ui, const RomArt& art, QPoint at, int scale, Who who)
+{
+    constexpr int Side = 32;
+    if (who == Who::None) return;
+    const QPoint corner(at.x() * Dot - Side * scale / 2, at.y() * Dot - Side * scale / 2);
+    ui.picture(corner, scale, art.part(who == Who::Rosa ? "figure.rosa" : "figure.nate"), QRect(Side, 0, Side, Side));
+}
+
+// Who is where: their figure from the map over the name, where it is known who they are
+void player(UiPage& page, const RomArt& art, const char* key, QPoint at, int wide, const Player& p, bool room)
 {
     page.piece(Around(at, wide), PictureKey(key) << at.x() << at.y() << wide << room << p, [&](UiPainter& ui) {
         Hex h = coloursOf(p.who, p.there);
         if (wide == CellWide) h.thick = 4;
         cell(ui, at, wide, h);
         const int most = wide * 3 / 2;
+        // (a small cell's figure is a little smaller than in the approved picture: that one's isn't in whole pixels)
+        if (p.there) figure(ui, art, at - QPoint(0, room ? 14 : wide == PlayerWide ? 8 : 6), wide == PlayerWide ? 6 : 4, p.who);
         if (!p.there) middle(ui, at - QPoint(0, 10), 40, "?", Tint::Off, Huge);
         const int y = room && p.there ? 11 : p.there && wide == PlayerWide ? 20 : p.there ? 19 : 16;
         if (!p.name.isEmpty()) plate(ui, at + QPoint(0, y), most, p.name, p.there ? plateOf(p.who) : Plate::Grey, Small, true);
@@ -341,10 +351,10 @@ void ways(UiPage& page, const View& v)
     bar(page, WayBar, v.bar, UiPainter::Centre);
 }
 
-void room(UiPage& page, const View& v)
+void room(UiPage& page, const RomArt& art, const View& v)
 {
-    player(page, "coop.you", RoomYou, PlayerWide, v.you, true);
-    player(page, "coop.other", RoomOther, PlayerWide, v.other, v.other.there);
+    player(page, art, "coop.you", RoomYou, PlayerWide, v.you, true);
+    player(page, art, "coop.other", RoomOther, PlayerWide, v.other, v.other.there);
     bar(page, RoomBar, v.bar, UiPainter::Centre, v.addresses ? v.copies : std::vector<Copy>(), false, false, v.lit.startsWith("coop.copy.") ? v.lit : QString());
     if (v.page == Page::Asked)
     {
@@ -361,11 +371,11 @@ void room(UiPage& page, const View& v)
     }
 }
 
-void link(UiPage& page, const View& v)
+void link(UiPage& page, const RomArt& art, const View& v)
 {
     constexpr QRect Points(748, 408, 216, 32);
-    player(page, "coop.you", LinkYou, PlayerWide, v.you, false);
-    player(page, "coop.other", LinkOther, PlayerWide, v.other, false);
+    player(page, art, "coop.you", LinkYou, PlayerWide, v.you, false);
+    player(page, art, "coop.other", LinkOther, PlayerWide, v.other, false);
     const int lit = v.moved % 8;   // (one more point at each step, then from the start)
     page.piece(Points, PictureKey("coop.link") << lit, [&](UiPainter& ui) {
         for (int k = 0; k < 7; k++)
@@ -418,11 +428,11 @@ void keys(UiPage& page, const View& v)
     if (!code) word(page, "coop.paste", AddressPaste, "PASTE", lit("coop.paste") ? SetOn : Set);
 }
 
-void games(UiPage& page, const View& v)
+void games(UiPage& page, const RomArt& art, const View& v)
 {
     const int n = std::min(int(v.games.size()), MostGames);
     const Radar r = radar(n);
-    player(page, "coop.you", r.you, r.wide, v.you, false);
+    player(page, art, "coop.you", r.you, r.wide, v.you, false);
     if (n == 0)
     {
         turning(page, {108, 122}, v.moved);
@@ -571,10 +581,10 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
     corners(page, v);
     caption(page, art, v);
     if (v.page == Page::Ways) ways(page, v);
-    else if (v.page == Page::Link) link(page, v);
-    else if (v.page == Page::Room || v.page == Page::Asked) room(page, v);
+    else if (v.page == Page::Link) link(page, art, v);
+    else if (v.page == Page::Room || v.page == Page::Asked) room(page, art, v);
     else if (v.page == Page::Code || v.page == Page::Address) keys(page, v);
-    else if (v.page == Page::Games) games(page, v);
+    else if (v.page == Page::Games) games(page, art, v);
     else help(page, v);
     button(page, "coop.help", HelpAt, "coop.help", {}, "HELP", v.lit == "coop.help");
     button(page, "coop.power", PowerAt, "coop.power", {}, v.power, v.lit == "coop.power");
@@ -584,11 +594,11 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
     if (!tips.empty()) page.piece(Tips, PictureKey("coop.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Centre, true); });
 }
 
-void PaintWait(UiPage& page, const Wait& w)
+void PaintWait(UiPage& page, const RomArt& art, const Wait& w)
 {
     page.piece(SmallDevice, PictureKey("coop.wait"), [&](UiPainter& ui) { ui.picture(SmallDevice.topLeft(), Dot, casing({270, 132}, 14, {135.5, 44.5})); });
-    player(page, "coop.wait.you", {160, 110}, CellWide, w.you, false);
-    player(page, "coop.wait.other", {320, 110}, CellWide, w.other, false);
+    player(page, art, "coop.wait.you", {160, 110}, CellWide, w.you, false);
+    player(page, art, "coop.wait.other", {320, 110}, CellWide, w.other, false);
     turning(page, {240, 110}, w.moved);
     bar(page, WaitBar, {{w.line, Tint::Plain, true}, {{{"The battle starts when you’re both in.", Tint::Soft}}}}, UiPainter::Centre);
 }

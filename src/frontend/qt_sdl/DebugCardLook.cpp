@@ -27,6 +27,7 @@ const std::vector<Icon> Icons = {
 QSize Size(int rows, int dot) { return QSize(Wide, Head + Step * rows) * dot; }
 QRect RowAt(QPoint corner, int row, int dot) { return At(corner, dot, 12, 32 + Step * row, 252, 50); }
 QRect CloseAt(QPoint corner, int dot) { return At(corner, dot, 206, 5, 64, 20); }
+QRect CloseTouchAt(QPoint corner, int dot) { return At(corner, dot, 206, 1, 69, 29); }
 
 void Draw(UiPainter& ui, QPoint corner, const DebugCard& card, int dot, bool rosa)
 {

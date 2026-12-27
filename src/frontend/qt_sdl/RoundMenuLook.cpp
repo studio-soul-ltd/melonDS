@@ -61,7 +61,7 @@ void RoundMenuLook::Paint(UiPage& page, const RoundMenuView& v, const UiPrompts&
     page.piece(QRect(at, size), key, [&](UiPainter& ui) { DebugCardLook::Draw(ui, at, v.card, dot, v.rosa); }, place);
     page.touch("round.card", QRect(at, size), place);
     for (int i = 0; i < rows; i++) page.touch("round." + v.card.rows[i].key, DebugCardLook::RowAt(at, i, dot), place);
-    if (v.card.close) page.touch("round.close", DebugCardLook::CloseAt(at, dot), place);
+    if (v.card.close) page.touch("round.close", DebugCardLook::CloseTouchAt(at, dot), place);
 
     const QRect under(at.x() + 6, at.y() + size.height() + 36 - UiPrompts::High / 2, 1000, UiPrompts::High);
     if (!v.phone && !tips.empty()) page.piece(under, PictureKey("round.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, under, UiPainter::Left, true); }, place);

@@ -306,7 +306,7 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
         if (v.tab == 1)
         {
             page.touch("credits.field", Field);
-            if (v.field.clears) page.touch("credits.all", Clear);
+            if (v.field.clears) page.touch("credits.all", Clear.adjusted(0, Dot, -Dot, -Dot));   // (inside the field, clear of its end)
         }
         if (v.column)
         {
