@@ -487,8 +487,9 @@ public:
         std::lock_guard<ShellMutex> lock(mutex);
         accountPage.use(std::move(account), std::move(openPaper));
     }
-    // tests (control port account): AccountPage::act
+    // tests (control port vs_prompt): VsPrompt::act
     QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
+    // tests (control port account): AccountPage::act
     QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
