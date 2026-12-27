@@ -7,7 +7,8 @@
         scrolling, with the sign that it scrolls;
       - everything the page says is on it, and in a piece's key: whatever changes alone changes the picture;
       - the Pokemon's next frame draws the Pokemon alone; another stat picked leaves the left column alone;
-      - affixes up to eight, with long words, stay on their paper;
+      - affixes up to eight, with long words, stay on their paper; a sentence that has room in two lines of the
+        page's own letters has them, a longer one the small ones;
       - what one paint keeps stays within what a screen may.
 
         cmake --build <build> --target duotone-evpagelook-tests && [DUO_ROM=<ROM>] <build>/duotone-evpagelook-tests
@@ -27,6 +28,7 @@
 #include "BagShapesTests.h"
 #include "EvPageLook.h"
 #include "MenuPictures.h"
+#include "TextAudit.h"
 
 namespace
 {
@@ -231,6 +233,32 @@ void facts()
     check(!changed(before.picture, paint(v, {1920, 1080}, true).picture).isNull(), "Rosa's stat is hers");
 }
 
+// How high the letters of an affix's sentence are, its first line's
+qreal lettersOf(const EvPageView& v, const QString& starts)
+{
+    MenuPictures::ClearThisThread();   // (a kept piece writes nothing)
+    QJsonArray texts, targets;
+    {
+        const TextAudit listening(texts, targets);
+        paint(v);
+    }
+    for (const QJsonValue& text : texts)
+        if (text["t"].toString().startsWith(starts)) return text["px"].toDouble();
+    return 0;
+}
+
+void letters()
+{
+    if (!art().whole()) return;   // (the letters are the ROM's)
+    const EvPageView four = tepig(4, 4), lengthy = full(4);
+    const qreal name = lettersOf(four, "the Swift");
+    check(name > 0, "an affix's name is written");
+    for (const EvPageView::Affix& a : four.affixes)
+        check(lettersOf(four, a.text.section(' ', 0, 1)) == name, a.text.toStdString() + ": in the letters of its name");
+    const qreal low = lettersOf(lengthy, Longest.section(' ', 0, 1));
+    check(low > 0 && low < name, "a sentence too long for two lines: in the small letters");
+}
+
 void still()
 {
     const QImage before = paint(tepig()).picture;
@@ -253,6 +281,7 @@ int main(int argc, char** argv)
     onPhones();
     kept();
     facts();
+    letters();
     still();
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
         for (bool rosa : {false, true})

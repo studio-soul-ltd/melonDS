@@ -457,7 +457,8 @@ void UiPainter::plate(const QRect& r, const QString& word, bool arrows)
         for (int x = 0; x < img.width(); x++)
             if (img.pixel(x, y) == Face) img.setPixel(x, y, y >= First && y < First + int(std::size(UiColours::Plate)) ? UiColours::Plate[y - First] : y < First ? UiColours::Plate[0] : UiColours::Black);
     p.drawImage(r, img);
-    text(QRect(r.x() + 32 * dot, r.y() + 4 * dot, r.width() - 64 * dot, UiText::High({UiType::Capitals.face, dot})), word, UiInks::Plate, {UiType::Capitals.face, dot}, Centre);
+    // (the dialogue's letters, as the game has them on its Bag's bar: a capital six rows from the top)
+    text(QRect(r.x() + 32 * dot, r.y() + 4 * dot, r.width() - 64 * dot, UiText::High(UiType::Large)), word, UiInks::Plate, UiType::Large, Centre);
     if (!arrows) return;
     part(r.topLeft() + QPoint(12, 4) * dot, dot, "sign.left");
     part(QPoint(r.x() + r.width() - 25 * dot, r.y() + 4 * dot), dot, "sign.right");
