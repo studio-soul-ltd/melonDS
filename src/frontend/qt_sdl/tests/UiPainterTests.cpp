@@ -389,6 +389,41 @@ void fingers()
 
 // ---- letters (a ROM) -----------------------------------------------------------------------------
 
+void drawnAs(UiTargets& t, const std::vector<std::pair<QString, QRect>>& all)
+{
+    QImage img(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+    QPainter p(&img);
+    UiPage page(p, QRectF(0, 0, 1920, 1080), noRom(), false, t, true);
+    for (const auto& [name, r] : all) page.touch(name, r);
+}
+
+// A touch: down, moved, lifted or lost
+void touches()
+{
+    UiTargets t;
+    drawnAs(t, {{"a", QRect(100, 100, 200, 100)}, {"b", QRect(100, 400, 200, 100)}});
+    const QPointF a(150, 150), b(150, 450), none(1000, 1000);
+    t.press(a);
+    check(t.pressed() == "a" && t.lift(a) == "a" && t.pressed().isEmpty(), "a tap");
+    t.press(a); t.drag(b);
+    check(t.pressed().isEmpty() && t.lift(b).isEmpty(), "slid onto another: no tap of either");
+    t.press(a); t.drag(none); t.drag(a);
+    check(t.pressed() == "a" && t.lift(a) == "a", "off it and back: a tap");
+    t.press(none);
+    check(t.lift(b).isEmpty(), "from beside it: none");
+    t.press(a); t.lost();
+    check(t.pressed().isEmpty() && t.lift(a).isEmpty(), "a lost touch presses nothing and holds nothing");
+    check(t.lift(a).isEmpty(), "nor does a lift whose press another screen had");
+    t.press(a);
+    drawnAs(t, {{"b", QRect(100, 100, 200, 100)}});
+    check(t.lift(a).isEmpty(), "what stands there now isn't what was pressed");
+    t.slides = true;
+    t.press(b); t.drag(a);
+    check(t.pressed() == "b" && t.lift(a) == "b", "a keyboard: the key slid onto");
+    t.press(a); t.lost(); t.drag(a);
+    check(t.pressed().isEmpty() && t.lift(a).isEmpty(), "... and a lost one presses none");
+}
+
 void letters(const RomArt& art)
 {
     const int a = UiText::Width(art, "A", UiType::Note), two = UiText::Width(art, "AA", UiType::Note);
@@ -605,6 +640,7 @@ int main(int argc, char** argv)
     places();
     keys();
     fingers();
+    touches();
     ownColours();
     if (qEnvironmentVariableIsSet("DUO_ROM"))
     {

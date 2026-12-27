@@ -32,6 +32,27 @@ QString UiTargets::at(QPointF finger) const
     return best ? best->name : QString();
 }
 
+void UiTargets::press(QPointF at) 
+{
+    touched = true;
+    down = under = this->at(at);
+}
+
+void UiTargets::drag(QPointF at)
+{
+    if (!touched) return;
+    const QString now = this->at(at);
+    under = slides || now == down ? now : QString();
+}
+
+QString UiTargets::lift(QPointF at)
+{
+    drag(at);
+    const QString tapped = under;
+    lost();
+    return tapped;
+}
+
 QRectF UiTargets::rect(const QString& name) const
 {
     for (const Target& t : all)

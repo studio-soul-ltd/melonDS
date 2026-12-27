@@ -48,8 +48,20 @@ public:
     // pictures of a computer have some
     QStringList crowded() const;
 
+    // A touch, the same for every screen: the screen passes on what it is told (Menu's press, drag, lift and
+    // lost). A tap = lifted on the target it went down on; slid off it, it waits for the finger to come back.
+    // A list that starts to follow the finger (MenuScroll) calls lost(): then it is no tap
+    void press(QPointF at);
+    void drag(QPointF at);
+    QString lift(QPointF at);                 // what was tapped; empty: nothing
+    void lost() { touched = false; down.clear(); under.clear(); }   // the touch was taken away: nothing is pressed, nothing stays held
+    const QString& pressed() const { return under; }   // to draw it pressed: the one the finger would tap now
+    bool slides = false;                      // a finger that slides takes what it is over then (a keyboard)
+
 private:
     friend class UiPage;
+    bool touched = false;
+    QString down, under;   // where the finger went down; what it would tap now
     struct Target { QString name; QRectF drawn; };
     std::vector<Target> all;
     qreal least = 0;   // Least in window units
