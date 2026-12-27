@@ -4491,7 +4491,7 @@ void BattlePanel::padAffixWalk(u32& mask)
 {
     // Engine 9: in battle L walks the affix pop-ups of the Pokemon with a rarity, then closes
     const u32 L = 1u << 9;
-    if (host.game().inBattle && !affixInfo.empty() && !state.subMenu && !overlayVisible)
+    if (walksAffixes())
     {
         if (~mask & affixPadLast & L)
         {
@@ -4526,16 +4526,24 @@ void BattlePanel::padTapA(u32& mask)
     if (tapA > 0) { if (tapA > 2) mask &= ~BtnA; tapA--; }
 }
 
+u32 BattlePanel::keepsButtons() const
+{
+    if (!host.game().inBattle) return 0;
+    const u32 cursorKeys = DsButton::A | DsButton::B | DsButton::Right | DsButton::Left | DsButton::Up | DsButton::Down;
+    return (sideUp() || driveHidden || state.mode != Hidden ? cursorKeys : 0) | (walksAffixes() ? DsButton::L : 0);
+}
+
 // The battle's own buttons, last in the shell's gamepad(): the Bag / Pokemon panel's D-pad, A and B,
 // else the battle panel's cursor (each Pokemon's last pick first) and A / B as requests. pressed =
 // the keys just pressed; mask = what the game gets (active low). Moved out of AppShell::gamepad.
 void BattlePanel::battleButtons(u32 pressed, u32& mask)
 {
+    const u32 kept = keepsButtons();
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;   // (the DS's keys, active low)
     if (host.game().inBattle && (sideUp() || driveHidden))   // the Bag / Pokemon panel: the D-pad, A and B are its
     {
         if (sideUp() && !driveHidden) sidePad(pressed);
-        mask |= BtnA | BtnB | Right | Left | Up | Down;
+        mask |= kept;
         return;
     }
     if (!host.game().inBattle)
@@ -4549,7 +4557,7 @@ void BattlePanel::battleButtons(u32 pressed, u32& mask)
         lastSpecies[who] = state.species;
         lastMove[who] = lastTarget[who] = -1;
     }
-    mask |= BtnA | BtnB | Right | Left | Up | Down;   // the panel owns these while it's up
+    mask |= kept;   // the panel owns these while it's up
 
     if (state.mode == Moves && cursor >= 0 && cursor < 4) lastMoveRow = cursor;
     if (state.mode != cursorMode || who != cursorChooser)   // new screen (or Back: an earlier Pokemon's): its first usable button
