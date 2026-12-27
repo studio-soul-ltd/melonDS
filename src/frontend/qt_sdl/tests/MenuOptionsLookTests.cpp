@@ -169,7 +169,7 @@ void onPhones()
             const std::string where = std::string(phone.name) + ", " + name + ": ";
             onThePhone(phone, now, where);
             readable(phone, draw, where);
-            check(phone.larger ? list.rows == 5 : list.rows == 7, where + std::to_string(list.rows) + " rows of the list");
+            check(list.rows == (!phone.larger ? 7 : now.high < WideRows ? 5 : 6), where + std::to_string(list.rows) + " rows of the list");
             check(more.state()["shown"].toBool() == (v.all > list.rows), where + "the sign that it scrolls");
             for (const QString& target : namesOf(v))
             {
@@ -182,7 +182,7 @@ void onPhones()
                 const QRectF r = now.targets.rect("options.row." + row.key);
                 check(r.top() >= end && r.bottom() <= now.targets.rect("options.close").top(), where + row.key.toStdString() + " under the one before, over the foot");
                 end = r.bottom();
-                if (const QRectF old = was.targets.rect("options.row." + row.key); phone.larger && !old.isEmpty()) check(r.width() > old.width() * 1.12, where + row.key.toStdString() + " is larger");
+                if (const QRectF old = was.targets.rect("options.row." + row.key); phone.larger && !old.isEmpty()) check(r.width() > old.width() * (now.high < WideRows ? 1.12 : 1), where + row.key.toStdString() + " is larger");
             }
             if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty()) check(now.picture.save(dir + "/options-" + QString(name).remove(',').replace(' ', '-') + "-" + QString(phone.name).remove(' ').remove(',') + ".png"), where + "its picture");
         }

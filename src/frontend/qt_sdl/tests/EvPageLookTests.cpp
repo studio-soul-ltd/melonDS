@@ -163,9 +163,9 @@ void onPhones()
                 shown.phone = true;
                 readable(glass, [&](QPainter& p, UiPage& page) { EvPageLook::PaintPhone(p, page, art(), false, shown, scroll, more, 0, true); }, where + std::to_string(int(down)) + " down: ");
             }
-            // (words that need more than the design's room make it longer, on any phone)
+            // (words that need more than the design's room make it longer, on any phone; on nearly its rows a short page fits)
             const bool scrolls = top.sign["shown"].toBool(), lengthy = v.affixes.size() > 2 && v.affixes.size() <= 4;
-            check((scrolls || !glass.larger) && (glass.larger || lengthy || !scrolls), where + "it scrolls when it is longer than the glass");
+            check((scrolls || !glass.larger || top.high >= WideRows) && (glass.larger || lengthy || !scrolls), where + "it scrolls when it is longer than the glass");
             check(!scrolls || (top.sign["under"].toBool() && !top.sign["over"].toBool() && end.sign["over"].toBool() && !end.sign["under"].toBool()), where + "the sign says which way it goes on");
             check((end.down > 0) == scrolls, where + "it scrolls");
             const auto whole = [&](const PhoneDrawn& d, const QString& name) {

@@ -74,6 +74,7 @@ UiPrompts prompts(const std::vector<UiPrompt>& list)
 // Phones, each with a cutout and round corners or with neither (their clear areas: TouchControls::ContentArea), for a
 // page that can be low (UiPage's `low`). larger: it has room for that there
 struct Phone { const char* name; QSize pixels; qreal density; QRectF room; bool larger; };
+[[maybe_unused]] constexpr int WideRows = 900;   // a page of fewer: a wide phone's. From there up to 1080 more fits, all is only a little larger
 [[maybe_unused]] const std::vector<Phone>& phones()
 {
     static const std::vector<Phone> all = {{"2340 x 1080", {2340, 1080}, 3, QRectF(54, 17.21, 702.9, 325.58), true},
@@ -84,7 +85,8 @@ struct Phone { const char* name; QSize pixels; qreal density; QRectF room; bool 
                                            {"1920 x 1080", {1920, 1080}, 3, QRectF(54, 17.21, 562.9, 325.58), false},
                                            {"a 4:3 tablet", {2048, 1536}, 2, QRectF(54, 17.21, 946.9, 733.58), false},
                                            {"2160 x 1080", {2160, 1080}, 3, QRectF(54, 17.21, 642.9, 325.58), true},
-                                           {"nearly the design's rows", {2010, 1080}, 3, QRectF(54, 17.21, 590, 325.58), true}};
+                                           {"nearly the design's rows", {2010, 1080}, 3, QRectF(54, 17.21, 590, 325.58), false},   // (it would gain less than PixelCanvas::LowGain)
+                                           {"a little wider than the design", {2075, 1080}, 3, QRectF(54, 17.21, 612, 325.58), true}};
     return all;
 }
 

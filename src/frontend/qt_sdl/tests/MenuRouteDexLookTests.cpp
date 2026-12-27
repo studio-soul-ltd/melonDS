@@ -280,7 +280,7 @@ void onPhones()
             onThePhone(phone, d, where);
             readable(phone, draw, where);
             const RouteDexLook::Places at(d.high);
-            check(phone.larger ? at.rows == 3 : at.rows == 5, where + std::to_string(at.rows) + " places in view");
+            check(at.rows == (!phone.larger ? 5 : d.high < WideRows ? 3 : 4), where + std::to_string(at.rows) + " places in view");
             check(v.map.shown.contains(QPoint(Spots[picked].x, Spots[picked].y)), where + "the picked place is on the part of the map that shows");
             check(more.state()["shown"].toBool() && more.state()["under"].toBool(), where + "the sign that the list goes on");
             for (const Place& w : v.places) whole(d, w.target, where);
@@ -303,7 +303,7 @@ void onPhones()
             onThePhone(phone, d, where);
             readable(phone, draw, where);
             const RouteDexLook::Cells at(d.high, true);
-            check(phone.larger ? at.rows == 3 : at.rows == 4, where + std::to_string(at.rows) + " rows of Pokemon");
+            check(at.rows == (d.high < 1000 ? 3 : 4), where + std::to_string(at.rows) + " rows of Pokemon");
             check(at.at(RouteDexLook::Across - 1).right() < at.bar.left(), where + "the sign stands beside them");
             check(more.state()["shown"].toBool() == (v.locked.isEmpty() && v.rows > at.rows), where + "the sign that they go on");
             for (const Cell& c : v.cells)
