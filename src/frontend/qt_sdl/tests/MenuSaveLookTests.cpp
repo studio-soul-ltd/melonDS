@@ -101,14 +101,14 @@ Drawn paint(const SaveView& v, const SaveSpot& player, QSize size = {1920, 1080}
     p.end();
     return {img, targets, at};
 }
-Drawn paint(const SaveView& v) { return paint(v, outside(QSizeF(1920, 1080), 80)); }
+Drawn paint(const SaveView& v) { return paint(v, outside(QSizeF(1920, 1080), 72)); }
 
 void places()
 {
     const QSize design(1920, 1080);
     check(!paint(asks(), outside(design)).at.close || paint(asks(), outside(design)).at.tail == 8, "on the map as it is framed today: over the head, with all of its tail");
     const Drawn lower = paint(asks());
-    check(!lower.at.close && !lower.at.under && lower.at.card == QRect(408, 6, 1104, 428), "with the map 80 rows lower: as approved");
+    check(!lower.at.close && !lower.at.under && lower.at.card == QRect(408, 14, 1104, 428), "with the map 72 rows lower (the drawing's 40 units): as approved");
     for (const QSize size : {design, QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
         for (qreal across : {0.02, 0.3, 0.5, 0.97})
             for (qreal down : {0.05, 0.2, 0.3776, 0.45, 0.6, 0.9})
@@ -171,7 +171,7 @@ void kept()
 void words()
 {
     if (!art().whole()) return;
-    for (qreal lower : {0.0, 80.0})
+    for (qreal lower : {0.0, 72.0})
     {
         SaveView v = asks();
         v.place = "Driftveil Drawbridge";

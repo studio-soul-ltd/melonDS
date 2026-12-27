@@ -17,6 +17,7 @@ using namespace SaveColours;
 namespace
 {
 // ---- where things are, the game's pixels on the card: the approved picture's numbers ----------------
+// (Closer: the answers reach down into the party's band, so the party stands beside them)
 constexpr int Dot = 4, Wide = 276, TailHigh = 8;
 struct Rows
 {
@@ -25,11 +26,12 @@ struct Rows
     int title, date, place;                    // the letters' tops
     int band, bandHigh, feet;                  // the party's white band; where they stand
     int foot;                                  // the facts under it
-    int yes, no, answerHigh;
+    int yes, no;
+    int firstMon, monStep;                     // the first one's middle, and from one to the next
 };
-constexpr Rows Approved = {107, 46, 5, 8, 23, 38, 52, 30, 78, 86, 7, 31, 24}, Closer = {88, 38, 5, 6, 18, 30, 44, 24, 66, 71, 5, 26, 21};
-constexpr int FaceMiddle = 30, Words = 58, Marks = 58, Facts = 65, Clock = 142, Answers = 206, AnswerWide = 66, End = 268;
-constexpr int FootMark = 9, Badges = 16, Dex = 116, Time = 204, FirstMon = 28, MonStep = 44;
+constexpr Rows Approved = {107, 46, 5, 8, 23, 38, 52, 30, 78, 86, 7, 31, 28, 44}, Closer = {88, 38, 5, 6, 18, 30, 44, 24, 66, 71, 5, 30, 24, 32};
+constexpr int FaceMiddle = 30, Words = 58, Marks = 58, Facts = 65, Clock = 142, Answers = 206, AnswerWide = 66, AnswerHigh = 24, End = 268;
+constexpr int FootMark = 9, Badges = 16, Dex = 116, Time = 204;
 constexpr int LettersHigh = 15, LettersIn = 2;   // the font's height, and where its capitals begin in it
 
 const Rows& RowsOf(const SaveLook::Places& at) { return at.close ? Closer : Approved; }
@@ -127,7 +129,7 @@ void Draw(UiPainter& page, const SaveView& v, const SaveLook::Places& at)
         words(Facts, rows.place, end, {{v.place, Fact}});
     }
 
-    for (size_t i = 0; i < v.party.size(); i++) ui.standing(place(FirstMon + MonStep * int(i), rows.feet), Dot, v.party[i]);
+    for (size_t i = 0; i < v.party.size(); i++) ui.standing(place(rows.firstMon + rows.monStep * int(i), rows.feet), Dot, v.party[i]);
 
     if (!v.refused.isEmpty()) words(FootMark, rows.foot, End, {{v.refused, Warning}});
     else
@@ -142,7 +144,7 @@ void Draw(UiPainter& page, const SaveView& v, const SaveLook::Places& at)
 QRect AnswerAt(const SaveLook::Places& at, int i)
 {
     const Rows& rows = RowsOf(at);
-    return QRect(at.card.topLeft() + QPoint(Answers, i ? rows.no : rows.yes) * Dot, QSize(AnswerWide, rows.answerHigh) * Dot);
+    return QRect(at.card.topLeft() + QPoint(Answers, i ? rows.no : rows.yes) * Dot, QSize(AnswerWide, AnswerHigh) * Dot);
 }
 }
 
