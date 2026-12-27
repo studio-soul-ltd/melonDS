@@ -1,0 +1,164 @@
+/*
+    Duotone: the X menu in the new look (MenuXMenuLook.h; Duotone docs/UI_LOOK_BUILD.md): its page
+    alone, without a game behind it:
+      - every row, button and corner row has its place to tap, inside the window at every size, none
+        too near another for a finger; the corner's rows only while it is open;
+      - a move draws the picked row and nothing else; sliding in, the taps go with the list;
+      - in a video (corner false) there is no "!" corner.
+
+        cmake --build <build> --target duotone-xmenulook-tests && [DUO_ROM=<ROM>] <build>/duotone-xmenulook-tests
+        (Duotone: make emulator-look-test)
+
+    The Pokemon's icons are this file's own. Prints each failure and "N checks, M failed"; exit 1 when
+    any failed. GPL-3.0, like melonDS.
+*/
+#include <cstdio>
+#include <string>
+
+#include <QGuiApplication>
+#include <QImage>
+
+#include "GameData.h"
+#include "MenuIcons.h"
+#include "MenuXMenuLook.h"
+
+QImage GameData::MonIconSheet(int)
+{
+    QImage img(32, 64, QImage::Format_ARGB32);
+    img.fill(0);
+    QPainter(&img).fillRect(6, 8, 20, 22, QColor(240, 150, 60));
+    return img;
+}
+QRect MenuIcons::Visible(const QImage&, const QRect&) { return QRect(6, 8, 20, 22); }
+
+namespace
+{
+int g_checks = 0, g_failed = 0;
+
+void check(bool ok, const std::string& what)
+{
+    g_checks++;
+    if (ok) return;
+    g_failed++;
+    fprintf(stderr, "FAIL: %s\n", what.c_str());
+}
+
+const RomArt& art()
+{
+    static const RomArt a(qEnvironmentVariable("DUO_ROM", "/no/such.nds"), "/no/such");
+    return a;
+}
+
+UiPrompts prompts(const std::vector<UiPrompt>& list)
+{
+    return UiPrompts([](int action) { return KeyBindings::HintFor(KeyBindings::Bindings::Defaults(), {}, false, action); }, list);
+}
+
+XMenuView view()
+{
+    using Tone = XMenuView::Tone;
+    XMenuView v;
+    v.rows = {{"xmenu.icon.dex", "POKéDEX", {{{"Seen", Tone::Dim}, {"142", Tone::White}}, {{"Caught", Tone::Dim}, {"88", Tone::White}}}},
+              {"xmenu.icon.pokemon", "POKéMON", {}}, {"xmenu.icon.bag", "BAG", {}}, {"xmenu.icon.card", "Nate", {}},
+              {"xmenu.icon.save", "SAVE", {{{"Saved", Tone::Gold}}, {{"12 hours ago", Tone::Gold}}}}, {"xmenu.icon.options", "OPTIONS", {}}};
+    v.buttons = {"ROUTES", "CO-OP"};
+    v.picked = 1;
+    v.clock = "14:32";
+    v.money = "₽128,450";
+    v.battery = true;
+    v.party = {{1, 40, 40, false}, {2, 12, 40, false}, {3, 3, 40, false}, {4, 0, 0, true}};
+    v.cornerRows = {{"send", "SEND A REPORT", "Tell us what happened"}, {"save", "SEND YOUR SAVE", "A copy of your save"}, {"log", "SAVE BATTLE LOG", "The last battle"}};
+    return v;
+}
+
+struct Drawn { QImage picture; UiTargets targets; };
+
+Drawn paint(const XMenuView& v, QSize size = {1920, 1080}, qreal slide = 1, bool rosa = false)
+{
+    Drawn d{QImage(size, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.fill(0xFF4A8A4A);
+    QPainter p(&d.picture);
+    UiPage page(p, QRectF(QPointF(), size), art(), rosa, &d.targets);
+    XMenuLook::Paint(page, v, prompts({{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}}), prompts({{{UiButton::Select}, ""}}), slide);
+    return d;
+}
+
+// where two pictures differ
+QRect changed(const QImage& a, const QImage& b)
+{
+    QRect r;
+    for (int y = 0; y < a.height(); y++)
+        for (int x = 0; x < a.width(); x++)
+            if (a.pixel(x, y) != b.pixel(x, y)) r |= QRect(x, y, 1, 1);
+    return r;
+}
+
+void taps()
+{
+    XMenuView v = view();
+    for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
+        for (bool open : {false, true})
+        {
+            v.cornerOpen = open;
+            const UiTargets at = paint(v, size).targets;
+            const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + (open ? ", corner open: " : ": ");
+            QStringList names;
+            for (int i = 0; i < int(v.rows.size()); i++) names << QString("xmenu.row.%1").arg(i);
+            names << "xmenu.button.0" << "xmenu.button.1" << "corner.button";
+            for (int i = 0; open && i < int(v.cornerRows.size()); i++) names << QString("corner.row.%1").arg(i);
+            for (const QString& name : names)
+            {
+                const QRectF r = at.rect(name);
+                check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
+            }
+            check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+            check(open != at.rect("corner.row.0").isEmpty(), where + "the corner's rows only while it is open");
+            const QRectF button = at.rect("xmenu.button.0");
+            check(at.at(button.center() + QPointF(0, button.height() * 0.55)) == "xmenu.button.0", where + "a low button is felt a little beside it");
+        }
+    v.corner = false;
+    check(paint(v).targets.rect("corner.button").isEmpty(), "no corner in a video");
+}
+
+void moves()
+{
+    XMenuView v = view(), next = v;
+    next.picked = 2;
+    const Drawn a = paint(v), b = paint(next);
+    const QRect r = changed(a.picture, b.picture);
+    const QRectF rows = a.targets.rect("xmenu.row.1") | a.targets.rect("xmenu.row.2");
+    check(!r.isNull() && rows.toAlignedRect().contains(r), "a move changes the two rows alone");
+    next.picked = int(v.rows.size()) + 1;
+    check(changed(a.picture, paint(next).picture).bottom() >= int(a.targets.rect("xmenu.button.1").top()), "Duotone's own can be picked");
+
+    const Drawn half = paint(v, {1920, 1080}, 0.5), out = paint(v, {1920, 1080}, 0);
+    check(half.targets.rect("xmenu.row.0").x() > a.targets.rect("xmenu.row.0").x(), "sliding in, a row is felt where it is");
+    check(out.targets.rect("xmenu.list").x() >= 1920 && changed(out.picture, paint([&] { XMenuView none = v; none.corner = false; return none; }(), {1920, 1080}, 0).picture).isNull(),
+          "before it slides in nothing is there");
+
+    XMenuView coop = v;
+    coop.coop = true;
+    check(!changed(a.picture, paint(coop).picture).isNull() || !art().whole(), "a co-op room shows on the bar");
+    check(!changed(a.picture, paint(v, {1920, 1080}, 1, true).picture).isNull(), "Rosa's is pink");
+}
+}
+
+int main(int argc, char** argv)
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    taps();
+    moves();
+    if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones
+    {
+        XMenuView v = view();
+        const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
+        check(paint(v).picture.save(dir + "/xmenu.png"), "the picture is saved");
+        v.cornerOpen = true;
+        v.picked = -1;
+        v.cornerPicked = 0;
+        check(paint(v, {1920, 1080}, 1, true).picture.save(dir + "/xmenu-corner-rosa.png"), "the corner's is saved");
+    }
+    printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}

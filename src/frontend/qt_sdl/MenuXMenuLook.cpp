@@ -1,0 +1,202 @@
+#include "MenuXMenuLook.h"
+
+#include <algorithm>
+
+#include "GameData.h"
+#include "MenuIcons.h"
+
+namespace
+{
+// ---- where things are: the approved picture's numbers --------------------------------------------
+constexpr QRect List(1338, 34, 552, 1012);
+constexpr int Left = 1362, Wide = 504;                 // the rows' left edge and width
+constexpr int PartyTop = 114, PartyStep = 88, PartySide = 64;
+constexpr QRect Heading(Left, 912, Wide, 24);
+constexpr QRect Tips(560, 984, 744, UiPrompts::High);
+constexpr QRect Bang(34, 34, 104, 104), BangLabel(130, 46, 344, 80), BangKey(34, 138, 104, UiPrompts::High), BangCard(34, 150, 552, 412);
+constexpr QRect Corner(34, 34, 552, 528);
+
+QRect RowAt(int i) { return QRect(Left, 204 + i * 116, Wide, 100); }
+QRect ButtonAt(int i) { return QRect(Left + i * 254, 946, 250, 64); }
+QRect CardRowAt(int i) { return QRect(BangCard.x() + 24, 214 + i * 114, Wide, 100); }
+
+// ---- the corner's pictures, ours -----------------------------------------------------------------
+const std::vector<const char*> BangArt = {".#####.", ".#ooo#.", ".#ooo#.", ".#ooo#.", ".#ooo#.", "..#o#..", "..###..", ".......", "..###..", "..#o#..", "..###.."};
+struct CardIcon { const char* key; QRgb colour; std::vector<const char*> rows; };
+const std::vector<CardIcon> CardIcons = {
+    {"send", UiColours::AlarmRim, {"..............", ".############.", ".##........##.", ".#.##....##.#.", ".#...####...#.", ".#..........#.", ".#..........#.", ".#..........#.", ".############.", ".............."}},
+    {"save", UiColours::SaveBlue, {".###########..", ".#..#####..##.", ".#..#...#...#.", ".#..#####...#.", ".#..........#.", ".#.########.#.", ".#.#......#.#.", ".#.#......#.#.", ".#.#......#.#.", ".############."}},
+    {"log", UiColours::LogGold, {"..##########..", "..#........#..", "..#.######.#..", "..#........#..", "..#.######.#..", "..#........#..", "..#.####...#..", "..#........#..", "..#........#..", "..##########.."}}};
+
+UiInk InkOf(XMenuView::Tone tone, bool picked)
+{
+    if (tone == XMenuView::Tone::White) return UiInks::White;
+    if (tone == XMenuView::Tone::Gold) return UiInks::Gold;
+    return picked ? UiInks::OnPick : UiInks::Dim;
+}
+
+// ---- the list ------------------------------------------------------------------------------------
+
+// A row's two short lines, ending together near its right edge: a name and its number in two
+// columns, a single word at the right
+void DrawInfo(UiPainter& ui, const QRect& row, const std::vector<XMenuView::Line>& info, bool picked)
+{
+    constexpr int Between = 16;
+    const QRect all = row.adjusted(0, 28, -22, 0);
+    int numbers = 0;
+    for (const XMenuView::Line& l : info)
+        if (l.size() == 2) numbers = std::max(numbers, ui.width(l[1].text, UiType::Small));
+    int names = 0;
+    for (const XMenuView::Line& l : info)
+        if (l.size() == 2) names = std::max(names, ui.width(l[0].text, UiType::Small));
+    for (size_t i = 0; i < info.size(); i++)
+    {
+        const XMenuView::Line& l = info[i];
+        const QRect at(all.x(), all.y() + int(i) * 32, all.width(), 30);
+        if (l.size() == 2) ui.text(at.adjusted(at.width() - numbers - Between - names, 0, 0, 0), l[0].text, InkOf(l[0].tone, picked), UiType::Small);
+        if (!l.empty()) ui.text(at, l.back().text, InkOf(l.back().tone, picked), UiType::Small, UiPainter::Right);
+    }
+}
+
+void DrawRow(UiPainter& ui, const XMenuView::Row& row, const QRect& r, bool picked)
+{
+    ui.tile(r, picked ? UiState::Picked : UiState::Plain);
+    ui.part(QPoint(r.x() + 4, r.y() + 2), UiPainter::Big, (row.icon + (picked ? ".on" : "")).c_str());
+    ui.text(r.adjusted(120, 14, 0, 0), row.label, UiInks::White);
+    DrawInfo(ui, r, row.info, picked);
+}
+
+void AddRow(PictureKey& key, const XMenuView::Row& row)
+{
+    key << QString::fromStdString(row.icon) << row.label;
+    for (const XMenuView::Line& l : row.info)
+    {
+        key << l.size();
+        for (const XMenuView::Word& w : l) key << w.text << w.tone;
+    }
+}
+
+void DrawHead(UiPainter& ui, const XMenuView& v)
+{
+    constexpr int Big = UiPainter::Big;
+    const QRect bar(List.x() + 8, List.y() + 8, List.width() - 16, 60), line(Left, 50, 464, 45);
+    ui.part(bar, "bar");
+    ui.fill(QRect(bar.x(), bar.y() + bar.height(), bar.width(), 4), UiColours::UnderBar);
+    const int clock = ui.text(line, v.clock, UiInks::White), money = ui.text(line, v.money, UiInks::White, UiType::Body, UiPainter::Right);
+    // CO-OP as the DS shows its own signals: a light and a word, in the middle of the room left
+    const QPoint coop(line.x() + (clock + line.width() - money - 33 * Big) / 2, line.y() + 15);
+    ui.part(coop + QPoint(0, Big), Big, "bar.light", {{"ink", v.coop ? UiColours::LightOn : UiColours::LightOff}});
+    ui.part(coop + QPoint(6 * Big, 0), Big, "bar.coop",
+            {{"ink", v.coop ? UiColours::WordOn : UiColours::LightOff}, {"soft", v.coop ? UiColours::WordOnSoft : UiColours::WordOffSoft}});
+    if (v.battery)
+        ui.part(QPoint(Left + 472, line.y()), 4, v.batteryLow ? "bar.battery.low" : "bar.battery",
+                v.batteryLow ? RomArt::Tones{{"ink", UiColours::Danger.light}} : RomArt::Tones{});
+}
+
+void DrawParty(UiPainter& ui, const XMenuView& v)
+{
+    for (int i = 0; i < 6; i++)
+    {
+        const QRect ring(Left + i * PartyStep, PartyTop, PartySide, PartySide);
+        ui.octagon(ring, 9, UiState::Plain);
+        if (i >= int(v.party.size())) continue;
+        const XMenuView::Mon& m = v.party[i];
+        const QImage icon = GameData::MonIconSheet(m.species);
+        if (m.species > 0 && icon.width() >= 32 && icon.height() >= 32)
+        {
+            // its drawing (not its frame) in the middle, standing on the octagon's lower line
+            const QRect drawing = MenuIcons::Visible(icon, QRect(0, 0, 32, 32));
+            const QSize size = drawing.size() * UiPainter::Big;
+            ui.picture(QPoint(ring.x() + (ring.width() - size.width()) / 2, ring.y() + ring.height() - 6 - size.height()), UiPainter::Big, icon, drawing);
+        }
+        if (!m.egg) ui.bar(QRect(ring.x() + 2, 182, 60, 12), m.hp, m.most, UiColours::Hp(m.hp, m.most));
+    }
+}
+
+// ---- the "!" corner ------------------------------------------------------------------------------
+
+void DrawCorner(UiPainter& ui, const XMenuView& v, const UiPrompts& key)
+{
+    const bool on = v.cornerOpen;
+    const QRect label(BangLabel.x() + 26, BangLabel.y(), BangLabel.width(), BangLabel.height());
+    ui.window(BangLabel, UiGround::Flat(UiColours::Plate), UiColours::AlarmRim);
+    ui.text(label.adjusted(0, 8, 0, -27), "FOUND AN ISSUE?", UiInks::White);
+    ui.text(label.adjusted(0, 46, 0, -4), "Tell us about it here", UiInks::Pale, UiType::Note);
+    ui.window(Bang, on ? UiGround::Flat(UiColours::AlarmDark) : UiGround::Charcoal(), on ? UiColours::AlarmPale : UiColours::AlarmRim);
+    ui.pixels(Bang.topLeft() + QPoint(30, 18), 6, BangArt, {{'#', on ? UiColours::Box : UiColours::AlarmRim}, {'o', on ? UiColours::Box : UiColours::AlarmDark}});
+    if (!on)
+    {
+        key.draw(ui, BangKey, UiPainter::Centre, true);
+        return;
+    }
+    ui.window(BangCard, UiGround::Charcoal());
+    const QRect head(BangCard.x() + 8, BangCard.y() + 8, BangCard.width() - 16, 44);
+    ui.fill(head, UiColours::Plate);
+    ui.text(head.adjusted(18, 0, 0, 0), "DEBUG", UiInks::Alarm);
+    for (int i = 0; i < int(v.cornerRows.size()); i++)
+    {
+        const XMenuView::CornerRow& row = v.cornerRows[i];
+        const QRect r = CardRowAt(i);
+        const bool picked = v.cornerPicked == i;
+        ui.tile(r, picked ? UiState::Picked : UiState::Plain);
+        for (const CardIcon& icon : CardIcons)
+            if (row.key == icon.key) ui.pixels(r.topLeft() + QPoint(16, 24), 4, icon.rows, {{'#', picked ? UiColours::Box : icon.colour}});
+        ui.text(QRect(r.x() + 114, r.y() + 20, r.width() - 114, 45), row.label, UiInks::White);
+        ui.text(QRect(r.x() + 114, r.y() + 62, r.width() - 114, 30), row.sub, picked ? UiInks::OnPick : UiInks::Dim, UiType::Note);
+    }
+}
+}
+
+QRectF XMenuLook::ListAt(const UiPage& page) { return page.toWindow(List, UiPage::Right); }
+
+void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, const UiPrompts& corner, qreal slide)
+{
+    slide = std::clamp<qreal>(slide, 0, 1);
+    const int rows = int(v.rows.size()), buttons = int(v.buttons.size());
+    QColor shade = QColor::fromRgba(UiColours::MapShade);
+    shade.setAlphaF(shade.alphaF() * float(slide));
+    page.back(shade.rgba());
+
+    // the list slides in from the right edge; its picked row lies over it, so a move draws one row
+    const QPointF out((1 - slide) * (PixelCanvas::Wide - List.x() + 20), 0);
+    PictureKey key("xmenu.list");
+    key << v.clock << v.money << v.battery << v.batteryLow << v.coop;
+    for (const XMenuView::Row& row : v.rows) AddRow(key, row);
+    for (const QString& b : v.buttons) key << b;
+    for (const XMenuView::Mon& m : v.party) key << m.species << m.hp << m.most << m.egg;
+    page.piece(List, key, [&](UiPainter& ui) {
+        ui.window(List, UiGround::Charcoal());
+        DrawHead(ui, v);
+        DrawParty(ui, v);
+        for (int i = 0; i < rows; i++) DrawRow(ui, v.rows[i], RowAt(i), false);
+        ui.heading(Heading, "DUOTONE", UiInks::Dark, UiColours::Rim);
+        for (int i = 0; i < buttons; i++) ui.pill(ButtonAt(i), v.buttons[i], UiState::Plain);
+    }, UiPage::Right, out);
+    if (v.picked >= 0 && v.picked < rows + buttons)
+    {
+        const int button = v.picked - rows;
+        const QRect r = button < 0 ? RowAt(v.picked) : ButtonAt(button);
+        PictureKey one("xmenu.picked");
+        if (button < 0) AddRow(one, v.rows[v.picked]);
+        else one << v.buttons[button];
+        page.piece(r, one, [&](UiPainter& ui) {
+            if (button < 0) DrawRow(ui, v.rows[v.picked], r, true);
+            else ui.pill(r, v.buttons[button], UiState::Picked);
+        }, UiPage::Right, out);
+    }
+    if (!tips.empty()) page.piece(Tips, PictureKey("xmenu.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Right, true); }, UiPage::Right, out);
+
+    page.touch("xmenu.list", List, UiPage::Right, out);
+    for (int i = 0; i < rows; i++) page.touch(QString("xmenu.row.%1").arg(i), RowAt(i), UiPage::Right, out);
+    for (int i = 0; i < buttons; i++) page.touch(QString("xmenu.button.%1").arg(i), ButtonAt(i), UiPage::Right, out);
+
+    if (!v.corner) return;
+    PictureKey cornerKey("xmenu.corner");
+    cornerKey << v.cornerOpen << v.cornerPicked << corner.key();
+    for (const XMenuView::CornerRow& row : v.cornerRows) cornerKey << row.label << row.sub;
+    page.piece(Corner, cornerKey, [&](UiPainter& ui) { DrawCorner(ui, v, corner); }, UiPage::Left, QPointF(-out.x(), 0));
+    page.touch("corner.button", Bang | BangLabel, UiPage::Left);
+    if (!v.cornerOpen) return;
+    page.touch("corner.card", BangCard, UiPage::Left);
+    for (int i = 0; i < int(v.cornerRows.size()); i++) page.touch(QString("corner.row.%1").arg(i), CardRowAt(i), UiPage::Left);
+}

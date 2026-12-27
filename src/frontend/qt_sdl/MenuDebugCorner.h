@@ -32,6 +32,7 @@
 #include <QRectF>
 
 #include "MenuScreens.h"
+#include "MenuXMenuLook.h"
 
 class MenuDebugCorner
 {
@@ -44,6 +45,10 @@ public:
     // the button (and the Debug menu when open) over the X menu; `slide` = the X menu's slide-in
     // (0..1: the corner fades in with it); `keep` false = another size's picture (rects not kept)
     void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, qreal slide, bool keep);
+    // the new look draws the corner itself (MenuXMenuLook.h): what to show, and where it went
+    std::vector<XMenuView::CornerRow> rowsShown() const;
+    int picked() const { return open && padShown ? focus : -1; }
+    void placed(const UiTargets& at, qreal slide);
     // a tap pressed at `from` and lifted at `to`: true = the corner's (the button, or anything
     // while the Debug menu is open)
     bool lift(MenuHost& host, QPointF from, QPointF to);

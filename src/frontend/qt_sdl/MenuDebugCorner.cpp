@@ -86,6 +86,21 @@ void MenuDebugCorner::paint(QPainter& p, const Canvas& c, const Theme& t, qreal 
     for (int i = 0; i < RowCount; i++) rows[i] = rowR[i];
 }
 
+std::vector<XMenuView::CornerRow> MenuDebugCorner::rowsShown() const
+{
+    std::vector<XMenuView::CornerRow> out;
+    for (const Row& r : Rows) out.push_back({r.key, QString(r.label).toUpper(), r.sub});
+    return out;
+}
+
+void MenuDebugCorner::placed(const UiTargets& at, qreal slide)
+{
+    button = at.rect("corner.button");
+    card = at.rect("corner.card");
+    ready = slide >= 1 - 0.001;   // (as paint())
+    for (int i = 0; i < RowCount; i++) rows[i] = at.rect(QString("corner.row.%1").arg(i));
+}
+
 bool MenuDebugCorner::lift(MenuHost& host, QPointF from, QPointF to)
 {
     // a tap = pressed and lifted on the same thing: a row (0..RowCount - 1), else one of these

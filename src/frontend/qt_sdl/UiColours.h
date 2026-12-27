@@ -20,6 +20,7 @@ namespace UiInks
 constexpr UiInk White = {0xFFF8F8F8, 0xFF303030}, Dim = {0xFF9A9A9A, 0xFF202020}, Pale = {0xFFC8C8C8, 0xFF202020}, Gold = {0xFFF8D030, 0xFF584000},
                 Cyan = {0xFF61DBE3, 0xFF103838}, Raised = {0xFFF89090, 0xFF583030}, Lowered = {0xFF98A8F8, 0xFF303058}, Alarm = {0xFFFF4D5E, 0xFF501018};
 constexpr UiInk Heading = {0xFF9A98C0, 0xFF101020};          // a section's capitals
+constexpr UiInk Dark = {0xFF9A9A9A, 0xFF101010};             // ... the X menu's
 constexpr UiInk OnPick = {0xFFD8E0F0, 0xFF203048};           // a second line on a picked row
 constexpr UiInk OnMap = {0xFFF8F8F8, 0xFF181818};            // straight on the map
 // on the keyboard's keys: a sign, a word, one that can't be used
@@ -51,7 +52,11 @@ namespace UiColours
 constexpr QRgb Black = 0xFF000000, Shade = 0x8C000000,       // the map behind a page
                MapShade = 0x38000000,                        // ... beside a list that leaves it to be seen
                RingBlue = 0xFF6EA8FF, RingPink = 0xFFFF7AA8, // Duotone's ring
-               Rim = 0xFF717171, Rule = 0xFF3A3650, Plate = 0xFF181818, UnderBar = 0xFF282828, AlarmRim = 0xFFFF4D5E;
+               Rim = 0xFF717171, Rule = 0xFF3A3650, Plate = 0xFF181818, UnderBar = 0xFF282828;
+// The "!" corner, its three things to do
+constexpr QRgb AlarmRim = 0xFFFF4D5E, AlarmDark = 0xFF8A1820, AlarmPale = 0xFFFBC3C3, SaveBlue = 0xFF41C3FB, LogGold = 0xFFFBD338;
+// The X menu's signals: a light on, off; its word, the word's soft edge
+constexpr QRgb LightOn = 0xFF61FB61, LightOff = 0xFF9A9A9A, WordOn = 0xFFFBFBFB, WordOnSoft = 0xFF898989, WordOffSoft = 0xFF585858;
 
 // A frame of the summary's: outside to inside
 constexpr QRgb Frame[3] = {0xFF242C41, 0xFF656D75, 0xFFAEB6BE}, CutLines[3] = {0xFF5B6168, 0xFF262C3F, 0xFF8A929A}, PaperEdge = 0xFF6D757D;
