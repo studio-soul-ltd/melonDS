@@ -170,12 +170,13 @@ public:
     // date in parts (cards fqe2x193, i6jl46o1). Its version is one tick per part. PartRest is
     // everything without a rect of its own: a change there repaints the whole picture. Two parts
     // move by themselves and repaint only where they were drawn at the last whole paint: the field
-    // popups (the item card's rays, fades, the heal note's balls) and what says so as it is drawn (MovingParts.h:
-    // the animated selection's running rim, a scrolling page's arrow; an idle battle menu otherwise rebuilt the whole window ~27 times a second).
+    // popups (the item card's rays, fades, the heal note's balls) and what says so as it is drawn
+    // (MovingParts.h: the animated selection's running rim, a scrolling page's arrow; an idle battle
+    // menu otherwise rebuilt the whole window ~27 times a second).
     // THE RULE: whatever changes over time (an animation, a note that times out) must make itself
     // redrawn: bump stateVersion (frame() / pictureChanges()), a screen's own version, or say so in
     // its animating(). Nothing redraws the whole picture on a timer, so a missing bump shows as a
-    // frozen picture (outside the rim's rect). IRON_NO_PANEL_PARTS=1 paints the whole picture on
+    // frozen picture (outside the moving parts' rect). IRON_NO_PANEL_PARTS=1 paints the whole picture on
     // every change: the A/B check when something looks frozen.
     enum PicturePart { PartRest, PartPopups, PartMoving, PictureParts };
     using PictureTicks = std::array<melonDS::u32, PictureParts>;
