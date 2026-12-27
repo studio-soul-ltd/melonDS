@@ -44,6 +44,7 @@ set(SOURCES_QT_SDL
     LevelUpCard.cpp
     StoryPages.cpp
     RoundMenu.cpp
+    RoundMenuPaint.cpp
     DirectMailbox.cpp
     BattleRead.cpp
     BattlePanel.cpp
@@ -80,6 +81,7 @@ set(SOURCES_QT_SDL
     MenuOptions.cpp
     MenuTownMap.cpp
     MenuCredits.cpp
+    MenuCreditsPaint.cpp
     MenuBeaten.cpp
     MenuTierDeck.cpp
     BiancaLesson.cpp
@@ -107,8 +109,11 @@ set(SOURCES_QT_SDL
     MenuGadgets.cpp
     MenuCGear.cpp
     MenuPalPad.cpp
+    MenuPalPadPaint.cpp
     MenuXtransceiver.cpp
+    MenuXtransceiverPaint.cpp
     MenuMedals.cpp
+    MenuMedalsPaint.cpp
     MenuPC.cpp
     MenuPCInput.cpp
     MenuPCPaint.cpp
@@ -170,6 +175,7 @@ set(SOURCES_QT_SDL
     ReportPrivacy.cpp
     ReportSender.cpp
     ReportPage.cpp
+    ReportPagePaint.cpp
     RunLock.cpp
     Watchdog.cpp
     IronControl.cpp
@@ -199,6 +205,7 @@ set(SOURCES_QT_SDL
     sseq/SYMBSection.cpp
     sseq/Track.cpp
     TouchControls.cpp
+    TouchControlsPaint.cpp
     Window.cpp
     EmuInstance.cpp
     EmuInstanceAudio.cpp

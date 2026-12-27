@@ -49,6 +49,7 @@
 #include <QWidget>
 
 class MainWindow;
+class QPainter;
 class QPlainTextEdit;
 class ReportSender;
 
@@ -87,7 +88,9 @@ private:
     void sent(bool ok, const QString& message, const QString& id);
     void finish(const char* how);
     void setState(State s);
+    // today's look (ReportPagePaint.cpp): the text box's place, and all the rest
     void layoutBox();
+    void paintToday(QPainter& p);
     void tick();
     void gamepad();
     bool backIntoBox();
