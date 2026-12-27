@@ -78,16 +78,6 @@ void DrawUnseen(UiPainter& ui, QPoint at)
     ui.text(QRect(at.x(), at.y() + 12, 84, 60), "?", UnseenSign, UiType::Large, UiPainter::Centre);
 }
 
-// Standing on the line at `foot`, its drawn part in the middle
-void DrawStanding(UiPainter& ui, const QImage& img, int middle, int foot)
-{
-    QRect drawn;
-    for (int y = 0; y < img.height(); y++)
-        for (int x = 0; x < img.width(); x++)
-            if (qAlpha(img.pixel(x, y))) drawn |= QRect(x, y, 1, 1);
-    if (!drawn.isEmpty()) ui.picture(QPoint(middle - drawn.width() * Dot / 2, foot - drawn.height() * Dot), Dot, img, drawn);
-}
-
 // What is there, two to a line. Where not all of it has room, "+2" stands after the last one, or in its place
 // when both would be too wide
 void DrawThere(UiPainter& ui, const QStringList& there, int room, QPoint first, int second, int right)
@@ -125,7 +115,7 @@ void DrawSide(UiPainter& ui, const TownMapView& v)
     {
         const int middle = Lens.x() + Lens.width() / 2 + (2 * i - (n - 1)) * 50;
         if (v.kinds[i].picture.isNull()) DrawUnseen(ui, QPoint(middle - 40, top));
-        else DrawStanding(ui, v.kinds[i].picture, middle, top + 88);
+        else ui.standing(QPoint(middle, top + 88), Dot, v.kinds[i].picture);
     }
 }
 

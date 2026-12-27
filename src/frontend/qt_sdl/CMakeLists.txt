@@ -272,6 +272,7 @@ set(SOURCES_QT_SDL
     MenuPartyLook.cpp
     MenuOptionsLook.cpp
     MenuTownMapLook.cpp
+    MenuRouteDexLook.cpp
     UnovaMapLook.cpp
     MenuBagArt.cpp
 
@@ -647,6 +648,10 @@ if (NOT ANDROID)
     add_executable(duotone-townmaplook-tests EXCLUDE_FROM_ALL tests/MenuTownMapLookTests.cpp MenuTownMapLook.cpp UnovaMapLook.cpp UnovaMap.cpp PokeSprite.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
     target_include_directories(duotone-townmaplook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-townmaplook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the route Pokedex's (tests/MenuRouteDexLookTests.cpp)
+    add_executable(duotone-routedexlook-tests EXCLUDE_FROM_ALL tests/MenuRouteDexLookTests.cpp MenuRouteDexLook.cpp UnovaMapLook.cpp UnovaMap.cpp PokeSprite.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-routedexlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-routedexlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)

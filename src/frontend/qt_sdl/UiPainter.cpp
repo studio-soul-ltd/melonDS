@@ -134,17 +134,33 @@ void UiPainter::picture(QPoint at, int scale, const QImage& img, const QRect& fr
     p.drawImage(QRect(at, piece.size() * scale), img, piece);
 }
 
-void UiPainter::icon(QPoint middle, int scale, const QImage& img, qreal opacity)
+namespace
+{
+// The part of a picture with something on it
+QRect DrawnOf(const QImage& img)
 {
     QRect drawn;
     for (int y = 0; y < img.height(); y++)
         for (int x = 0; x < img.width(); x++)
             if (qAlpha(img.pixel(x, y))) drawn |= QRect(x, y, 1, 1);
+    return drawn;
+}
+}
+
+void UiPainter::icon(QPoint middle, int scale, const QImage& img, qreal opacity)
+{
+    const QRect drawn = DrawnOf(img);
     if (drawn.isEmpty()) return;
     p.save();
     p.setOpacity(p.opacity() * opacity);
     picture(middle - QPoint(drawn.width() * scale / 2, drawn.height() * scale / 2), scale, img, drawn);
     p.restore();
+}
+
+void UiPainter::standing(QPoint foot, int scale, const QImage& img)
+{
+    const QRect drawn = DrawnOf(img);
+    if (!drawn.isEmpty()) picture(foot - QPoint(drawn.width() * scale / 2, drawn.height() * scale), scale, img, drawn);
 }
 
 void UiPainter::pixels(QPoint at, int scale, const std::vector<const char*>& rows, const std::vector<std::pair<char, QRgb>>& colours)

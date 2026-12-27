@@ -25,35 +25,6 @@ namespace
 constexpr int Large = 4;                    // the questions' pixels
 constexpr int SayLine = 64, FootOfSay = 1010;
 
-// A type's sign with its word in the middle, 36 x 12: in the game's own, 32 wide, the long words touch the right end
-QImage TypeSign(int type)
-{
-    const QImage own = GameData::TypeIcon(type).convertToFormat(QImage::Format_ARGB32);
-    constexpr int Wide = 36, High = 12, OwnWide = 32, Above = 2;
-    if (own.width() < OwnWide || own.height() < High + Above) return QImage();
-    const QRgb edge = own.pixel(0, Above);
-    QRgb face = own.pixel(1, Above + 1);
-    int first = OwnWide, last = 0;
-    std::vector<QPoint> word;
-    for (int y = 1; y + 1 < High; y++)
-        for (int x = 1; x + 1 < OwnWide; x++)
-        {
-            const QRgb q = own.pixel(x, y + Above);
-            if (q == SignWord) { word.emplace_back(x, y); first = std::min(first, x); last = std::max(last, x + 1); }
-            else if (q != SignShade && q != edge) face = q;
-        }
-    QImage sign(Wide, High, QImage::Format_ARGB32_Premultiplied);
-    sign.fill(edge);
-    for (int y = 1; y + 1 < High; y++)
-        for (int x = 1; x + 1 < Wide; x++) sign.setPixel(x, y, face);
-    if (word.empty()) return sign;
-    const int by = (Wide - (last - first + 1)) / 2 - first;
-    for (const QPoint& below : {QPoint(1, 0), QPoint(0, 1), QPoint(1, 1)})
-        for (const QPoint& q : word) sign.setPixel(q + below + QPoint(by, 0), SignShade);
-    for (const QPoint& q : word) sign.setPixel(q + QPoint(by, 0), SignWord);
-    return sign;
-}
-
 // The panel with a number stands on the window's edge, open there. Its arrows are felt inside it, clear of that edge
 constexpr QRect Counter(1372, 818, 508, 192), CounterUp(1780, 822, 96, 92), CounterDown(1780, 914, 96, 92), CounterOk(1540, 866, 208, 96), CounterOkHigh(1560, 826, 208, 96);
 
@@ -180,6 +151,34 @@ void BagShapes::Row(UiPainter& ui, const QRect& r, const BagRow& row, bool picke
         from = r.x() + Name - 2;
     }
     ui.text(QRect(from, words.y(), end - from, 30), row.name, ink, UiType::Note);
+}
+
+QImage BagShapes::TypeSign(int type)
+{
+    const QImage own = GameData::TypeIcon(type).convertToFormat(QImage::Format_ARGB32);
+    constexpr int Wide = 36, High = 12, OwnWide = 32, Above = 2;
+    if (own.width() < OwnWide || own.height() < High + Above) return QImage();
+    const QRgb edge = own.pixel(0, Above);
+    QRgb face = own.pixel(1, Above + 1);
+    int first = OwnWide, last = 0;
+    std::vector<QPoint> word;
+    for (int y = 1; y + 1 < High; y++)
+        for (int x = 1; x + 1 < OwnWide; x++)
+        {
+            const QRgb q = own.pixel(x, y + Above);
+            if (q == SignWord) { word.emplace_back(x, y); first = std::min(first, x); last = std::max(last, x + 1); }
+            else if (q != SignShade && q != edge) face = q;
+        }
+    QImage sign(Wide, High, QImage::Format_ARGB32_Premultiplied);
+    sign.fill(edge);
+    for (int y = 1; y + 1 < High; y++)
+        for (int x = 1; x + 1 < Wide; x++) sign.setPixel(x, y, face);
+    if (word.empty()) return sign;
+    const int by = (Wide - (last - first + 1)) / 2 - first;
+    for (const QPoint& below : {QPoint(1, 0), QPoint(0, 1), QPoint(1, 1)})
+        for (const QPoint& q : word) sign.setPixel(q + below + QPoint(by, 0), SignShade);
+    for (const QPoint& q : word) sign.setPixel(q + QPoint(by, 0), SignWord);
+    return sign;
 }
 
 void BagShapes::Move::add(PictureKey& key) const

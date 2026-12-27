@@ -97,6 +97,7 @@ bool UnovaMap::load(const u8* rom, u32 len)
     list.clear();
     composedKey.clear();
     game = QImage();
+    lineFor = {-1, 0};
     PokeSprite files;
     files.setRom(rom, len);
     u32 tableLen = 0, gfxLen = 0;
@@ -317,6 +318,32 @@ const QImage& UnovaMap::gameMap(const std::vector<Mark>& marks)
         }
     game = img;
     return game;
+}
+
+const QImage& UnovaMap::lineOf(int place, QRgb colour)
+{
+    if (lineFor == std::pair(place, colour)) return line;
+    lineFor = {place, colour};
+    line = QImage();
+    if (!loaded || place < 0 || size_t(place) >= list.size() || list[place].kind != Route) return line;
+    constexpr int On = 153, Off = 77;   // the Habitat List's: 60 % over the line and a pixel round it, half of that on the rest of its shadow
+    auto with = [&](int alpha) { return qPremultiply(qRgba(qRed(colour), qGreen(colour), qBlue(colour), alpha)); };
+    QImage img(W, H, QImage::Format_ARGB32_Premultiplied);
+    img.fill(0);
+    bool any = false;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+        {
+            const int of = roadOf[y * W + x];
+            if (of >= 0 && of != place) continue;   // (a town's ring stays as it is)
+            bool on = false;
+            for (int ay = std::max(0, y - 1); ay <= std::min(H - 1, y + 1); ay++)
+                for (int ax = std::max(0, x - 1); ax <= std::min(W - 1, x + 1); ax++) on = on || owner[ay * W + ax] == place;
+            if (on || of == place) img.setPixel(x, y, with(on ? On : Off));
+            any = any || on;
+        }
+    if (any) line = img;
+    return line;
 }
 
 QImage UnovaMap::markOf(int place) const

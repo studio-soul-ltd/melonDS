@@ -78,6 +78,8 @@ QRect PocketAt(BagPocket pocket);   // where a finger opens it; none lies over a
 constexpr QRect PlateLeft(Plate.x(), Plate.y(), 200, Plate.height()), PlateRight(Plate.x() + Plate.width() - 200, Plate.y(), 200, Plate.height());   // its arrows
 void MoneyPlate(UiPainter& ui, const QRect& r, const QString& money);   // the plate as the shop has it: "Money", and how much
 void Row(UiPainter& ui, const QRect& r, const BagRow& row, bool picked);
+// A type's sign with its word in the middle, 36 x 12: in the game's own, 32 wide, the long words touch the right end
+QImage TypeSign(int type);
 // A move's facts on the strip of UiPainter::itemBox: its type's sign, its category's, its numbers
 struct Move
 {

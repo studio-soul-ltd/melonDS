@@ -63,6 +63,8 @@ public:
     void picture(QPoint at, int scale, const QImage& img, const QRect& from = QRect());
     // the same, the drawn part of it with its middle on `middle` (an item's picture has an empty border)
     void icon(QPoint middle, int scale, const QImage& img, qreal opacity = 1);
+    // ... with its feet on `foot`, the drawn part's middle over it (a Pokemon's picture)
+    void standing(QPoint foot, int scale, const QImage& img);
     // pixel art of ours: rows of characters, each a colour or nothing
     void pixels(QPoint at, int scale, const std::vector<const char*>& rows, const std::vector<std::pair<char, QRgb>>& colours);
 
