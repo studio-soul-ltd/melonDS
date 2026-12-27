@@ -7,7 +7,7 @@
 #include <QJsonArray>
 #include <QLocale>
 
-QString AccountMail::Day(qint64 unix) { return QLocale(QLocale::English).toString(QDateTime::fromSecsSinceEpoch(unix).date(), "d MMMM"); }
+QString AccountMail::Day(qint64 seconds) { return QLocale(QLocale::English).toString(QDateTime::fromSecsSinceEpoch(seconds).date(), "d MMMM"); }
 
 QString AccountMail::Gift::from() const
 {
