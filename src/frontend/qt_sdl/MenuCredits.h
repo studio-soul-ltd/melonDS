@@ -37,10 +37,17 @@
 #ifndef MENUCREDITS_H
 #define MENUCREDITS_H
 
+#include "MenuCreditsLook.h"
 #include "MenuScreens.h"
+#include "MenuScroll.h"
+#include "PokeSprite.h"
+#include "UiPage.h"
+#include "UiScroll.h"
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -70,7 +77,8 @@ inline qint64 NowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 struct Scroll
 {
     qreal pos = 0, target = 0, vel = 0, max = 0;
-    qint64 at = 0;
+    qint64 at = 0, stickMs = 0, pushedAt = 0;
+    bool loose = false;   // the stick moved it: it has yet to come to rest (the new look's)
     void reset() { pos = target = vel = 0; }
     void by(qreal d)
     {
@@ -79,7 +87,20 @@ struct Scroll
         target = std::clamp(target + d, 0.0, std::max<qreal>(0, max));
     }
     void jump(qreal v) { vel = 0; pos = target = std::clamp(v, 0.0, std::max<qreal>(0, max)); }
-    bool moving() const { return vel != 0 || std::abs(target - pos) > 0.5; }
+    bool moving() const { return vel != 0 || std::abs(target - pos) > 0.5 || loose; }
+    // the stick that doesn't walk, every frame, `seen` pixels in sight: as MenuScroll's. true = it moved
+    bool stick(float y, qint64 ms, qreal seen)
+    {
+        const qreal was = pos, went = y * seen * MenuScroll::StickViews * std::clamp<qint64>(ms - stickMs, 0, 100) / 1000;
+        stickMs = ms;
+        if (y == 0) return false;
+        pushedAt = NowMs();
+        loose = true;
+        jump(pos + went);
+        return pos != was;
+    }
+    bool pushed() const { return NowMs() - pushedAt < 60; }
+    void rest(qreal place) { by(place - target); loose = false; }
     // the movement since the last paint, by real time (a window that paints seldom still arrives)
     void step(qreal slowest)
     {
@@ -99,8 +120,8 @@ struct Scroll
         else
         {
             target = std::clamp(target, 0.0, max);
-            if (std::abs(target - pos) > 0.5) pos += (target - pos) * (1 - std::exp(-16 * dt));
-            else pos = target;
+            pos += (target - pos) * (1 - std::exp(-16 * dt));
+            if (std::abs(target - pos) <= 0.5) pos = target;   // (there now, not in the next paint: nobody asks for one any more)
             pos = std::clamp(pos, 0.0, max);
         }
     }
@@ -111,6 +132,8 @@ struct Block   // one piece of a scrolling column
     enum Kind { Heading, Card, Note, Dim } kind = Card;
     QString title, tag, sub, text, link;
     bool wide = false;   // a card that takes the whole width (else cards pair up in two columns)
+    // as a row of the new look (credits.json's "row"; what it leaves out is the card's: AsRow)
+    struct { QString name, value, licence, help; bool shown = true; } row;
 };
 struct Mon { int species = 0, form = 0; QString name, formName; };
 struct Component
@@ -123,7 +146,8 @@ struct Component
 class MenuCredits : public Menu
 {
 public:
-    bool read(const MenuReader&) override { return true; }
+    bool read(const MenuReader& r) override { nds = r.nds; return true; }
+    void tick(MenuHost& h) override;
     void opened() override;
 
     // ---- loading (either thread, under the panel's mutex) ---------------------------------------
@@ -149,12 +173,16 @@ public:
     // ---- drawing (GUI thread) -------------------------------------------------------------------
     struct Hits
     {
-        QRectF tabs[TabCount], close, panel, field, clear, list, pane, all, body;
+        QRectF tabs[TabCount], close, panel, field, clear, all;   // today's look alone (the new one's: targets)
+        QRectF list, pane, body;                                  // what scrolls, in both looks
         std::vector<std::pair<int, QRectF>> rows;   // (result / component index, rect) of the rows drawn
         std::vector<QRectF> keys;
     };
 
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override;
+    // the new look (MenuCreditsPage.cpp: what it shows and what a tap does; its painting: MenuCreditsLook.h)
+    static const RomArt* look(MenuHost& h);
+    void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& h, bool keep);
     // today's look (MenuCreditsPaint.cpp)
     void paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
     static void segment(QPainter& p, const Canvas& c, const Theme& t, const QColor& accent, const QRectF& r, const QString& label, bool chosen, qreal px);
@@ -184,6 +212,12 @@ public:
     bool animating() override;
 
     // ---- touch (GUI thread) ---------------------------------------------------------------------
+    // What can be tapped has a name, the same in both looks (MenuCreditsLook.h lists the new one's); the new
+    // look asks its targets for it, today's its rects. tap() alone knows what a name does.
+    bool newPainted() const { return !targets.rect("credits.page").isEmpty(); }
+    QString rowName(int i) const;                           // "credits.mon.12": the shown tab's row i
+    std::vector<std::pair<QString, QRectF>> todayPlaces() const;   // today's rects, in the order they are asked
+    void tap(MenuHost& h, const QString& name);
     struct Drag
     {
         bool on = false, moved = false;
@@ -199,6 +233,8 @@ public:
     void drag(MenuHost& h, QPointF from, QPointF to) override;
     void wheel(MenuHost& h, int steps) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
+    void lost(MenuHost& h) override;
+    bool scrollStick(MenuHost& h, float y) override;   // the new look's: the side the D-pad is on
 
     // The PC's keyboard: while the search field is open its letters type (the key never reaches
     // the DS's buttons); else Esc closes, 1-3 pick a tab, "/" opens the search.
@@ -215,6 +251,39 @@ public:
     QString act(MenuHost& h, const QJsonObject& a) override;
 
 private:
+    // ---- the new look (MenuCreditsPage.cpp) ----
+    struct DuoLine { const Block* block; bool heading; };   // the Duotone tab's rows: every block that is one
+    void choose(int row);                                   // one of them
+    void openSearch(MenuHost& h);                           // the letters: today's own, a computer's keys, or the keyboard that slides up
+    bool searchOver(MenuHost& h) const;                     // that keyboard is up
+    void allArtists();                                      // Y, and the cross in the new look's search
+    int listCount() const;                                  // the shown tab's rows, in sight or not
+    int listPicked() const;                                 // the one that is picked; -1: none
+    Scroll& listScroll() { return tab == TabDuotone ? sDuotone : tab == TabArtists ? sMons : sLics; }
+    void follow(const RomArt& art, const UiPage& page);            // the scrolling, once for each paint of the window; view() only reads it
+    CreditsLook::View view(const RomArt& art, MenuHost& h, int high);
+    CreditsLook::Row rowOf(int i) const;
+    const CreditsLook::Column& column(const RomArt& art);
+    CreditsLook::Column monColumn(const RomArt& art, const Mon& m) const;
+    CreditsLook::Column licenceColumn(const RomArt& art, const Component& c);
+    CreditsLook::Column artistsColumn(const RomArt& art) const;
+    UiTargets targets;                       // as last painted; empty with today's look
+    bool duo = false;                        // the new look is on: asked once a frame (tick())
+    std::map<const Scroll*, UiScroll> signs;  // that each scrolls, on a phone
+    UiScroll& signOf(const Scroll& s) { return signs[&s]; }
+    std::optional<UiRoom> room;              // as last painted: the keyboard over the page is as large
+    qreal gridUnit = 1;                      // window pixels in one of its grid's, which the scroll places count in
+    std::vector<DuoLine> duoLines;
+    int duoSel = -1;
+    std::unique_ptr<CreditsLook::Column> shownColumn;   // laid out for `columnOf`
+    std::pair<int, qint64> columnOf = {-1, -1};
+    // the picked Pokemon's battle sprites, read from the ROM (tick(): the emulator thread)
+    melonDS::NDS* nds = nullptr;             // (tick() only, right after read())
+    PokeSprite sprites;
+    const melonDS::u8* spriteRom = nullptr;
+    int spritesOf = -1;                      // one of mons
+    QImage spriteFront, spriteBack;
+
     // the data
     bool loaded = false;
     int layout = 0;       // 1 a bundle, 2 the repository's tools/release, 0 nothing found

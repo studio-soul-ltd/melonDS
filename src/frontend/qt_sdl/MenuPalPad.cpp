@@ -27,21 +27,23 @@ void MenuPalPad::pad(MenuHost& host, const MenuPad& pd)
     if (pd.b) { host.answer(CmdGadgetBack); return; }
     if (pd.x || pd.start) { host.answer(CmdGadgetBack); return; }
     const int n = int(coop.partners.size());
+    if (duo && pages() > 1 && (pd.l || pd.r)) { padShown = true; focus = std::min(focus, n - 1); turn(page() + (pd.r ? 1 : -1)); host.redraw(); return; }
     if (pd.dx || pd.dy)
     {
         if (!padShown) padShown = true;
-        else if (focus < n && pd.dy && !sc.visible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); sc.show(focus); }   // (a drag left it out of view)
+        else if (focus < n && pd.dy && !sc.visible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); follow(); }   // (a drag left it out of view)
         else if (focus < n && pd.dy)   // the list: one row at a time, scrolling
         {
             if (pd.dy < 0 && focus > 0) focus--;
             else if (pd.dy > 0 && focus + 1 < n) focus++;
-            else if (pd.dy > 0) focus = n + 1;   // below the list: the game's Pal Pad
-            if (focus < n) sc.show(focus);
+            else if (pd.dy > 0 && !duo) focus = n + 1;   // below the list: the game's Pal Pad (the new look has it beside)
+            if (focus < n) follow();
         }
         else if (focus < n && pd.dx > 0) focus = n;   // -> Open Co-op
         else
         {
-            const std::vector<QRectF> R = buttons(lastCanvas);
+            // (the new look's where they were painted, and only those two: B is its way back)
+            const std::vector<QRectF> R = duo ? std::vector<QRectF>(keptButtons.begin(), keptButtons.begin() + std::min<size_t>(2, keptButtons.size())) : buttons(lastCanvas);
             const int at = Navigate(R, focus - n, pd.dx, pd.dy);
             if (at != focus - n) focus = n + at;
             else if (n > 0 && (pd.dx < 0 || pd.dy < 0)) focus = std::min(n - 1, sc.visibleFirst());
@@ -51,25 +53,71 @@ void MenuPalPad::pad(MenuHost& host, const MenuPad& pd)
     if (pd.a) { padShown = true; activate(host, focus); }
 }
 
+void MenuPalPad::follow()
+{
+    if (!duo || !keys) sc.show(focus);
+    else if (!sc.visible(focus)) turn(focus / seen);
+}
+
 void MenuPalPad::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 {
+    if (const RomArt* art = look(host)) { paintLook(p, c, *art, host, keep); return; }
+    if (keep) targets = {};
     paintToday(p, c, host, keep);
+}
+
+void MenuPalPad::press(MenuHost& host, QPointF at)
+{
+    const bool list = sc.press(at, keptList);
+    targets.press(at);
+    if (list || newPainted()) host.redraw();
+}
+
+void MenuPalPad::drag(MenuHost& host, QPointF, QPointF to)
+{
+    targets.drag(to);
+    if (!sc.drag(to)) return;
+    targets.lost();   // (the list follows the finger now: no tap)
+    host.redraw();
+}
+
+void MenuPalPad::lost(MenuHost& host)
+{
+    sc.letGo();
+    targets.lost();
+    host.redraw();
+}
+
+QString MenuPalPad::todayAt(QPointF at) const
+{
+    for (int i = 0; i < int(keptRows.size()); i++) if (keptRows[i].contains(at)) return QString("palpad.partner.%1").arg(keptTop + i);
+    static constexpr const char* names[] = {"palpad.coop", "palpad.game", "palpad.close"};
+    for (int i = 0; i < int(keptButtons.size()); i++) if (keptButtons[i].contains(at)) return names[i];
+    return {};
 }
 
 void MenuPalPad::lift(MenuHost& host, QPointF from, QPointF to)
 {
+    const QString mine = targets.lift(to);
     if (sc.lift(to)) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
-    const int n = int(coop.partners.size());
-    auto hit = [&](QPointF pt) {
-        for (int i = 0; i < int(keptRows.size()); i++) if (keptRows[i].contains(pt)) return keptTop + i;
-        for (int i = 0; i < int(keptButtons.size()); i++) if (keptButtons[i].contains(pt)) return n + i;
-        return -1;
-    };
-    const int a = hit(from);
-    if (a < 0 || a != hit(to)) return;
+    if (newPainted()) { host.redraw(); tap(host, mine); return; }
+    const QString name = todayAt(from);
+    if (name == todayAt(to)) tap(host, name);
+}
+
+void MenuPalPad::tap(MenuHost& host, const QString& name)
+{
+    const int n = int(coop.partners.size()), number = name.section('.', -1).toInt();
+    int to = -1;
+    if (name.startsWith("palpad.partner.")) to = number;
+    else if (name == "palpad.coop") to = n;
+    else if (name == "palpad.game") to = n + 1;
+    else if (name == "palpad.close" || name == "palpad.back") to = n + 2;
+    else if (name.startsWith("palpad.key.")) { padShown = false; turn(number - 1); host.redraw(); return; }
+    if (to < 0) return;
     padShown = false;
-    focus = a;
-    activate(host, a);
+    focus = std::min(to, duo ? n + 1 : n + 2);   // (the new look's cross and arrow are never picked)
+    activate(host, to);
 }
 
 bool MenuPalPad::key(MenuHost& host, int qtKey, const QString&)
@@ -90,6 +138,17 @@ QJsonObject MenuPalPad::state() const
     }
     QJsonObject o{{"name", name}, {"id", id}, {"partners", partners}, {"focus", focus}, {"pad_shown", padShown}, {"message", message},
                   {"coop_phase", coop.phase}, {"scroller", sc.json()}, {"scroll_list", RectJson(keptList)}};
+    if (newPainted())
+    {
+        QJsonArray pageKeys;
+        for (int i = 0; i < PalPadLook::MostPages; i++) pageKeys.append(RectJson(targets.rect(QString("palpad.key.%1").arg(i + 1))));
+        o["sign"] = more.state();
+        o["page"] = page() + 1;
+        o["pages"] = pages();
+        o["page_keys"] = pageKeys;
+        o["back"] = RectJson(targets.rect("palpad.back"));
+        o["pressed"] = targets.pressed();
+    }
     static const char* keys[3] = {"coop", "game", "close"};
     for (int i = 0; i < 3 && i < int(keptButtons.size()); i++) o[keys[i]] = RectJson(keptButtons[i]);
     return o;

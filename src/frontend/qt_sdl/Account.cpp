@@ -30,6 +30,8 @@ Account::Account(Parts parts, QObject* parent)
     : QObject(parent), address(std::move(parts.address)), marks(std::move(parts.marks)), browse(std::move(parts.browse)), vault(std::move(parts.keys)),
       service(address.service, parts.limitMs), fetchMs(parts.fetchMs), limitMs(parts.limitMs)
 {
+    now.questionsDone = marks->questionsDone();   // (the X menu's button shows it before anyone has asked the store)
+    now.thanksGiven = marks->thanksGiven();
     pollTimer.setSingleShot(true);
     pollTimer.setInterval(parts.pollMs);
     connect(&pollTimer, &QTimer::timeout, this, [this] { poll(); });
@@ -46,6 +48,9 @@ void Account::here(std::function<void()> action) { QMetaObject::invokeMethod(thi
 void Account::show(View next)
 {
     next.connectAgain = unreadable && next.phase == Phase::NotConnected;
+    next.questionsDone = marks->questionsDone();
+    next.thanksGiven = marks->thanksGiven();
+    next.shown = now.shown + 1;
     {
         std::lock_guard<std::mutex> lock(mutex);
         now = std::move(next);
@@ -266,6 +271,22 @@ void Account::leave()
         if (a.kind == AccountService::Kind::Ok) forget(Ended::Deleted);
         else if (a.kind == AccountService::Kind::SignedOut) forget(Ended::SignedOut);
         else failed();
+    });
+}
+
+void Account::setQuestionsDone()
+{
+    here([this] {
+        marks->setQuestionsDone(true);
+        show(now);
+    });
+}
+
+void Account::setThanksGiven()
+{
+    here([this] {
+        marks->setThanksGiven(true);
+        show(now);
     });
 }
 

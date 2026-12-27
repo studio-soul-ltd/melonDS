@@ -256,6 +256,7 @@ void approved(const QString& art, const RomArt& rom)
         {"card of a save", "groupC/saves-nate", QRect(78, 154, 652, 116), [](UiPainter& ui, const QRect& r) { ui.card(r, 42, UiState::Plain); }, {{0, 0, 22, 116}, {620, 0, 32, 116}}, 396},
         {"scroll bar, long handle", "groupC/setup-more", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
         {"scroll bar, long handle, down", "groupC/setup-more-down", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 3, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
+        {"scroll bar, bare", "groupC/credits2-licences", QRect(1852, 156, 16, 768), [](UiPainter& ui, const QRect& r) { ui.at(4).scrollBar(r, 0, 14, 192, UiColours::ScrollTeal); }, {{0, 0, 16, 768}}, 5696},
         {"arrow under a list", "groupC/setup-more", QRect(1794, 836, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).moreArrow(r.topLeft(), true); }, {{0, 0, 32, 32}}, 320},
         {"arrow over a list", "groupC/setup-more-down", QRect(1794, 246, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).moreArrow(r.topLeft(), false); }, {{0, 0, 32, 32}}, 320},
         {"arrow over a list, its start", "groupC/setup-more", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); ui.at(4).moreArrow(QPoint(1794, 246), false, false); }, {{1040, 92, 32, 32}}},

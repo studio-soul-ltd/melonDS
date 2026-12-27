@@ -25,6 +25,7 @@
 
 #include "MenuPCWindow.h"
 #include "MenuScreens.h"
+#include "UiFreshGuard.h"
 
 namespace PcPage
 {
@@ -61,12 +62,20 @@ public:
     bool hold(QPointF at) { holding_ = open_ && open_->hold(at); return holding_; }
     bool letGo(bool lost) { const bool was = holding_; holding_ = false; if (was && open_) open_->letGo(lost); return was; }
 
-    // a tap on one of the window's ids
-    void tap(int id) { if (open_) open_->hit(id); }
+    // a tap on one of the window's ids, if it takes it
+    using Hand = UiFreshGuard::Hand;
+    void tap(int id, Hand by = Hand::Pointer) { if (takes(id, by)) open_->hit(id); }
+    // guarded (the new look, where a window may open under the finger): a press that began before the window had stood
+    // for a moment does nothing in it, but for the way back (UiFreshGuard.h)
+    bool takes(int id, Hand by) const { return open_ && (!guarded_ || id == PcWindow::WayBack || fresh_.counts(by)); }
+    void setGuarded(bool on) { guarded_ = on; }
+    void pressed(Hand by) { fresh_.pressed(by); }   // a finger, the mouse or A goes down, on whatever
+    void standFor(qint64 ms) { fresh_.standFor(ms); }   // (tests)
     // a tap that met none of its rects: outside the dialog closes it
     void tapOutside(QPointF at) { if (open_ && !dialog_.contains(at)) close(); }
-    // the pad: true when the stack took it (a window is open)
-    bool pad(const MenuPad& pd, bool& padShown);
+    // the pad: true when the stack took it (a window is open); `places`: the window's ids where they were
+    // painted last (rects(), or the new look's)
+    bool pad(const MenuPad& pd, bool& padShown, const WinRects& places);
     // a key: true when taken (Escape closes; the open window's typing)
     bool key(int qtKey, const QString& text);
     bool typing() const { return open_ && open_->typing(); }
@@ -78,6 +87,8 @@ private:
     PcWindow* under_ = nullptr;   // the one it was opened over
     int focus_ = 1, underFocus_ = 1;
     bool holding_ = false;
+    UiFreshGuard fresh_;
+    bool guarded_ = false;
     WinRects rects_;
     QRectF dialog_;               // the full dialog's rect as painted last (a tap outside it closes)
     QRectF page_;                 // the area dimmed under it, as painted last

@@ -247,6 +247,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             roundMenu.openX = [this]() { openXMenu(); };
         }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
+        if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
                 QMetaObject::invokeMethod(qApp, [this]() {
@@ -366,7 +367,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
-    if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); tests.close(); }
+    if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); accountPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
     msgTaps.frame();
@@ -532,7 +533,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (!romDataDir.empty()) MenuGadgets::CoopFeed(coop, romDataDir + "/coop_partners" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
     {
         CoopSession::Status cs = coop.status();
-        if (!cs.peers.empty()) battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
+        if (!cs.peers.empty())
+        {
+            battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
+            coopWait.setPartner(QString::fromStdString(cs.peers[0].name), cs.peers[0].model);
+        }
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
         // the partner in a tutorial (coop protocol 21): their picks wait for it
@@ -745,10 +750,11 @@ void AppShell::toggleTestBattles()
 void AppShell::toggleMenu()
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    if (!facts.field || training.active()) return;
+    if (training.active()) return;
     // on the map the feature menu is folded into the X menu (2026-12-02, docs/MENUS.md "The
-    // fold"): M opens it (closes it when it's up); in battle the round button's menu as before
-    if (!facts.inBattle) { openXMenu(); return; }
+    // fold"): M opens it (closes it when it's up); in battle the round button's menu, whenever its button is there
+    if (!facts.inBattle) { if (facts.field) openXMenu(); return; }
+    if (!roundMenu.isOpen() && !roundMenu.buttonShown()) return;
     roundMenu.setOpen(!roundMenu.isOpen());
     stateVersion++;
 }
@@ -1155,6 +1161,8 @@ QJsonObject AppShell::controlState(NDS* nds)
     co["toasts"] = toasts;
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
+    o["coop_page"] = coopPage.state();   // (CoopPage.h; tools/debug/coop_gear_look.py)
+    o["account"] = accountPage.state();   // (AccountPage.h: never what is typed on its age page)
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
     o["key_sheet"] = keys.state();   // (UiKeySheet.h)
     o["name_page"] = textBox.namingState();   // (NamingScreen.h)
@@ -2003,6 +2011,7 @@ void AppShell::menuActivate(int i)
     else if (i == RoundMenu::ReportItem) saveReport("the player picked Debug report");
     else if (i == RoundMenu::LogItem) saveBattleLog();
     else if (i == ShellPage::SendBug) sendBugReport();   // (the X menu's Debug corner)
+    else if (i == ShellPage::Account) accountPage.open(accountWanted.trainer, accountWanted.saves);
     else captureFrames();
     roundMenu.setOpen(false);
     stateVersion++;

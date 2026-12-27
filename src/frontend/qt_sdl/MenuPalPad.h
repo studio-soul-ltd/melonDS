@@ -13,8 +13,9 @@
     Commands: 90 Back (to the Bag / the map, as the game's own Back), 91 Leave (close everything),
     93 Game (the game's own screen runs from here).
 
-    Its files: MenuPalPad.cpp (reading, input, the control port) and MenuPalPadPaint.cpp (today's
-    layout and painting). This header is theirs alone.
+    Its files: MenuPalPad.cpp (reading, input, the control port), MenuPalPadPaint.cpp (today's layout and
+    painting) and MenuPalPadPage.cpp (the page in the new look: what it shows; its painting:
+    MenuPalPadLook.h). This header is theirs alone.
 */
 #ifndef MENUPALPAD_H
 #define MENUPALPAD_H
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "MenuGadgets.h"
+#include "MenuPalPadLook.h"
 #include "MenuScroll.h"
 #include "PanelStyle.h"
 
@@ -39,18 +41,19 @@ class MenuPalPad : public Menu
 {
 public:
     bool read(const MenuReader& r) override;
-    void tick(MenuHost& host) override { if (changed) { changed = false; host.redraw(); } }
-    void opened() override { focus = 0; sc.reset(); padShown = false; message.clear(); }
+    void tick(MenuHost& host) override;
+    void opened() override { focus = 0; sc.reset(); more.opened(); padShown = false; message.clear(); }
     void pad(MenuHost& host, const MenuPad& pd) override;
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override;
 
     // the partners follow the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    void press(MenuHost& host, QPointF at) override { if (sc.press(at, keptList)) host.redraw(); }
-    void drag(MenuHost& host, QPointF, QPointF to) override { if (sc.drag(to)) host.redraw(); }
+    void press(MenuHost& host, QPointF at) override;
+    void drag(MenuHost& host, QPointF from, QPointF to) override;
+    void lost(MenuHost& host) override;
     void wheel(MenuHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
+    bool scrollStick(MenuHost& host, float y) override;   // the new look's
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override;
-    void lost(MenuHost& host) override { sc.letGo(); host.redraw(); }
     bool key(MenuHost& host, int qtKey, const QString&) override;
     void refused(int why) override { message = QString("The game didn't take that (reason %1).").arg(why); }
 
@@ -59,6 +62,28 @@ public:
     QString act(MenuHost& host, const QJsonObject& a) override;
 
 private:
+    // What can be tapped has a name, the same in both looks: the new one asks its targets, today's its rects.
+    // tap() alone knows what a name does ("palpad.partner.<n>": today's look only)
+    bool newPainted() const { return !targets.rect("palpad.page").isEmpty(); }
+    QString todayAt(QPointF at) const;
+    void tap(MenuHost& host, const QString& name);
+    void follow();                    // the focus moved in the list: it stays in sight
+
+    // the new look (MenuPalPadPage.cpp), or null: today's
+    static const RomArt* look(MenuHost& host);
+    void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep);
+    PalPadLook::View view() const;
+    int listed() const;               // the partners it can show
+    int places() const;               // the list's rows: empty ones too
+    int pages() const;
+    int page() const;                 // from 0
+    int seen = PalPadLook::Seen;      // partners in sight, as last painted
+    bool keys = true;                 // it is turned by its keys, not scrolled: no phone
+    UiScroll more;
+    void turn(int to);
+    bool duo = false;                 // the new look is on, asked once a frame
+    UiTargets targets;                // as last painted; empty with today's look
+
     // today's look (MenuPalPadPaint.cpp)
     void paintToday(QPainter& p, const Canvas& c, MenuHost& host, bool keep);
     QRectF listRect(const Canvas& c) const;

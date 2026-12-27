@@ -124,10 +124,11 @@ constexpr QRgb SpeechEdge = 0xFF202028, SpeechTop = 0xFFFAFAFA, SpeechFoot = 0xF
 // The scroll bar's groove and its handle
 constexpr QRgb Groove = 0xFF414141, GrooveIn = 0xFF202020, HandleEdge = 0xFF797979, HandleSoft = 0xFFBABABA, Handle = 0xFFE3E3E3;
 // The bar whose handle is as long as what is seen: its frame and groove; the handle, its first quarter lighter
-struct Scroll { QRgb frame, groove, light, handle; };
+// (bare: no frame, and the handle is twice as wide as the groove behind it)
+struct Scroll { QRgb frame, groove, light, handle; bool bare = false; };
 // ... and the route Pokedex's, the sign that a page scrolls on a phone (UiScroll)
 constexpr Scroll ScrollGold = {0xFF282828, 0xFFBABABA, 0xFFFBCB38, 0xFFFBCB38};
-constexpr Scroll ScrollBlue = {0xFF4A4580, 0xFF181530, 0xFFA8D8FF, 0xFF3A8CFF};
+constexpr Scroll ScrollBlue = {0xFF4A4580, 0xFF181530, 0xFFA8D8FF, 0xFF3A8CFF}, ScrollTeal = {0xFF495151, 0xFF495151, 0xFF61B2B2, 0xFF61B2B2, true};
 // The four stripes at a tabbed card's tab: a light and a dark part each
 struct Stripe { QRgb light, dark; };
 constexpr Stripe StripeOf(bool rosa, bool picked)

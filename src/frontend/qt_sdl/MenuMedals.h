@@ -23,8 +23,12 @@
     The game's data (the mailbox's +0x40 block): +0 part (1), +4 GameData, +8 the player's info,
     +0xC the medal block. Commands: 90 Back, 93 Game (the game's own Medal Box).
 
-    Its files: MenuMedals.cpp (reading, input, the control port) and MenuMedalsPaint.cpp (today's
-    layout and painting). This header is theirs alone.
+    A medal's picture: its data, archive a/2/3/5 (a file each), byte 9: which of the 28 in a/2/3/8 (tiles 1,
+    16 of them each; 27 the Hint Medal's), found 2026-12-27 against captures of 205 medals. The new look's.
+
+    Its files: MenuMedals.cpp (reading, input, the control port), MenuMedalsPaint.cpp (today's layout and
+    painting) and MenuMedalsPage.cpp (the page in the new look: what it shows; its painting:
+    MenuMedalsLook.h). This header is theirs alone.
 */
 #ifndef MENUMEDALS_H
 #define MENUMEDALS_H
@@ -34,6 +38,7 @@
 #include <vector>
 
 #include "MenuGadgets.h"
+#include "MenuMedalsLook.h"
 #include "MenuScroll.h"
 #include "PanelStyle.h"
 
@@ -56,18 +61,19 @@ class MenuMedals : public Menu
 {
 public:
     bool read(const MenuReader& r) override;
-    void tick(MenuHost& host) override { if (changed) { changed = false; host.redraw(); } }
-    void opened() override { padShown = false; message.clear(); }
+    void tick(MenuHost& host) override;
+    void opened() override { padShown = false; message.clear(); more.opened(); }
     void pad(MenuHost& host, const MenuPad& pd) override;
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override;
 
     // the grid follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    void press(MenuHost& host, QPointF at) override { if (sc.press(at, keptGrid, keptBar)) host.redraw(); }
-    void drag(MenuHost& host, QPointF, QPointF to) override { if (sc.drag(to)) host.redraw(); }
+    void press(MenuHost& host, QPointF at) override;
+    void drag(MenuHost& host, QPointF from, QPointF to) override;
+    void lost(MenuHost& host) override;
     void wheel(MenuHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
+    bool scrollStick(MenuHost& host, float y) override;   // the new look's
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override;
-    void lost(MenuHost& host) override { sc.letGo(); host.redraw(); }
     bool key(MenuHost& host, int qtKey, const QString&) override;
     void refused(int why) override { message = QString("The game didn't take that (reason %1).").arg(why); }
 
@@ -85,7 +91,28 @@ private:
     std::vector<int> shownList() const;
     void setTab(int to) { tab = to; focus = 0; sc.reset(); }
     void follow(const Canvas& c, int n) { sc.show(std::clamp(focus, 0, std::max(0, n - 1)) / columns(c)); }   // (the view moves only when the focus would leave it)
-    QString hint(int collected, int waiting) const;
+    QString hint(int collected, int waiting, bool brief = false) const;   // brief: in one line of the new look's small letters
+
+    // What can be tapped has a name, the same in both looks: the new one asks its targets, today's its rects.
+    // tap() alone knows what a name does
+    bool newPainted() const { return !targets.rect("medals.page").isEmpty(); }
+    QString todayAt(QPointF at) const;
+    void tap(MenuHost& host, const QString& name);
+    // the new look's slider lies: MenuScroll's bar stands, so a touch on it is told with x and y changed over
+    bool sliding = false;
+    QPointF forBar(QPointF p) const { return sliding ? QPointF(p.y(), p.x()) : p; }
+
+    // the new look (MenuMedalsPage.cpp), or null: today's
+    static const RomArt* look(MenuHost& host);
+    void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep);
+    MedalsLook::View view(int columns, bool brief) const;
+    int picture(int medal) const;     // what is seen of it now; -1 nothing
+    bool duo = false;                 // the new look is on, asked once a frame
+    UiScroll more;
+    int seen = MedalsLook::Seen;      // rows in sight, as last painted
+    UiTargets targets;                // as last painted; empty with today's look
+    std::vector<int> pictures;        // by medal
+    std::vector<QString> describedIn, hintedIn;   // descriptions, hintsText in the game's own lines
 
     // today's look (MenuMedalsPaint.cpp)
     void paintToday(QPainter& p, const Canvas& c, MenuHost& host, bool keep);
@@ -95,7 +122,7 @@ private:
     QRectF gridRect(const Canvas& c) const;
     int columns(const Canvas& c) const;
     qreal cellSize(const Canvas& c) const;
-    int visibleRows(const Canvas& c) const;
+    int visibleRows(const Canvas& c) const;   // (both looks: columns, visibleRows)
     std::vector<QRectF> pageRects(const Canvas& c) const;
     // 0 the game's Medal Box, 1 mine / all
     std::vector<QRectF> buttonRects(const Canvas& c) const;

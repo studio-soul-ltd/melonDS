@@ -11,7 +11,9 @@
 #include <QPainter>
 
 #include "BattlePanel.h"
+#include "RoundMenuLook.h"
 #include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 
@@ -21,6 +23,13 @@ namespace
 constexpr u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
 
 bool PhoneLayout() { return TouchControls::PhoneLayout(); }
+
+// The items' names for a tap, item for item, and what the new look says of those a battle has
+struct Said { const char* key; const char* label; const char* sub; };
+constexpr Said Words[RoundMenu::Items] = {{"training", "", ""}, {"dex", "", ""}, {"touch", "", ""}, {"settings", "", ""}, {"coop", "", ""}, {"devroom", "", ""},
+                                           {"end", "END TEST BATTLE", "Back to where you were"}, {"save", "SAVE DEBUG REPORT", "Keeps it on this device"},
+                                           {"log", "SAVE BATTLE LOG", "This battle, turn by turn"}, {"capture", "CAPTURE FRAMES", "The next 2 seconds"}};
+QString NameOf(int item) { return QString("round.") + Words[item].key; }
 }
 
 bool RoundMenu::testBattle() const
@@ -86,6 +95,7 @@ void RoundMenu::setOpen(bool o)
     {
         cursor = 0;
         scroll = 0;
+        maxScroll = 0;   // (today's phone card says when it has more tiles than fit)
         flingV = 0;
     }
     touch = TestBattles::TestPress();
@@ -99,14 +109,33 @@ void RoundMenu::pick(int i)
     ver++;
 }
 
-// a tap on the phone page (lifted without dragging): Close, a tile; outside the card closes it
-void RoundMenu::tap(int x, int y)
+QString RoundMenu::nameAt(QPoint at) const
 {
-    if (closeRect.contains(x, y)) { setOpen(false); return; }
-    if (body.contains(x, y))
-        for (int k = 0, i = 0; (i = item(k)) >= 0; k++)
-            if (itemRects[i].contains(x, y)) { cursor = k; pick(i); return; }
-    if (!card.contains(x, y)) setOpen(false);
+    if (newPainted()) return targets.at(at);
+    if (buttonRect.contains(at)) return "round.button";
+    if (!open) return {};
+    const bool phone = PhoneLayout();
+    if (phone && closeRect.contains(at)) return "round.close";
+    if (!phone || body.contains(at))
+        for (int i = 0; i < Items; i++)
+            if (itemRects[i].contains(at)) return NameOf(i);
+    return phone && card.contains(at) ? "round.card" : "";
+}
+
+void RoundMenu::tap(const QString& name)
+{
+    if (name == "round.button")
+    {
+        // on the map (a phone without its on-screen X) it's a shortcut to the X
+        // menu, which holds what it used to open; in battle its own small menu
+        if (host.game().inBattle) setOpen(!open);
+        else if (openX) openX();
+        return;
+    }
+    if (name == "round.card") return;
+    for (int k = 0, i = 0; (i = item(k)) >= 0; k++)
+        if (name == NameOf(i)) { cursor = k; pick(i); return; }
+    setOpen(false);   // CLOSE, or beside the menu
 }
 
 void RoundMenu::stepFling()
@@ -170,9 +199,47 @@ void RoundMenu::layout(const AppView& v)
 
 void RoundMenu::paint(QPainter& p, const AppView& v)
 {
+    if (const RomArt* art = look(v)) { paintLook(p, v, *art); return; }
+    if (v.keeps()) targets = {};
     p.setRenderHint(QPainter::Antialiasing);
     paintButton(p);
     paintOpen(p, v.winW, v.winH);
+}
+
+const RomArt* RoundMenu::look(const AppView& v) { return v.upright ? nullptr : UiLook::For(UiLook::Screen::RoundMenu, v.phone); }
+
+void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
+{
+    if (!buttonShown())
+    {
+        buttonRect = QRect();   // ("Report saved", painted before, sat where it would be)
+        if (v.keeps()) targets = {};
+        return;
+    }
+    RoundMenuView view;
+    view.inBattle = host.game().inBattle;
+    view.open = open && view.inBattle;
+    view.phone = v.phone;
+    view.rosa = v.game.rosa;
+    view.card.title = "BATTLE MENU";
+    view.card.close = v.phone;
+    for (int k = 0, i = 0; view.open && (i = item(k)) >= 0; k++)
+    {
+        const Said& s = Words[i];
+        QString press;
+        if (i == ReportItem)
+            if (const KeyBindings::Hint key = host.controlHint(KeyBindings::Buttons + HK_DebugReport); key.device == KeyBindings::Keyboard) press = key.name;
+        if (i == TestItem) press = "B";        // (a developer's two: their keys aren't the player's to change)
+        if (i == CaptureItem) press = "F10";
+        view.card.rows.push_back({s.key, s.label, s.sub, v.phone ? QString() : press});
+    }
+    // (a computer's buttons play on under the menu: nothing is picked there)
+    const int rows = int(view.card.rows.size());
+    view.card.picked = v.phone && cursor < rows ? cursor : -1;
+    view.card.closePicked = v.phone && cursor >= rows;
+    const UiPrompts tips([this](int action) { return host.controlHint(action); }, {{{KeyBindings::Buttons + HK_DuotoneMenu}, "CLOSE"}});
+    UiPage page(p, v.phone ? UiRoom::Phone(TouchControls::ContentArea(v.winW, v.winH, 0), UiPage::Low) : UiRoom(QRectF(0, 0, v.winW, v.winH)), art, view.rosa, targets, v.keeps());
+    RoundMenuLook::Paint(page, view, tips);
 }
 
 bool RoundMenu::buttons(const AppFrame&, u32&, const AppButtons& b)
@@ -182,7 +249,7 @@ bool RoundMenu::buttons(const AppFrame&, u32&, const AppButtons& b)
     // the phone menu: the D-pad walks the tiles (Up from the top row: Close), A picks, B closes;
     // the game gets no buttons meanwhile (the PC's menu leaves them to the game, as before)
     const int n = count();   // tiles 0..n-1, Close = n
-    const int across = std::max(1, cols);
+    const int across = newPainted() ? 1 : std::max(1, cols);
     int c = std::clamp(cursor, 0, n);
     if (pressed & Left) c = c == n ? n : (c % across == 0 ? std::min(n - 1, c + across - 1) : c - 1);
     if (pressed & Right) c = c == n ? n : (c % across == across - 1 || c == n - 1 ? c - c % across : c + 1);
@@ -207,12 +274,10 @@ bool RoundMenu::buttons(const AppFrame&, u32&, const AppButtons& b)
 
 bool RoundMenu::press(QPoint at)
 {
-    if (buttonRect.contains(at))
+    const QString name = nameAt(at);
+    if (name == "round.button")
     {
-        // on the map (a phone without its on-screen X) it's a shortcut to the X
-        // menu, which holds what it used to open; in battle its own small menu
-        if (!host.game().inBattle) { if (openX) openX(); }
-        else setOpen(!open);
+        tap(name);
         host.redraw();
         return true;
     }
@@ -230,15 +295,10 @@ bool RoundMenu::press(QPoint at)
         touch.stoppedFling = flingV != 0;   // a touch stops a roll (and isn't a tap)
         flingV = 0;
         touch.samples.push_back({touch.at, qreal(y)});
+        targets.press(at);
         return true;
     }
-    for (int i = 0; i < Items; i++)
-    {
-        if (!itemRects[i].contains(x, y)) continue;
-        pick(i);
-        return true;
-    }
-    open = false;   // a tap anywhere else closes it
+    tap(name);
     ver++;
     return true;
 }
@@ -248,6 +308,7 @@ void RoundMenu::drag(QPoint at)
 {
     const int y = at.y();   // (only while open and touched)
     if (!open || !touch.on) return;
+    targets.drag(at);
     int dy = y - touch.start.y();
     if (!touch.dragged && std::abs(dy) < std::max<qreal>(10, pitch * 0.2)) return;
     touch.dragged = true;
@@ -264,7 +325,7 @@ void RoundMenu::release(QPoint at, bool)
     if (!touch.on) return;   // a phone page: a tap acts, a flick rolls
     const int x = at.x(), y = at.y();   // ((-1, -1): lost)
     const bool isTap = open && !touch.dragged && !touch.stoppedFling && x >= 0 && y >= 0;   // (x < 0: lost)
-    if (open && touch.dragged && touch.samples.size() >= 2)
+    if (open && maxScroll > 0 && touch.dragged && touch.samples.size() >= 2)
     {
         // a flick: keep rolling at the finger's speed over its last ~0.1 s (as the test list)
         auto& a = touch.samples.front();
@@ -277,8 +338,13 @@ void RoundMenu::release(QPoint at, bool)
             if (std::abs(v) > 200) { flingV = std::clamp<qreal>(v, -12000, 12000); flingAt = std::chrono::steady_clock::now(); }
         }
     }
+    // (the new look's: lifted on what it went down on, or down and up beside the menu)
+    const bool beside = nameAt(touch.start).isEmpty() && nameAt(at).isEmpty();
+    const QString name = newPainted() ? targets.lift(at) : nameAt(at);
+    targets.lost();
+    const bool counts = !newPainted() || !name.isEmpty() || beside;
     touch = TestBattles::TestPress();
-    if (isTap) tap(x, y);
+    if (isTap && counts) tap(name);
     ver++;
 }
 
@@ -310,8 +376,9 @@ void RoundMenu::setHits(const Hits& h)
     closeRect = h.close;
 }
 
-void RoundMenu::beginPaint(const AppView&)
+void RoundMenu::beginPaint(const AppView& v)
 {
+    if (v.keeps() && !visible()) targets = {};   // (else paint() fills them again; a finger that is down stays known)
     buttonRect = QRect();
     for (QRect& r : itemRects) r = QRect();
 }
@@ -320,8 +387,9 @@ QJsonObject RoundMenu::state() const
 {
     auto rect = [](const QRect& r) { return QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
     QJsonArray its;
-    for (const QRect& r : itemRects) its.append(rect(r));
-    return QJsonObject{{"open", open}, {"button", rect(buttonRect)}, {"close", rect(closeRect)}, {"card", rect(card)},
+    const auto place = [&](const QString& name, const QRect& today) { return rect(newPainted() ? targets.rect(name).toRect() : today); };
+    for (int i = 0; i < Items; i++) its.append(place(NameOf(i), itemRects[i]));
+    return QJsonObject{{"open", open}, {"button", place("round.button", buttonRect)}, {"close", place("round.close", closeRect)}, {"card", place("round.card", card)}, {"new_look", newPainted()},
                        {"cursor", cursor}, {"scroll", scroll}, {"max_scroll", maxScroll}, {"items", its}};
 }
 

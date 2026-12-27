@@ -196,6 +196,14 @@ bool ReportSender::Share(const QString& path)
 
 bool ReportSender::Reveal(const QString& path)
 {
+#ifndef IRON_RELEASE
+    // (tests: no window of the computer's opens; the path goes into this file, a line each)
+    if (qEnvironmentVariableIsSet("IRON_REPORT_REVEAL"))
+    {
+        QFile f(qEnvironmentVariable("IRON_REPORT_REVEAL"));
+        return f.open(QIODevice::Append) && f.write(path.toUtf8() + "\n") > 0;
+    }
+#endif
 #if defined(__APPLE__) && !defined(__ANDROID__)
     return QProcess::startDetached("/usr/bin/open", {"-R", path});
 #elif defined(_WIN32)

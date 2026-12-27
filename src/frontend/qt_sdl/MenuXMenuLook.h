@@ -4,7 +4,7 @@
 
     The paint alone. MenuXMenu.cpp keeps the data, the input and the state and says here what to show;
     what can be tapped goes to the page: "xmenu.list" and in it "xmenu.<key>" of each row and button
-    ("xmenu.bag", "xmenu.coop"); "corner.button", "corner.card", "corner.<key>" ("corner.save").
+    ("xmenu.bag", "xmenu.coop"); "account.button", "account.label" (while it is picked); "corner.button", "corner.card", "corner.<key>" ("corner.save").
 */
 #ifndef MENUXMENULOOK_H
 #define MENUXMENULOOK_H
@@ -14,6 +14,7 @@
 
 #include <QString>
 
+#include "AccountDoor.h"
 #include "UiPage.h"
 #include "UiPrompts.h"
 
@@ -34,6 +35,8 @@ struct XMenuView
     bool coop = false;                                 // in a co-op room now
     std::vector<Mon> party;                            // icon: GameData::MonIconSheet's number (an egg's: EggIcon)
     QString message;                                   // the game said no to something: over the list's foot, empty = none
+    AccountDoor account;                               // its button before the "!" corner, with that corner
+    bool accountPicked = false;                        // (nothing of the list is, then)
     // the "!" corner and its menu
     struct CornerRow { std::string key; QString label, sub; };
     bool corner = true, cornerOpen = false;            // corner false: not in this picture (a video)
@@ -46,9 +49,11 @@ namespace XMenuLook
 // The fewest rows the list stands on (UiRoom's `low`, on a phone): the approved layout with its parts closer
 // together. It fills the height, so its words grow as far as those gaps give way, not as far as the width would
 constexpr int Low = 920;
-// `slide` 0..1: how far the list is in; tips: the row beside it, corner: what opens the "!" corner
+// What to press: the row beside the list; what opens the "!" corner, and the account pages
+struct Prompts { UiPrompts tips, corner, account; };
+// `slide` 0..1: how far the list is in
 QRectF ListAt(const UiPage& page);   // where the list stands once it is in
-void Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, const UiPrompts& corner, qreal slide);
+void Paint(UiPage& page, const XMenuView& v, const Prompts& prompts, qreal slide);
 }
 
 #endif

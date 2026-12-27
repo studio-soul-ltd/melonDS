@@ -51,6 +51,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
+#include "ReportPage.h"
 #include "Screen.h"
 #include "Window.h"
 #include "PanelStyle.h"
@@ -1825,6 +1826,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         else if (cmd == "panel_drag") { inst->appShell.drag(c["x"].toInt(), c["y"].toInt()); req->reply.set_value(answer({})); }   // tests: the finger moved
         else if (cmd == "panel_release") { inst->appShell.release(c["x"].toInt(-1), c["y"].toInt(-1)); req->reply.set_value(answer({})); }   // tests: lifted
         else if (cmd == "menu") { inst->appShell.toggleMenu(); req->reply.set_value(answer({})); }
+        else if (cmd == "account")   // tests: the account pages (AccountPage::act): {"open": bool} | {"tap": name}; how they are: state's "account"
+        {
+            const QString err = inst->appShell.accountAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "run_card")   // a dungeon run's card (RunCard.h): {"act": "open" | "close" | "preview"}
         {
             const QString err = inst->appShell.runCardAct(c);
@@ -1985,6 +1991,14 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 mw->resize(w + ew, h + eh);
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
+        }
+        else if (cmd == "report_page")   // tests: the report page worked as a hand does, and how it is (ReportPage::test has the words); "up": false = there is none
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req, c]() {
+                auto* page = inst->getMainWindow()->findChild<ReportPage*>(QString(), Qt::FindDirectChildrenOnly);
+                const QJsonObject now = page && page->isVisible() ? page->test(c) : QJsonObject{};
+                req->reply.set_value(now.contains("wrong") ? failure(now["wrong"].toString()) : answer({{"up", page && page->isVisible()}, {"page", now}}));
+            }, Qt::QueuedConnection);
         }
         else if (cmd == "window_state")   // tests: {full_screen, paused, affix_key}, as the window has it now; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
         {
@@ -2358,7 +2372,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
 void Paused(int instance, EmuInstance* inst, NDS* nds)
 {
     // (the others count frames, or read a game that should be running: they wait for the game to go on)
-    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state"};
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "report_page", "ui_look", "window_size"};
     Port* port = portOf(instance);
     if (!port) return;
     std::deque<std::shared_ptr<Request>> now, later;

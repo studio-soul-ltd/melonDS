@@ -34,6 +34,8 @@
 #include "MenuScreens.h"
 #include "MenuScroll.h"
 
+namespace PcLook { struct View; }
+
 namespace PcPage
 {
 class PcGrid;
@@ -70,6 +72,17 @@ struct WinPaint
     }
     // a tappable rect drawn by the window itself (a tile, a key)
     void tappable(int id, const QRectF& r) { if (keep) rects.push_back({id, r}); }
+};
+
+// How a window says what it shows in the new look (MenuPCLook.h); its ids are the same
+struct LookAt
+{
+    static constexpr int Ids = 1000;   // the page's number for its id 0 (MenuPC.h's HitOv)
+    static constexpr int Field = 8;    // the id of what is typed into, where there is one: the new look's alone
+    int focus;                         // the pad's focus (-1: the pad isn't shown)
+    bool keep;                         // the window's own paint
+    qreal unit;                        // window pixels in one of its grid's
+    int itemStep;                      // a row of the list of items, in its grid's
 };
 
 // The windows one window may open over itself (the view keeps them: PcView::openWindow)
@@ -180,7 +193,10 @@ public:
     // about the picked Pokemon: not drawn, and closed, once it has gone
     virtual bool aboutPicked() const { return false; }
     virtual void paint(WinPaint& w) = 0;
+    static constexpr int WayBack = 1;   // BACK, CANCEL, NO, and SEARCH's SHOW: it counts at once (UiFreshGuard.h), so never something that changes anything
     virtual void hit(int id) = 0;
+    // what it shows in the new look; none: it has no new look yet (the store's windows)
+    virtual void look(PcLook::View& v, const LookAt& at) { (void)v; (void)at; }
     // a scrolling list (`focus`: the pad's focus id)
     virtual ShownList list(int focus) { (void)focus; return {}; }
     // the pad's focus kept on a button that is there (a row gone since: ResultsWindow)
@@ -196,6 +212,7 @@ public:
     // the keyboard: types into it now; a character (false: it doesn't fit), Backspace, Enter
     virtual bool typing() const { return false; }
     virtual bool type(QChar ch) { (void)ch; return false; }
+    virtual QString typed() const { return {}; }
     virtual void backspace() {}
     virtual void enter() {}
 
