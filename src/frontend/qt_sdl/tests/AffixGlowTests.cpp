@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <thread>
 
 #include "AffixGlow.h"
 #include "AffixLooks.h"
@@ -64,7 +65,7 @@ struct Sent
 
 void Shapes()
 {
-    SpriteShape shape;
+    static SpriteShape shape;
     const Sent sent(-40, -30, 1.5);
     Check(shape.make(sent.list, Body), "a sprite in the picture has a shape");
     int own = 0, all = 0, wrong = 0;
@@ -137,7 +138,7 @@ void Look(const SpriteShape& shape, const AffixGlow::Moment& m, AffixGlow::Trail
 
 void Effects(const std::string& folder)
 {
-    SpriteShape shape;
+    static SpriteShape shape;
     shape.make(Sent(-40, -30, 1).list, Body);
     int looks = 0;
     Tally auras, acts, entrances;
@@ -171,7 +172,7 @@ void Effects(const std::string& folder)
     std::printf("slowest: aura %.2f ms, act %.2f ms, entrance %.2f ms\n", auras.slowest, acts.slowest, entrances.slowest);
 
     AffixGlow::Trail trail;
-    AffixGlow::Picture around, on;
+    static AffixGlow::Picture around, on;
     AffixGlow::Draw(shape, {}, trail, {}, around, on);
     Check(around.used.empty() && on.used.empty(), "a Pokemon with nothing to show: nothing");
 }
@@ -179,8 +180,11 @@ void Effects(const std::string& folder)
 
 int main(int argc, char** argv)
 {
-    Shapes();
-    Effects(argc > 1 ? argv[1] : "");
+    // (on a thread of its own, whose stack is as small as the emulator thread's)
+    std::thread([&] {
+        Shapes();
+        Effects(argc > 1 ? argv[1] : "");
+    }).join();
     std::printf("%d failed\n", failed);
     return failed;
 }

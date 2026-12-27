@@ -73,7 +73,6 @@ class Layer
 {
 public:
     explicit Layer(Colours& c) : colours(c) {}
-    void clear() { number.fill(0); alpha.fill(0); used = {}; }
     void put(double x, double y, Rgb c, double a = 1)
     {
         const int px = int(std::floor(x)), py = int(std::floor(y));
@@ -98,8 +97,9 @@ public:
                 used.add(x, y);
             }
     }
-    std::array<u8, Side * Side> number {};
-    std::array<float, Side * Side> alpha {};
+    // (not in the object: the emulator's thread has half a megabyte of stack on a Mac)
+    std::vector<u8> number = std::vector<u8>(Side * Side);
+    std::vector<float> alpha = std::vector<float>(Side * Side);
     Box used;
 
 private:

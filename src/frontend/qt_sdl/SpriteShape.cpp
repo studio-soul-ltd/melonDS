@@ -50,7 +50,7 @@ bool SpriteShape::make(const SpritePolygons::List& body, const Texel& texel)
         farthest = std::max(farthest, polygon->FinalZ[0]);
         const auto& of = clip->Of;
         const double kx = HalfWide / w, ky = -HalfHigh / w;
-        const auto edge = [&](int k) { return polygon->TexRect[k] / SpritePolygons::TexelUnit; };
+        const auto edge = [&sheet = polygon->TexRect](int k) { return sheet[k] / SpritePolygons::TexelUnit; };
         parts.push_back({polygon->FinalZ[0], {of[0][0] * kx, of[0][1] * kx, of[0][2] * kx, of[1][0] * ky, of[1][1] * ky, of[1][2] * ky,
                                              edge(0), edge(1), edge(2), edge(3)}});
     }
