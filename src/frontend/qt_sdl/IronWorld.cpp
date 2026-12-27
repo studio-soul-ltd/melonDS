@@ -250,18 +250,18 @@ std::vector<Drift::Door> IronWorld::windDoors() const
 RoomLights::Vec IronWorld::lightAt(const Drift::Piece& piece, const std::vector<Drift::Door>& doors, const melonDS::WorldLook& look) const
 {
     const float day = std::min(Get(shown, "room", "pool"), 1.0f), lamps = Get(shown, "room", "lamps");
-    float near = 0, out = 0;            // how much of the light outside is still there; whether it is out in it
+    float closeness = 0, out = 0;       // how much of the light outside is still there; whether it is out in it
     for (const Drift::Door& d : doors)
     {
         const float in = (piece.At[0] - d.at[0]) * d.into[0] + (piece.At[2] - d.at[2]) * d.into[1];
-        near = std::max(near, std::exp(-std::max(in, 0.0f) / OutsideReaches));
+        closeness = std::max(closeness, std::exp(-std::max(in, 0.0f) / OutsideReaches));
         out = std::max(out, std::clamp(-in / OutAfter, 0.0f, 1.0f));
     }
     RoomLights::Vec light {};
     for (int c = 0; c < 3; c++)
     {
         const float outside = std::min(Get(shown, "outside", "light", c), 1.1f);
-        light[c] = day * (AirByDay + (outside - AirByDay) * near) + (1 - day) * (AirByNight + 0.75f * outside * near);
+        light[c] = day * (AirByDay + (outside - AirByDay) * closeness) + (1 - day) * (AirByNight + 0.75f * outside * closeness);
         light[c] += (outside - light[c]) * out;
     }
     if (day >= 1 || piece.Outside) return light;
