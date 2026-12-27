@@ -381,7 +381,7 @@ std::vector<UiPrompt> AccountFlow::prompts() const
 void AccountFlow::pressed()
 {
     settle();   // (a page that has come since the last look at the account)
-    fresh.pressed();
+    fresh.pressed(UiFreshGuard::Hand::Pointer);
 }
 
 bool AccountFlow::atOnce(const QString& name) const
@@ -391,9 +391,11 @@ bool AccountFlow::atOnce(const QString& name) const
     return always.contains(name) || name.startsWith("mail.") || (name == "more" && page() == Page::Gifts);
 }
 
-void AccountFlow::tap(const QString& name)
+void AccountFlow::tap(const QString& name) { press(name, UiFreshGuard::Hand::Pointer); }
+
+void AccountFlow::press(const QString& name, UiFreshGuard::Hand by)
 {
-    if (fresh.counts() || atOnce(name)) tapped(name);
+    if (fresh.counts(by) || atOnce(name)) tapped(name);
 }
 
 void AccountFlow::tapped(const QString& name)
@@ -476,9 +478,11 @@ void AccountFlow::y()
 
 void AccountFlow::a()
 {
+    settle();   // (as pressed)
+    fresh.pressed(UiFreshGuard::Hand::Button);
     pointed = true;
-    if (page() == Page::Age) tap("ok");
-    else if (!pick.isEmpty()) tap(pick);
+    if (page() == Page::Age) press("ok", UiFreshGuard::Hand::Button);
+    else if (!pick.isEmpty()) press(pick, UiFreshGuard::Hand::Button);
 }
 
 void AccountFlow::b()

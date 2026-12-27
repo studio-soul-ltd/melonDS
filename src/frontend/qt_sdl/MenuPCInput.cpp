@@ -19,7 +19,7 @@ void MenuPC::press(MenuHost& host, QPointF at)
 {
     if (const ShownList l = windows.list(); l.scroll && l.scroll->press(at, l.rect)) host.redraw();
     if (windows.hold(at)) host.redraw();
-    windows.pressed();
+    windows.pressed(WindowStack::Hand::Pointer);
     pressOn = true;
     dragAt = at;
     pressMs = clock.elapsed();
@@ -86,7 +86,7 @@ void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
     {
         if (IsWindowHit(a))
         {
-            const bool taken = windows.takes(a - HitOv);
+            const bool taken = windows.takes(a - HitOv, WindowStack::Hand::Pointer);
             windows.tap(a - HitOv);
             if (taken && (a - HitOv == LookAt::Field || a - HitOv == 20 + OptionsWindow::TabRename)) typeHere(host);
             host.redraw();
@@ -169,9 +169,9 @@ void MenuPC::pad(MenuHost& host, const MenuPad& pd)
 {
     if (!pd.any() || offAt >= 0) return;
     if (comingIn()) return;
-    if (pd.a) windows.pressed();
+    if (pd.a) windows.pressed(WindowStack::Hand::Button);
     const int on = windows.focus();
-    if (const bool taken = windows.takes(on); windows.pad(pd, padShown, windowPlaces()))
+    if (const bool taken = windows.takes(on, WindowStack::Hand::Button); windows.pad(pd, padShown, windowPlaces()))
     {
         if (pd.a && taken && (on == LookAt::Field || on == 20 + OptionsWindow::TabRename)) typeHere(host);
         host.redraw();

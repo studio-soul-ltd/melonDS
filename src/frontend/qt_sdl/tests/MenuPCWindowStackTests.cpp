@@ -34,6 +34,7 @@ void check(bool ok, const std::string& what)
     fprintf(stderr, "FAIL: %s\n", what.c_str());
 }
 
+using Hand = PcPage::WindowStack::Hand;
 constexpr int Yes = 2, Item = 107, Back = PcPage::PcWindow::WayBack;
 
 struct Window : PcPage::PcWindow
@@ -54,14 +55,14 @@ PcPage::PcView& nobody()
 struct Page
 {
     Page() { stack.setGuarded(true); }
-    void click(int id, qint64 stood) { stack.standFor(stood); stack.pressed(); stack.tap(id); }
+    void click(int id, qint64 stood) { stack.standFor(stood); stack.pressed(Hand::Pointer); stack.tap(id); }
     void a(int focus, qint64 stood)
     {
         MenuPad pad;
         pad.a = true;
         bool shown = true;
         stack.standFor(stood);
-        stack.pressed();
+        stack.pressed(Hand::Button);
         stack.setFocus(focus);
         stack.pad(pad, shown, {});
     }
@@ -81,13 +82,22 @@ int main()
         p.click(Item, Most - 1);
         p.a(Yes, 0);
         check(p.one.did.empty(), "a second click, or A, on a window that has just opened does nothing");
-        p.stack.pressed();
+        p.stack.pressed(Hand::Pointer);
         p.stack.standFor(Most);
         p.stack.tap(Yes);
         check(p.one.did.empty(), "... nor does a press that began then, however long it is held");
         p.click(Yes, Most);
         p.a(Item, Most);
         check(p.one.did == Did{Yes, Item}, "a press that began later counts");
+    }
+    {
+        Page p;
+        p.stack.open(p.one, Back);
+        p.stack.standFor(0);
+        p.stack.pressed(Hand::Pointer);
+        p.a(Item, Most);
+        p.stack.tap(Yes);
+        check(p.one.did == Did{Item}, "a finger that came too soon and rests there doesn't count because A was pressed later");
     }
     {
         Page p;
@@ -108,7 +118,7 @@ int main()
         Page p;
         p.stack.open(p.one, Back);
         p.click(Item, Most);
-        p.stack.pressed();
+        p.stack.pressed(Hand::Pointer);
         p.stack.open(p.other, Yes, true);   // (the question comes while the finger is down)
         p.stack.tap(Yes);
         check(p.other.did.empty(), "a question that opens under a finger isn't answered by it");
