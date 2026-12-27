@@ -5,8 +5,8 @@
     (Wardrobe.h, OutfitDraw.h) as polygons in that same picture (OutfitPolygons.h). A foe's or a
     partner's Pokemon isn't in our wardrobe: it is shown undressed.
 
-    There is one only while the ROM has outfits (RomBattleOutfits): a player build has none. Emulator
-    thread.
+    One of the things a BattlePicture (BattlePicture.h) puts into the picture; there is one only while
+    the ROM has outfits: a player build has none. Emulator thread.
 */
 #ifndef BATTLEOUTFITS_H
 #define BATTLEOUTFITS_H
@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "AddedPolygons.h"
 #include "BattleSprites.h"
@@ -26,14 +27,18 @@
 
 namespace melonDS { class NDS; }
 
-class BattleOutfits : public melonDS::AddedPolygons
+class BattleOutfits
 {
 public:
+    // Null: this ROM has no outfits.
+    static std::unique_ptr<BattleOutfits> Of(const melonDS::u8* rom, melonDS::u32 length);
     BattleOutfits(const melonDS::u8* rom, melonDS::u32 length);
     // Every frame, before the game runs. playerState: RouteDex::playerState.
     void frame(melonDS::NDS* nds, bool battleLoaded, melonDS::u32 playerState);
 
-    void Collect(const melonDS::GPU3D& gpu3d) override;
+    // The outfits of these sprites, into `picture` (its Quads, texture slot 3, palettes and IDs).
+    void collect(const melonDS::GPU3D& gpu3d, const std::vector<BattleSprites::Sprite>& onScreen,
+                 melonDS::AddedPolygons& picture, OutfitPolygons::Ids& ids);
 
     // For tests: the sprites dressed in the last picture and where each prop was put.
     QJsonArray state() const;
@@ -44,20 +49,19 @@ private:
     // the sprite last seen in a texture slot
     struct Seen { int cellsFile = -1; PokeSprite::Which which; OutfitPolygons::Cells cells; };
     struct Shown { BattleSprites::Sprite sprite; PokeSprite::Which which; int flipFrame = 0; std::vector<OutfitDraw::Placed> placed; std::vector<melonDS::AddedQuad> quads; };
-    static constexpr melonDS::u32 PictureSide = 64, PictureBytes = PictureSide * PictureSide, PaletteSize = 512;
+    using Slot = melonDS::AddedPolygons::TextureSlot;
+    static constexpr melonDS::u32 PictureSide = 64, PictureBytes = PictureSide * PictureSide;
 
     // A party Pokemon's species and trainer (tid | sid << 16).
     struct Member { int species = 0; melonDS::u32 trainer = 0; };
 
-    void dress(const melonDS::GPU3D& gpu3d, const BattleSprites::Sprite& sprite);
+    void dress(const melonDS::GPU3D& gpu3d, const BattleSprites::Sprite& sprite, melonDS::AddedPolygons& to, OutfitPolygons::Ids& ids);
     // What our party's Pokemon with this PID wears (none: nothing, or it isn't ours). Of several with it,
     // the one of the sprite's species.
     std::optional<DuoOutfit> outfitOf(melonDS::u32 pid, const PokeSprite::Which& which);
     int flipFrame(int slot);
     // The picture's place in texture memory (-1: too big, or no room).
-    int keep(const QImage& picture);
-    // A palette of `count` colours after the clear one (0: no room).
-    melonDS::u32 addPalette(const melonDS::u16* colours, size_t count);
+    int keep(const QImage& picture, Slot& to);
 
     melonDS::NDS* nds = nullptr;
     bool battle = false;
@@ -65,26 +69,11 @@ private:
     int flipScanWait = 0;
     PokeSprite sprites;
     OutfitDraw outfits;
-    std::array<Kept, TextureBytes / PictureBytes> kept;
+    std::array<Kept, melonDS::AddedPolygons::SlotBytes / PictureBytes> kept;
     std::array<Seen, 14> seen;
     std::map<std::pair<melonDS::u32, melonDS::u32>, Member> members;    // by PID and place in the party, this battle's
-    OutfitPolygons::Ids ids;        // this picture's
     melonDS::u32 pictures = 0;      // the game's pictures so far (Kept::used)
     std::vector<Shown> shown;
-};
-
-// The shell's: the running ROM's BattleOutfits, which the 3D engine has too; none for a ROM without outfits.
-class RomBattleOutfits
-{
-public:
-    // Every frame, before the game runs: the ROM may be another one.
-    void frame(melonDS::NDS* nds);
-    BattleOutfits* get() const { return made.get(); }
-
-private:
-    const melonDS::u8* rom = nullptr;
-    melonDS::u32 length = 0;
-    std::shared_ptr<BattleOutfits> made;
 };
 
 #endif

@@ -632,6 +632,7 @@ void BattlePanel::applyAffixes(NDS* nds, State& s)
                 a.rarity = o["rarity"].toInt();
                 a.species = (u16)o["species"].toInt();
                 a.nickname = o["nickname"].toString();
+                for (const QJsonValue& aura : o["auras"].toArray()) a.auras.push_back(aura.toInt());
                 a.affixes = AffixLines::ReadView(o["affixes"].toArray(), o["numbers"].toArray(), [](const QString& shown) -> std::optional<AffixLines::Words> {
                     const auto def = AffixScreens::affixByName(shown);
                     if (!def) return std::nullopt;
@@ -646,7 +647,7 @@ void BattlePanel::applyAffixes(NDS* nds, State& s)
         AffixInfo a;
         a.rarity = 3;
         a.species = (u16)champDemo.species();
-        affixInfo.emplace(0xFE, a);
+        affixInfo.emplace(DemoMon, a);
     }
     if (affixInfo.empty()) return;
     for (Mon& m : s.targets)
@@ -4012,12 +4013,8 @@ void BattlePanel::champDemoFrame(NDS* nds, State& s)
     champDemo.frame(nds, s.battleLoaded, on, s.showMessage, msg, boxes);
     if (!was && champDemo.showing())
         IronDebug::Event(inst ? inst->getInstanceID() : 0, "fx", "bianca: the demo's Champion %d", champDemo.species());
-    float x, y;
-    if (champDemo.takeBurst(x, y) && IronFx::BattleEffects())
-    {
-        IronFx::StartRarityAt(3, x, y, false);
-        rarityFxPlaySound(nds, 3);
-    }
+    // (the catch is the game's own script, not a battle on the engine: its Purrloin's place comes from here)
+    if (champDemo.champion()) stageNext.places = {{WildPosition, DemoMon, false}};
     if (was || champDemo.showing()) host.redraw();
 }
 

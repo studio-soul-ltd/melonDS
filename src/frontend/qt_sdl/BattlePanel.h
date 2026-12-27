@@ -49,6 +49,7 @@
 #include <QRect>
 #include <QStringList>
 #include "AffixLines.h"
+#include "AffixStage.h"
 #include "BiancaLesson.h"
 #include "LevelUpCard.h"
 #include "BattleDraw.h"
@@ -77,8 +78,10 @@ public:
     BattlePanel& operator=(const BattlePanel&) = delete;
 
 public:
-    // tests (control `fx` effect rarity): the tier's sound (Champion, Legendary) with the next frame
-    void rarityFxSound(int tier) { rareSoundReq = tier; }
+    // What the affixes' effects need to know of the frame just read (emulator thread, after read())
+    const AffixStage::Frame& stageFrame() const { return stageNext; }
+    // Champion and Legendary come out with a sound
+    void playEntrance(melonDS::NDS* nds, int tier);
     // The battle Pokemon's sprites (MCSS) as the 3D engine drew the last frame: per sprite slot
     // (MCSS_Init: slot i's texture at 0x24000 + i * 0x4000 of texture VRAM, 14 slots in battle)
     // the screen box of the polygons drawn from it, DS pixels (the widened camera included: x
@@ -385,7 +388,7 @@ private:
     void applyEngine(melonDS::NDS* nds, State& s);
     // Engine 9: rarities and shown affixes (IronEngine::AffixJson, read every few frames): the
     // tier word on the HP boxes and in the send-out messages ("A wild Gifted Lillipup appeared!")
-    struct AffixInfo { int rarity = 0; melonDS::u16 species = 0; QString nickname; std::vector<AffixLines::Line> affixes; };
+    struct AffixInfo { int rarity = 0; melonDS::u16 species = 0; QString nickname; std::vector<AffixLines::Line> affixes; std::vector<int> auras; };
     std::map<int, AffixInfo> affixInfo;
     std::string affixJson;
     int affixRefresh = 0;
@@ -623,31 +626,15 @@ private:
     // the field Pokemon's records as megaFxWatch orders them: [0] ours left (or alone), [1] ours
     // right, [2] foe left, [3] foe right (or alone); singleSide = one a side. false = not here.
     bool fieldRecords(melonDS::NDS* nds, melonDS::u32 field[4], bool singleSide[2]) const;
-    // The rarity flashes (IronFx::StartRarity, shaders/rarity_flash.glsl; docs/BATTLE_ENGINE.md
-    // "Rarity flashes"): a Pokemon newly on the field (its record new at that place) waits until
-    // a send-out message names it ("A wild Gifted Lillipup appeared!", "Cheren sent out ...",
-    // "Go! ..."), then its tier's flash starts when its sprite is first drawn (spriteBoxes;
-    // at most RareSendWait frames later) and follows the sprite, a wild one at once (it's on screen already),
-    // Champion and Legendary with their sound.
-    void rarityFxWatch(melonDS::NDS* nds, const State& s);
-    struct RareSeen { melonDS::u32 rec = 0; int age = 0; bool pending = false; };
-    // the field places the flashes watch: up to 3 a side (a triple), each with its side and its
-    // rank from the left as we see it (0 left / alone, 1 right in a double, 1 centre / 2 right in a
-    // triple); n = how many places that side has
-    struct RarePlace { melonDS::u32 rec = 0; int side = 0, lr = 0, n = 1; };
-    static constexpr int RarePlaces = 6;
-    int rarePlaces(melonDS::NDS* nds, RarePlace out[RarePlaces]) const;   // how many (0 = not here)
-    RareSeen rareSeen[RarePlaces];
-    struct RareDue { int frames = 0, tier = 0, side = 0, slot = 0, lr = 0, n = 1; bool single = true, ours = false, wild = false; int since = 0; };
-    std::vector<RareDue> rareDue;
-    struct RareTrack { int id = 0, sprite = 0; };   // an effect playing on a sprite slot
-    std::vector<RareTrack> rareTrack;
-    int rareClock = 0;                   // frames (rarityFxWatch calls) in this battle
-    bool rareSlotOn[SpriteSlots] = {};   // each sprite slot drawn last frame
-    int rareSlotBorn[SpriteSlots] = {};  // when it was first drawn (rareClock)
-    bool rareWasLoaded = false;
-    std::atomic<int> rareSoundReq{0};    // a tier's sound for the next frame (the control port's `fx`)
-    void rarityFxPlaySound(melonDS::NDS* nds, int tier);
+    // The field's places: up to 3 a side (a triple), each with its Pokemon's record, its side, its rank
+    // from the left as we see it (0 left / alone, 1 right in a double, 1 centre / 2 right in a triple),
+    // how many places that side has, and the game's own number for it (BattleSprites::Sprite::position).
+    struct Stand { melonDS::u32 rec = 0; int side = 0, lr = 0, n = 1, position = 0; };
+    static constexpr int Stands = 6;
+    int stands(melonDS::NDS* nds, Stand out[Stands]) const;   // how many (0 = not here)
+    // What the affixes' effects need to know of this frame (AffixStage.h), but for its time
+    AffixStage::Frame stageNext;
+    void readStage(melonDS::NDS* nds, const State& s);
     // Sprite credits (SpriteCredits.h; the lead, 2026-12-02): hold a battle sprite while choosing
     // and a card says who made it (front for a foe, back for ours). creditSprites = the field
     // Pokemon's sprites this frame (DS pixels of the top screen: spriteBoxes), each with what it

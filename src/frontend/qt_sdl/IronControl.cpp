@@ -654,8 +654,7 @@ void main()
     glUniform4f(glGetUniformLocation(prog, "duo_color"), fx.color[0], fx.color[1], fx.color[2], fx.color[3]);
     glUniform1f(glGetUniformLocation(prog, "duo_strength"), fx.strength);
     glUniform1i(glGetUniformLocation(prog, "duo_effect"), fx.effect);
-    glUniform4fv(glGetUniformLocation(prog, "duo_spots"), IronFx::MaxSpots, &fx.spots[0][0]);
-    glUniform4fv(glGetUniformLocation(prog, "duo_spot_info"), IronFx::MaxSpots, &fx.spotInfo[0][0]);
+    glUniform4fv(glGetUniformLocation(prog, "duo_leave"), 1, fx.leave);
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     QImage img(W, H, QImage::Format_RGBA8888);
@@ -2078,16 +2077,10 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }
             req->reply.set_value(n ? answer({{"edited", n}}) : failure("no party to grow"));
         }
-        else if (cmd == "fx")   // tests: a screen effect now (IronFx.h): effect "mega" / "rarity" (tier 1-4, ours), side 0 ours / 1 foe, slot 0 left / 1 right, single
+        else if (cmd == "fx")   // tests: a screen effect now (IronFx.h): effect "mega" / "leave"; mega: side 0 ours / 1 foe, slot 0 left / 1 right, single
         {
             const QString effect = c["effect"].toString("mega");
-            if (effect == "rarity")
-            {
-                IronFx::StartRarity(c["tier"].toInt(1), c["side"].toInt(1), c["slot"].toInt(0), c["single"].toBool(true), c["ours"].toBool(false));
-                if (c["sound"].toBool(true)) inst->appShell.rarityFxSound(c["tier"].toInt(1));
-                req->reply.set_value(IronFx::BattleEffects() ? answer({}) : failure("battle effects are off (Settings, Video)"));
-            }
-            else if (effect == "leave")
+            if (effect == "leave")
             {
                 // a trainer leaving (IronLeave.h): style "time" / "rift" at dx / dz / dh tiles from the player
                 const int style = c["style"].toString("time") == "rift" ? 2 : 1;
@@ -2095,7 +2088,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 if (c["sound"].toBool(true)) inst->ironMusic.playSe(nds, IronLeave::SoundName(style), 1.0f);
                 req->reply.set_value(IronFx::BattleEffects() ? answer({}) : failure("battle effects are off (Settings, Video)"));
             }
-            else if (effect != "mega") req->reply.set_value(failure("unknown effect (mega, rarity, leave)"));
+            else if (effect != "mega") req->reply.set_value(failure("unknown effect (mega, leave)"));
             else
             {
                 IronFx::StartMega(c["side"].toInt(1), c["slot"].toInt(0), c["single"].toBool(true), false);

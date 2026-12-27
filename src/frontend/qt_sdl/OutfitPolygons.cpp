@@ -12,45 +12,15 @@ using namespace melonDS;
 
 namespace
 {
-const double TexelUnit = 16;            // texture coordinates are in 1/16 texels
+const double TexelUnit = SpritePolygons::TexelUnit;
 const s32 DepthStep = 0x200;            // the finest the DS's Z-buffer tells apart
 const s32 Farthest = 0xFFFFFF;
 const u32 IdShift = 24, IdMask = 0x3Fu << IdShift;
 
 u32 AlphaOf(const Polygon& p) { return p.Attr >> 16 & 0x1F; }
 
-// Sheet pixels -> clip coordinates, from the three corners that lie furthest apart on the sheet.
-std::optional<OutfitPolygons::ToClip> SheetToClip(const Polygon& polygon)
-{
-    const auto texel = [&](u32 i, int k) { return polygon.Vertices[i]->TexCoords[k] / TexelUnit; };
-    u32 a = 0, b = 0, c = 0;
-    double most = 0;
-    for (u32 i = 0; i < polygon.NumVertices; i++)
-        for (u32 j = i + 1; j < polygon.NumVertices; j++)
-            for (u32 k = j + 1; k < polygon.NumVertices; k++)
-            {
-                const double area = (texel(j, 0) - texel(i, 0)) * (texel(k, 1) - texel(i, 1))
-                                  - (texel(k, 0) - texel(i, 0)) * (texel(j, 1) - texel(i, 1));
-                if (std::fabs(area) > std::fabs(most)) { most = area; a = i; b = j; c = k; }
-            }
-    if (std::fabs(most) < 1) return std::nullopt;   // (a sliver at the picture's edge)
-    const double u0 = texel(a, 0), v0 = texel(a, 1);
-    const double u1 = texel(b, 0) - u0, v1 = texel(b, 1) - v0, u2 = texel(c, 0) - u0, v2 = texel(c, 1) - v0;
-    OutfitPolygons::ToClip out;
-    for (int k = 0; k < 4; k++)
-    {
-        const double p0 = polygon.Vertices[a]->Position[k];
-        const double p1 = polygon.Vertices[b]->Position[k] - p0, p2 = polygon.Vertices[c]->Position[k] - p0;
-        const double du = (p1 * v2 - p2 * v1) / most, dv = (p2 * u1 - p1 * u2) / most;
-        out.Of[k][0] = du;
-        out.Of[k][1] = dv;
-        out.Of[k][2] = p0 - du * u0 - dv * v0;
-    }
-    return out;
-}
-
-// ... and the pixels of a cell that shows them as `picture` says.
-OutfitPolygons::ToClip CellToClip(OutfitPolygons::ToClip sheet, const PokeSprite::CellPicture& picture)
+// A sheet's pixels -> those of a cell that shows them as `picture` says.
+SpritePolygons::ToClip CellToClip(SpritePolygons::ToClip sheet, const PokeSprite::CellPicture& picture)
 {
     for (auto& row : sheet.Of) row[2] += row[0] * (picture.u - picture.x) + row[1] * (picture.v - picture.y);
     return sheet;
@@ -63,7 +33,7 @@ bool Shows(const Polygon& polygon, const PokeSprite::CellPicture& picture)
     return true;
 }
 
-OutfitPolygons::Parts PartsOf(std::vector<std::pair<u32, const Polygon*>> polygons, const OutfitPolygons::Cells& cells)
+OutfitPolygons::Parts PartsOf(SpritePolygons::List polygons, const OutfitPolygons::Cells& cells)
 {
     OutfitPolygons::Parts out;
     if (polygons.empty()) return out;
@@ -79,7 +49,7 @@ OutfitPolygons::Parts PartsOf(std::vector<std::pair<u32, const Polygon*>> polygo
     out.farthest = polygons.back().second->FinalZ[0];
     for (const auto& [place, polygon] : polygons)
     {
-        const auto sheet = SheetToClip(*polygon);
+        const auto sheet = SpritePolygons::SheetToClip(*polygon);
         if (!sheet) continue;
         // (two cells may show the same picture: a part for each, only one of them may have the point)
         for (size_t cell = 0; cell < cells.size(); cell++)
@@ -122,14 +92,8 @@ AddedQuad QuadOf(const OutfitPolygons::Parts& parts, const OutfitDraw::Placed& p
 
 OutfitPolygons::Sprite OutfitPolygons::Find(const Polygon* const* picture, u32 count, u32 texture, u32 palette, const Cells& cells)
 {
-    std::vector<std::pair<u32, const Polygon*>> body, shadow;
-    for (u32 i = 0; i < count; i++)
-    {
-        const Polygon* p = picture[i];
-        if ((p->TexParam & 0xFFFF) << 3 != texture || p->Degenerate) continue;
-        (p->TexPalette << 4 == palette ? body : shadow).push_back({i, p});
-    }
-    return {PartsOf(std::move(body), cells), PartsOf(std::move(shadow), cells)};
+    SpritePolygons::Sprite found = SpritePolygons::Find(picture, count, texture, palette);
+    return {PartsOf(std::move(found.body), cells), PartsOf(std::move(found.shadow), cells)};
 }
 
 void OutfitPolygons::Dress(const Parts& parts, const std::vector<OutfitDraw::Placed>& placed, const PictureOf& pictureOf, Ids& ids,

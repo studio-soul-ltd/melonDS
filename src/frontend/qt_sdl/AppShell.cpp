@@ -305,8 +305,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the battle itself, all read WITHOUT the lock (BattlePanel::read)
     battle.readMailboxes(nds);
     writeViewMailbox(nds);
-    battleOutfits.frame(nds);
-    if (BattleOutfits* outfits = battleOutfits.get()) outfits->frame(nds, facts.battleLoaded, routeDex.playerState(nds));
+    battlePicture->frame(nds, facts.battleLoaded, routeDex.playerState(nds));
     evolvedOutfits.frame(nds, facts.battleLoaded, routeDex.playerState(nds));
     BattlePanel::State s = battle.read(nds);
     // on a map outside battle (GameFacts::field, stored with the battle's snapshot below)
@@ -1123,7 +1122,12 @@ QJsonObject AppShell::controlState(NDS* nds)
     // no App screen took it); the tap tests of the list's order (tools/debug/app_order.py)
     o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)},
                                   {"buttons", QString::fromStdString(took.buttons)}};
-    o["battle_outfits"] = battleOutfits.get() ? battleOutfits.get()->state() : QJsonArray();   // (BattleOutfits.h)
+    o["battle_outfits"] = battlePicture->outfitsState();   // (BattleOutfits.h)
+    {
+        QJsonObject effects = affixBanner.state();         // a legendary's affix acts, entrances (AffixBanner.h) ...
+        effects["sprites"] = battlePicture->affixesState();   // ... and what the last picture has of them (BattleAffixes.h)
+        o["affix_fx"] = effects;
+    }
     o["tests"] = tests.state();   // Test battles (TestBattles.h)
     QJsonArray toasts;
     for (const CoopSession::Toast& t : cs.toasts) toasts.append(QString::fromStdString(t.text));

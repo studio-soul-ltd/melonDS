@@ -1,0 +1,180 @@
+/*
+    Duotone: which affix effect shows when (AffixStage.h), told frame by frame what a battle would show:
+    make emulator-affixfx-test. No game, no window. Ends with the number of checks that failed.
+
+    GPL-3.0, like melonDS.
+*/
+#include <cmath>
+#include <cstdio>
+
+#include "AffixStage.h"
+
+namespace
+{
+int failed = 0;
+void Check(bool ok, const char* what)
+{
+    std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    failed += !ok;
+}
+
+const int Dialga = 1, Palkia = 2, Hooh = 15;
+
+// A double battle: ours (IDs 0, 1) on the places 2 and 4, the foes (6, 7) on 5 and 3.
+struct Battle
+{
+    AffixStage stage;
+    AffixStage::Frame f;
+
+    Battle()
+    {
+        f.battle = true;
+        f.places = {{2, 0, true}, {4, 1, true}, {5, 6, false}, {3, 7, false}};
+        f.mons = {{0, {4, {Hooh, Dialga}, "Haxorus"}}, {6, {2, {Palkia, Dialga}, "Garchomp"}}};
+        f.now = 100;
+        step();
+    }
+    void step(double seconds = 1.0 / 60)
+    {
+        f.now += seconds;
+        stage.frame(f);
+        f.acts.clear();
+    }
+    void sprites(int white) { f.sprites = {{2, white}, {4, white}, {5, white}, {3, white}}; }
+    // out of their balls: white all over, then not
+    void comeOut()
+    {
+        sprites(16);
+        step();
+        sprites(9);
+        step();
+    }
+    void act(int mon, int affix, bool ours) { f.acts.push_back({mon, affix, ours}); step(); }
+    std::optional<AffixStage::Banner> banner() const { return stage.banner(f.now); }
+};
+
+void Entrances()
+{
+    Battle b;
+    Check(b.stage.at(2).entered < 0 && b.stage.at(2).tier == 0 && !b.stage.takeEntrance(), "no sprite yet: nothing");
+    b.sprites(16);
+    b.step();
+    Check(b.stage.at(2).tier == 0, "white all over, in the ball's light: not yet");
+    b.sprites(9);
+    b.step();
+    Check(b.stage.at(2).tier == 4 && b.stage.at(2).entered == 0 && b.stage.at(5).tier == 2, "out of the ball: each tier's entrance");
+    Check(b.stage.at(4).tier == 0 && b.stage.at(4).affix == 0, "a plain one: nothing");
+    Check(b.stage.takeEntrance() == 4 && b.stage.takeEntrance() == 0, "the highest tier's sound, once");
+    b.step(0.1);
+    Check(b.stage.at(2).strength == 0, "the aura waits for the entrance's end");
+    b.step(AffixGlow::EntranceTime(4) + 1);
+    Check(b.stage.at(2).strength == 1 && b.stage.at(2).affix == Hooh, "then it is there: the first the engine named");
+
+    b.f.places[0].mon = 1;
+    b.step();
+    b.f.places[0].mon = 0;
+    b.step();
+    b.comeOut();
+    Check(b.stage.at(2).tier == 4 && b.stage.at(2).entered == 0, "sent out again: its entrance again");
+}
+
+void Wild()
+{
+    Battle b;
+    b.f.places = {{1, 6, false}};
+    b.f.sprites = {{1, 0}};
+    b.step();
+    Check(b.stage.at(1).tier == 0, "a wild one on the field: not before it is named");
+    b.f.named = true;
+    b.step();
+    Check(b.stage.at(1).tier == 2 && b.stage.at(1).entered == 0, "named: its entrance");
+
+    Battle loaded;
+    loaded.sprites(0);
+    loaded.step();
+    loaded.step(10);
+    loaded.step(10);
+    Check(loaded.stage.at(2).tier == 0 && loaded.stage.at(2).strength == 1 && !loaded.stage.takeEntrance(), "no ball, no name (a loaded state): its aura, no entrance");
+}
+
+void Banners()
+{
+    Battle b;
+    b.comeOut();
+    b.stage.takeEntrance();
+    b.step(5);
+    Check(!b.banner() && b.stage.at(5).affix == 0, "nothing acted: no banner, and the foe's aura isn't told");
+
+    b.act(6, Dialga, false);
+    Check(b.banner() && b.banner()->first && !b.banner()->ours && b.banner()->affix == Dialga && b.banner()->who == "Garchomp", "the first time: the cut-in, with its name");
+    Check(b.stage.takeCry() == 0, "the cry waits a moment");
+    b.step(AffixStage::CryAt);
+    Check(b.stage.takeCry() == Dialga && b.stage.takeCry() == 0, "... then once");
+    Check(b.stage.at(5).affix == 0, "its aura waits behind the cut-in");
+    b.step(AffixStage::CutInAway);
+    b.step(0.7);
+    Check(b.stage.at(5).affix == Dialga && b.stage.at(5).strength == 1, "then the affix that acted shows, not its strongest: that isn't known yet");
+    b.step(1);
+    Check(!b.banner(), "the banner has gone");
+
+    b.act(6, Dialga, false);
+    Check(b.banner() && !b.banner()->first, "again: the small tab");
+    b.step(1);
+    Check(b.stage.takeCry() == 0, "... without a cry");
+    b.step(1);
+
+    b.act(0, Dialga, true);
+    Check(b.banner() && b.banner()->first && b.banner()->ours, "the same on our side: its own first time");
+    Check(b.stage.at(2).affix == Hooh, "... and ours keeps its strongest one's aura");
+    b.step(2);
+
+    b.act(6, Palkia, false);
+    b.step(3);
+    Check(b.stage.at(5).affix == Palkia, "the foe's stronger one has acted: its aura from now on");
+}
+
+void OneAtATime()
+{
+    Battle b;
+    b.comeOut();
+    b.f.acts = {{0, Hooh, true}, {0, Dialga, true}, {0, Hooh, true}};
+    b.step();
+    Check(b.banner()->affix == Hooh, "three at once: the first one's");
+    b.step(AffixStage::BannerTime);
+    Check(b.banner() && b.banner()->affix == Dialga && b.banner()->first, "... then the second's");
+    b.step(AffixStage::BannerTime);
+    Check(!b.banner(), "a small tab that waited too long is let go of");
+}
+
+void Off()
+{
+    Battle b;
+    b.f.on = false;
+    b.comeOut();
+    b.act(0, Hooh, true);
+    b.step(5);
+    Check(!b.banner() && !b.stage.takeEntrance() && !b.stage.takeCry() && b.stage.at(2).affix == 0 && b.stage.at(2).tier == 0, "Battle effects off: nothing at all");
+
+    Battle over;
+    over.comeOut();
+    over.act(0, Hooh, true);
+    over.f.battle = false;
+    over.step();
+    Check(!over.banner() && over.stage.at(2).affix == 0, "the battle over: gone at once");
+    over.f.battle = true;
+    over.step();
+    over.act(0, Hooh, true);
+    Check(over.banner() && over.banner()->first, "the next battle: a first time again");
+}
+}
+
+int main()
+{
+    Entrances();
+    Wild();
+    Banners();
+    OneAtATime();
+    Off();
+    std::printf("%d failed\n", failed);
+    return failed;
+}

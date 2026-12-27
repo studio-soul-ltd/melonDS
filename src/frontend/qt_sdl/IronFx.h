@@ -52,31 +52,16 @@ void StartMega(int side, int slot, bool single, bool hold, int typeColor = -1);
 // game's change animation starts (4F ChangeForm); its new sprite shows SwapDelay frames later.
 void Swap(int delayFrames = 1);
 constexpr int SwapDelay = 76;   // measured 2026-11-30 (Charizard X in a double): old sprite mosaics out ~0.7 s, the Mega fades in at ~1.27 s
-// The rarity flash (shaders/rarity_flash.glsl) at a battle position (as StartMega): tier 1
-// Trained .. 4 Legendary; `ours` = the player's own Pokemon (drawn at 70%). Up to MaxSpots play
-// together; a new one at a place that already has one replaces it. The clock moves per emulated
-// frame but never faster than RarityMaxSpeed x real time: fast forward plays it faster, never
-// skips it.
-void StartRarity(int tier, int side, int slot, bool single, bool ours);
-// The same at a place on the screen as the 3D engine drew it (DS pixels, x 0..256 across the
-// shown picture: a battle sprite's box, the widened camera included). Returns its id (0 = none);
-// MoveRarity keeps it on a moving sprite (false = it has ended).
-int StartRarityAt(int tier, float x, float y, bool ours);
-bool MoveRarity(int id, float x, float y);
-constexpr int MaxSpots = 4;
 // A beaten trainer leaving (shaders/trainer_leave.glsl; IronLeave.h starts it when the game's
 // script says so, src/events/zz_areas.py trainers_leave): style 1 = "time" (fizzles back to its
 // own age), 2 = "rift" (a tear in space takes it home). x, y = the middle of its sprite in DS
-// pixels of the shown picture (as StartRarityAt), `size` = the sprite's height in DS pixels,
+// pixels of the shown picture (256 across, 192 down), `size` = the sprite's height in DS pixels,
 // `length` seconds in all, `hideAt` = the part of it (0..1) where the game deletes the character.
 // Clock: emulated frames (Tick), like the game's script that waits for it. A new one replaces it.
 void StartLeave(int style, float x, float y, float size, float length, float hideAt);
 void MoveLeave(float x, float y);   // the camera moved: the sprite's new place
 void StopLeave();
 bool LeaveActive();                 // (tests, IronLeave) one is running
-constexpr float RarityMaxSpeed = 2.0f;
-float RarityLength(int tier);   // seconds: Trained 0.6, Gifted 0.9, Champion 1.2, Legendary 1.5
-bool RarityActive();            // (tests) any rarity flash running
 // Ends every effect (a battle ending).
 void StopAll();
 // The emulator thread, once per emulated frame.
@@ -96,12 +81,9 @@ struct Params
     float focusX = 0.5f, focusY = 0.5f;   // the Pokemon's place, uv of the top screen ((0,0) bottom-left), for the shown aspect
     float color[4] = {1, 1, 1, 1};        // duo_color
     float strength = 1;      // duo_strength
-    int effect = 0;          // duo_effect (0 = Mega burst, 1 = the rarity flashes, 2 / 3 = a trainer leaving: time / rift)
-    // effect 1 (uniform arrays duo_spots / duo_spot_info, MaxSpots each): (focus uv x, y,
-    // progress 0..1 or -1 = none, seconds since it started), (tier, strength, seed, length s);
-    // effects 2 / 3: spotInfo[0] = (the sprite's height in screen heights, hideAt, seed, length s)
-    float spots[MaxSpots][4] = {};
-    float spotInfo[MaxSpots][4] = {};
+    int effect = 0;          // duo_effect (0 = Mega burst, 2 / 3 = a trainer leaving: time / rift)
+    // effects 2 / 3 (duo_leave): the sprite's height in screen heights, hideAt, seed, length s
+    float leave[4] = {};
 };
 // shownAspect: the top screen's width / height as drawn (the game's 3D is widened to it).
 bool Current(float shownAspect, Params& out);
@@ -111,7 +93,7 @@ constexpr float FlashAt = 0.3f;   // the progress where the burst peaks (the for
 // GLSL 1.40; `varying` = the vertex shader's texture coordinate output (fTexcoord / vUV), which
 // runs 0 .. 0.5 - pad down the top screen in the stacked screen texture (colours stored B, G, R).
 // Uniforms set by the host: ScreenTex (unit 0), duo_time, duo_resolution, duo_scene_size,
-// duo_progress, duo_focus, duo_color, duo_strength, duo_effect, duo_spots[4], duo_spot_info[4].
+// duo_progress, duo_focus, duo_color, duo_strength, duo_effect, duo_leave.
 // One program holds every effect (each file's duo_post renamed); duo_effect picks one. Returns "" (and the reason in
 // `error`) when the files can't be read.
 std::string BuildFragment(bool es, const char* varying, std::string& error);

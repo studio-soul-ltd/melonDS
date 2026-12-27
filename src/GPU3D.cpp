@@ -1203,8 +1203,8 @@ bool GPU3D::IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* ve
     polygon.Attr = quad.Attr;
     polygon.TexParam = quad.TexParam;
     polygon.TexPalette = quad.TexPalette;
-    const u32 alpha = (quad.Attr >> 16) & 0x1F;
-    polygon.Translucent = alpha > 0 && alpha < 31;
+    const u32 alpha = (quad.Attr >> 16) & 0x1F, format = (quad.TexParam >> 26) & 7;
+    polygon.Translucent = (alpha > 0 && alpha < 31) || format == 1 || format == 6;
     polygon.FacingView = true;
     FinishPolygon(polygon, quad.WBuffer);
     std::copy_n(quad.Viewport, 6, polygon.Viewport);

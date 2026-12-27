@@ -144,8 +144,7 @@ protected:
                     fxProg.setUniformValue("duo_color", fx.color[0], fx.color[1], fx.color[2], fx.color[3]);
                     fxProg.setUniformValue("duo_strength", fx.strength);
                     fxProg.setUniformValue("duo_effect", fx.effect);
-                    fxProg.setUniformValueArray("duo_spots", &fx.spots[0][0], IronFx::MaxSpots, 4);
-                    fxProg.setUniformValueArray("duo_spot_info", &fx.spotInfo[0][0], IronFx::MaxSpots, 4);
+                    fxProg.setUniformValueArray("duo_leave", fx.leave, 1, 4);
                 }
                 use->enableAttributeArray(0);
                 use->enableAttributeArray(1);
