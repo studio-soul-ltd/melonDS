@@ -34,6 +34,7 @@
     (duo_wild_info).
 */
 #include "MenuRouteDexPage.h"
+#include "AppScreen.h"
 
 #include <algorithm>
 #include <set>
@@ -113,6 +114,8 @@ void MenuRouteDex::opened()
     cursor = viewFocus = -1;   // -> where the player is, once the places are known
     group = 0; cardFocus = 0; railFocus = false; sc.reset(); list.reset();
     listShows = -1;
+    moreList.opened();
+    moreCells.opened();
     built = false;
     message.clear();
 }
@@ -292,7 +295,7 @@ std::vector<RouteDexMapView::Line> MenuRouteDex::linesOf(const Spot& s) const
     return lines;
 }
 
-RouteDexMapView MenuRouteDex::mapNow()
+RouteDexMapView MenuRouteDex::mapNow(const RouteDexLook::Places& places)
 {
     using Place = RouteDexMapView::Place;
     RouteDexMapView v;
@@ -306,9 +309,9 @@ RouteDexMapView MenuRouteDex::mapNow()
     const std::vector<UnovaMap::Mark> drawn = marks();
     v.map.map = map.gameMap(drawn);
     v.map.red = true;
-    const QSize seen = zoom ? RouteDexLook::CloseUp : RouteDexLook::Whole;
+    const QSize seen = places.shown(zoom);   // (on a phone less than the whole map is as high as the page: the picked place's part)
     const UnovaMap::Place& focus = map.places()[viewFocus];
-    v.map.shown = QRect(zoom ? UnovaMap::closeUpAt(seen, QPoint(focus.x, focus.y), map.reachedArea(drawn)) : QPoint(), seen);
+    v.map.shown = QRect(UnovaMap::closeUpAt(seen, QPoint(focus.x, focus.y), map.reachedArea(drawn)), seen);
     std::set<int> all;
     for (int i = 0; i < int(spots.size()); i++)
     {
@@ -456,7 +459,9 @@ RouteDexPlaceView MenuRouteDex::placeNow(const Spot& s)
 void MenuRouteDex::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     spriteShown = false;
-    UiPage page(p, c.phone ? c.safe : c.window, *look, h.theme().rosa, targets, keep);
+    UiPage page(p, c.phone ? c.safe : c.window, *look, h.theme().rosa, targets, keep, c.phone ? UiPage::Low : PixelCanvas::High);
+    const qint64 now = h.shell() ? h.shell()->clock().nowMs() : 0;
+    const auto length = [](const MenuScroll& s, int all, int shown) { return UiScroll::Length{qreal(all), qreal(shown), s.top() + s.offsetPx() / std::max<qreal>(1, s.rowPx())}; };
     const UiPrompts tips([&](int a) { return h.controlHint(a); }, prompts());
     Hits H;
     H.reach = page.unit() * (c.phone ? 52 : 28);
@@ -469,29 +474,37 @@ void MenuRouteDex::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool kee
         const int n = int(s->area.groups[group].size());
         cardFocus = std::clamp(cardFocus, 0, std::max(0, n - 1));
         lastCols = RouteDexLook::Across;
-        H.rowStep = RouteDexLook::CellStep * page.unit();
-        sc.layout(H.rowStep, RouteDexLook::Down, (n + lastCols - 1) / lastCols);
+        const RouteDexLook::Cells cells(page.high(), page.onPhone());
+        const int rows = (n + lastCols - 1) / lastCols;
+        H.rowStep = cells.step * page.unit();
+        sc.layout(H.rowStep, cells.rows, rows);
         sc.step();
         H.maxScroll = sc.maxTop() * H.rowStep;
         RouteDexLook::PaintPlace(p, page, placeNow(*s), tips);
-        if (!shownLocked(s->area)) H.list = page.toWindow(RouteDexLook::CellsAt);
-        if (H.maxScroll > 0) H.bar = page.toWindow(RouteDexLook::CellsBar);
+        if (!shownLocked(s->area))
+        {
+            H.list = page.toWindow(cells.list);
+            moreCells.paint(page, cells.list | cells.bar, length(sc, rows, cells.rows), now, keep);
+        }
+        if (H.maxScroll > 0) H.bar = page.toWindow(cells.bar);
     }
     else
     {
-        list.layout(RouteDexLook::RowStep * page.unit(), RouteDexLook::Places, int(order.size()));
+        const RouteDexLook::Places places(page.high());
+        list.layout(RouteDexLook::Places::Step * page.unit(), places.rows, int(order.size()));
         if (cursor != listShows)   // (picked on the map, by the D-pad: its row comes into view)
         {
             listShows = cursor;
             if (const int row = listRow(); row >= 0) list.show(row);
         }
         list.step();
-        const RouteDexMapView v = mapNow();
-        H.map = page.toWindow(RouteDexLook::MapAt);
+        const RouteDexMapView v = mapNow(places);
+        H.map = page.toWindow(places.map);
         map.placed(H.map, v.map.shown);
         RouteDexLook::PaintMap(p, page, *look, v, tips);
-        H.list = page.toWindow(RouteDexLook::ListAt);
-        if (list.maxTop() > 0) H.bar = page.toWindow(RouteDexLook::ListBar);
+        moreList.paint(page, places.list | places.bar, length(list, int(order.size()), places.rows), now, keep);
+        H.list = page.toWindow(places.list);
+        if (list.maxTop() > 0) H.bar = page.toWindow(places.bar);
     }
     if (!keep) return;
     H.panel = targets.rect("routedex.window");
@@ -680,6 +693,7 @@ QJsonObject MenuRouteDex::state() const
         o["close"] = RectJson(targets.rect("routedex.close"));
         o["back"] = RectJson(targets.rect("routedex.back"));
         if (level == LvMap) o["scroller"] = list.json();
+        o["more"] = (level == LvMap ? moreList : moreCells).state();
     }
     return o;
 }

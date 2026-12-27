@@ -16,6 +16,8 @@
 
 #include "GameData.h"
 #include "MenuBagShapes.h"
+#include "MenuPictures.h"
+#include "UiPage.h"
 #include "TouchControls.h"
 
 bool TouchControls::PhoneLayout() { return false; }   // (UiPrompts asks)
@@ -62,6 +64,47 @@ const RomArt& art()
 UiPrompts prompts(const std::vector<UiPrompt>& list)
 {
     return UiPrompts([](int action) { return KeyBindings::HintFor(KeyBindings::Bindings::Defaults(), {}, false, action); }, list);
+}
+
+// Phones, each with a cutout and round corners or with neither (their clear areas: TouchControls::ContentArea), for a
+// page that can be low (UiPage's `low`). larger: it has room for that there
+struct Phone { const char* name; QSize pixels; qreal density; QRectF room; bool larger; };
+[[maybe_unused]] const std::vector<Phone>& phones()
+{
+    static const std::vector<Phone> all = {{"2340 x 1080", {2340, 1080}, 3, QRectF(54, 17.21, 702.9, 325.58), true},
+                                           {"2340 x 1080, no cutout", {2340, 1080}, 3, QRectF(6, 6, 768, 348), true},
+                                           {"2390 x 1100", {2390, 1100}, 2.75, QRectF(54, 17.21, 791.99, 365.58), true},
+                                           {"3200 x 1440", {3200, 1440}, 4, QRectF(54, 17.21, 722.9, 325.58), true},
+                                           {"2520 x 1080", {2520, 1080}, 3, QRectF(54, 17.21, 762.9, 325.58), true},
+                                           {"1920 x 1080", {1920, 1080}, 3, QRectF(54, 17.21, 562.9, 325.58), false},
+                                           {"a 4:3 tablet", {2048, 1536}, 2, QRectF(54, 17.21, 946.9, 733.58), false}};
+    return all;
+}
+
+// A page painted on one of them: `paint` gets its painter and page. approved: not low, as it was before
+struct OnPhone { QImage picture; UiTargets targets; int high = 0; qreal kept = 0; };   // kept: of its clear area
+template <typename Paint> OnPhone onPhone(const Phone& phone, bool rosa, bool approved, Paint&& paint)
+{
+    OnPhone d{QImage(phone.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.setDevicePixelRatio(phone.density);
+    d.picture.fill(0xFF4A8A4A);
+    MenuPictures::ClearThisThread();
+    {
+        QPainter p(&d.picture);
+        UiPage page(p, phone.room, art(), rosa, d.targets, true, approved ? PixelCanvas::High : UiPage::Low);
+        d.high = page.high();
+        paint(p, page);
+    }
+    d.kept = qreal(MenuPictures::ThisThread().bytes) / (4 * phone.room.width() * phone.room.height() * phone.density * phone.density);
+    return d;
+}
+
+// What every low page keeps to
+[[maybe_unused]] void onThePhone(const Phone& phone, const OnPhone& d, const std::string& where)
+{
+    check(phone.larger ? d.high < PixelCanvas::High && d.high >= UiPage::Low : d.high == PixelCanvas::High, where + std::to_string(d.high) + " rows");
+    check(d.targets.crowded().isEmpty(), where + "too near another: " + d.targets.crowded().join(' ').toStdString());
+    check(d.kept <= PixelCanvas::MostCovered, where + std::to_string(d.kept) + " of its clear area is kept");
 }
 
 QRect changed(const QImage& a, const QImage& b)

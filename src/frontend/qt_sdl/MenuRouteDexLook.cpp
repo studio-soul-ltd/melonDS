@@ -39,8 +39,14 @@ namespace
 constexpr int Dot = 4;                                    // both pages are approved at the game's pixels ×4
 constexpr QPoint From(40, 40);                            // where theirs begin
 constexpr int Wide = 460, FootTop = 226;                  // the page in them, down to its bar
-constexpr QRect Window(34, 34, 1852, 1012), Page(40, 40, 1840, 1000);
-constexpr QRect HeadPiece(34, 34, 1852, 102), FootPiece(34, 944, 1852, 102), Foot(40, 944, 1840, 96);
+constexpr QRect Page(40, 40, 1840, 1000);
+constexpr QRect HeadPiece(34, 34, 1852, 102), FootPiece(34, 944, 1852, 102), Foot(40, 944, 1840, 96);   // (what is at the foot: on the approved page, UiPage::Foot moves it)
+
+// The window on a page of `high` rows, for a piece at its top and for one at its foot
+QRect WindowOf(int high) { return QRect(34, 34, 1852, (high - 68) / 2 * 2); }
+QRect WindowAtFoot(int high) { return WindowOf(high).translated(0, PixelCanvas::High - 68 - WindowOf(high).height()); }
+// Down to the foot from `y`, in whole pixels of the game's: a hair of it lies under the foot
+int ToFoot(int high, int y) { return (high - (PixelCanvas::High - FootPiece.y()) - y + Dot - 1) / Dot * Dot; }
 constexpr QRect Button(64, 944, 352, 96), Zoom(1576, 948, 88, 88), Close(1668, 948, 88, 88), Back(1760, 948, 108, 88);
 
 constexpr QPoint At(int x, int y) { return From + QPoint(x, y) * Dot; }
@@ -115,9 +121,9 @@ void DrawField(Dots& d, int x0, int x1, int y0, const Ground& c)
 }
 
 // A piece of either page: the window, and what `draw` puts on it
-template <typename Draw> void DrawGround(UiPainter& page, const QRect& piece, Draw&& draw)
+template <typename Draw> void DrawGround(UiPainter& page, const QRect& window, const QRect& piece, Draw&& draw)
 {
-    page.window(Window, UiGround::Flat(Orange), Rim);
+    page.window(window, UiGround::Flat(Orange), Rim);
     Dots d(piece & Page);
     draw(d);
     d.onto(page);
@@ -127,7 +133,7 @@ template <typename Draw> void DrawGround(UiPainter& page, const QRect& piece, Dr
 void PaintHead(UiPage& page, const QString& title, const QString& left, const QString& right)
 {
     page.piece(HeadPiece, PictureKey("routedex.head") << title << left << right, [&](UiPainter& ui) {
-        DrawGround(ui, HeadPiece, [](Dots& d) {
+        DrawGround(ui, WindowOf(page.high()), HeadPiece, [](Dots& d) {
             d.rect(0, 0, Wide, 24, Bar);
             d.rect(0, 22, Wide, 23, Yellow);
             d.rect(3, 7, 5, 17, YellowEnd);
@@ -147,9 +153,9 @@ void DrawTab(UiPainter& ui, const QRect& r, const QString& words, bool on, UiInk
     ui.text(QRect(r.x(), r.y() + 32, r.width(), 30), words, ink, UiType::Note, UiPainter::Centre);
 }
 
-void DrawBar(UiPainter& page)
+void DrawBar(UiPainter& page, const QRect& window)
 {
-    page.window(Window, UiGround::Flat(Orange), Rim);
+    page.window(window, UiGround::Flat(Orange), Rim);
     UiPainter ui = page.at(Dot);
     ui.promptBar(Foot);
     ui.part(QPoint(1688, 960), Dot, "sign.close");
@@ -160,13 +166,13 @@ void PaintTips(UiPage& page, const UiPrompts& tips, int from, int to)
 {
     if (tips.empty()) return;
     const QRect r(from, 968, to - from, UiPrompts::High);
-    page.piece(r, PictureKey("routedex.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, r); });
+    page.piece(r, PictureKey("routedex.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, r); }, UiPage::Foot);
 }
 
 void TouchSigns(UiPage& page)
 {
-    page.touch("routedex.close", Close);
-    page.touch("routedex.back", Back);
+    page.touch("routedex.close", Close, UiPage::Foot);
+    page.touch("routedex.back", Back, UiPage::Foot);
 }
 
 // Where a bar's handle stands on `rows` rows of the game's pixels: its first and how many
@@ -202,7 +208,7 @@ void DrawCell(UiPainter& ui, const QRect& r, const Ground& c)
 }
 
 // ---- the map's page ------------------------------------------------------------------------------------
-constexpr QRect MapPiece(34, 136, 1038, 672), PlatePiece(34, 808, 1038, 136), SidePiece(1072, 136, 814, 808), HerePiece(1104, 648, 752, 292), ListBarPiece(1832, 152, 20, 464);
+constexpr QRect PlatePiece(34, 808, 1038, 136), ListBarPiece(1832, 152, 20, 464);
 
 void DrawPlace(UiPainter& ui, const QRect& r, const RouteDexMapView::Place& w)
 {
@@ -215,47 +221,62 @@ void DrawPlace(UiPainter& ui, const QRect& r, const RouteDexMapView::Place& w)
     ui.text(QRect(row.x() + 24 * Dot, row.y() + 18, 128 * Dot, 60), w.name, w.picked ? OnRow : Head, UiType::Large);
 }
 
-void DrawHere(UiPainter& ui, const RouteDexMapView& v)
+void DrawHere(UiPainter& ui, const RouteDexMapView& v, const Places& at)
 {
-    // (five lines: a dungeon with water; they stand closer then)
-    const int n = std::min(int(v.lines.size()), Lines), step = n > 4 ? 9 : 10;
+    // (five lines: a dungeon with water; they stand closer then, and closer still on a low page)
+    const int top = FootTop - at.less / Dot - 25, from = (at.field - From.y()) / Dot + (at.less ? 4 : 7);
+    const int n = std::min(int(v.lines.size()), Lines), step = std::min(n > 4 ? 9 : 10, (top - from + 2) / std::max(1, n));
     for (int k = 0; k < n; k++)
     {
         const RouteDexMapView::Line& line = v.lines[k];
-        const int wide = note(ui, 272, 157 + k * step, 90, line.what, White) / Dot + 4;
-        note(ui, 272 + wide, 157 + k * step, 174 - wide, line.value, line.waits ? Gold : Soft, UiPainter::Right);
+        const int wide = note(ui, 272, from + k * step, 90, line.what, White) / Dot + 4;
+        note(ui, 272 + wide, from + k * step, 174 - wide, line.value, line.waits ? Gold : Soft, UiPainter::Right);
     }
-    constexpr int Top = 201;
     const int some = std::min(int(v.some.size()), Kinds);
     for (int k = 0; k < some; k++)
     {
         const int x = 272 + k * 32;
-        DrawCell(ui, At(x, Top, 30, 21), GrassCell);
-        if (v.some[k].picture.isNull()) { body(ui, x + 3, Top + 7, 24, "?", Soft, UiPainter::Centre); continue; }
-        ui.standing(At(x + 13, Top + 19), Dot, v.some[k].picture);
-        ui.part(At(x + 21, Top + 1), Dot, v.some[k].caught ? "dex.ball" : "dex.seen");
+        DrawCell(ui, At(x, top, 30, 21), GrassCell);
+        if (v.some[k].picture.isNull()) { body(ui, x + 3, top + 7, 24, "?", Soft, UiPainter::Centre); continue; }
+        ui.standing(At(x + 13, top + 19), Dot, v.some[k].picture);
+        ui.part(At(x + 21, top + 1), Dot, v.some[k].caught ? "dex.ball" : "dex.seen");
     }
-    if (v.kinds > some) note(ui, 434, Top + 8, 18, QString("+%1").arg(v.kinds - some), White);
+    if (v.kinds > some) note(ui, 434, top + 8, 18, QString("+%1").arg(v.kinds - some), White);
 }
+}
+
+RouteDexLook::Places::Places(int high)
+    : less((PixelCanvas::High - high) / 8 * 8), map(40, 136, 1024, 664 - less)
+{
+    // under the list its lines and cells keep the room they need
+    constexpr int Top = 144, Under = 272;
+    const int foot = FootPiece.y() - less;
+    rows = std::min(5, (foot - Top - Under) / Step);
+    list = QRect(1160, Top, 632, rows * Step);
+    bar = QRect(1804, Top, 76, rows * Step);
+    field = Top + rows * Step + (less ? 8 : 16);
 }
 
 void RouteDexLook::PaintMap(QPainter& p, UiPage& page, const RomArt& art, const RouteDexMapView& v, const UiPrompts& tips)
 {
+    const Places places(page.high());
+    const QRect window = WindowOf(page.high()), atFoot = WindowAtFoot(page.high());
     page.back(UiColours::Shade);
-    page.touch("routedex.window", Window);
+    page.touch("routedex.window", window);
     PaintHead(page, "ROUTE POKÉDEX", v.season, v.total);
 
     PictureKey map("routedex.map");
     v.map.add(map);
-    page.piece(MapPiece, map, [&](UiPainter& page) {
-        DrawGround(page, MapPiece, [](Dots& d) { d.rect(0, 24, 258, FootTop, Edge); });
+    const QRect mapPiece(34, 136, 1038, places.map.height() + 8);
+    page.piece(mapPiece, map, [&](UiPainter& page) {
+        DrawGround(page, window, mapPiece, [](Dots& d) { d.rect(0, 24, 258, FootTop, Edge); });
         UiPainter ui = page.at(Dot);
-        UnovaMapLook::Draw(ui, art, MapAt, v.map);
+        UnovaMapLook::Draw(ui, art, places.map, v.map);
     });
-    page.touch("routedex.map", MapAt);
+    page.touch("routedex.map", places.map);
 
     page.piece(PlatePiece, PictureKey("routedex.plate") << v.name << v.words << v.caught << v.kinds, [&](UiPainter& ui) {
-        DrawGround(ui, PlatePiece, [](Dots& d) {
+        DrawGround(ui, atFoot, PlatePiece, [](Dots& d) {
             d.rect(0, 190, 258, FootTop, Edge);
             DrawPlate(d, 0, 256, 192, FootTop);
         });
@@ -268,33 +289,33 @@ void RouteDexLook::PaintMap(QPainter& p, UiPage& page, const RomArt& art, const 
         ui.fill(bar, CaughtEdge);
         ui.fill(in, CaughtGround);
         ui.fill(QRect(in.topLeft(), QSize(in.width() * v.caught / v.kinds, in.height())), Caught);
-    });
+    }, UiPage::Foot);
 
-    page.piece(SidePiece, PictureKey("routedex.side"), [&](UiPainter& ui) {
-        DrawGround(ui, SidePiece, [](Dots& d) {
-            DrawPaper(d, 34, 100);
-            DrawField(d, 264, 454, 150, Grass);
+    const QRect side(1072, 136, 814, ToFoot(page.high(), 136));
+    page.piece(side, PictureKey("routedex.side"), [&](UiPainter& ui) {
+        DrawGround(ui, window, side, [&](Dots& d) {
+            DrawPaper(d, 34, places.less ? 74 : 100);
+            DrawField(d, 264, 454, (places.field - From.y()) / Dot, Grass);
         });
     });
-    page.piece(ListBarPiece, PictureKey("routedex.bar") << v.first << v.pushed << v.all, [&](UiPainter& ui) {
+    if (!page.onPhone()) page.piece(ListBarPiece, PictureKey("routedex.bar") << v.first << v.pushed << v.all, [&](UiPainter& ui) {
         ui.fill(ListBarPiece.adjusted(Dot, 0, -Dot, 0), GrooveEdge);
         ui.fill(ListBarPiece.adjusted(2 * Dot, 0, -2 * Dot, 0), Groove);
-        if (v.all <= Places) return;
-        const Hold h = HoldOf(ListBarPiece.height() / Dot, v.first + v.pushed, Places, v.all);
+        if (v.all <= places.rows) return;
+        const Hold h = HoldOf(ListBarPiece.height() / Dot, v.first + v.pushed, places.rows, v.all);
         const QRect handle(ListBarPiece.x(), ListBarPiece.y() + h.from * Dot, ListBarPiece.width(), h.high * Dot);
         ui.fill(handle, GrooveEdge);
         ui.fill(handle.adjusted(Dot, 0, -Dot, -Dot), Handle);
     });
     // the rows, each a piece the list moves
-    const auto rowAt = [](int i) { return QRect(ListAt.x(), ListAt.y() + i * RowStep, ListAt.width(), 23 * Dot); };
-    Moving(p, page, ListAt, v.pushed, [&] {
+    Moving(p, page, places.list, v.pushed, [&] {
         for (int i = 0; i < int(v.places.size()); i++)
         {
             const RouteDexMapView::Place& w = v.places[i];
-            page.piece(rowAt(i), PictureKey("routedex.row") << w.name << w.mark << w.picked, [&](UiPainter& fine) { UiPainter ui = fine.at(Dot); DrawPlace(ui, rowAt(i), w); }, UiPage::Middle, QPointF(0, -v.pushed * RowStep));
+            page.piece(places.row(i), PictureKey("routedex.row") << w.name << w.mark << w.picked, [&](UiPainter& fine) { UiPainter ui = fine.at(Dot); DrawPlace(ui, places.row(i), w); }, UiPage::Middle, QPointF(0, -v.pushed * Places::Step));
         }
     });
-    for (int i = 0; i < int(v.places.size()); i++) TouchMoving(page, v.places[i].target, rowAt(i), qRound(v.pushed * RowStep), ListAt);
+    for (int i = 0; i < int(v.places.size()); i++) TouchMoving(page, v.places[i].target, places.row(i), qRound(v.pushed * Places::Step), places.list);
 
     if (!v.lines.empty())
     {
@@ -302,31 +323,43 @@ void RouteDexLook::PaintMap(QPainter& p, UiPage& page, const RomArt& art, const 
         here << v.kinds;
         for (const RouteDexMapView::Line& line : v.lines) here << line.what << line.value << line.waits;
         for (const RouteDexMapView::Kind& k : v.some) here << k.picture.cacheKey() << k.caught;
-        page.piece(HerePiece, here, [&](UiPainter& ui) { DrawHere(ui, v); });
+        page.piece(QRect(1104, places.field + 8, 752, FootPiece.y() - places.less - 4 - places.field - 8), here, [&](UiPainter& ui) { DrawHere(ui, v, places); });
     }
 
     page.piece(FootPiece, PictureKey("routedex.foot") << v.can << v.closeUp, [&](UiPainter& page) {
-        DrawBar(page);
+        DrawBar(page, atFoot);
         UiPainter ui = page.at(Dot);
         DrawTab(ui, Button, "SEE POKÉMON", v.can, v.can ? TabOn : TabNone);
         ui.part(QPoint(1580, 952), Dot, v.closeUp ? "map.minus" : "map.plus");
-    });
+    }, UiPage::Foot);
     PaintTips(page, tips, 432, Zoom.x() - 8);
-    page.touch("routedex.open", Button);
-    page.touch("routedex.zoom", Zoom);
+    page.touch("routedex.open", Button, UiPage::Foot);
+    page.touch("routedex.zoom", Zoom, UiPage::Foot);
     TouchSigns(page);
 }
 
 // ---- a place's page ---------------------------------------------------------------------------------------
 namespace
 {
-constexpr QRect WordsPiece(34, 136, 1852, 156), BelowPiece(34, 292, 1852, 652), CardPiece(1288, 608, 568, 328), StagePiece(1400, 320, 336, 260), CellsBarPiece(1232, 328, 12, 600);
-constexpr QRect LockedBox(128, 432, 1080, 368);
+constexpr QRect CellsBarPiece(1232, 328, 12, 600);
 
-QRect CellAt(int i) { return QRect(96 + i % Across * 376, 324 + i / Across * CellStep, 92 * Dot, 36 * Dot); }
+// The picked one's side of the page: its sprite on the grey stage over its card, in the game's pixels. On a low page
+// the card's facts stand closer, and the sprite's feet are beside the card's tab
+struct Side
+{
+    explicit Side(const Cells& c)
+        : low(c.less > 0), factStep(low ? 34 : 42), facts(low ? 28 : 31), high(low ? 62 : 82), card(FootTop - 2 - c.less / Dot - high),
+          stageTop(70 - c.squeeze), stageFoot(low ? card - 2 : 140), stage(low ? stageTop + 2 : 70), stageEnd(low ? card + 5 : 135) {}
+    QRect cardAt() const { return At(312, card, 142, high); }
+    QRect spriteAt() const { return At(340, stage, 84, stageEnd - stage); }
+    bool low;
+    int factStep, facts;        // a fact to the next one, grid pixels; the first one's row on the card
+    int high, card, stageTop, stageFoot, stage, stageEnd;
+};
+QRect LockedBox(const Cells& c) { return QRect(128, std::max(432 - c.less, c.at(0).y() + 8), 1080, 368); }
 
 // The tags with the chance of each rarity, up to `right`
-void DrawOdds(UiPainter& ui, const std::vector<RouteDexPlaceView::Odds>& odds, int right)
+void DrawOdds(UiPainter& ui, const std::vector<RouteDexPlaceView::Odds>& odds, int right, int top)
 {
     static const char* const Names[] = {"", "Trained", "Gifted", "Champion", "Legendary"};
     constexpr int In = 10, Between = 8, Gap = 16;
@@ -334,7 +367,7 @@ void DrawOdds(UiPainter& ui, const std::vector<RouteDexPlaceView::Odds>& odds, i
     {
         const RouteDexPlaceView::Odds& o = odds[i];
         const int word = ui.width(Names[o.tier], UiType::Note), chance = ui.width(o.chance, UiType::Note), wide = 2 * In + word + Between + chance;
-        const QRect tag(right - wide, 212, wide, 36);
+        const QRect tag(right - wide, top, wide, 36);
         ui.fill(tag, TagGround);
         ui.text(QRect(tag.x() + In, tag.y() + 3, word, 30), Names[o.tier], Tiers[o.tier], UiType::Note);
         ui.text(QRect(tag.x() + In + word + Between, tag.y() + 3, chance, 30), o.chance, White, UiType::Note);
@@ -348,7 +381,7 @@ void DrawKind(UiPainter& ui, const QRect& r, const RouteDexPlaceView::Cell& c, b
     if (c.picture.isNull()) ui.text(QRect(r.x() + Dot, r.y() + 14 * Dot - 10, 30 * Dot, 60), "?", Soft, UiType::Large, UiPainter::Centre);
     else
     {
-        ui.standing(QPoint(r.x() + 16 * Dot, r.y() + 33 * Dot), Dot, c.picture);
+        ui.standing(QPoint(r.x() + 16 * Dot, r.y() + r.height() - 3 * Dot), Dot, c.picture);
         ui.part(QPoint(r.x() + 3 * Dot, r.y() + 3 * Dot), Dot, c.caught ? "dex.ball" : "dex.seen");
     }
     auto line = [&](int down, const QString& words, UiInk ink, UiPainter::Align align = UiPainter::Left) { ui.text(QRect(r.x() + 31 * Dot, r.y() + down * Dot - 4, 57 * Dot, 30), words, ink, UiType::Note, align); };
@@ -360,17 +393,18 @@ void DrawKind(UiPainter& ui, const QRect& r, const RouteDexPlaceView::Cell& c, b
 }
 
 // The largest letters a name has room with
-void DrawTitle(UiPainter& ui, const QString& name, int wide)
+void DrawTitle(UiPainter& ui, const QString& name, int row, int wide)
 {
     const bool whole = ui.width(name, UiType::Large) <= wide * Dot;
-    if (whole) large(ui, 320, 155, wide, name, Words);
-    else body(ui, 320, 156, wide, name, Words);
+    if (whole) large(ui, 320, row, wide, name, Words);
+    else body(ui, 320, row + 1, wide, name, Words);
 }
 
-void DrawCard(UiPainter& ui, const RouteDexPlaceView& v)
+void DrawCard(UiPainter& ui, const RouteDexPlaceView& v, const Side& side)
 {
-    Dots d(CardPiece);
-    constexpr int X = 312, Y = 142, TabWide = 34, Stripes = 4, CardWide = 142, CardHigh = 76, TabHigh = 6;
+    Dots d(side.cardAt());
+    constexpr int X = 312, TabWide = 34, Stripes = 4, CardWide = 142, TabHigh = 6;
+    const int Y = side.card, CardHigh = side.high - TabHigh;
     for (int k = 0; k < TabHigh; k++)
     {
         d.rect(X, Y + k, X + TabWide + k, Y + k + 1, Edge);
@@ -383,128 +417,155 @@ void DrawCard(UiPainter& ui, const RouteDexPlaceView& v)
             d.rect(x, Y + k, x + 2, Y + k + 1, Stripe);
             d.rect(x + 2, Y + k, x + 3, Y + k + 1, StripeSoft);
         }
-    constexpr int Top = Y + TabHigh;
+    const int Top = Y + TabHigh;
     d.rect(X, Top, X + CardWide, Top + CardHigh, Edge);
     d.rect(X + 1, Top + 1, X + CardWide - 1, Top + CardHigh - 1, CardLine);
     d.rect(X + 2, Top + 2, X + CardWide - 2, Top + CardHigh - 2, Plate);
-    d.rect(X + 2, Top + 2, X + CardWide - 2, 167, Band);
+    d.rect(X + 2, Top + 2, X + CardWide - 2, Y + 25, Band);
     d.onto(ui);
 
     const int types = int(v.types.size());
-    DrawTitle(ui, v.title, (types ? 410 - 38 * (types - 1) - 2 : 446) - 320);
-    for (int i = 0; i < types; i++) ui.picture(At(410 - 38 * (types - 1 - i), 153), Dot, BagShapes::TypeSign(v.types[i]));
+    DrawTitle(ui, v.title, Y + 13, (types ? 410 - 38 * (types - 1) - 2 : 446) - 320);
+    for (int i = 0; i < types; i++) ui.picture(At(410 - 38 * (types - 1 - i), Y + 11), Dot, BagShapes::TypeSign(v.types[i]));
     for (int k = 0; k < int(v.facts.size()); k++)
     {
         const RouteDexPlaceView::Fact& f = v.facts[k];
-        const int y = At(0, 173).y() - 4 + k * 42, left = 320 * Dot + From.x(), right = 446 * Dot + From.x();
+        const int y = At(0, Y + side.facts).y() - 4 + k * side.factStep, left = 320 * Dot + From.x(), right = 446 * Dot + From.x();
         const int label = ui.text(QRect(left, y, right - left, 30), f.what, Label, UiType::Note) + 12;
         const bool brief = !f.brief.isEmpty() && ui.width(f.value, UiType::Note) > right - left - label;
         ui.text(QRect(left + label, y, right - left - label, 30), brief ? f.brief : f.value, Words, UiType::Note, UiPainter::Right);
     }
 }
 
-void DrawLocked(UiPainter& ui, const RouteDexPlaceView& v)
+void DrawLocked(UiPainter& ui, const RouteDexPlaceView& v, const QRect& r)
 {
-    const QRect& r = LockedBox;
+    const int row = (r.y() - From.y()) / Dot;
     ui.fill(r, BoxEdge);
     ui.fill(r.adjusted(Dot, Dot, -Dot, -Dot), BoxDark);
     ui.fill(r.adjusted(Dot, 3 * Dot, -Dot, -3 * Dot), BoxLine);
     ui.fill(r.adjusted(2 * Dot, 4 * Dot, -2 * Dot, -4 * Dot), Box);
-    for (int k = 0; k < int(v.locked.size()); k++) large(ui, 32, 107 + k * 16, 252, v.locked[k], Words);
+    for (int k = 0; k < int(v.locked.size()); k++) large(ui, 32, row + 9 + k * 16, 252, v.locked[k], Words);
     // a ball for each Trainer beaten; more of them than there is room for: as many as their share
     constexpr int Most = 12;
     const int balls = std::min(v.trainers, Most), done = v.trainers > Most ? v.beaten * Most / v.trainers : v.beaten;
-    for (int k = 0; k < balls; k++) ui.part(At(34 + k * 14, 164), Dot, k < done ? "dex.ball" : "dex.seen");
-    large(ui, 204, 165, 78, QString("%1 / %2").arg(v.beaten).arg(v.trainers), Words, UiPainter::Right);
+    for (int k = 0; k < balls; k++) ui.part(At(34 + k * 14, row + 66), Dot, k < done ? "dex.ball" : "dex.seen");
+    large(ui, 204, row + 67, 78, QString("%1 / %2").arg(v.beaten).arg(v.trainers), Words, UiPainter::Right);
 }
 
-void DrawStage(UiPainter& ui, const RouteDexPlaceView& v)
+void DrawStage(UiPainter& ui, const RouteDexPlaceView& v, const Side& side)
 {
-    ui.part(QRect(At(340, 74), QSize(84, 61) * Dot), "dex.corners");
+    const QRect at = side.spriteAt();
+    ui.part(side.low ? at : at.adjusted(0, 4 * Dot, 0, 0), "dex.corners");
     if (v.sprite.isNull()) return;
     // as large as its loop has room, in whole pixels
     const QSize own = v.spriteFrom.size();
-    const int scale = std::clamp(std::min(StagePiece.width() / std::max(1, own.width()), 252 / std::max(1, own.height())), 1, Dot);
-    ui.picture(QPoint(1572 - own.width() * scale / 2, 576 - own.height() * scale), scale, v.sprite, v.spriteFrom);
+    const int scale = std::clamp(std::min(at.width() / std::max(1, own.width()), (at.height() - 2 * Dot) / std::max(1, own.height())), 1, Dot);
+    ui.picture(QPoint(1572 - own.width() * scale / 2, at.y() + at.height() - Dot - own.height() * scale), scale, v.sprite, v.spriteFrom);
 }
+}
+
+RouteDexLook::Cells::Cells(int high, bool phone)
+    : less((PixelCanvas::High - high) / 8 * 8), squeeze(std::min(8, less / Dot))
+{
+    constexpr int Most = 4, Step = 154, Least = 140;
+    left = phone ? 88 : 96;
+    across = phone ? 372 : 376;
+    wide = phone ? 91 : 92;
+    first = less ? 316 - squeeze * Dot : 324;
+    const int room = FootPiece.y() - less - first;
+    rows = std::min(Most, room / Least);
+    step = std::min(Step, room / rows);
+    list = phone ? QRect(84, first - 8, 1114, rows * step + 4) : QRect(92, first - 8, 1128, rows * step + 4);
+    bar = phone ? QRect(1198, list.y(), 56, list.height()) : QRect(1220, list.y(), 44, list.height());
 }
 
 void RouteDexLook::PaintPlace(QPainter& p, UiPage& page, const RouteDexPlaceView& v, const UiPrompts& tips)
 {
     using Stamp = RouteDexPlaceView::Stamp;
+    const Cells cells(page.high(), page.onPhone());
+    const Side side(cells);
+    const QRect window = WindowOf(page.high()), atFoot = WindowAtFoot(page.high());
+    const auto paper = [&](Dots& d) { DrawPaper(d, side.stageTop, side.stageFoot); };
     page.back(UiColours::Shade);
-    page.touch("routedex.window", Window);
+    page.touch("routedex.window", window);
     PaintHead(page, v.name, QString("Seen %1 / %2").arg(v.seen).arg(v.kinds), QString("Caught %1 / %2").arg(v.caught).arg(v.kinds));
 
     PictureKey words("routedex.words");
     words << v.name << v.season << v.words << v.oddsOf << v.stamp;
     for (const RouteDexPlaceView::Odds& o : v.odds) words << o.tier << o.chance;
-    page.piece(WordsPiece, words, [&](UiPainter& ui) {
-        DrawGround(ui, WordsPiece, [](Dots& d) {
-            DrawPaper(d, 70, 140);
-            DrawPlate(d, 4, 456, 24, 62);
+    const int squeeze = cells.squeeze, line = 30 - squeeze / 4;
+    const QRect wordsAt(34, 136, 1852, 156 - squeeze * Dot), below(34, wordsAt.y() + wordsAt.height(), 1852, ToFoot(page.high(), wordsAt.y() + wordsAt.height()));
+    page.piece(wordsAt, words, [&](UiPainter& ui) {
+        DrawGround(ui, window, wordsAt, [&](Dots& d) {
+            paper(d);
+            DrawPlate(d, 4, 456, 24, 62 - squeeze);
         });
-        large(ui, 15, 30, 250, QString("%1 (%2):").arg(v.name, v.season), Words);
-        large(ui, 15, 46, 250, v.words, Words);
+        large(ui, 15, line, 250, QString("%1 (%2):").arg(v.name, v.season), Words);
+        large(ui, 15, 46 - squeeze * 5 / 8, 250, v.words, Words);
         const int right = v.stamp == Stamp::None ? 446 : 406;
         if (!v.odds.empty())
         {
-            note(ui, right - 150, 30, 150, v.oddsOf, Words, UiPainter::Right);
-            DrawOdds(ui, v.odds, At(right, 0).x());
+            note(ui, right - 150, line, 150, v.oddsOf, Words, UiPainter::Right);
+            DrawOdds(ui, v.odds, At(right, 0).x(), 212 - 3 * squeeze);
         }
-        if (v.stamp == Stamp::Caught) ui.part(At(411, 24), Dot, "dex.stamp.all");
-        else if (v.stamp == Stamp::Seen) ui.part(At(416, 29), Dot, "dex.stamp");
     });
-    page.piece(BelowPiece, PictureKey("routedex.below") << v.water, [&](UiPainter& ui) {
-        DrawGround(ui, BelowPiece, [&](Dots& d) {
-            DrawPaper(d, 70, 140);
-            DrawField(d, 8, 306, 66, v.water ? Water : Grass);
+    page.piece(below, PictureKey("routedex.below") << v.water, [&](UiPainter& ui) {
+        DrawGround(ui, window, below, [&](Dots& d) {
+            paper(d);
+            DrawField(d, 8, 306, 66 - squeeze, v.water ? Water : Grass);
         });
     });
+    // (over both: on a low page the plate is lower than the stamp)
+    if (v.stamp != Stamp::None)
+        page.piece(At(411, 24, 38, 38), PictureKey("routedex.stamp") << v.stamp, [&](UiPainter& ui) {
+            if (v.stamp == Stamp::Caught) ui.part(At(411, 24), Dot, "dex.stamp.all");
+            else ui.part(At(416, 29), Dot, "dex.stamp");
+        });
 
     if (!v.locked.isEmpty())
     {
-        page.piece(LockedBox, PictureKey("routedex.locked") << v.locked.join('\n') << v.beaten << v.trainers, [&](UiPainter& ui) { DrawLocked(ui, v); });
+        const QRect box = LockedBox(cells);
+        page.piece(box, PictureKey("routedex.locked") << v.locked.join('\n') << v.beaten << v.trainers, [&](UiPainter& ui) { DrawLocked(ui, v, box); });
     }
     else
     {
-        if (v.rows > Down)
+        if (v.rows > cells.rows && !page.onPhone())
             page.piece(CellsBarPiece, PictureKey("routedex.bar") << v.first << v.pushed << v.rows, [&](UiPainter& ui) {
                 ui.fill(CellsBarPiece.adjusted(Dot, 0, -Dot, 0), FieldGroove);
-                const Hold h = HoldOf(CellsBarPiece.height() / Dot, v.first + v.pushed, Down, v.rows);
+                const Hold h = HoldOf(CellsBarPiece.height() / Dot, v.first + v.pushed, cells.rows, v.rows);
                 ui.fill(QRect(CellsBarPiece.x(), CellsBarPiece.y() + h.from * Dot, CellsBarPiece.width(), h.high * Dot), Handle);
             });
-        Moving(p, page, CellsAt, v.pushed, [&] {
+        Moving(p, page, cells.list, v.pushed, [&] {
             for (int i = 0; i < int(v.cells.size()); i++)
             {
                 const RouteDexPlaceView::Cell& c = v.cells[i];
                 PictureKey key("routedex.cell");
                 key << v.water << c.name << c.level << c.chance << c.more << c.tier << c.moreTier << c.picture.cacheKey() << c.caught << c.fresh << c.picked;
-                page.piece(CellAt(i), key, [&](UiPainter& ui) { DrawKind(ui, CellAt(i), c, v.water); }, UiPage::Middle, QPointF(0, -v.pushed * CellStep));
+                page.piece(cells.at(i), key, [&](UiPainter& ui) { DrawKind(ui, cells.at(i), c, v.water); }, UiPage::Middle, QPointF(0, -v.pushed * cells.step));
             }
         });
-        for (int i = 0; i < int(v.cells.size()); i++) TouchMoving(page, v.cells[i].target, CellAt(i), qRound(v.pushed * CellStep), CellsAt);
+        for (int i = 0; i < int(v.cells.size()); i++) TouchMoving(page, v.cells[i].target, cells.at(i), qRound(v.pushed * cells.step), cells.list);
     }
 
     if (v.known)
-        page.piece(StagePiece, PictureKey("routedex.sprite") << v.sprite.cacheKey() << v.spriteFrom.x() << v.spriteFrom.y() << v.spriteFrom.width() << v.spriteFrom.height(), [&](UiPainter& fine) { UiPainter ui = fine.at(Dot); DrawStage(ui, v); });
+        page.piece(side.spriteAt(), PictureKey("routedex.sprite") << v.sprite.cacheKey() << v.spriteFrom.x() << v.spriteFrom.y() << v.spriteFrom.width() << v.spriteFrom.height(), [&](UiPainter& fine) { UiPainter ui = fine.at(Dot); DrawStage(ui, v, side); });
     else
-        page.piece(StagePiece, PictureKey("routedex.unseen"), [&](UiPainter& ui) { large(ui, 340, 100, 84, "Undiscovered", Undiscovered, UiPainter::Centre); });
+        page.piece(side.spriteAt(), PictureKey("routedex.unseen"), [&](UiPainter& ui) { large(ui, 340, side.low ? (side.stage + side.stageEnd) / 2 - 8 : 100, 84, "Undiscovered", Undiscovered, UiPainter::Centre); });
     PictureKey card("routedex.card");
     card << v.title;
     for (int type : v.types) card << type << GameData::TypeIcon(type).cacheKey();
     for (const RouteDexPlaceView::Fact& f : v.facts) card << f.what << f.value << f.brief;
-    page.piece(CardPiece, card, [&](UiPainter& ui) { DrawCard(ui, v); });
+    page.piece(side.cardAt(), card, [&](UiPainter& ui) { DrawCard(ui, v, side); });
 
     PictureKey foot("routedex.tabs");
     for (const RouteDexPlaceView::Tab& t : v.tabs) foot << t.words << t.there << t.on;
     const auto tabAt = [](int i) { return QRect(64 + i * 304, 944, 296, 96); };   // (narrower than approved: B's prompt has room too)
     page.piece(FootPiece, foot, [&](UiPainter& page) {
-        DrawBar(page);
+        DrawBar(page, atFoot);
         UiPainter ui = page.at(Dot);
         for (int i = 0; i < int(v.tabs.size()); i++) DrawTab(ui, tabAt(i), v.tabs[i].words, v.tabs[i].on, v.tabs[i].on ? TabOn : v.tabs[i].there ? TabOff : TabNone);
-    });
-    for (int i = 0; i < int(v.tabs.size()); i++) if (v.tabs[i].there) page.touch(v.tabs[i].target, tabAt(i));
+    }, UiPage::Foot);
+    for (int i = 0; i < int(v.tabs.size()); i++) if (v.tabs[i].there) page.touch(v.tabs[i].target, tabAt(i), UiPage::Foot);
     PaintTips(page, tips, 1284, Close.x() - 4);
     TouchSigns(page);
 }

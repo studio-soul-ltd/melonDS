@@ -25,6 +25,7 @@
 #include "BagShapesTests.h"
 #include "MenuPictures.h"
 #include "MenuRouteDexLook.h"
+#include "UiScroll.h"
 
 namespace
 {
@@ -54,6 +55,8 @@ const Spot Spots[] = {{"Aspertia City", 427, 14, 153, UnovaMap::Town, false, tru
                       {"Route 20", 446, 51, 129, UnovaMap::Route, false, false}, {"Virbank City", 448, 69, 127, UnovaMap::Town, false, true}, {"Floccesy Ranch", 444, 41, 118, UnovaMap::PlaceKind, false, false},
                       {"Floccesy Woods", 220, 30, 110, UnovaMap::PlaceKind, true, false}};
 
+const RouteDexLook::Places Approved(PixelCanvas::High);
+
 // The map's page with Route 20 or Floccesy Woods picked, as approved
 RouteDexMapView onMap(int picked = Route20, bool closeUp = true)
 {
@@ -67,7 +70,7 @@ RouteDexMapView onMap(int picked = Route20, bool closeUp = true)
     v.map.youThere = true;
     v.map.you = QPoint(Spots[Route19].x, Spots[Route19].y);
     for (const Spot& s : Spots) v.map.marks.push_back({QPoint(s.x, s.y), s.kind, s.ours, s.fly, false});
-    v.map.shown = QRect(closeUp ? QPoint(0, 84) : QPoint(), closeUp ? RouteDexLook::CloseUp : RouteDexLook::Whole);
+    v.map.shown = QRect(closeUp ? QPoint(0, 84) : QPoint(), Approved.shown(closeUp));
     static QImage plain(UnovaMap::W, UnovaMap::H, QImage::Format_RGB32);
     plain.fill(0xFF335533);
     v.map.map = plain;
@@ -235,10 +238,76 @@ void taps()
             check(at->crowded().isEmpty(), where + what + ", too near another: " + at->crowded().join(' ').toStdString());
         check(map.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
     }
+    check(Approved.shown(false) == QSize(UnovaMap::W, UnovaMap::H) && Approved.rows == 5 && RouteDexLook::Cells(PixelCanvas::High, false).rows == 4, "the approved pages show the whole map, five places and four rows of Pokemon");
     // half out of the list: felt inside it alone
     const UiTargets at = paint(moving()).targets;
     const QRectF first = at.rect("routedex.place.1"), last = at.rect("routedex.place.7");
-    check(first.top() >= RouteDexLook::ListAt.top() && first.height() < 60 && last.bottom() <= RouteDexLook::ListAt.bottom() + 1 && last.height() < 60, "a row on its way out is felt inside the list");
+    check(first.top() >= Approved.list.top() && first.height() < 60 && last.bottom() <= Approved.list.bottom() + 1 && last.height() < 60, "a row on its way out is felt inside the list");
+}
+
+// On a phone all is larger, on fewer rows: nothing lies over another, the lists show whole rows
+void onPhones()
+{
+    const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
+    for (const Phone& phone : phones())
+    {
+        const std::string on = std::string(phone.name) + ", ";
+        const auto save = [&](const OnPhone& d, const char* name) { if (!dir.isEmpty()) check(d.picture.save(dir + "/routedex-" + name + "-" + QString(phone.name).remove(' ').remove(',') + ".png"), on + name + " is saved"); };
+        const auto whole = [&](const OnPhone& d, const QString& name, const std::string& where) {
+            const QRectF r = d.targets.rect(name);
+            check(!r.isEmpty() && phone.room.contains(r) && d.targets.at(r.center()) == name, where + name.toStdString());
+        };
+        for (const auto& [name, picked, closeUp] : {std::tuple("map", Route20, true), {"map-far", Route20, false}, {"dungeon", Woods, true}})
+        {
+            const std::string where = on + name + ": ";
+            RouteDexMapView v;
+            UiScroll more;
+            const OnPhone d = onPhone(phone, false, false, [&, picked = picked, closeUp = closeUp](QPainter& p, UiPage& page) {
+                const RouteDexLook::Places at(page.high());
+                v = onMap(picked, closeUp);
+                v.places.resize(at.rows);
+                v.all = 14;
+                const QSize seen = at.shown(closeUp);
+                v.map.shown = QRect(UnovaMap::closeUpAt(seen, QPoint(Spots[picked].x, Spots[picked].y), QRectF()), seen);
+                RouteDexLook::PaintMap(p, page, art(), v, prompts({}));
+                more.paint(page, at.list | at.bar, {14, qreal(at.rows), 0}, 0, true);
+            });
+            onThePhone(phone, d, where);
+            const RouteDexLook::Places at(d.high);
+            check(phone.larger ? at.rows == 3 : at.rows == 5, where + std::to_string(at.rows) + " places in view");
+            check(v.map.shown.contains(QPoint(Spots[picked].x, Spots[picked].y)), where + "the picked place is on the part of the map that shows");
+            check(more.state()["shown"].toBool() && more.state()["under"].toBool(), where + "the sign that the list goes on");
+            for (const Place& w : v.places) whole(d, w.target, where);
+            for (const char* target : {"routedex.map", "routedex.open", "routedex.zoom", "routedex.close", "routedex.back"}) whole(d, target, where);
+            save(d, name);
+        }
+        const std::pair<const char*, RouteDexPlaceView> places[] = {{"grass", inGrass()}, {"unseen", inGrass(1)}, {"surf", onWater()}, {"locked", hidden(3)}, {"stamp-all", stamped(Stamp::Caught)}};
+        for (const auto& [name, full] : places)
+        {
+            const std::string where = on + name + ": ";
+            RouteDexPlaceView v = full;
+            UiScroll more;
+            const OnPhone d = onPhone(phone, false, false, [&](QPainter& p, UiPage& page) {
+                const RouteDexLook::Cells at(page.high(), page.onPhone());
+                if (int(v.cells.size()) > at.rows * RouteDexLook::Across) v.cells.resize(at.rows * RouteDexLook::Across);
+                RouteDexLook::PaintPlace(p, page, v, prompts({}));
+                if (v.locked.isEmpty()) more.paint(page, at.list | at.bar, {qreal(v.rows), qreal(at.rows), 0}, 0, true);
+            });
+            onThePhone(phone, d, where);
+            const RouteDexLook::Cells at(d.high, true);
+            check(phone.larger ? at.rows == 3 : at.rows == 4, where + std::to_string(at.rows) + " rows of Pokemon");
+            check(at.at(RouteDexLook::Across - 1).right() < at.bar.left(), where + "the sign stands beside them");
+            check(more.state()["shown"].toBool() == (v.locked.isEmpty() && v.rows > at.rows), where + "the sign that they go on");
+            for (const Cell& c : v.cells)
+            {
+                if (!v.locked.isEmpty()) break;
+                whole(d, c.target, where);
+                check(d.targets.rect(c.target).bottom() < d.targets.rect("routedex.tab.0").top(), where + c.target.toStdString() + " stands over the tabs");
+            }
+            for (const char* target : {"routedex.tab.0", "routedex.close", "routedex.back"}) whole(d, target, where);
+            save(d, name);
+        }
+    }
 }
 
 void kept()
@@ -312,14 +381,14 @@ void moves()
     const QRect cells = changed(paint(inGrass(1)).picture, paint(inGrass(3)).picture);
     check(!cells.isNull() && cells.top() >= 316 && cells.bottom() < 944, "a step among the Pokemon leaves the words, the odds and the tabs as they are");
     const QRect list = changed(paint(onMap()).picture, paint(moving()).picture);
-    check(!list.isNull() && list.top() >= RouteDexLook::ListAt.top() && list.bottom() <= RouteDexLook::ListAt.bottom() + 1, "a list on its way stays inside its place");
+    check(!list.isNull() && list.top() >= Approved.list.top() && list.bottom() <= Approved.list.bottom() + 1, "a list on its way stays inside its place");
     // the game's red: a route's line, and no other's
     UnovaMap& m = unova();
     if (!m.ok()) return;
     RouteDexMapView plain = onMap(Route20, false), red = plain;
     plain.map.line = QImage();
     plain.map.picked = -1;
-    const QRect line = changed(paint(plain).picture, paint(red).picture), from = RouteDexLook::MapAt.adjusted(33 * 4, 120 * 4, 0, 0) & QRect(172, 616, 160, 80);
+    const QRect line = changed(paint(plain).picture, paint(red).picture), from = Approved.map.adjusted(33 * 4, 120 * 4, 0, 0) & QRect(172, 616, 160, 80);
     check(!line.isNull() && from.contains(line), "Route 20's line is red between its two towns, and nothing else");
     check(UnovaMapLook::LineOf(m, m.find(427)).isNull() && UnovaMapLook::LineOf(m, -1).isNull(), "a town has no line");
 }
@@ -373,6 +442,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    onPhones();
     kept();
     facts();
     moves();

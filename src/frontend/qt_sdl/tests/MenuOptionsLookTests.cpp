@@ -23,6 +23,7 @@
 #include "BagShapesTests.h"
 #include "MenuOptionsLook.h"
 #include "MenuPictures.h"
+#include "UiScroll.h"
 
 namespace
 {
@@ -71,13 +72,14 @@ Page controlsPage(bool phone = false)
 }
 const Page MorePage = {More, {action("debug_report", "DEBUG REPORT", "SAVE"), action("battle_log", "BATTLE LOG", "SAVE"), action("credits", "CREDITS", "OPEN")}};
 
-OptionsView view(const Page& page, int picked = 0, const QString& help = "Fast prints a whole box at once.")
+OptionsView view(const Page& page, int picked = 0, const QString& help = "Fast prints a whole box at once.", int high = PixelCanvas::High)
 {
     OptionsView v;
     v.tab = page.tab;
     v.all = int(page.rows.size());
-    v.top = std::max(0, picked - OptionsLook::Rows + 1);
-    for (int i = v.top; i < v.all && i < v.top + OptionsLook::Rows; i++) v.rows.push_back(page.rows[i]);
+    const int rows = OptionsLook::List(high).rows;
+    v.top = std::max(0, picked - rows + 1);
+    for (int i = v.top; i < v.all && i < v.top + rows; i++) v.rows.push_back(page.rows[i]);
     v.picked = picked - v.top;
     v.help = help;
     return v;
@@ -135,6 +137,50 @@ void taps()
             }
             check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
             check(at.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
+        }
+}
+
+// On a phone all is larger, on fewer rows: the rows whole, in order, over the foot
+void onPhones()
+{
+    const std::pair<const char*, std::function<OptionsView(int)>> tabs[] = {
+        {"game", [](int high) { return view(GamePage, 6, "Chosen when the game was started, kept for this save.", high); }},
+        {"sound", [](int high) { return view(SoundPage, 1, "The game's music.", high); }},
+        {"video", [](int high) { return view(videoPage(), 0, "OpenGL draws at a higher resolution and shows Duotone's effects.", high); }},
+        {"video, its end", [](int high) { return view(videoPage(), 11, "Rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects.", high); }},
+        {"controls", [](int high) { return view(controlsPage(true), 7, "The D-pad, a stick where your thumb lands, or a stick that stays put.", high); }},
+        {"more", [](int high) { return view(MorePage, 0, "Saves what happened for a bug report.", high); }}};
+    for (const Phone& phone : phones())
+        for (const auto& [name, make] : tabs)
+        {
+            OptionsView v;
+            UiScroll more;
+            const auto draw = [&, &tab = make](QPainter& p, UiPage& page) {
+                v = tab(page.high());
+                const OptionsLook::List list(page.high());
+                OptionsLook::Paint(p, page, art(), v, prompts({}));
+                more.paint(page, list.at(v.all) | list.bar(), {qreal(v.all), qreal(list.rows), qreal(v.top)}, 0, true);
+            };
+            const OnPhone was = onPhone(phone, false, true, draw), now = onPhone(phone, false, false, draw);
+            const OptionsLook::List list(now.high);
+            const std::string where = std::string(phone.name) + ", " + name + ": ";
+            onThePhone(phone, now, where);
+            check(phone.larger ? list.rows == 5 : list.rows == 7, where + std::to_string(list.rows) + " rows of the list");
+            check(more.state()["shown"].toBool() == (v.all > list.rows), where + "the sign that it scrolls");
+            for (const QString& target : namesOf(v))
+            {
+                const QRectF r = now.targets.rect(target);
+                check(!r.isEmpty() && phone.room.contains(r) && now.targets.at(r.center()) == target, where + target.toStdString());
+            }
+            qreal end = now.targets.rect("options.tab.game").bottom();
+            for (const OptionRow& row : v.rows)
+            {
+                const QRectF r = now.targets.rect("options.row." + row.key);
+                check(r.top() >= end && r.bottom() <= now.targets.rect("options.close").top(), where + row.key.toStdString() + " under the one before, over the foot");
+                end = r.bottom();
+                if (const QRectF old = was.targets.rect("options.row." + row.key); phone.larger && !old.isEmpty()) check(r.width() > old.width() * 1.12, where + row.key.toStdString() + " is larger");
+            }
+            if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty()) check(now.picture.save(dir + "/options-" + QString(name).remove(',').replace(' ', '-') + "-" + QString(phone.name).remove(' ').remove(',') + ".png"), where + "its picture");
         }
 }
 
@@ -203,7 +249,9 @@ void moves()
     auto arrow = [](const OptionsView& v, int y) { return paint(v).picture.copy(1828, y, 32, 32); };
     if (art().whole())
         check(arrow(from, 152) != arrow(end, 152) && arrow(from, 768) != arrow(end, 768) && arrow(from, 768) != arrow(from, 152), "a list that scrolls shows which way there is more");
-    const QRect list = OptionsLook::ListOf(12) | OptionsLook::BarFelt();   // (the arrow over it comes when it leaves its start)
+    const OptionsLook::List seven(PixelCanvas::High);
+    check(seven.rows == 7 && seven.step == 96, "the approved page has seven rows");
+    const QRect list = seven.at(12) | seven.bar();   // (the arrow over it comes when it leaves its start)
     check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("options.row.vsync").y() < a.targets.rect("options.row.vsync").y() && !at.targets.rect("options.row.selection_colour").isEmpty(), "and its rows are felt where they are");
 }
@@ -229,6 +277,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    onPhones();
     kept();
     facts();
     moves();

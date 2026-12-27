@@ -519,6 +519,7 @@ void MenuOptions::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
     }
     v.help = helpNow(rs);
     OptionsLook::Paint(p, page, *look, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts(rs)));
+    more.paint(page, list.at(n) | list.bar(), {qreal(n), qreal(list.rows), v.top + v.pushed}, h.shell() ? h.shell()->clock().nowMs() : 0, keep);
     if (keep) keepPlaces(page, rs);
 }
 
@@ -688,7 +689,7 @@ QJsonObject MenuOptions::state() const
                        {"save_before_ir", GameValue(bits, OptSaveBeforeIR)}, {"settings", int(settings)}, {"results", int(results)},
                        {"busy", pendingSet}, {"message", message}, {"name", name}, {"panel", RectJson(lastHits.panel)},
                        {"close", RectJson(lastHits.close)}, {"back", RectJson(look ? targets.rect("options.back") : lastHits.close)},
-                       {"look", look != nullptr}, {"held", targets.pressed()}, {"help", look ? helpNow(rs) : QString()}};
+                       {"look", look != nullptr}, {"held", targets.pressed()}, {"help", look ? helpNow(rs) : QString()}, {"more", more.state()}};
 }
 
 // menu_act: {"act": "tab", "to": n | key}, {"act": "set", "key": row key, "value": index | label |

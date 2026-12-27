@@ -13,6 +13,7 @@
 #include "MenuOptionsLook.h"
 #include "MenuScroll.h"
 #include "UiLook.h"
+#include "UiScroll.h"
 
 // the Options page's own names (only its files include this header; what the rest of the emulator
 // needs of it: MenuOptions.h)
@@ -58,7 +59,7 @@ public:
     bool read(const MenuReader& r) override;
 
     // (also after each change of the game's: a new question follows it; keep the place)
-    void opened() override { pendingSet = false; }
+    void opened() override { pendingSet = false; more.opened(); }
 
     // ---- the rows ------------------------------------------------------------------------------
     std::vector<Row> rows(int tab) const;
@@ -125,6 +126,7 @@ private:
     QString name, message;
     int tab = TabGame, focus = 0;
     MenuScroll sc;   // the rows' scroll (rows)
+    UiScroll more;   // on a phone: the sign that they scroll
     const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read()), the answer for all of the page
     UiTargets targets;              // the new look's, as last painted
     bool pendingSet = false;

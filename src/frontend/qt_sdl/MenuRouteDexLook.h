@@ -81,13 +81,32 @@ struct RouteDexPlaceView
 
 namespace RouteDexLook
 {
-constexpr int Places = 5, Lines = 5, Kinds = 5;   // what the map's page has room for
-constexpr int Across = 3, Down = 4;               // a place's cells in view
-constexpr QRect MapAt(40, 136, 1024, 664);        // 4 grid pixels a map pixel, or 8
-constexpr QSize Whole(256, 166), CloseUp(128, 83);   // the map pixels in view
-constexpr QRect ListAt(1160, 144, 632, 480), ListBar(1804, 144, 76, 480);   // where a finger pulls it, and its bar
-constexpr QRect CellsAt(92, 316, 1128, 620), CellsBar(1220, 316, 44, 620);
-constexpr int RowStep = 96, CellStep = 154;
+constexpr int Lines = 5, Kinds = 5;               // what the map's page has room for
+constexpr int Across = 3;                         // a place's cells beside each other
+
+// Where a page's lists stand on `high` rows. 1080: as approved; a phone's low page has fewer rows of them
+struct Places                                     // the map's page
+{
+    explicit Places(int high);
+    QSize shown(bool closeUp) const { const int pixel = closeUp ? 8 : 4; return QSize(map.width() / pixel, map.height() / pixel); }   // the map pixels in view
+    QRect row(int i) const { return QRect(list.x(), list.y() + i * Step, list.width(), 92); }
+    static constexpr int Step = 96;
+    int less;                                     // how many rows the page is lower than approved, in eights
+    int rows;                                     // of the list, in view
+    QRect map, list, bar;                         // list: where a finger pulls it; bar: and where its bar is felt
+    int field;                                    // the top of what is under the list
+};
+struct Cells                                      // a place's
+{
+    Cells(int high, bool phone);                  // phone: beside them stands the sign that they scroll
+    QRect at(int i) const { return QRect(left + i % Across * across, first + i / Across * step, wide * 4, (step - 8) / 4 * 4); }
+    int less, squeeze;                            // squeeze: how much of that the white plate gives, the game's pixels
+    int rows, step;
+    QRect list, bar;
+
+private:
+    int left, across, wide, first;
+};
 void PaintMap(QPainter& p, UiPage& page, const RomArt& art, const RouteDexMapView& v, const UiPrompts& tips);
 void PaintPlace(QPainter& p, UiPage& page, const RouteDexPlaceView& v, const UiPrompts& tips);
 }

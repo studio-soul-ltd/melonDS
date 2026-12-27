@@ -18,6 +18,7 @@
 #include "PartyTierView.h"
 #include "PokeSprite.h"
 #include "RouteDexTier.h"
+#include "UiScroll.h"
 #include "UnovaMap.h"
 
 class RouteDex;
@@ -157,7 +158,7 @@ private:
     const QImage* spriteNow(int species, QRect& from);
 
     // ---- the new look ------------------------------------------------------------------------------------
-    RouteDexMapView mapNow();
+    RouteDexMapView mapNow(const RouteDexLook::Places& places);
     RouteDexPlaceView placeNow(const Spot& s);
     std::vector<RouteDexMapView::Line> linesOf(const Spot& s) const;
     RouteDexPlaceView::Cell cellOf(const Spot& s, int i) const;
@@ -202,6 +203,7 @@ private:
     MenuScroll sc;   // the area's cards (rows; MenuScroll.h)
     MenuScroll list;   // the new look's list of places
     int listShows = -1;   // the place it last came to
+    UiScroll moreList, moreCells;   // on a phone: the signs that they scroll
     QString message;
     std::string wantPlace;   // the place to open at (asked by the Town Map), taken once the map is built
     Hits hits;

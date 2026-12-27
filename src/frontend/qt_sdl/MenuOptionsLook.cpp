@@ -197,8 +197,8 @@ void OptionsLook::Paint(QPainter& p, UiPage& page, const RomArt& art, const Opti
 
     const int rows = std::min(v.all, list.rows), right = RowLeft + WideOf(list, v.all), room = list.end - ListTop;
     page.piece(QRect(window.x(), ListTop, RowLeft - window.x(), room), PictureKey("options.left") << rows, [&](UiPainter& ui) { DrawBehind(ui, list, rows, window); });
-    // (beside a list that scrolls: that there is more, over it and under it)
-    const bool over = v.top > 0 || v.pushed > 0, under = v.top + v.pushed + list.rows < v.all;
+    // (beside a list that scrolls: that there is more, over it and under it. A phone has UiScroll's sign there)
+    const bool over = !page.onPhone() && (v.top > 0 || v.pushed > 0), under = !page.onPhone() && v.top + v.pushed + list.rows < v.all;
     page.piece(QRect(right, ListTop, window.x() + window.width() - right, room), PictureKey("options.right") << rows << over << under, [&](UiPainter& ui) {
         DrawBehind(ui, list, rows, window);
         if (over) ui.at(Dot).moreArrow(QPoint(1828, 152), false);
