@@ -132,7 +132,7 @@ void DrawCorner(UiPainter& ui, const XMenuView& v, const UiPrompts& key)
     ui.window(BangCard, UiGround::Charcoal());
     const QRect head(BangCard.x() + 8, BangCard.y() + 8, BangCard.width() - 16, 44);
     ui.fill(head, UiColours::Plate);
-    ui.text(head.adjusted(18, 0, 0, 0), "DEBUG", UiInks::Alarm);
+    ui.text(head.adjusted(18, 4, 0, 4), "DEBUG", UiInks::Alarm);
     for (int i = 0; i < int(v.cornerRows.size()); i++)
     {
         const XMenuView::CornerRow& row = v.cornerRows[i];
