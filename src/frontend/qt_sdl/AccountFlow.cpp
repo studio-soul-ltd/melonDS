@@ -30,10 +30,11 @@ void AccountFlow::ask(const Act& act)
     act();
 }
 
-void AccountFlow::open()
+void AccountFlow::open(bool canSave)
 {
     if (up) return;
     up = true;
+    saves = canSave;
     ask(acts.visit);
     settle();
 }
@@ -227,9 +228,10 @@ std::vector<Button> AccountFlow::buttons() const
         if (parts() > 1) return {{"more", "MORE"}, {"back", "BACK"}};
         return {{"back", "BACK"}};
     case Page::Gift:
-        if (pieces.has(AccountPiece::Receive) && gift.can == AccountMail::Gift::Can::Take) return {{"receive", "RECEIVE"}, {"back", "BACK"}};
+        if (pieces.has(AccountPiece::Receive) && gift.can == AccountMail::Gift::Can::Take) return {{"receive", "RECEIVE AND SAVE", !saves}, {"back", "BACK"}};
         return {{"back", "BACK"}};
     case Page::Message:
+        if (message.lines.isEmpty()) return {{"back", "BACK"}};   // (nothing of it could be shown: it isn't read)
         if (!lastPart()) return {{"more", "MORE"}, {"back", "BACK"}};
         return {{"seen", "CLOSE"}};
     case Page::Thanks: return {{"back", "OK"}};
@@ -242,6 +244,13 @@ std::vector<Button> AccountFlow::buttons() const
     return {};
 }
 
+std::vector<Button> AccountFlow::pressable() const
+{
+    std::vector<Button> all = buttons();
+    all.erase(std::remove_if(all.begin(), all.end(), [](const Button& b) { return b.locked; }), all.end());
+    return all;
+}
+
 bool AccountFlow::isThere(const QString& name) const
 {
     const Page p = page();
@@ -249,7 +258,7 @@ bool AccountFlow::isThere(const QString& name) const
     if (name == "terms") return p == Page::Offer;
     if (p == Page::Age && (name.startsWith("place.") || name == "up" || name == "down")) return true;
     const auto in = [&](const auto& all) { return std::any_of(all.begin(), all.end(), [&](const auto& i) { return i.name == name; }); };
-    return in(rows()) || in(buttons());
+    return in(rows()) || in(pressable());
 }
 
 QString AccountFlow::helpOf(const QString& row) const
@@ -273,7 +282,7 @@ void AccountFlow::settle()
     part = 0;
     told.clear();
     const std::vector<Row> r = rows();
-    const std::vector<Button> b = buttons();
+    const std::vector<Button> b = pressable();
     // A question that is the player's to answer starts with nothing picked
     if (now == Page::Offer || now == Page::Share || now == Page::ShareOn || now == Page::Browser || now == Page::Checking || now == Page::Age) pick.clear();
     else if (now == Page::Leaving) pick = "back";
@@ -308,6 +317,7 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
     v.help = unchanged ? QString("Couldn't change that. Check your internet connection and try again.") : helpOf(hands && !pointed ? told : pick);
     v.unchanged = unchanged;
     if (v.page == Page::Gift) v.gift = gift;
+    v.saves = saves;
     if (v.page == Page::Message)
     {
         v.lines = message.lines.mid(part * LinesOfMessage, LinesOfMessage);
@@ -336,12 +346,13 @@ std::vector<UiPrompt> AccountFlow::prompts() const
     case Page::Failed: return choose("CLOSE");
     case Page::Leaving: return choose("BACK");
     case Page::Gift:
-        if (buttons().size() > 1) return choose("BACK");
+        if (pressable().size() > 1) return choose("BACK");
         return {{{UiButton::A}, "OK"}, {{UiButton::B}, "BACK"}};
     case Page::Gifts:
         if (rows().empty()) return {{{UiButton::A}, "OK"}, {{UiButton::B}, "BACK"}};
         return {{down, "CHOOSE"}, {{UiButton::A}, pick.startsWith("mail.") ? "OPEN" : "OK"}, {{UiButton::B}, "BACK"}};
     case Page::Message:
+        if (message.lines.isEmpty()) return {{{UiButton::A, UiButton::B}, "BACK"}};
         if (!lastPart()) return choose("BACK");
         return {{{UiButton::A, UiButton::B}, "CLOSE"}};
     case Page::Thanks:
@@ -453,7 +464,7 @@ void AccountFlow::b()
     case Page::Share: tap("no"); break;
     case Page::Browser: tap("cancel"); break;
     case Page::Once: tap("ok"); break;
-    case Page::Message: tap(lastPart() ? "seen" : "back"); break;
+    case Page::Message: tap(isThere("seen") ? "seen" : "back"); break;
     case Page::ShareOn:
     case Page::Choices:
     case Page::Gifts:
@@ -475,7 +486,7 @@ void AccountFlow::move(int dx, int dy)
         return;
     }
     const std::vector<Row> r = rows();
-    const std::vector<Button> b = buttons();
+    const std::vector<Button> b = pressable();
     if (b.empty()) return;
     const auto indexOf = [&](const auto& all) { return int(std::find_if(all.begin(), all.end(), [&](const auto& i) { return i.name == pick; }) - all.begin()); };
     const int row = indexOf(r), button = indexOf(b), nr = int(r.size()), nb = int(b.size());

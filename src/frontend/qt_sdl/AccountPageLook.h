@@ -39,7 +39,7 @@ enum class Page
     Again        // a sign-in is stored and can't be read: a Mac after an update
 };
 
-struct Button { QString name, words; };
+struct Button { QString name, words; bool locked = false; };   // locked: it is there, and can't be pressed now
 struct Row
 {
     QString name, words;
@@ -61,7 +61,8 @@ struct View
     QString name, trainer;            // who is connected; the save's player (none: not said)
     QString help;                     // under the rows
     bool unchanged = false;           // ... it says that a switch couldn't be changed
-    AccountMail::Gift gift;           // Gift
+    AccountMail::Gift gift;           // Gift, and whether the game can be saved here: taking one does that
+    bool saves = true;
     QStringList lines;                // Message: the lines that are up, the day it was sent, and whether its end is among them
     QString sent;
     bool last = true;

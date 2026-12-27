@@ -43,7 +43,7 @@ public:
 
     AccountFlow(AccountPieces pieces, Acts acts) : pieces(pieces), acts(std::move(acts)) {}
 
-    void open();
+    void open(bool canSave = true);    // canSave: the game can be saved where the player is (the X menu offers SAVE)
     void close();                      // whatever is up; a sign-in under way is given up
     bool isOpen() const { return up; }
     void see(const Account::View& account);
@@ -82,6 +82,7 @@ private:
     bool asksShare() const;
     std::vector<AccountLook::Row> rows() const;
     std::vector<AccountLook::Button> buttons() const;
+    std::vector<AccountLook::Button> pressable() const;   // without those that are locked
     bool isThere(const QString& name) const;   // to be tapped, on this page
     void openMail(int i);              // the i-th of what waits: the gifts first
     void closeMail();
@@ -93,7 +94,7 @@ private:
     const AccountPieces pieces;
     const Acts acts;
     Account::View account;
-    bool up = false;
+    bool up = false, saves = true;
     int waitsFor = -1;                 // the view an action was asked on: until the next one comes nothing else is asked
     Age age = Age::Unknown;
     std::array<int, 2> places{-1, -1};

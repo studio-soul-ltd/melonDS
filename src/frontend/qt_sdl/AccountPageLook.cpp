@@ -10,6 +10,7 @@ namespace AccountColours
 constexpr UiInk Words = {0xFFFBFBFB, 0xFF717171}, Asks = {0xFF6CACFF, 0xFF1A3A70}, Gold = {0xFFFBD338, 0xFF6A5010},
                 Good = {0xFF61FB61, 0xFF186818}, Bad = {0xFFFB7161, 0xFF6A1810}, Off = {0xFF696961, 0xFF383838};
 constexpr QRgb Line = 0xFF61B2B2, LinePicked = 0xFFC3EBFB, Face = 0xFF283030, FacePicked = 0xFF30496A;
+constexpr QRgb GreyEdge = 0xFF202028, GreyRim = 0xFF515159, GreyFace = 0xFF383841;   // a button that can't be pressed now
 constexpr QRgb Point = 0xFF4A90FF, Plate = 0xFF1C50A8;
 constexpr QRgb Blue = 0xFF4A90FF, BlueDark = 0xFF284F8C, Pink = 0xFFFF5C8A, PinkDark = 0xFF8C324B, White = 0xFFFFFFFF, WhiteDark = 0xFF96B4E6;
 // The point before ON and OFF: round it, its middle, its corners
@@ -164,6 +165,13 @@ void drawRow(UiPainter& ui, int i, const Row& row, bool picked, int top = 72)
     }
 }
 
+// A button that can't be pressed now, UiPainter::tab's words in the same place
+void greyTab(UiPainter ui, const QRect& at, const QString& words)
+{
+    ui.part(at, "tab", {{"edge", AccountColours::GreyEdge}, {"rim", AccountColours::GreyRim}, {"face", AccountColours::GreyFace}});
+    ui.text(at.adjusted(0, 3 * Dot, 0, -2 * Dot), words, AccountColours::Off, UiType::Large, UiPainter::Centre);
+}
+
 // ---- the pages ----
 void drawAge(UiPainter& ui, const View& v)
 {
@@ -282,13 +290,14 @@ void drawCard(UiPainter& ui, int high, const QString& title, const QString& note
     ui.text(QRect(X(200), Y(35), X(390) - X(200), UiText::High(UiType::Body)), note, AccountColours::Words, UiType::Body, UiPainter::Right);
 }
 
-void drawGift(UiPainter& ui, const AccountMail::Gift& gift, const Pictures& pictures)
+void drawGift(UiPainter& ui, const AccountMail::Gift& gift, bool saves, const Pictures& pictures)
 {
     using Can = AccountMail::Gift::Can;
     const QString until = gift.until ? " until " + AccountMail::Day(*gift.until) + "." : QString(".");
     drawCard(ui, 150, gift.title.toUpper(), gift.welcome() ? QString("For connecting your account") : gift.from());
-    const QString say = gift.can == Can::NeedsUpdate ? "This gift needs a newer Duotone." : gift.can == Can::NoRoom ? "There's no room for it." : "";
-    const QString then = gift.can == Can::NeedsUpdate ? "Update the game, then come back. It waits for you" + until : gift.can == Can::NoRoom ? "Make some room in your Bag, then come back. It waits" + until : gift.message;
+    const QString say = gift.can == Can::NeedsUpdate ? "This gift needs a newer Duotone." : gift.can == Can::NoRoom ? "There's no room for it." : saves ? "" : "You can't save here.";
+    const QString then = gift.can == Can::NeedsUpdate ? "Update the game, then come back. It waits for you" + until : gift.can == Can::NoRoom ? "Make some room in your Bag, then come back. It waits" + until
+                       : saves ? gift.message : "Taking a gift saves the game. It waits for you" + until;
     if (gift.welcome())
     {
         ui.icon(QPoint(X(43), Y(85)), 2, pictures.eevee);
@@ -384,7 +393,7 @@ void drawPage(UiPainter& ui, const View& v, const Pictures& pictures)
     case Page::Connected:
     case Page::Choices: drawConnected(ui, v); break;
     case Page::Gifts: drawGifts(ui, v); break;
-    case Page::Gift: drawGift(ui, v.gift, pictures); break;
+    case Page::Gift: drawGift(ui, v.gift, v.saves, pictures); break;
     case Page::Message: drawMessage(ui, v); break;
     case Page::Thanks: drawThanks(ui, v, pictures); break;
     case Page::Leaving: drawLeaving(ui, v); break;
@@ -405,7 +414,7 @@ PictureKey middleKey(const View& v, const Pictures& pictures)
     key << int(v.page) << v.age[0] << v.age[1] << v.place << v.promises.join('\n') << v.code << v.name << v.trainer << v.help << v.unchanged << v.candies << v.balls << v.lines.join('\n') << v.sent << v.last;
     if (v.page == Page::Gift)
     {
-        key << v.gift.id << v.gift.title << v.gift.message << v.gift.pokemon << v.gift.from() << int(v.gift.can);
+        key << v.gift.id << v.gift.title << v.gift.message << v.gift.pokemon << v.gift.from() << int(v.gift.can) << v.saves;
         for (const auto& i : v.gift.items) key << i.id << i.count << i.name;
     }
     for (const Row& r : v.rows) key << r.name << r.on << r.note << (r.name == v.lit);
@@ -437,10 +446,12 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
     const int count = int(v.buttons.size());
     PictureKey foot("account.foot");
     foot << v.lit;
-    for (const Button& b : v.buttons) foot << b.words;
+    for (const Button& b : v.buttons) foot << b.words << b.locked;
     window.piece(Bottom, foot, [&](UiPainter& ui) {
         drawFrame(ui);
-        for (int i = 0; i < count; i++) ui.at(Dot).tab(buttonAt(i, count), v.buttons[i].words, v.buttons[i].name == v.lit);
+        for (int i = 0; i < count; i++)
+            if (const Button& b = v.buttons[i]; b.locked) greyTab(ui.at(Dot), buttonAt(i, count), b.words);
+            else ui.at(Dot).tab(buttonAt(i, count), b.words, b.name == v.lit);
         ui.part(Close.topLeft() + QPoint(10, 10), Dot, "sign.close");
         ui.part(Back.topLeft() + QPoint(10, 10), Dot, "sign.back");
     });

@@ -521,7 +521,8 @@ void theMail()
         p.flow.mailIs(mail(1, 0));
         check(p.view().rows[0].note == "1 gift is waiting for you", "one gift");
         p.flow.tap("gifts");
-        check(p.page() == Page::Gift && p.view().gift.id == "g0" && p.lit() == "receive", "one gift: it opens by itself, RECEIVE picked");
+        check(p.page() == Page::Gift && p.view().gift.id == "g0" && p.lit() == "receive", "one gift: it opens by itself, RECEIVE AND SAVE picked");
+        check(p.view().buttons[0].words == "RECEIVE AND SAVE" && !p.view().buttons[0].locked, "... which says that it saves");
         p.flow.b();
         check(p.page() == Page::Connected, "B: back to the account");
         p.flow.mailIs(mail(2, 0));
@@ -540,6 +541,40 @@ void theMail()
         check(p.page() == Page::Message && p.lit() == "seen" && p.view().last && p.view().sent == "27 December", "the message, all on one page");
         p.flow.a();
         check(p.count("seen m0") == 1 && p.page() == Page::Gifts && p.view().rows.size() == 2, "CLOSE: it can be deleted, and it is gone from the list");
+    }
+    {
+        Player p;
+        settled(p);
+        p.flow.close();
+        p.flow.open(false);
+        p.now(Phase::Connected);
+        p.flow.mailIs(mail(1, 0));
+        p.flow.tap("gifts");
+        check(p.view().buttons.size() == 2 && p.view().buttons[0].locked && !p.view().saves, "where the game can't be saved: RECEIVE AND SAVE is there, and locked");
+        check(p.lit() == "back", "... BACK is picked");
+        p.flow.move(-1, 0);
+        check(p.lit() == "back", "... and the D-pad doesn't get to the other");
+        const size_t before = p.asked.size();
+        p.flow.tap("receive");
+        check(p.page() == Page::Gift && p.asked.size() == before, "... a tap on it does nothing");
+        p.flow.a();
+        check(p.page() == Page::Connected && p.view().rows[0].note == "1 gift is waiting for you", "... A: back, and the gift waits");
+        p.flow.close();
+        p.flow.open();
+        p.now(Phase::Connected);
+        p.flow.tap("gifts");
+        check(!p.view().buttons[0].locked && p.lit() == "receive", "opened again where it can: not locked");
+    }
+    {
+        Player p;
+        settled(p);
+        AccountMail m = mail(0, 1);
+        m.messages[0].lines.clear();
+        p.flow.mailIs(m);
+        p.flow.tap("gifts");
+        check(p.page() == Page::Message && p.view().buttons[0].name == "back", "a message nothing of which can be shown: only BACK");
+        p.flow.b();
+        check(p.count("seen m0") == 0 && p.view().rows[0].note == "1 message is waiting for you", "... B: it isn't read, and stays");
     }
     for (const char* no : {"update", "room"})
     {

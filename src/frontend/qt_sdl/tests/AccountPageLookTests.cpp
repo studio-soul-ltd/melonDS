@@ -126,6 +126,23 @@ std::vector<Shown> pages()
     flow.tap("mail.0");
     keep("7-welcome-no-room");
     flow.b();
+    mail.gifts[0].can = mail.gifts[1].can = Can::Take;
+    flow.close();
+    flow.open(false);
+    is(Account::Phase::Connected);
+    flow.mailIs(mail);
+    for (const auto& [which, name] : {std::pair("mail.0", "7-welcome-no-saving"), std::pair("mail.1", "7-gift-no-saving")})
+    {
+        flow.tap("gifts");
+        flow.tap(which);
+        keep(name);
+        flow.b();
+        flow.b();
+    }
+    flow.close();
+    flow.open();
+    is(Account::Phase::Connected);
+    flow.tap("gifts");
     mail.messages[0].lines = QStringList{"1", "2", "3", "4", "5", "6", "7"};
     flow.mailIs(mail);
     flow.tap("mail.3");
@@ -211,7 +228,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     const std::vector<Shown> all = pages();
-    check(all.size() == 28, "every page came up (" + std::to_string(all.size()) + ")");
+    check(all.size() == 30, "every page came up (" + std::to_string(all.size()) + ")");
     const QString folder = qEnvironmentVariable("DUO_LOOK_PICTURES");
     const Glass desktop = WindowGlass({1920, 1080}), hand = PhoneGlasses(AccountLook::PhoneRows).front();
     std::vector<Glass> glasses = AllGlasses(AccountLook::PhoneRows);

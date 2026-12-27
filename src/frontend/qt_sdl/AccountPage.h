@@ -44,8 +44,9 @@ public:
     std::function<void(const QString& id)> messageSeen;
 
     bool isOpen() const { return flow.isOpen(); }
-    // "" or why not. trainer: the save's player, as the menu it is opened from shows them (none: not said)
-    QString open(const QString& trainer);
+    // "" or why not. trainer: the save's player, as the menu it is opened from shows them (none: not said). saves: that
+    // menu offers SAVE (the game leaves it out where it can't be used): taking a gift saves
+    QString open(const QString& trainer, bool saves);
     void close() { flow.close(); }
 
     // --- the App screen interface (AppScreen.h) ---
@@ -61,7 +62,7 @@ public:
     bool key(int qtKey, const QString& text) override;
     void paint(QPainter& p, const AppView& v) override;
     QJsonObject state() const override;
-    // tests: {"open": true / false, "trainer": "Nate"}, {"tap": "connect"} (a tap on what has this name),
+    // tests: {"open": true / false, "trainer": "Nate", "saves": false}, {"tap": "connect"} (a tap on what has this name),
     // {"mail": {"gifts": [...], "messages": [...]}} (AccountMail::From)
     QString act(const QJsonObject& args) override;
 

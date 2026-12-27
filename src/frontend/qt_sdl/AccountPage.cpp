@@ -36,7 +36,7 @@ void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(Ac
 
 const RomArt* AccountPage::look() const { return UiLook::For(UiLook::Screen::Account, TouchControls::PhoneLayout()); }
 
-QString AccountPage::open(const QString& who)
+QString AccountPage::open(const QString& who, bool saves)
 {
     if (!account) return "this build has no account service";
 #ifdef IRON_RELEASE
@@ -45,7 +45,7 @@ QString AccountPage::open(const QString& who)
     if (!look()) return "the account page is only there in the new look";
     for (int id : {AccountLook::SmallCandy, AccountLook::MasterBall}) pictures.items[id] = GameData::ItemIcon(id);
     trainer = who;
-    flow.open();
+    flow.open(saves);
     setMail(mail);   // (its words need the look's letters, which weren't there before)
     host.redraw();
     return {};
@@ -202,7 +202,7 @@ QJsonObject AccountPage::state() const
 {
     if (!isOpen()) return QJsonObject{{"open", false}};
     const AccountLook::View v = flow.view({}, TouchControls::PhoneLayout(), trainer);
-    QJsonArray rows, buttons;
+    QJsonArray rows, buttons, locked;
     QJsonObject at;
     const auto place = [&](const QString& name) { at[name] = MenuGadgets::RectJson(targets.rect("account." + name)); };
     for (const AccountLook::Row& r : v.rows)
@@ -213,11 +213,12 @@ QJsonObject AccountPage::state() const
     for (const AccountLook::Button& b : v.buttons)
     {
         buttons.append(b.name);
+        if (b.locked) locked.append(b.name);
         place(b.name);
     }
     for (const char* other : {"place.0", "place.1", "up", "down", "privacy", "terms", "cross", "arrow"})
         if (!targets.rect(QString("account.") + other).isEmpty()) place(other);
-    return QJsonObject{{"open", true}, {"page", PageNames[int(v.page)]}, {"rows", rows}, {"buttons", buttons}, {"lit", v.lit}, {"targets", at},
+    return QJsonObject{{"open", true}, {"page", PageNames[int(v.page)]}, {"rows", rows}, {"buttons", buttons}, {"locked", locked}, {"lit", v.lit}, {"targets", at},
                        {"promises", v.promises.size()}, {"code", v.code}, {"trainer", v.trainer}, {"help", v.help}, {"said", v.lines.join(' ')}, {"eevee", !pictures.eevee.isNull()}, {"candies", v.candies}, {"changing", account->view().changing}, {"crowded", targets.crowded().join(' ')}};
 }
 
@@ -225,7 +226,7 @@ QString AccountPage::act(const QJsonObject& args)
 {
     if (args.contains("open"))
     {
-        if (args["open"].toBool()) return open(args["trainer"].toString());
+        if (args["open"].toBool()) return open(args["trainer"].toString(), args["saves"].toBool(true));
         close();
     }
     if (args.contains("mail")) setMail(AccountMail::From(args["mail"].toObject()));
