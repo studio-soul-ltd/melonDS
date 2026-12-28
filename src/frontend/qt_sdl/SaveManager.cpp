@@ -242,6 +242,14 @@ bool SaveManager::FlushLast()
     return written;
 }
 
+QByteArray SaveManager::Waiting()
+{
+    SecondaryBufferLock->lock();
+    const QByteArray newer = NeedsFlush() ? QByteArray(reinterpret_cast<const char*>(SecondaryBuffer.get()), int(SecondaryBufferLength)) : QByteArray();
+    SecondaryBufferLock->unlock();
+    return newer;
+}
+
 bool SaveManager::FlushNow(const u8* mem, u32 len)
 {
     if (Path.empty() || !mem || !len) return false;

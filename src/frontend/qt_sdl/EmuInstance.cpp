@@ -1963,14 +1963,16 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         EmuInstance& e;
         const std::string dir = e.baseROMDir, name = e.baseROMName, asset = e.baseAssetName;
         std::string sameFile;     // the save file both games have: its manager had to let go of it
-        bool waited = false;      // ... with a save the file didn't take
+        QByteArray waiting;       // ... with this save, which the file didn't take
         bool goes = false;
 
         void letGoOf(const std::string& file)
         {
-            if (!e.ndsSave || e.ndsSave->GetPath() != file) return;
-            sameFile = file;
-            waited = !e.ndsSave->FlushLast();
+            // (one file has many spellings: compared as SaveFile does)
+            const auto whole = [](const std::string& path) { return QFileInfo(QString::fromStdString(path)).absoluteFilePath(); };
+            if (!e.ndsSave || whole(e.ndsSave->GetPath()) != whole(file)) return;
+            sameFile = e.ndsSave->GetPath();
+            if (!e.ndsSave->FlushLast()) waiting = e.ndsSave->Waiting();
             e.ndsSave = nullptr;
         }
         ~RunningGame()
@@ -1981,8 +1983,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
             e.baseAssetName = asset;
             if (sameFile.empty()) return;
             e.ndsSave = std::make_unique<SaveManager>(sameFile);
-            if (waited && e.nds && e.nds->GetNDSSave())
-                e.ndsSave->Resume(QByteArray(reinterpret_cast<const char*>(e.nds->GetNDSSave()), e.nds->GetNDSSaveLength()));
+            if (!waiting.isEmpty()) e.ndsSave->Resume(waiting);
         }
     } running {*this};
 
