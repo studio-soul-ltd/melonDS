@@ -595,7 +595,11 @@ bool BattlePanel::lookDetails(LookPen& pen)
     const Mon* const m = std::find_if(std::begin(state.targets), std::end(state.targets), [&](const Mon& t) { return t.valid && t.id == affixPopup; });
     const bool there = m != std::end(state.targets), kept = picture != AppPicture::Recording;
     if (kept) affixPopupBig = there;   // (any tap closes them)
-    if (!there) return false;
+    if (!there)   // (it left the field)
+    {
+        if (picture == AppPicture::Window) openAffixPopup(-1);
+        return false;
+    }
 
     const bool ours = affixPopupOurs;
     Words::Details d;
