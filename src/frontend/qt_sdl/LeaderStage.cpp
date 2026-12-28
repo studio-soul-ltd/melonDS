@@ -1,8 +1,10 @@
 #include "LeaderStage.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
+#include <QJsonArray>
 #include <QMutexLocker>
 
 #include "CartLease.h"
@@ -205,11 +207,25 @@ QImage LeaderStage::picture(QSize pixels, bool phone, bool ask)
     return link->answer.image;
 }
 
+// The picture's mean colour [red, green, blue], from 16 x 16 places in it: how bright and how blue the hour makes it (tests)
+static QJsonArray MeanColour(const QImage& image)
+{
+    constexpr int Steps = 16;
+    if (image.isNull()) return {};
+    std::array<int, 3> sum{};
+    for (int i = 0; i < Steps * Steps; i++)
+    {
+        const QRgb at = image.pixel(image.width() * (i % Steps) / Steps, image.height() * (i / Steps) / Steps);
+        sum[0] += qRed(at); sum[1] += qGreen(at); sum[2] += qBlue(at);
+    }
+    return {sum[0] / (Steps * Steps), sum[1] / (Steps * Steps), sum[2] / (Steps * Steps)};
+}
+
 QJsonObject LeaderStage::state() const
 {
     const PlacePicture::Answer a = answer();
     return {{"place", link ? PlacePicture::Name(a.status) : "none"}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures},
             {"draw_ms", a.drawMs}, {"calls_ms", a.callsMs}, {"chip_ms", a.chipMs}, {"read_ms", a.readMs}, {"judged_ms", a.judgedMs}, {"later", a.later}, {"effects", a.effects}, {"effects_error", a.effectsError}, {"finer", a.finer},
             {"met", a.subject ? QJsonValue(QJsonObject{{"x", a.subject->x}, {"z", a.subject->z}, {"floor", a.subject->floor}, {"away", a.subject->away}, {"up", a.subject->up}, {"somebody", a.subject->somebody}}) : QJsonValue()},
-            {"drawn", QString("%1x%2").arg(a.drawn.width()).arg(a.drawn.height())}, {"settled", settled()}, {"rested", rested()}};
+            {"drawn", QString("%1x%2").arg(a.drawn.width()).arg(a.drawn.height())}, {"hour", link ? link->where.hour : -1}, {"mean", MeanColour(a.image)}, {"settled", settled()}, {"rested", rested()}};
 }
