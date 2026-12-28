@@ -421,13 +421,32 @@ void Strikes(AuraSpace& s, const Brush& e, const Palette& p)
     if (since < .16)
     {
         AuraSpace::Piece bolt = s.at(ground);
-        double x = 0;
-        const int high = int((s.tall() + 30) * bolt.size);
-        for (int row = 0; row < high; row++)
-        {
-            if (row % 6 == 5) x += (Hash(id, row) - .5) * 11;
-            for (int side = -2; side <= 2; side++) bolt.put(x + side, -row, side == 0 ? White : std::abs(side) == 1 ? p.mid : p.deep, (std::abs(side) == 2 ? .5 : 1) * e.on);
-        }
+        // One line down from the sky, white inside: long pieces leaning one way (`lean`), short sharp ones back.
+        // From `x` at `row` up to `top`.
+        const auto line = [&](double x, int row, int top, double lean, int seed, double a) {
+            bool back = false;
+            double slope = lean;
+            for (int left = 7; row < top; row++, left--)
+            {
+                if (left <= 0)
+                {
+                    back = !back;
+                    const double by = Hash(id * 7 + row, seed);
+                    slope = back ? -lean * (1.6 + 1.4 * by) : lean * (.6 + .8 * by);
+                    left = back ? 2 + int(3 * by) : 6 + int(8 * Hash(id * 7 + row, seed + 1));
+                }
+                x += slope;
+                const int wide = 1 + int(std::fabs(slope) / 2);     // (no gaps where it is flat)
+                for (int k = -wide - 1; k <= wide + 1; k++)
+                    bolt.put(x + k, -row, std::abs(k) > wide ? p.deep : std::abs(k) == wide ? p.mid : White, (std::abs(k) > wide ? .5 : 1) * a);
+            }
+            return x;
+        };
+        const double lean = ground.right < 0 ? -.9 : .9;       // (it comes in from outside, not across the Pokemon)
+        const int high = int((s.tall() + 30) * bolt.size), fork = high / 2;
+        const double x = line(0, 0, fork, lean, 5, e.on);
+        line(x, fork, high, lean, 7, e.on);
+        line(x, fork, fork + high / 4, -lean, 9, .7 * e.on);
     }
     const double run = since / std::min(every, .7);
     if (run < 1)
