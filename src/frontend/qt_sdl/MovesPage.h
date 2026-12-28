@@ -30,6 +30,8 @@
 #include <QPainter>
 #include <QRectF>
 #include <QString>
+#include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -41,11 +43,17 @@
 #include "types.h"
 
 class PocketKeeper;
+struct SummaryView;
 
 class MovesPage : public AppScreen
 {
 public:
-    MovesPage(AppShellHost& host, const MovesRom& rom) : host(host), rom(rom) {}
+    MovesPage(AppShellHost& host, const MovesRom& rom);
+    ~MovesPage() override;
+
+    // the new look's name plate and the picture's credit, as the Summary has them (AppShell: AffixScreens::viewOf)
+    std::function<SummaryView(const DuoMon& record, int moveFocus)> summaryOf;
+    void cartGoes();   // nothing of the ROM is read again
 
     // Open over whatever is up (our party screen, the summary card) for the party record at
     // `record` (220 bytes, in main RAM; 0 = the party's `slot` as found in RAM), its place `slot`
@@ -100,16 +108,25 @@ public:
 
     // the page's tap ids (state "ids": tests read them): apart, so no row can be read as another
     // part (rows took 800-1055 and Close was 900: a tap on Close was row 100's, 2026-12-10)
-    static constexpr int HitSlot = 700, HitClose = 900, HitRow = 1000, HitRows = 256;
-    static_assert(HitSlot + 4 <= HitClose && HitClose < HitRow, "tap ids apart");
+    static constexpr int HitSlot = 700, HitClose = 900, HitLearn = 901, HitBack = 902, HitRow = 1000, HitRows = 256;
+    static_assert(HitSlot + 4 <= HitClose && HitBack < HitRow, "tap ids apart");
 
 private:
+    class NewLook;                          // (MovesPageLook.h)
+
     void open(const MovesMon& m, int pick);
     void applySwaps(const MovesWhere& w);
     void take(const MovesWhere& w, bool busy);   // the Ask: opens the page on it
     void refused();                              // a swap that couldn't be written: says so
     void swapIn(int row);                   // row's move into the picked slot
-    int freeSlot() const;                   // the first empty slot no swap waits for (-1: none)
+    bool isFree(int slot) const;            // empty, and no swap waits for it
+    int freeSlot() const;                   // the first free slot (-1: none)
+    bool canLearn(int row) const;           // a row of the list, and not a move it knows
+    bool toastUp() const;
+    // The new look: a row picked with A or tapped. A free slot: A teaches at once, a tap shows the move and Learn
+    // teaches it (Playwright 2026-12-28). A slot with a move: never without the question
+    void choose(int row);
+    void tapped(int id);
     void onPad(const MenuPad& p);
     void paintPage(QPainter& p, const AppView& v);
 
@@ -128,6 +145,7 @@ private:
     MenuPadRepeat pad;
     std::vector<std::pair<int, int>> swaps; // (slot, move) waiting for step()
     QString toast;                          // the last change ("Pignite forgot Ember and learned Smog.")
+    bool toastRefused = false;              // it says what went wrong
     qint64 toastAt = -1;   // (overlay clock ms: AppShellHost::clock)
     int writes = 0, writeFails = 0;
     int unread = 0;                         // frames in a row the record was half open
@@ -141,6 +159,7 @@ private:
     QRectF listRect;                        // the list's area (drag / wheel)
     int pressId = -1;
     melonDS::u32 ver = 1;
+    std::unique_ptr<NewLook> look;
 };
 
 #endif

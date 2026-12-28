@@ -9,10 +9,16 @@
 #include <algorithm>
 
 #include "GameData.h"
+#include "MovesPageLook.h"
 #include "PocketKeeper.h"
 #include "duo_engine.h"
 
 using namespace melonDS;
+
+MovesPage::MovesPage(AppShellHost& host, const MovesRom& rom) : host(host), rom(rom), look(std::make_unique<NewLook>(*this)) {}
+MovesPage::~MovesPage() = default;
+
+void MovesPage::cartGoes() { look->cartGoes(); }
 
 void MovesPage::open(const MovesMon& m, int pick)
 {
@@ -30,6 +36,7 @@ void MovesPage::open(const MovesMon& m, int pick)
     rows = rom.learnable(who, pick, HitRows);   // (every row tappable: HitRow + row)
     list.reset();
     pad.swallow();
+    look->opened();
     ver++;
 }
 
@@ -84,6 +91,7 @@ void MovesPage::refused()
 {
     writeFails++;
     toast = "Couldn't change it here.";
+    toastRefused = true;
     toastAt = host.clock().nowMs();
     unread = 0;
     ver++;
@@ -101,6 +109,7 @@ void MovesPage::applySwaps(const MovesWhere& w)
             writes++;
             toast = was ? QString("%1 forgot %2 and learned %3.").arg(who.name, GameData::MoveName(was), GameData::MoveName(move))
                         : QString("%1 learned %2.").arg(who.name, GameData::MoveName(move));
+            toastRefused = false;
             toastAt = host.clock().nowMs();
             ver++;
         }
@@ -121,9 +130,8 @@ bool MovesPage::animating()
 
 void MovesPage::swapIn(int row)
 {
-    if (!isOpen || row < 0 || row >= int(rows.size())) return;
+    if (!isOpen || !canLearn(row)) return;   // (known: greyed)
     const int mv = rows[size_t(row)].move;
-    if (who.knows(mv)) return;   // (known: greyed)
     const bool filling = !who.known[slotPick].move;
     swaps.push_back({slotPick, mv});
     // an empty slot filled: the pick moves on to the next empty one, so the next move tapped
@@ -133,22 +141,35 @@ void MovesPage::swapIn(int row)
     ver++;
 }
 
+bool MovesPage::isFree(int slot) const
+{
+    return !who.known[slot].move && std::none_of(swaps.begin(), swaps.end(), [&](const auto& sw) { return sw.first == slot; });
+}
+
 int MovesPage::freeSlot() const
 {
     for (int k = 0; k < 4; k++)
-    {
-        if (who.known[k].move) continue;
-        bool queued = false;   // (a swap into it waits for the next step)
-        for (const auto& sw : swaps) queued = queued || sw.first == k;
-        if (!queued) return k;
-    }
+        if (isFree(k)) return k;
     return -1;
+}
+
+bool MovesPage::canLearn(int row) const { return row >= 0 && row < int(rows.size()) && !who.knows(rows[size_t(row)].move); }
+
+bool MovesPage::toastUp() const { return !toast.isEmpty() && toastAt >= 0 && host.clock().nowMs() - toastAt < ToastMs; }
+
+void MovesPage::choose(int row)
+{
+    if (!canLearn(row)) return;
+    if (isFree(slotPick) && padUsed) swapIn(row);
+    // (a slot with a move: the question's place)
 }
 
 void MovesPage::onPad(const MenuPad& p)
 {
+    if (p.b && look->answers()) { tapped(HitBack); return; }
     if (p.b) { close(); return; }
     padUsed = true;
+    if (look->on()) toastAt = -1;   // (what it did last goes when something else is picked: its box says that)
     if (p.dx > 0 && zone == 0 && !rows.empty()) zone = 1;
     else if (p.dx < 0 && zone == 1) zone = 0;
     if (p.dy)
@@ -159,6 +180,7 @@ void MovesPage::onPad(const MenuPad& p)
     if (p.a)
     {
         if (zone == 0) { if (!rows.empty()) zone = 1; }
+        else if (look->on()) choose(rowCursor);
         else swapIn(rowCursor);
     }
     ver++;
@@ -178,7 +200,8 @@ bool MovesPage::press(QPoint at)
 {
     if (!isOpen) return false;
     pressId = -1;
-    for (const Hit& h : hits) if (h.r.contains(at)) { pressId = h.id; break; }
+    if (look->on()) pressId = look->idAt(at);
+    else for (const Hit& h : hits) if (h.r.contains(at)) { pressId = h.id; break; }
     list.press(at, listRect);
     return true;
 }
@@ -194,13 +217,21 @@ void MovesPage::release(QPoint at, bool lost)
     pressId = -1;
     const bool scrolled = list.lift(at);
     if (lost || scrolled || id < 0) { ver++; host.redraw(); return; }
-    bool still = false;
+    bool still = look->on() && look->idAt(at) == id;
     for (const Hit& h : hits) if (h.id == id && h.r.contains(at)) still = true;
     if (!still) return;
+    tapped(id);
+}
+
+void MovesPage::tapped(int id)
+{
     padUsed = false;
     if (id == HitClose) { close(); return; }
+    if (look->on()) toastAt = -1;
     if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; }
-    else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; swapIn(rowCursor); }
+    else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; look->on() ? choose(rowCursor) : swapIn(rowCursor); }
+    else if (id == HitLearn) { swapIn(rowCursor); zone = 0; }
+    else if (id == HitBack) zone = 0;
     ver++;
     host.redraw();
 }
@@ -217,7 +248,7 @@ bool MovesPage::key(int qtKey, const QString& text)
 {
     (void)text;
     if (!isOpen) return false;
-    if (qtKey == Qt::Key_Escape) { close(); return true; }
+    if (qtKey == Qt::Key_Escape) { look->answers() ? tapped(HitBack) : close(); return true; }
     return false;   // (the keyboard plays the DS buttons: buttons() takes them)
 }
 
@@ -235,8 +266,9 @@ void MovesPage::addState(QJsonObject& o) const
     o["toast"] = toast;
     o["writes"] = writes;
     o["write_fails"] = writeFails;
-    o["ids"] = QJsonObject{{"slot", HitSlot}, {"close", HitClose}, {"row", HitRow}};   // (tests read them)
+    o["ids"] = QJsonObject{{"slot", HitSlot}, {"close", HitClose}, {"learn", HitLearn}, {"back", HitBack}, {"row", HitRow}};   // (tests read them)
     o["stored"] = home.stored();   // (a stored Pokemon's member id; null: the party's)
+    look->addTo(o);
 }
 
 QJsonArray MovesPage::hitsJson() const
@@ -251,9 +283,9 @@ QString MovesPage::act(const QJsonObject& a)
     const QString what = a["act"].toString();
     if (what == "anytime")
     {
-        // {"slot": n} a party Pokemon; {"member": id, "pick": move} a stored one (the island's "!")
+        // {"slot": n} a party Pokemon, with "pick": move on top; {"member": id, "pick": move} a stored one (the island's "!")
         if (a.contains("member")) askStored(u32(a["member"].toDouble()), a["pick"].toInt());
-        else ask(0, std::clamp(a["slot"].toInt(0), 0, 5));
+        else ask(0, std::clamp(a["slot"].toInt(0), 0, 5), a["pick"].toInt());
         return {};
     }
     if (what == "pad") { padUsed = a["on"].toBool(true); ver++; return {}; }

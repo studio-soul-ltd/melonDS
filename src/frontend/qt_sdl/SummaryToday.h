@@ -38,6 +38,12 @@ inline const QColor TypeColors[18] = {
     QColor(0xFA, 0xC0, 0x00), QColor(0xEF, 0x41, 0x79), QColor(0x3D, 0xCE, 0xF3),
     QColor(0x50, 0x60, 0xE1), QColor(0x62, 0x4D, 0x4E), QColor(0xEF, 0x70, 0xEF)};
 
+inline QString Capital(QString words)
+{
+    if (!words.isEmpty()) words[0] = words[0].toUpper();
+    return words;
+}
+
 // the M line's target kinds in words (the battle panel's allowTargets kinds)
 inline QString TargetWords(const QString& t)
 {

@@ -24,12 +24,6 @@ namespace
 constexpr int HopHigh = 9;                 // the figure's hop, its own pixels
 constexpr qint64 NoteMs = 2500;
 const QString Slash = QStringLiteral(" / ");
-
-QString Capital(QString words)
-{
-    if (!words.isEmpty()) words[0] = words[0].toUpper();
-    return words;
-}
 }
 
 void AffixScreens::readLook()
@@ -201,7 +195,7 @@ void AffixScreens::viewMoves(SummaryView& v, const Mon& m, const std::vector<Mov
         v.facing.power = number(info.power, info.power > 1);
         v.facing.accuracy = number(info.accuracy, info.accuracy > 0 && info.accuracy <= 100);
         v.facing.priority = info.priority > 0 ? QString("+%1").arg(info.priority) : QString::number(info.priority);
-        v.facing.target = Capital(SummaryToday::TargetWords(info.target));
+        v.facing.target = SummaryToday::Capital(SummaryToday::TargetWords(info.target));
         v.facing.words = info.description.simplified();
     }
     const int all = int(learns.size()), rows = all > SummaryLook::Learns ? SummaryLook::Learns - 1 : all;

@@ -75,6 +75,7 @@ void AppShell::cartGoes()
 {
     std::lock_guard<ShellMutex> lock(mutex);
     menus.cartGoes();
+    moves.cartGoes();
     evolvedOutfits = EvolvedOutfits();
 #ifndef IRON_RELEASE
     testRoom.close();
@@ -1127,6 +1128,7 @@ AppShell::AppShell()
     affixScreens.controlHint = [this](int action) { return controlHint(action); };
     placeBanner.controlHint = [this](int action) { return controlHint(action); };
     caught.summaryOf = [this](const DuoMon& record, int moveFocus) { return affixScreens.viewOf(record, moveFocus); };
+    moves.page.summaryOf = [this](const DuoMon& record, int moveFocus) { return affixScreens.viewOf(record, moveFocus); };
     affixScreens.learnable = [this](int species, int form, int level) {
         MovesMon m;
         m.species = species;

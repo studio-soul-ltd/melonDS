@@ -15,6 +15,7 @@
 #include "GameData.h"
 #include "MenuScreens.h"
 #include "MovesDraw.h"
+#include "MovesPageLook.h"
 #include "PanelStyle.h"
 
 using namespace melonDS;
@@ -29,7 +30,7 @@ void MovesPage::beginPaint(const AppView& v)
 
 void MovesPage::paint(QPainter& p, const AppView& v)
 {
-    if (isOpen) paintPage(p, v);
+    if (isOpen && !look->paint(p, v)) paintPage(p, v);
 }
 
 // --- Party > Name > Moves ------------------------------------------------------------------------
@@ -105,8 +106,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         if (padUsed && zone == 0 && i == slotPick) Focus(p, c, r, c.u(10), t);
         keep(r, HitSlot + i);
     }
-    const bool toastOn = toastAt >= 0 && host.clock().nowMs() - toastAt < ToastMs;
-    if (toastOn && !toast.isEmpty())
+    if (toastUp())
     {
         Font(p, c, 13);
         Text(p, at(L, 434, colW, 60 + E), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, toast, Duo::Green);
@@ -153,9 +153,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         Text(p, QRectF(r.x() + c.u(282), r.y(), r.width() - c.u(282 + 130), r.height()), Qt::AlignLeft | Qt::AlignVCenter,
              knows ? QString("Knows it") : has ? MoveFacts(mi, -1, 0) : QString(), t.textDim);
         const bool byMew = row.level == MoveRow::ByMew;
-        const QString when = byMew ? QString("Taught by Mew") : row.level == MoveRow::Asked ? QString("New") : row.from ? QString("%1 Lv. %2").arg(GameData::SpeciesNamed(row.from)).arg(row.level)
-                           : row.level == 0 ? QString("On evolving") : QString("Lv. %1").arg(row.level);
-        Text(p, QRectF(r.right() - c.u(140), r.y(), c.u(128), r.height()), Qt::AlignRight | Qt::AlignVCenter, when,
+        Text(p, QRectF(r.right() - c.u(140), r.y(), c.u(128), r.height()), Qt::AlignRight | Qt::AlignVCenter, row.whenWords(),
              row.from ? Duo::Pink : byMew ? Duo::Blue : row.level == MoveRow::Asked ? Duo::Amber : t.textDim);
         if (padUsed && zone == 1 && i == rowCursor) Focus(p, c, r, c.u(9), t);
         if (!knows && r.bottom() <= area.bottom() + 1 && r.top() >= area.top() - 1) keep(r, HitRow + i);
