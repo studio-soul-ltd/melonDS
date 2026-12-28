@@ -226,10 +226,14 @@ set(SOURCES_QT_SDL
     OverlayClock.cpp
     TextUI.cpp
     TextUINaming.cpp
+    TextUIMessages.cpp
+    TextUIIntro.cpp
+    TextUIStarter.cpp
     IntroDream.cpp
     NameKeyboard.cpp
     PhoneNameCard.cpp
     FieldPopups.cpp
+    FieldPopupsPaint.cpp
     IronMusic.cpp
     RecorderSound.cpp
     TimeStretch.cpp

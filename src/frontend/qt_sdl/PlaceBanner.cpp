@@ -30,7 +30,7 @@ using namespace PanelStyle;
 
 namespace
 {
-// the heap block's name sits 0x1C or 0x18 bytes before its data (TextUI.cpp HeapNameToData),
+// the heap block's name sits 0x1C or 0x18 bytes before its data (TextUIShared.h HeapNameToData),
 // in use = 0x5544 0x14 bytes before the name
 bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
 {

@@ -396,6 +396,8 @@ private:
     QPointF safeOff;                               // where the safe area starts (paint offset)
     bool fullBackdrop = false;                     // paintNaming: the caller filled the backdrop
     void paintArea(QPainter& p, int winW, int winH);
+    void paintMessages(QPainter& p, int winW, int winH, const QFont& font);
+    void paintGameMenu(QPainter& p, int winW, int winH, int unit, const QFont& font);
     bool introAfterNaming = false;                 // held from the name screen: the intro comes back a moment later
     int kbClosed = 99;                             // emulator thread: frames since the name screen was last up (> 30: the next is a new one)
     std::deque<std::pair<int, int>> taps;          // bottom-screen taps to make
