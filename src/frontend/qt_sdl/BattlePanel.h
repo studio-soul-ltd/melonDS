@@ -67,7 +67,10 @@
 
 class EmuInstance;
 class MenuHost;
+class UiPage;
+struct UiRoom;
 namespace melonDS { class NDS; }
+namespace BattleSideLook { struct Card; }
 
 class BattlePanel : public AppScreen
 {
@@ -501,6 +504,9 @@ private:
     // --- the same screen in Black 2's own look (UiLook; BattlePanelLook.cpp): it draws the parts of BattlePanel*Look.h
     // from the same state, and fills the same tap areas and drawn parts, so every input works as it does above
     void paintLook(QPainter& p, const RomArt& art, const Dock& d);
+    static UiRoom lookRoom(const QRectF& window, bool phone);   // where it may draw: all the window
+    // How far a phone's clear area is from each edge of the window, in the design's pixels. clear: that area's size; it starts at 0, 0
+    static QMargins lookMargins(const UiPage& page, const QRectF& window, const QSizeF& clear);
     struct LookPen;                      // what one paint of it draws with, and where everything stands
     void lookSide(LookPen& pen, bool ours);      // its HP boxes, its party's balls
     BattleBoxesLook::Box lookBox(int target, bool ours);
@@ -513,6 +519,12 @@ private:
     void lookTargets(LookPen& pen);
     void lookBack(LookPen& pen);         // Back's sign, in Run's place
     void lookFast(LookPen& pen);         // fast forward, and why it can't be used
+    void lookSidePanel(QPainter& p, UiPage& page, const RomArt& art, const QMargins& in);   // the Bag, the party (BattlePanelLookSide.cpp)
+    void lookItems(const BattleSideLook::Card& card);
+    void lookParty(const BattleSideLook::Card& card);
+    std::vector<std::pair<QRectF, int>> lookSideParts(const UiPage& page, const QMargins& in) const;   // sideParts, in the design's pixels
+    std::vector<std::pair<QRectF, int>> lookSideHits(const RomArt& art, const QRectF& window, const QSizeF& clear) const;   // ... in the window's units, for any window
+    qreal lookDensity = 1;               // the window's screen pixels to a unit when it was last painted (the grid stands by them)
     void lookDetails(LookPen& pen);      // of the box that was tapped
     bool ballPicked() const { return directBallItem >= 0 && directBallItem < state.dbagCount; }   // a target for a Poke Ball
     bool onBoxes() const { return state.mode == Targets && (!targetsByCircle || state.triple); }  // the targets are the HP boxes

@@ -17,6 +17,7 @@
 #include "NDS.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
+#include "UiLook.h"
 #include "BattlePanelParts.h"
 #include "BattlePanelDraw.h"
 #include "BattleDraw.h"
@@ -46,12 +47,9 @@ using namespace BattleDraw;
 namespace
 {
 const int SideBagPocket[4][2] = {{190, 41}, {63, 41}, {63, 112}, {190, 112}};   // Poke Balls, HP / PP, Status, Battle Items
-const char* const SideCatNames[4] = {"Poké Balls", "HP / PP", "Status", "Battle Items"};
-const int SideCatIcon[4] = {4, 17, 27, 57};   // Poke Ball, Potion, Full Heal, X Attack (their real icons)
 const int SideBagCell[6][2] = {{65, 35}, {190, 35}, {65, 85}, {190, 85}, {65, 135}, {190, 135}};
 bool PpItem(int item) { return item == 38 || item == 39 || item == 154; }   // Ether, Max Ether, Leppa Berry: a move to pick
 constexpr int SideItemIds = 60;      // SideItem + a category's place (the ids up to SideUse)
-constexpr int SidePageItems = 12;    // items on a page of the Bag panel (4 x 3)
 bool IsSideItem(int id) { return id >= SideItem && id < SideItem + SideItemIds; }
 }
 
@@ -407,7 +405,9 @@ std::vector<std::pair<QRectF, int>> BattlePanel::sideHits() const
     const qreal cm = TouchControls::CornerMargin() * 0.4;
     const QRectF area = TouchControls::FullArea(paintWin.width(), paintWin.height()).adjusted(cm, cm, -cm, -cm);
     const QPoint off = area.topLeft().toPoint();
-    auto hits = sideParts(sideGeom(dockWide(int(area.width()), int(area.height())), 0));
+    const QSize clear(int(area.width()), int(area.height()));
+    const RomArt* look = sidePanel == Side::Outside ? nullptr : UiLook::For(UiLook::Screen::Battle, PhoneLayout());
+    auto hits = look ? lookSideHits(*look, QRectF(-off, QSizeF(paintWin)), clear) : sideParts(sideGeom(dockWide(clear.width(), clear.height()), 0));
     for (auto& h : hits) h.first.translate(off);
     // On a phone a part's tap area is at least a fingertip (44 units) tall: the panels' bottom rows
     // (Close, Back, Switch in) are drawn 33-37 tall at 869 x 400. The area grows into the free

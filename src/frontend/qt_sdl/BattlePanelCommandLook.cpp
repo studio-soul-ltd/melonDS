@@ -9,6 +9,7 @@
 #include <optional>
 #include <vector>
 
+#include "BattleShapes.h"
 #include "GameData.h"
 
 namespace CommandColours
@@ -32,74 +33,15 @@ namespace BattleCommandLook
 {
 namespace
 {
-QRgb Shade(QRgb c, double by)
-{
-    const auto part = [&](int v) { return int(std::lround(v * by)); };
-    return qRgb(part(qRed(c)), part(qGreen(c)), part(qBlue(c)));
-}
+using namespace BattleShapes;
 
-// ---- a shape, row by row, in the game's pixels ---------------------------------------------------------
-struct Span
+// the battle's own ground: cells of two pixels between lines of one
+void Grid(const Pen& pen, const Shape& s, const CommandColours::Fill& fill)
 {
-    int from = 0, to = -1;   // both in it; none: to < from
-    bool there() const { return to >= from; }
-};
-using Shape = std::vector<Span>;
-
-// `shape` without its outermost pixels. Thick: the ones that touch by a corner go too, so a flat slope loses as much as its top
-Shape Inside(const Shape& shape, bool thick)
-{
-    Shape out(shape.size());
-    const int in = thick ? 1 : 0;
-    for (size_t y = 1; y + 1 < shape.size(); y++)
-    {
-        const Span &above = shape[y - 1], &here = shape[y], &below = shape[y + 1];
-        if (!above.there() || !here.there() || !below.there()) continue;
-        out[y] = {std::max({here.from + 1, above.from + in, below.from + in}), std::min({here.to - 1, above.to - in, below.to - in})};
-    }
-    return out;
-}
-
-// Draws a shape's rows at `at`, k grid pixels to one of the game's
-struct Pen
-{
-    UiPainter& ui;
-    QPoint at;
-    int k;
-
-    void run(int from, int to, int y, QRgb colour) const { ui.fill(QRect(at.x() + from * k, at.y() + y * k, (to + 1 - from) * k, k), colour); }
-    void shape(const Shape& s, QRgb colour) const
-    {
-        for (int y = 0; y < int(s.size()); y++)
-            if (s[y].there()) run(s[y].from, s[y].to, y, colour);
-    }
-    // the battle's own ground: cells of two pixels between lines of one
-    void grid(const Shape& s, const CommandColours::Fill& fill) const
-    {
-        shape(s, fill.line);
-        for (int y = 0; y < int(s.size()); y++)
-            for (int x = s[y].from; y % 3 && x <= s[y].to; x++)
-                if (x % 3) run(x, x, y, fill.cell);
-    }
-};
-
-// ---- a greyed button: the same picture, without its colours and darker ----------------------------------
-void Greyed(UiPainter& ui, const RomArt& art, const QRect& r, const std::function<void(UiPainter&)>& draw, qreal light = 0.55)
-{
-    QImage img(r.size(), QImage::Format_ARGB32_Premultiplied);
-    img.fill(Qt::transparent);
-    QPainter p(&img);
-    p.translate(-r.topLeft());
-    UiPainter own(p, art, false);
-    draw(own);
-    p.end();
-    for (int y = 0; y < img.height(); y++)
-        for (QRgb *c = reinterpret_cast<QRgb*>(img.scanLine(y)), *end = c + img.width(); c != end; c++)
-        {
-            const int grey = int(std::lround((0.2126 * qRed(*c) + 0.7152 * qGreen(*c) + 0.0722 * qBlue(*c)) * light));
-            *c = qRgba(grey, grey, grey, qAlpha(*c));
-        }
-    ui.picture(r.topLeft(), 1, img);
+    pen.shape(s, fill.line);
+    for (int y = 0; y < int(s.size()); y++)
+        for (int x = s[y].from; y % 3 && x <= s[y].to; x++)
+            if (x % 3) pen.run(x, x, y, fill.cell);
 }
 
 // One button: its picture kept, greyed or between its brackets
@@ -109,7 +51,7 @@ QRect Button(const Desk& desk, const QRect& r, int bracket, UiPlace place, Pictu
     const int over = BattleLook::BracketsOver(bracket);
     desk.page.piece(r.adjusted(-over, -over, over, over), key, [&](UiPainter& ui)
     {
-        if (use == Use::Greyed || use == Use::GreyedPicked) Greyed(ui, desk.art, r, draw);
+        if (use == Use::Greyed || use == Use::GreyedPicked) Greyed(ui, desk.art, desk.rosa, r, draw);
         else draw(ui);
         if (use == Use::Picked || use == Use::GreyedPicked) BattleLook::Brackets(ui, r, bracket, desk.rosa);
     }, place);
@@ -182,7 +124,7 @@ void DrawTab(const Pen& pen, const Tab& tab, QRgb colour, QRgb strip)
             if (tab.both) pen.run(rim[y].to, rim[y].to, y, slope);
         }
     pen.shape(line, CommandColours::Edge);
-    pen.grid(ground, {CommandColours::Grid, CommandColours::Cell});
+    Grid(pen, ground, {CommandColours::Grid, CommandColours::Cell});
     for (int y = tab.first; y <= tab.last; y++)
     {
         const int deep = std::min(y - tab.first, tab.last - y), from = tab.shape[y].from, to = tab.shape[y].to;
@@ -277,7 +219,7 @@ void Plate(const Pen& pen, int wide, int type, const CommandColours::Fill& fill)
     const QRgb top[] = {CommandColours::Edge, CommandColours::Edge, rim.mid, CommandColours::Edge};
     Shape whole(High);
     for (int y = 0; y < High; y++) whole[y] = {in(y), wide - 1 - in(High - 1 - y)};
-    pen.grid(whole, fill);
+    Grid(pen, whole, fill);
     for (int y = 0; y < High; y++)
     {
         const Span s = whole[y];
@@ -433,7 +375,7 @@ QRect PaintNoMove(const Desk& desk, const Row& row)
     desk.p.setOpacity(before * Solid);
     desk.page.piece(r, key, [&](UiPainter& ui)
     {
-        Greyed(ui, desk.art, r, [&](UiPainter& own) { Plate({own, r.topLeft(), row.k}, row.wide, 0, CommandColours::Plain); }, Light);
+        Greyed(ui, desk.art, desk.rosa, r, [&](UiPainter& own) { Plate({own, r.topLeft(), row.k}, row.wide, 0, CommandColours::Plain); }, Light);
         ui.text(r, QStringLiteral("-"), CommandColours::NoMove, {UiType::Body.face, row.k}, UiPainter::Centre);
     }, row.place);
     desk.p.setOpacity(before);

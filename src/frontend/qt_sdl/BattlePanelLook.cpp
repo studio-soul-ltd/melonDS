@@ -166,21 +166,25 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
 {
     const QRectF window = paintNow.isEmpty() ? QRectF(0, 0, d.W, d.H) : QRectF(-QPointF(battleOff), QSizeF(paintNow));
     const bool rosa = this->rosa();
-    UiPage page(p, onPhone ? UiRoom::Phone(window, PixelCanvas::High) : UiRoom(window), art, rosa);
-    const qreal unit = page.unit();
-    const QMargins in = onPhone ? QMargins(qRound(battleOff.x() / unit), qRound(battleOff.y() / unit), qRound((window.right() - d.W) / unit), qRound((window.bottom() - d.H) / unit)) : QMargins();
+    UiPage page(p, lookRoom(window, onPhone), art, rosa);
+    const QMargins in = lookMargins(page, window, QSizeF(d.W, d.H));
     const Places at(page, in, state.triple);
     // (a finger needs no cursor: a phone shows it to a controller)
     const bool cursor = !onPhone || host.affixKey().hint.device == KeyBindings::Controller;
     LookPen pen{p, d, window, page, art, rosa, cursor, host.clock().nowMs(), at, {p, page, art, rosa, at.desk, FootRight}, {}};
-    if (picture == AppPicture::Window) lookShown = true;
+    if (picture == AppPicture::Window)
+    {
+        lookShown = true;
+        lookDensity = PanelStyle::DeviceScale(p);
+    }
 
     lookSide(pen, false);
     if (sideUp() || driveHidden)   // the Bag or the party over it: all but our own boxes steps back
     {
         page.back(qRgba(10, 12, 18, 115));
         lookSide(pen, true);
-        paintSidePanel(p, d);
+        if (sidePanel == Side::Outside) paintSidePanel(p, d);
+        else lookSidePanel(p, page, art, in);
         return;
     }
     lookSide(pen, true);

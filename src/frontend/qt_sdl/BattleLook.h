@@ -18,6 +18,7 @@
 namespace BattleColours
 {
 constexpr UiInk White{0xFFF8F8F8, 0xFF303030}, OnTag{0xFFF8F8F8, 0xFF181818}, Grey{0xFFC8C8D0, 0xFF101018}, Yellow{0xFFF8C838, 0xFF302000}, Blue{0xFF58A8F8, 0xFF102030};
+constexpr UiInk Male{0xFF58A8F8, 0xFF102030}, Female{0xFFF87898, 0xFF301018};
 constexpr QRgb Nate = 0xFF3A8CFF, Rosa = 0xFFFF4A6E;
 }
 

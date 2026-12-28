@@ -8,7 +8,6 @@
 namespace BoxColours
 {
 constexpr QRgb Plate = 0x8C101220, Rim = 0xFFFFFFFF, Edge = 0xFF303038, Strip = 0xFFF8F8F8, StripLow = 0xFFC8C8D0, Band = 0xFF202028, BandTop = 0xFF383840, Exp = 0xFF58B0F8;
-constexpr UiInk Male{0xFF58A8F8, 0xFF102030}, Female{0xFFF87898, 0xFF301018};
 struct Fill { QRgb light, dark; };
 constexpr Fill Low{0xFFF85838, 0xFFB81808}, Middle{0xFFF8E038, 0xFFC8A008}, Well{0xFF70F870, 0xFF18C020}, Lost{0xFFFF8868, 0xFFE02810};
 constexpr QRgb YouDeep(bool rosa) { return rosa ? 0xD99C2440 : 0xD91C4F9C; }
@@ -133,7 +132,7 @@ void NameRow(const Pen& pen, const Box& box, const Size& size)
     }
     const int name = std::min(wide, right - gap - sign - x);
     ui.text(row(x, x + name), UiLine{{box.name, BattleLook::White, true}}, type);
-    if (sign) ui.text(row(x + name + gap, right), box.gender == 0 ? QStringLiteral("♂") : QStringLiteral("♀"), box.gender == 0 ? BoxColours::Male : BoxColours::Female, type);
+    if (sign) ui.text(row(x + name + gap, right), box.gender == 0 ? QStringLiteral("♂") : QStringLiteral("♀"), box.gender == 0 ? BattleColours::Male : BattleColours::Female, type);
 }
 
 // What is said at the right of the second row: our HP in figures; while a move looks for its target what it does
