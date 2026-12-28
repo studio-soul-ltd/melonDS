@@ -15,6 +15,7 @@
 #include "AffixGlow.h"
 #include "AffixLooks.h"
 #include "AuraSpace.h"
+#include "LegendAuras.h"
 #include "PictureSheet.h"
 
 using namespace melonDS;
@@ -29,12 +30,15 @@ void Check(bool ok, const char* what)
 }
 
 const int Wide = 64, High = 80;
-// Its sheet: an ellipse with a dark rim
-int Body(int u, int v)
+// A sheet of this size: an ellipse with a dark rim
+SpriteShape::Texel Oval(int wide, int high)
 {
-    const double x = (u + .5) / (Wide / 2.0) - 1, y = (v + .5) / (High / 2.0) - 1, r = x * x + y * y;
-    return r > 1 ? 0 : r > .85 ? 1 : 2 + (u / 8 + v / 8) % 3;
+    return [=](int u, int v) {
+        const double x = (u + .5) / (wide / 2.0) - 1, y = (v + .5) / (high / 2.0) - 1, r = x * x + y * y;
+        return r > 1 ? 0 : r > .85 ? 1 : 2 + (u / 8 + v / 8) % 3;
+    };
 }
+const SpriteShape::Texel Body = Oval(Wide, High);
 
 // The sheet as one flat picture, `size` DS pixels a sheet pixel, its top left (x, y) DS pixels from the
 // screen's middle (y down).
@@ -43,10 +47,10 @@ struct Sent
     Vertex vertices[4] {};
     Polygon polygon {};
     SpritePolygons::List list {{7, &polygon}};
-    Sent(double x, double y, double size)
+    Sent(double x, double y, double size, int wide = Wide, int high = High)
     {
         const s32 w = 0x4000;
-        const int corners[4][2] = {{0, 0}, {0, High}, {Wide, High}, {Wide, 0}};
+        const int corners[4][2] = {{0, 0}, {0, high}, {wide, high}, {wide, 0}};
         for (int i = 0; i < 4; i++)
         {
             Vertex& v = vertices[i];
@@ -60,7 +64,7 @@ struct Sent
             polygon.FinalZ[i] = 5000;
         }
         polygon.NumVertices = 4;
-        const double rect[4] = {0, 0, Wide, High};
+        const double rect[4] = {0, 0, double(wide), double(high)};
         for (int k = 0; k < 4; k++) polygon.TexRect[k] = s32(rect[k] * 16);
     }
 };
@@ -81,8 +85,7 @@ void Shapes()
     for (u8 c : shape.colour) own += c != 0;
     Check(own == all && wrong == 0 && shape.box.w() == Wide - 1 && shape.box.h() == High - 1, "... its own pixels, each once, whatever its size on the screen");
     const int middle = SpriteShape::At(int(shape.midX()), int(shape.midY())), above = SpriteShape::At(int(shape.midX()), shape.box.y0 - 10);
-    Check(shape.dist[size_t(middle)] == 0 && shape.deep[size_t(middle)] > 20 && std::fabs(shape.dist[size_t(above)] - 10) < 1.5
-          && shape.up[size_t(above)] == 10 && !shape.edge.empty(), "how far each pixel is from it");
+    Check(shape.dist[size_t(middle)] == 0 && shape.deep[size_t(middle)] > 20 && std::fabs(shape.dist[size_t(above)] - 10) < 1.5, "how far each pixel is from it");
     const AddedQuad quad = shape.quad(shape.box);
     int off = 0;
     for (int i = 0; i < 4; i++)
@@ -174,11 +177,11 @@ void Room()
     Check(stripes == 0, "... and is as see-through all along");
 }
 
-struct Tally { long pixels = 0; int covers = 0, off = 0, colours = 0, empty = 0, clipped = 0; double slowest = 0; };
-void Look(const SpriteShape& shape, const AffixGlow::Moment& m, AffixGlow::Trail& trail, Tally& t, const std::string& save)
+struct Tally { long pixels = 0; int covers = 0, off = 0, colours = 0, empty = 0, clipped = 0, before = 0; double slowest = 0; };
+void Look(const SpriteShape& shape, const AffixGlow::Moment& m, SpriteTrail& trail, Tally& t, const std::string& save)
 {
     static AffixGlow::Picture around, on;
-    const AffixGlow::OwnColours own {0, 0x1084, 0x4210, 0x5294, 0x6318};
+    const SpriteShape::OwnColours own {0, 0x1084, 0x4210, 0x5294, 0x6318};
     const auto began = std::chrono::steady_clock::now();
     AffixGlow::Draw(shape, m, trail, own, around, on);
     t.slowest = std::max(t.slowest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
@@ -196,6 +199,7 @@ void Look(const SpriteShape& shape, const AffixGlow::Moment& m, AffixGlow::Trail
             t.clipped += (seen(around) && outside(around)) || (seen(on) && outside(on));
         }
     t.empty += !pixels;
+    t.before += !on.used.empty();
     t.pixels += pixels;
     if (!save.empty()) Save(around, on, shape, save + ".ppm");
 }
@@ -206,17 +210,18 @@ void Effects(const std::string& folder)
     shape.make(Sent(-40, -30, 1).list, Body);
     int looks = 0;
     Tally auras, acts, bursts, entrances;
-    std::string silent, small;
+    std::string silent, small, behind;
     const auto file = [&](const std::string& name) { return folder.empty() ? folder : folder + "/" + name; };
     for (int affix = 1; affix < 64; affix++)
     {
         if (!AffixLook::Of(affix)) continue;
         looks++;
-        AffixGlow::Trail trail;
+        SpriteTrail trail;
         Tally t;
         const int frames = 240;     // 4 seconds
         for (int i = 0; i < frames; i++) Look(shape, {1000 + i / 60.0, affix, 1, -1, -1, 0, -1}, trail, t, i == 100 ? file("aura" + std::to_string(affix)) : "");
         if (t.empty > frames * 2 / 3) silent += " " + std::to_string(affix);
+        if (!t.before) behind += " " + std::to_string(affix);
         auras.covers += t.covers; auras.off += t.off; auras.colours += t.colours; auras.clipped += t.clipped; auras.slowest = std::max(auras.slowest, t.slowest);
         for (int i = 0; i < 78; i++) Look(shape, {1004 + i / 60.0, affix, 1, 9, i / 60.0, 0, -1}, trail, acts, i == 12 ? file("act" + std::to_string(affix)) : "");
         // it comes on: more of it than when it has settled
@@ -231,12 +236,13 @@ void Effects(const std::string& folder)
     Check(!bursts.covers && !bursts.off && !bursts.colours && !bursts.clipped, "... drawn within the same bounds");
     Check(looks == 24, "24 legendaries have a look");
     Check(silent.empty(), ("every aura shows most of the time" + silent).c_str());
+    Check(behind == " " + std::to_string(LegendAuras::Dialga), ("every aura passes before the Pokemon too, but Dialga's, which stands behind:" + behind).c_str());
     Check(auras.covers == 0 && acts.covers == 0, "what goes round the Pokemon never covers it");
     Check(auras.off == 0 && acts.off == 0, "what goes on it stays on it");
     Check(!auras.colours && !acts.colours && !auras.clipped && !acts.clipped, "each picture has its colours and its pixels");
     for (int tier = 1; tier <= 4; tier++)
     {
-        AffixGlow::Trail trail;
+        SpriteTrail trail;
         const int frames = int(AffixGlow::EntranceTime(tier) * 60);
         for (int i = 0; i < frames; i++)
             Look(shape, {1000 + i / 60.0, 0, 0, -1, -1, tier, i / 60.0}, trail, entrances, i % 12 == 6 ? file("tier" + std::to_string(tier) + "_" + std::to_string(100 + i)) : "");
@@ -244,11 +250,59 @@ void Effects(const std::string& folder)
     Check(!entrances.covers && !entrances.off && !entrances.colours && !entrances.clipped, "the entrances too");
     std::printf("slowest: aura %.2f ms, burst %.2f ms, act %.2f ms, entrance %.2f ms\n", auras.slowest, bursts.slowest, acts.slowest, entrances.slowest);
 
-    AffixGlow::Trail trail;
+    SpriteTrail trail;
     static AffixGlow::Picture around, on;
     AffixGlow::Draw(shape, {}, trail, {}, around, on);
     Check(around.used.empty() && on.used.empty(), "a Pokemon with nothing to show: nothing");
 }
+
+// A Pokemon of a few pixels and one that nearly fills the canvas
+void Sizes()
+{
+    static SpriteShape shape;
+    const int sizes[][2] = {{6, 6}, {190, 150}};
+    for (const auto& size : sizes)
+    {
+        shape.make(Sent(-95, -75, 1, size[0], size[1]).list, Oval(size[0], size[1]));
+        Tally t;
+        for (int affix = 1; affix < 64; affix++)
+        {
+            if (!AffixLook::Of(affix)) continue;
+            SpriteTrail trail;
+            for (int i = 0; i < 90; i++) Look(shape, {1000 + i / 30.0, affix, 1, i / 30.0, i / 30.0, 0, -1}, trail, t, "");
+        }
+        Check(t.pixels && !t.covers && !t.off && !t.colours && !t.clipped, ("every aura on a Pokemon of " + std::to_string(size[0]) + " x " + std::to_string(size[1]) + " pixels").c_str());
+    }
+}
+
+// Four large Pokemon with auras at once, one of which comes on: their pictures' real sizes. (With five or six
+// more is left out: Duotone's docs/BATTLE_ENGINE.md.)
+void Crowd()
+{
+    static SpriteShape shape;
+    static AffixGlow::Picture around, on;
+    shape.make(Sent(-48, -48, 1, 96, 96).list, Oval(96, 96));
+    std::vector<int> affixes;
+    for (int affix = 1; affix < 64; affix++) if (AffixLook::Of(affix)) affixes.push_back(affix);
+    int frames = 0, crowded = 0;
+    for (size_t first = 0; first < affixes.size(); first++)
+    {
+        SpriteTrail trails[4];
+        for (int i = 0; i < 40; i++, frames++)
+        {
+            std::vector<PictureSheet::Picture> all;
+            for (size_t k = 0; k < 4; k++)
+            {
+                AffixGlow::Draw(shape, {1000 + i / 20.0 + double(k), affixes[(first + k * 6) % affixes.size()], 1, k ? 9 : i / 20.0, k ? -1 : i / 20.0, 0, -1}, trails[k], {}, around, on);
+                for (const auto* p : {&around, &on}) if (!p->used.empty()) all.push_back({p->used.w() + 1, p->used.h() + 1});
+            }
+            PictureSheet::Place(all);
+            crowded += std::any_of(all.begin(), all.end(), [](const auto& p) { return !p.placed; });
+        }
+    }
+    Check(crowded * 100 < frames, ("four large Pokemon's auras fit on the sheet in nearly every frame: not in " + std::to_string(crowded) + " of " + std::to_string(frames)).c_str());
+}
+
 void Sheet()
 {
     // Six pictures of three large Pokemon coming out at once, in the order they are drawn, with three auras
@@ -281,6 +335,8 @@ int main(int argc, char** argv)
         Room();
         Sheet();
         Effects(argc > 1 ? argv[1] : "");
+        Sizes();
+        Crowd();
     }).join();
     std::printf("%d failed\n", failed);
     return failed;

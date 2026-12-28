@@ -71,23 +71,6 @@ void Act(const Brush& e, const Palette& p, double since, bool wakes)
     }
 }
 
-// Palkia's ripple: a wave down the Pokemon that moves its pixels aside.
-void Ripple(Layer& on, const SpriteShape& m, const AffixGlow::OwnColours& own, double t, double strength)
-{
-    for (int y = m.box.y0; y <= m.box.y1; y++)
-    {
-        const double b = Part(t * .45) * (m.box.h() + 60) - 20 - (y - m.box.y0);
-        const int aside = int(std::lround(std::exp(-(b * b) / 180) * std::sin(y * .8 + t * 20) * strength * 1.6));
-        if (!aside) continue;
-        for (int x = m.box.x0; x <= m.box.x1; x++)
-        {
-            const int from = std::clamp(x - aside, 0, Side - 1);
-            const u8 c = m.colour[size_t(SpriteShape::At(from, y))];
-            if (c && m.colour[size_t(SpriteShape::At(x, y))]) on.put(x, y, Rgb888(own[c & 15]));
-        }
-    }
-}
-
 // --- the entrances --------------------------------------------------------------------------------
 
 // How a line of light at `at` lights the row y.
@@ -187,9 +170,6 @@ const Rgb TierColours[5] = {White, Hex(0x7fd99a), Hex(0x6ea8ff), Hex(0xff7aa8), 
 
 // How much more of an aura there is as it comes on, and while its affix acts again.
 constexpr double Burst = 1.7, Flare = .4;
-
-const double EchoEvery = 1 / 15.0;      // how often the trail keeps a shape
-const size_t EchoesKept = 10;
 }  // namespace
 
 double AffixGlow::EntranceTime(int tier)
@@ -198,28 +178,7 @@ double AffixGlow::EntranceTime(int tier)
     return times[std::clamp(tier, 0, 4)];
 }
 
-void AffixGlow::Trail::note(const SpriteShape& m, double now)
-{
-    if (!shapes.empty() && now - shapes.back().at < EchoEvery) return;
-    Shape s;
-    s.at = now;
-    for (int y = m.box.y0; y <= m.box.y1; y++)
-        for (int x = m.box.x0; x <= m.box.x1; x++)
-        {
-            const int i = SpriteShape::At(x, y);
-            if (m.in(i) && (y % 2 || m.deep[size_t(i)] < 2)) s.echo.push_back(i);
-        }
-    shapes.push_back(std::move(s));
-    if (shapes.size() > EchoesKept) shapes.pop_front();
-}
-
-const AffixGlow::Trail::Shape* AffixGlow::Trail::before(double now, double ago) const
-{
-    for (auto it = shapes.rbegin(); it != shapes.rend(); ++it) if (now - it->at >= ago - EchoEvery / 2) return &*it;
-    return nullptr;
-}
-
-void AffixGlow::Draw(const SpriteShape& shape, const Moment& m, Trail& trail, const OwnColours& own, Picture& around, Picture& on)
+void AffixGlow::Draw(const SpriteShape& shape, const Moment& m, SpriteTrail& trail, const SpriteShape::OwnColours& own, Picture& around, Picture& on)
 {
     Colours roundColours, onColours;
     Layer back(roundColours), front(roundColours), tint(onColours);
@@ -232,10 +191,9 @@ void AffixGlow::Draw(const SpriteShape& shape, const Moment& m, Trail& trail, co
         // up at once, then it settles
         const bool wakes = m.woke >= 0 && m.woke < WakeTime;
         const double burst = wakes ? Clamp(m.woke / .18) * std::pow(1 - m.woke / WakeTime, 1.4) : 0;
-        const LegendAuras::Brush e {back, front, tint, shape, m.now, Clamp(m.strength), 1 + (wakes ? burst * Burst : acting * Flare), wakes ? m.woke : -1};
-        if (m.affix == LegendAuras::Dialga) trail.note(shape, m.now);
-        LegendAuras::Draw(e, m.affix, p, trail);
-        if (m.affix == LegendAuras::Palkia) Ripple(tint, shape, own, m.now, e.on * (e.power + acting));
+        const LegendAuras::Brush e {back, front, tint, shape, m.now, Clamp(m.strength), 1 + (wakes ? burst * Burst : acting * Flare), wakes ? m.woke : -1,
+                                    acting, own, trail};
+        LegendAuras::Draw(e, m.affix, p);
         if (acting > 0)
         {
             Act({back, front, shape, m.now}, p, m.acted, wakes);

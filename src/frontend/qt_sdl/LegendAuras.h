@@ -8,8 +8,8 @@
 #ifndef LEGENDAURAS_H
 #define LEGENDAURAS_H
 
-#include "AffixGlow.h"
 #include "GlowPaint.h"
+#include "SpriteTrail.h"
 
 namespace LegendAuras
 {
@@ -28,8 +28,11 @@ struct Brush
     double on;          // 0-1, how much it shows
     double power;       // 1; more as it comes on and while its affix acts: every aura grows with it in its own way
     double woke;        // since it came on, while it does (< 0: it is there)
+    double acting;      // 0-1, how much its affix acts now
+    const SpriteShape::OwnColours& own;
+    SpriteTrail& trail; // Dialga's notes where the sprite is
 };
-void Draw(const Brush& e, int affix, const GlowPaint::Palette& p, const AffixGlow::Trail& trail);
+void Draw(const Brush& e, int affix, const GlowPaint::Palette& p);
 }
 
 #endif

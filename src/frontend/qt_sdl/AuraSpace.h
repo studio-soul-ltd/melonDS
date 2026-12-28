@@ -39,6 +39,7 @@ public:
     public:
         double size;            // 1 beside the Pokemon; more when nearer
         double away;            // -1 (a wide ring's nearest) .. 1 (its furthest)
+        int x() const { return int(std::floor(left)); }     // the picture's column its place is in
         void put(double x, double y, Rgb c, double a = 1);
 
     private:

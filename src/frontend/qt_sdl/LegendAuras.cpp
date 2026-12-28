@@ -42,12 +42,19 @@ template <class F> void Motes(const Brush& e, double n, double life, F each)
 }
 
 // A wall round it, from `bottom` up. of(way, row) draws one of its pixels: a colour and how much of it. It
-// starts behind the Pokemon, where its two ends don't show.
+// starts behind the Pokemon, where its two ends don't show. Each column of the picture is made once behind and
+// once before: a ring's steps are fine enough for its nearest part, so elsewhere several land on one.
 struct Paint { Rgb c; double a; };
 template <class F> void Wall(AuraSpace& s, double radius, double bottom, double high, F of)
 {
+    int last = -1;
+    bool lastBehind = false;
     s.along(-Half, Turn, radius, [&](double way, double) {
         AuraSpace::Piece column = s.at(AuraSpace::Round(way, radius, bottom));
+        const bool behind = column.away > 0;
+        if (column.x() == last && behind == lastBehind) return;
+        last = column.x();
+        lastBehind = behind;
         for (int row = 0; row < high * column.size; row++)
             if (const Paint p = of(way, row / column.size); p.a > 0) column.put(0, -row, p.c, p.a);
     });
@@ -468,7 +475,7 @@ void Strikes(AuraSpace& s, const Brush& e, const Palette& p)
 void NightPool(AuraSpace& s, const Brush& e, const Palette& p)
 {
     const double past = Past(e, 1.2), radius = (s.girth() + 12) * Come(e, .7) + past * 15;
-    for (double z = -radius; z <= radius; z += 2)
+    for (double z = -radius; z <= radius && radius > 0; z += 2)
     {
         AuraSpace::Piece row = s.at({0, 0, z});
         const double wide = radius * row.size + 4;
@@ -503,15 +510,35 @@ void Ripples(AuraSpace& s, const Brush& e, const Palette& p)
     Edge(e, p.mid, .75);
 }
 
+// Palkia's: a wave down the Pokemon that moves its pixels aside.
+void Bend(const Brush& e)
+{
+    const SpriteShape& m = e.m;
+    const double strength = e.on * (e.power + e.acting);
+    for (int y = m.box.y0; y <= m.box.y1; y++)
+    {
+        const double b = Part(e.t * .45) * (m.box.h() + 60) - 20 - (y - m.box.y0);
+        const int aside = int(std::lround(std::exp(-(b * b) / 180) * std::sin(y * .8 + e.t * 20) * strength * 1.6));
+        if (!aside) continue;
+        for (int x = m.box.x0; x <= m.box.x1; x++)
+        {
+            const int from = std::clamp(x - aside, 0, Side - 1);
+            const u8 c = m.colour[size_t(SpriteShape::At(from, y))];
+            if (c && m.colour[size_t(SpriteShape::At(x, y))]) e.over.put(x, y, Rgb888(e.own[c & 15]));
+        }
+    }
+}
+
 // --- copies of it ---------------------------------------------------------------------------------
 
 // Where it was a moment ago stands behind it, further and further back.
-void Echoes(AuraSpace& s, const Brush& e, const Palette& p, const AffixGlow::Trail& trail)
+void Echoes(AuraSpace& s, const Brush& e, const Palette& p)
 {
+    e.trail.note(e.m, e.t);
     const double past = Past(e, 1.3);
     const int copies = 3;
     for (int k = copies; k >= 1; k--)
-        if (const auto* was = trail.before(e.t, k * .17))
+        if (const auto* was = e.trail.before(e.t, k * .17))
             Copy(s, e.m, was->echo, {std::sin(e.t * 1.3 - k * .5) * (7 + past * 13) * k, 0, -(9.0 + past * 9) * k}, k == 1 ? p.light : p.mid, (.85 - k * .16) * e.on);
 }
 
@@ -537,12 +564,12 @@ void AfterImages(AuraSpace& s, const Brush& e, const Palette& p)
 }
 }  // namespace
 
-void LegendAuras::Draw(const Brush& e, int affix, const Palette& p, const AffixGlow::Trail& trail)
+void LegendAuras::Draw(const Brush& e, int affix, const Palette& p)
 {
     AuraSpace s(e.m, Mix(p.deep, Hex(0x101018), .4));
     switch (affix)
     {
-    case Dialga: Echoes(s, e, p, trail); break;
+    case Dialga: Echoes(s, e, p); break;
     case Palkia: Ripples(s, e, p); break;
     case Giratina: Smoke(s, e, {Hex(0x24123a), Hex(0x3e1f60), Hex(0x5a2c86)}, 50, .88); break;
     case Reshiram: Fire(s, e, {p.deep, p.mid, p.light}, 35); break;
@@ -573,4 +600,5 @@ void LegendAuras::Draw(const Brush& e, int affix, const Palette& p, const AffixG
     default: break;
     }
     s.paint(e.back, e.front, e.over);
+    if (affix == Palkia) Bend(e);       // (over what passes before it)
 }
