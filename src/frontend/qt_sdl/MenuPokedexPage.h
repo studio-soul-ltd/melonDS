@@ -101,8 +101,8 @@ private:
         qreal ox, oy, pw;   // the panel's corner in window pixels, its width in canvas units
         bool phone;
         QRectF panel, close, strip, hint;
-        qreal left, x0, tabH, tabsRight;   // the left column's width, where the right part starts
-        int rows;
+        qreal left = 0, x0 = 0, tabH = 0, tabsRight = 0;   // the left column's width, where the right part starts
+        int rows = 0;
         qreal E = 0, bodyH = 400;   // units of height past the 576 design; the body's height (400 + E)
         QRectF at(qreal x, qreal y, qreal w, qreal h) const { return QRectF(ox + c->u(x), oy + c->u(y), c->u(w), c->u(h)); }
     };

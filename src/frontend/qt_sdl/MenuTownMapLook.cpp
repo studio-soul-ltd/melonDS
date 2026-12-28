@@ -214,9 +214,9 @@ void DrawFoot(UiPainter& page, const TownMapView& v, const Places& at)
 }
 
 // ---- where all of it stands ----------------------------------------------------------------------------
-TownMapLook::Places::Places(int high) : low(high < PixelCanvas::High)
+TownMapLook::Places::Places(int high)
+    : low(high < PixelCanvas::High), window(Margin, Margin, PixelCanvas::Wide - 2 * Margin, high - 2 * Margin)
 {
-    window = QRect(Margin, Margin, PixelCanvas::Wide - 2 * Margin, high - 2 * Margin);
     foot = high - 136;
     const int top = low ? 128 : 148, end = foot - 20;
     card = QRect(1130, top, 712, end - top);
