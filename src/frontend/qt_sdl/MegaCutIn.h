@@ -3,7 +3,7 @@
     docs/MEGA_SCENE.md; the game's side is Duotone's src/code/mega/scene.cpp.
 
     A slanted band tears open over the battle: the trainer's eyes close up, then the whole of them with
-    the Key Stone in their hand lighting up; the band shuts and the game's own scene goes on. The game
+    the Key Stone in their hand lighting up (a foe's: the stone alone); the band shuts and the game's own scene goes on. The game
     asks through its IRONMEGA mailbox (Duotone's src/mailboxes/IRONMEGA.json; a build without the scene
     has none, and then nothing here does anything) and waits as many of its frames as this answers with.
     The time of every picture is the game's own frame count, so fast forward, a pause and a save state
@@ -56,12 +56,13 @@ public:
     // part (the game's), in_game, skippable, skipping, skip_button (window pixels, or null)
     QJsonObject state() const override;
 
-    // A trainer with a VS picture: its tiles and its palette in that archive, and how it is shown
+    // A trainer: the tiles and the palette of the VS picture in that archive, and how it is shown
     struct Trainer { int tiles, palette; MegaCutInPaint::Trainer look; };
 
 private:
     void endGlow();
     void lookInRom(const AppFrame& f);
+    void makePicture(const AppFrame& f);
     bool skippable() const { return scene && !skipping && canSkip; }
     qreal buttonShows() const;   // 0..1
     void showButton() { buttonUntil = lasted + ButtonFrames; }
@@ -75,6 +76,7 @@ private:
     bool scene = false;   // the battle's boxes are away: from when the band has covered them until the camera is back
     int now = 0, scenes = 0;
     const void* cart = nullptr;   // the game `built` is about
+    melonDS::u32 lastFrame = 0;   // the console's frame count then: a lower one is a reset or another game
     bool built = false;
     int part = 0;                 // the game's MegaPart
     bool canSkip = false, skipping = false;

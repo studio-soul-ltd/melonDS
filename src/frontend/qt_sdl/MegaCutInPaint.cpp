@@ -151,14 +151,30 @@ void PaintLight(QPainter& p, QPointF at, double t)
     p.restore();
 }
 
+// Where the band's contents are sideways: they rush in with it and out with it.
+double Slide(const Band& band) { return (1 - band.in) * 2.6 - band.out * 3.2; }
+
+// No picture of the trainer: the stone alone, coming nearer.
+void PaintStone(QPainter& p, const Band& band, double t)
+{
+    constexpr double Ball = 14;
+    const double pixel = 0.0136 * (1 + 0.10 * t);   // (as large as a trainer's)
+    const QImage stone = KeyStone(Ball, t);
+    p.save();
+    p.translate(Slide(band), 0);
+    p.scale(pixel, -pixel);
+    p.drawImage(QPointF(-stone.width() / 2.0, -stone.height() / 2.0), stone);
+    p.restore();
+    PaintLight(p, QPointF(Slide(band), 0), t);
+}
+
 // The trainer: close on the eyes, then the snap back to the whole of them. y is up here, a picture's down.
 void PaintTrainer(QPainter& p, const QImage& picture, const MegaCutInPaint::Trainer& who, const Band& band, double t)
 {
     const double wide = RushIn(WideFrom, WideEnd, t), w = picture.width();
     const double pixel = Mix(0.0225 * (1 + 0.10 * t), 0.0136 * (1 + 0.05 * t), wide);   // a picture's pixel in screen heights
-    const double slide = (1 - band.in) * 2.6 - band.out * 3.2;
     const QPointF eyes = QPointF(0.02, 0.02) - (who.eyes - QPointF(w / 2, 0)) * pixel;
-    const QPointF feet(Mix(eyes.x(), 0.10 - 0.05 * t, wide) + slide, Mix(eyes.y(), -0.43, wide));
+    const QPointF feet(Mix(eyes.x(), 0.10 - 0.05 * t, wide) + Slide(band), Mix(eyes.y(), -0.43, wide));
     const auto draw = [&](const QImage& img, QPointF bottomLeft)
     {
         p.save();
@@ -221,6 +237,7 @@ void MegaCutInPaint::Draw(QPainter& p, const QRectF& screen, const Trainer& trai
         PaintShards(p, band, trainer.colour, t);
     });
     p.setClipPath(QTransform().rotate(-BandTilt * 180 / Pi).map(inside), Qt::IntersectClip);
-    PaintTrainer(p, picture, trainer, band, t);
+    if (picture.isNull()) PaintStone(p, band, t);
+    else PaintTrainer(p, picture, trainer, band, t);
     p.restore();
 }

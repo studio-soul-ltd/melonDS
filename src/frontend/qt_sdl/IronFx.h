@@ -68,7 +68,14 @@ bool LeaveActive();                 // (tests, IronLeave) one is running
 // the scene (StartMega) ends with it: the scene has its own.
 void SetMegaScene(float seconds);
 void EndMegaScene();
-constexpr float StoneBurst = 3.2f;   // on that clock, the stone bursts (mega_glow.glsl MG_BURST; the game's stone.h StoneBurst)
+// The game's numbers that the glow goes by: Duotone's src/code/mega/stone.h and sign.cpp have them in frames and in the
+// game's own lengths, and Duotone's tests/test_mega_scene.py keeps the two the same.
+namespace MegaScene
+{
+constexpr float StoneBurst = 3.2f;          // seconds on that clock: the stone bursts (StoneBurst; mega_glow.glsl MG_BURST)
+constexpr float SignOut = 130 / 60.0f;      // seconds after the burst: the sign has gone (SignGoes and the 32 frames it takes)
+constexpr float SignY = 0.82f;              // the sign's middle in the picture, from the bottom ((SignHeight - MegaLookHeight) from the middle)
+}
 // Ends every effect (a battle ending).
 void StopAll();
 // The emulator thread, once per emulated frame.

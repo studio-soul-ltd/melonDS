@@ -81,8 +81,8 @@ struct Leave
     float seed = 0;
 } leave;
 int leaveCount = 0;
-constexpr float SignY = 0.82f;   // (SignHeight - MegaLookHeight) / the picture's height there, from the middle
 float glow = -1;            // SetMegaScene: the scene's clock, negative = nothing glows
+bool glowBuilt = false;     // the program in use has the glow (its file was there: BuildFragment)
 }
 
 void StartMega(int side, int slot, bool single, bool hold, int typeColor)
@@ -233,11 +233,11 @@ bool Current(float shownAspect, Params& out)
     // the game widens its 3D camera to the shown shape (widescreen.cpp): across the middle, a
     // place's distance from the centre shrinks by (4/3) / shown
     float k = shownAspect > 0.1f ? (4.0f / 3.0f) / shownAspect : 1.0f;
-    if (glow >= 0)
+    if (glow >= 0 && glowBuilt)
     {
         out.time = glow;
         out.focusX = 0.5f;   // the sign over the Mega form: the scene's camera looks at one place (the game's stone.cpp)
-        out.focusY = SignY;
+        out.focusY = MegaScene::SignY;
         out.effect = 4;
         return true;
     }
@@ -271,6 +271,7 @@ bool Current(float shownAspect, Params& out)
     return true;
 }
 
+constexpr size_t GlowFile = 3;   // in ShaderFiles()
 std::vector<std::string> ShaderFiles()
 {
     const std::string dir = ShaderDir();
@@ -287,7 +288,14 @@ std::string BuildFragment(bool es, const char* varying, std::string& error)
     if (files.empty()) { error = "no shader folder"; return ""; }
     std::string texts[4];
     for (size_t i = 0; i < files.size(); i++)
-        if (!WatchedFiles::Read(files[i], texts[i])) { error = "can't read " + files[i]; return ""; }
+        if (!WatchedFiles::Read(files[i], texts[i]) && i != GlowFile) { error = "can't read " + files[i]; return ""; }
+    // (shaders older than the app, as a phone's own copy may be: the other effects stay)
+    const bool hasGlow = !texts[GlowFile].empty();
+    if (!hasGlow)
+    {
+        ReportError("can't read " + files[GlowFile] + ": Mega Evolution's scene goes without its glow");
+        texts[GlowFile] = "vec4 duo_post(vec2 uv) { return duo_sample(uv); }\n";
+    }
     const auto& [include, effect, leaving, glowing] = texts;
     std::string s = es ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
                        : "#version 140\n";
@@ -331,6 +339,8 @@ vec4 duo_sample(vec2 uv) {
     s += ".x, 1.0 - ";
     s += varying;
     s += ".y / DUO_TOP_V);\n    oColor = vec4((duo_effect == 4 ? duo_post_glow(uv) : duo_effect >= 2 ? duo_post_leave(uv) : duo_post_mega(uv)).rgb, 1.0);\n}\n";
+    std::lock_guard<std::mutex> g(lock);
+    glowBuilt = hasGlow;
     return s;
 }
 
