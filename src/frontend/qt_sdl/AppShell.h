@@ -60,6 +60,7 @@
 #include "FollowerLink.h"
 #include "LiveBoards.h"
 #include "GiftMailbox.h"
+#include "XMenuCall.h"
 #include "Gifts.h"
 #include "RiftLink.h"
 #include "RunLink.h"
@@ -287,6 +288,7 @@ private:
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
     LiveBoards liveBoards;  // the gates' live lines (LiveBoards.h): the IRONBORD mailbox
     Gifts gifts;   // from the account service into the save (Gifts.h)
+    XMenuCall xMenuCall;   // the X menu, opened for them (XMenuCall.h)
     GiftMailbox giftMailbox;   // the game's side of them (GiftMailbox.h): the IRONGIFT mailbox
     FollowerCoop followerCoop;   // the players' followers between their games (FollowerCoop.h)
     FollowerLink followerFinds;  // what the follower Pokemon finds (FollowerLink.h): the IRONFIND mailbox, the rules

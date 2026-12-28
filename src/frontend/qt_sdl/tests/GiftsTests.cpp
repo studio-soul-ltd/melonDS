@@ -3,6 +3,7 @@
     game and a service of the test's and the engine library's own rules (duo_gifts_next):
       - a gift all the way: room, the service's yes, the game, its save, the file, and only then the service told;
       - each place where it can stop, and that it goes on from there and is never given twice;
+      - the X menu opened for it, and closed again unless the player's own;
       - the thank-you; a save without an id; another save; answers that come too late.
 
         cmake --build <build> --target duotone-gifts-tests && <build>/duotone-gifts-tests
@@ -18,6 +19,7 @@
 #include <QJsonArray>
 
 #include "Gifts.h"
+#include "XMenuCall.h"
 #include "IRONGIFT_reader.h"
 
 using melonDS::u8;
@@ -495,6 +497,110 @@ void theMenuGoes()
     check(u.said() == Said::CantSaveHere && u.game.given == 0 && u.offers() == 1);
 }
 
+// The X menu, Opens frames after an X the game takes (it ignores the button while `deaf`)
+struct XMenu
+{
+    static constexpr int Opens = 10;
+    XMenuCall call;
+    bool up = false, deaf = false;
+    int coming = 0, presses = 0, closes = 0;
+    bool held = false;
+
+    void frame(bool wanted, bool asks = true, bool map = true)
+    {
+        if (call.step({wanted, up && asks, map && !up && !coming})) { up = false; closes++; }
+        const bool now = call.pressing();
+        if (now && !held)
+        {
+            presses++;
+            if (!deaf && !up && !coming) coming = Opens;
+        }
+        else if (coming && --coming == 0) up = true;
+        held = now;
+    }
+    void frames(int n, bool wanted, bool asks = true, bool map = true) { while (n-- > 0) frame(wanted, asks, map); }
+};
+
+void theMenuCalled()
+{
+    // Opened once, kept through a question and the wait for the service, closed after
+    XMenu m;
+    m.frames(20, false);
+    check(m.presses == 0);
+    m.frames(20, true);
+    check(m.up && m.presses == 1);
+    m.frames(5, true, false);
+    m.frames(100, true);
+    check(m.up && m.presses == 1 && m.closes == 0);
+    m.frames(100, false);
+    check(!m.up && m.closes == 1 && m.presses == 1);
+
+    // The player's own is used and stays; so does one they open after ours went into a Save
+    XMenu own;
+    own.up = true;
+    own.frames(20, true);
+    own.frames(20, false);
+    check(own.up && own.presses == 0 && own.closes == 0);
+    XMenu later;
+    later.frames(20, true);
+    later.frames(5, false, false);   // (the errand that saves: heard, and the Save runs)
+    later.up = false;
+    later.frames(3, false);
+    later.up = true;
+    later.frames(20, false);
+    check(later.up && later.closes == 0);
+
+    // Pressed again while the game doesn't listen; never while the player couldn't
+    XMenu deaf;
+    deaf.deaf = true;
+    deaf.frames(30, true);
+    check(deaf.presses == 1);
+    deaf.deaf = false;
+    deaf.frames(30, true);
+    check(deaf.up && deaf.presses == 2);
+    XMenu battle;
+    battle.frames(100, true, true, false);
+    check(battle.presses == 0);
+
+    // Not wanted any more while it was on its way
+    XMenu late;
+    late.frames(3, true);
+    late.frames(20, false);
+    check(!late.up && late.closes == 1);
+}
+
+// When the driver wants it: from the first command to the game's Save, and never after
+void wantsTheMenu()
+{
+    World w;
+    w.visit({candies("5")});
+    check(!w.gifts.wantsMenu());
+    w.game.atMenu = false;
+    w.gifts.take("5", "");
+    w.frames(3);
+    check(w.gifts.wantsMenu() && w.game.sent.empty());
+    w.game.atMenu = true;
+    w.frames(3);
+    check(w.gifts.view().stage == Stage::Taking && w.gifts.wantsMenu());
+    w.service.take(candies("5"));
+    w.frames(3);
+    check(w.game.given == 1 && !w.gifts.wantsMenu());
+    w.frames();
+    check(w.said() == Said::Received && !w.gifts.wantsMenu());
+
+    // No room: over at once. And it is given up when no menu comes
+    World v;
+    v.visit({candies("5")});
+    v.game.room = Mb::GiftBagFull;
+    v.gifts.take("5", "");
+    v.frames();
+    check(v.idle() && !v.gifts.wantsMenu());
+    v.game.atMenu = false;
+    v.gifts.take("5", "");
+    v.frames(LongTime);
+    check(v.said() == Said::CantSaveHere && !v.gifts.wantsMenu());
+}
+
 void noGame()
 {
     World w;
@@ -647,6 +753,8 @@ int main()
     confirming();
     itsSave();
     theMenuGoes();
+    theMenuCalled();
+    wantsTheMenu();
     noGame();
     forgotten();
     anotherSave();

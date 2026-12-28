@@ -117,6 +117,8 @@ public:
 
     // `game`: null while none runs that knows gifts
     void step(GiftGame* game);
+    // Something waits for the game's X menu, or is about to: who runs the game opens it (XMenuCall.h)
+    bool wantsMenu() const { return unsent || waiting == Waiting::Game || stage == Stage::Taking; }
     void forgetGame();   // another game, a reset, a save state: what was under way is dropped, the ledgers know how far it got
 
     View view() const;
@@ -175,6 +177,7 @@ private:
     Service service;
     std::shared_ptr<Inbox> inbox = std::make_shared<Inbox>();
     enum class Waiting { No, Game, Service } waiting = Waiting::No;   // whose answer is still to be heard: one at a time
+    bool unsent = false;        // the last step() had a command for the game, whose X menu isn't up
     int turn = 0;               // that question's number: an answer to an older one no longer counts
 
     QString save;               // the save's id the list and the job are for

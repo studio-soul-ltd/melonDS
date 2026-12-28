@@ -1032,9 +1032,14 @@ void MenuScreens::answer(u16 cmd, u32 a0, u32 a1, u32 a2)
     ver++;
 }
 
+bool MenuScreens::xmenuAsks() const
+{
+    return phase == Shown && screenId == ScreenXMenu && !local && under.empty() && !pending.on;
+}
+
 bool MenuScreens::errand(u16 cmd, u32 a0, std::function<void(bool)> heard)
 {
-    if (phase != Shown || screenId != ScreenXMenu || local || !under.empty() || pending.on) return false;
+    if (!xmenuAsks()) return false;
     pending = {true, cmd, {a0}, std::move(heard)};
     ver++;
     return true;
@@ -1164,6 +1169,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
 {
     // (a screen no longer drawn once this frame is read is told)
     const std::vector<Menu*> before = drawnNow();
+    saveStopped = false;
     const bool changed = updateScreens(nds, field, playerState);
     if (pressed != screen || !shown()) dropTouch();   // (the game changed the page under a finger: lifted later, it is no tap on this one if it comes back)
     tellHidden(before);
@@ -1253,6 +1259,11 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     const u16 id = le16(mb + OffScreen);
     const u16 st = le16(mb + OffState);
     const u32 ask = le32(mb + OffAsk), done = le32(mb + OffDone);
+    if (id == ScreenSave && st != StateIdle)
+    {
+        const int at = mb[OffData + SaveData::OffPhase];
+        saveStopped = at == PhaseFailed || at == PhaseOtherGame;
+    }
 
     // a new question: attach (our screen) or decline (the game's own). One attached already, but not by us:
     // a save state made with one of our screens up, which the game still waits for.

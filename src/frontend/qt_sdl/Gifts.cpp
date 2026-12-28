@@ -21,8 +21,9 @@ static_assert(DUO_GIFTS_LEDGER == Mb::GiftLedger::Size && DUO_GIFTS_ORDER == Mb:
 
 namespace
 {
-// Frames without an event of the game's after which what it should have begun isn't coming (a second)
-constexpr int StillMax = 60;
+// Frames without an event of the game's after which what it should have begun isn't coming: two seconds, for more than one try at
+// its X menu (XMenuCall.h)
+constexpr int StillMax = 120;
 
 template <size_t N>
 void put(char (&to)[N], const QString& from)
@@ -206,7 +207,10 @@ bool Gifts::send(GiftGame& game, GiftGame::Cmd cmd, const u8* bytes, GiftGame::H
             waiting = Waiting::No;
             then(done, answer);
         }))
+    {
+        unsent = true;
         return false;
+    }
     turn = mine;
     waiting = Waiting::Game;
     return true;
@@ -216,6 +220,7 @@ bool Gifts::send(GiftGame& game, GiftGame::Cmd cmd, const u8* bytes, GiftGame::H
 
 void Gifts::step(GiftGame* game)
 {
+    unsent = false;
     readInbox();
     const bool connected = service.connected && service.connected();
     if (!connected)
@@ -254,7 +259,7 @@ void Gifts::step(GiftGame* game)
     else confirmOne();
 }
 
-// A second without anything of the game's running
+// So long without anything of the game's running
 bool Gifts::stoodStill(const GiftGame& game)
 {
     int& still = job ? job->still : listStill;

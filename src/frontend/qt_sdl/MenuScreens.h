@@ -585,6 +585,7 @@ public:
     // False: it isn't waiting, or an answer is on its way; nothing was sent. Else `heard` comes once, from update() or from
     // whatever ended the question: true = the game did it, false = it refused, or the question went away unanswered.
     // The X menu stays up unless what the game did leads it on (a save)
+    bool xmenuAsks() const;   // it waits, and would take one
     bool errand(melonDS::u16 cmd, melonDS::u32 a0, std::function<void(bool done)> heard);
     void close() override { answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
     void showGameScreen() override { gameScreenNext = true; }
@@ -649,6 +650,9 @@ public:
     // 2026-12-03: "keep the greyed-out tint behind all of them"); up while the page waits on the game
     // and through its close (not while the game's own screen is up for it)
     bool fieldPageUp() const;
+    // The game's own Save stands at a message of its own for the player (it failed, or the card has another game's save):
+    // whatever of ours is in front steps aside
+    bool saveNeedsPlayer() const { return saveStopped; }
     // our shop page (screen 20: the clerk's menu or the page), waiting on the game included
     bool shopUp() const { return enabled && screen && screenId == 20 && !local && (phase != Hidden || closeHold > 0); }
     // the X menu's choice on its way to a page of ours (not to the game's own screen: its top screen is the game's)
@@ -674,6 +678,7 @@ private:
     // with no place known (the fixed place is used only after a few); the player's feet (RAM, fx32)
     // when the projection was last read (unchanged feet = the last place still holds)
     float shownHeadX = 127.5f, shownHeadY = 72.5f;
+    bool saveStopped = false;            // saveNeedsPlayer(), as of update()
     bool shownValid = false;
     int panStill = 0, projUnknown = 0;
     melonDS::u32 projFeetRaw[3] = {0, 0, 0};

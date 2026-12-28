@@ -89,6 +89,7 @@ void AppShell::forgetGameLocked()
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
     gifts.forgetGame();   // a gift under way: the save's own ledger knows how far it got (Gifts.h)
     giftMailbox.forget();
+    xMenuCall = {};
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
     menus.forgetGame();   // the dressing room: its Undo is the game's before
 #ifndef IRON_RELEASE
@@ -319,6 +320,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // (after menus.update, which heard what became of the last command)
         GiftMailbox::Now giftGame(giftMailbox, nds, menus, inst ? inst->ndsSave.get() : nullptr, facts);
         gifts.step(knowsGifts ? &giftGame : nullptr);
+        const bool mayOpen = facts.field && !facts.inBattle && !facts.fieldEvent && menus.isEnabled() && !menus.busy();
+        if (xMenuCall.step({gifts.wantsMenu(), menus.xmenuAsks(), mayOpen})) menus.close();
         if (const auto find = followerFinds.step(nds, rift.day()))
         {
             if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
@@ -1539,6 +1542,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         mask &= ~(1u << 10);
     }
     buttonsScreens(nds, mask);   // the list, front to back (quick start's cover, the front, takes them all)
+    if (xMenuCall.pressing()) mask &= ~(1u << 10);   // (after them: the page it is for has every button of the player's)
     noteScreenFacts();           // (the season card, training: either may have changed)
 }
 
