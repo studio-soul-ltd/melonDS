@@ -239,7 +239,7 @@ BattleBoxesLook::Box BattlePanel::lookBox(int target, bool ours)
         box.hit = {h.pct, h.times4, h.range ? h.hi : 0};
     }
 
-    if (onPhone && onBoxes()) return box;   // (no room for them beside what the move does)
+    if (onPhone && state.triple && onBoxes()) return box;   // (three boxes in a row: no room for them beside what the move does)
     static const char* const Conditions[] = {"PAR", "SLP", "FRZ", "BRN", "PSN"};
     if (m.hp == 0) box.tags.push_back({Tag::Fainted, "FNT"});
     else if (m.status >= 1 && m.status <= 5) box.tags.push_back({Tag::Kind(m.status - 1), Conditions[m.status - 1]});
