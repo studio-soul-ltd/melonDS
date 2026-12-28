@@ -854,7 +854,7 @@ void TextUI::frame(NDS* nds, bool enabled)
     }
     // (no text overlay: nothing kept; this else belongs to `if (enabled)`: a block between them
     // made it clear the kept text every frame, so a question vanished when its Yes / No opened)
-    else { lastText.clear(); partnerPhase = 0; }
+    else { lastText.clear(); partnerPhase = partnerMenuFor = 0; }
     if (s.starter.valid)
     {
         // the player (Nate / Rosa): Yes / No in their colours. Player status +0x1D (the sex: 1 =
@@ -1070,7 +1070,7 @@ void TextUI::gamepad(u32& mask)
             else { presses.push_back(menuWalk > state.menu.cursor ? BtnDown : BtnUp); pressTimer = 0; }
         }
     }
-    if (presses.empty()) return;
+    if (presses.empty() || starterKeeps()) return;
     // each press: held 3 frames, then released 3 frames (the game reacts to the press edge)
     if (pressTimer < 3) mask &= ~presses.front();
     if (++pressTimer >= 6) { presses.pop_front(); pressTimer = 0; }
@@ -1352,7 +1352,8 @@ bool TextUI::clickAt(int x, int y)
                     else if (c.second == 11 && st.step == 11) choose(1);
                     else if (c.second < 3 && st.step == 4)
                     {
-                        if (c.second == st.sel) choose(c.second);   // tap the picked one again to choose
+                        if (c.second == st.sel && starterKeeps()) presses.push_back(BtnA);
+                        else if (c.second == st.sel) choose(c.second);   // tap the picked one again to choose
                         else { int d = c.second - st.sel; for (int k = 0; k < std::abs(d); k++) presses.push_back(d > 0 ? BtnDown : BtnUp); }
                     }
                     pressTimer = 0;
@@ -2859,7 +2860,7 @@ TextUI::IntroInfo TextUI::introInfo()
     i.sel = state.intro.sel;
     i.who = state.intro.who;
     i.cmd = lastIntroCmd;
-    if (state.starter.valid) { i.choiceSet = state.starter.set; i.choiceSel = state.starter.sel; i.choiceStep = state.starter.step; i.choiceChosen = state.starter.chosen; i.choiceOpen = descOpen; i.choiceNo = (state.starter.set ? state.starter.yesNo : starterYesNo) == 1; }
+    if (state.starter.valid) { i.choiceSet = state.starter.set; i.choiceSel = state.starter.sel; i.choiceStep = state.starter.step; i.choiceChosen = state.starter.chosen; i.choiceOpen = descOpen; i.choiceWaits = state.starter.waits; i.choiceNo = (state.starter.set ? state.starter.yesNo : starterYesNo) == 1; }
     if (rivalScene()) { i.rivalRect = rivalSprite; i.rivalScale = rivalScale; }
     i.dream = dreamScene();
     i.dreamTown = dream.hasTown();

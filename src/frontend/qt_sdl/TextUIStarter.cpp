@@ -84,6 +84,11 @@ bool TextUI::choosingInLook()
     return state.starter.valid && UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout());
 }
 
+bool TextUI::starterKeeps() const
+{
+    return state.starter.waits && UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout());
+}
+
 // "Is this the Pokemon you want?": the game's own Yes / No cursor isn't in its work, so the
 // overlay keeps one: Up / Down move it (taken from the game), A sends A for Yes and B for No.
 void TextUI::starterInput(u32& mask)
@@ -104,7 +109,17 @@ void TextUI::starterInput(u32& mask)
         // the gift's menu is a list: Left / Right (the panels' direction) move it too; its
         // Yes / No is the game's own menu, so the buttons go to the game as they are
         starterSwapA = false;
-        if (state.starter.step == (int)PselChoose)
+        if (starterKeeps())
+        {
+            // the game would lose these to her message: they go to the menu when it is there
+            for (const u32 b : {BtnLeft, BtnUp, BtnRight, BtnDown, BtnA})
+            {
+                const bool asked = !presses.empty() && presses.back() == BtnA;
+                if (!(pad & b) && (starterLastPad & b) && !asked) presses.push_back(b == BtnLeft ? BtnUp : b == BtnRight ? BtnDown : b);
+                mask |= b;
+            }
+        }
+        else if (state.starter.step == (int)PselChoose)
         {
             if (!(pad & BtnLeft)) mask = (mask | BtnLeft) & ~BtnUp;
             if (!(pad & BtnRight)) mask = (mask | BtnRight) & ~BtnDown;
@@ -141,6 +156,9 @@ bool TextUI::readPartner(State& s)
     bool giftMenu = s.menu.valid && s.menu.items.size() == 3;
     for (int i = 0; giftMenu && i < 3; i++) giftMenu = s.menu.items[i].startsWith(QString(Partners[i].name) + " - ");
     const bool yesNo = s.menu.valid && s.menu.items.size() == 2 && s.menu.items[0].compare("Yes", Qt::CaseInsensitive) == 0 && s.menu.items[1].compare("No", Qt::CaseInsensitive) == 0;
+    // (a menu that has just opened doesn't take a press yet)
+    const int MenuSettles = 8;
+    partnerMenuFor = giftMenu ? std::min(partnerMenuFor + 1, MenuSettles) : 0;
     if (giftMenu) { partnerPhase = 1; partnerSel = std::clamp(s.menu.cursor, 0, 2); }
     else if (partnerPhase)
     {
@@ -179,6 +197,7 @@ bool TextUI::readPartner(State& s)
     st.sel = partnerSel;
     st.step = partnerPhase == 1 ? (int)PselChoose : partnerPhase == 3 ? (int)PselAsk : (int)PselAsk - 1;
     st.chosen = partnerPhase >= 4;
+    st.waits = partnerPhase == 1 && partnerMenuFor < MenuSettles && (giftMenu || !(msg && msg->more));
     if (partnerPhase == 3) st.yesNo = std::clamp(s.menu.cursor, 0, 1);
     return true;
 }

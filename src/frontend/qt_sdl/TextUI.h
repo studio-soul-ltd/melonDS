@@ -127,7 +127,7 @@ public:
                        bool naming = false, rival = false; int species = 0; QString name;
                        QRectF done;                             // a phone's name card's Done as last painted (empty: none; tests)
                        // the starter's / the gift's choice screen (tests): set 0 starter / 1 gift, -1 none; sel = its cursor; step = the starter's psel step / the gift's phase
-                       int choiceSet = -1, choiceSel = 0, choiceStep = 0; bool choiceChosen = false, choiceOpen = false, choiceNo = false; };   // (choiceNo: No is lit)
+                       int choiceSet = -1, choiceSel = 0, choiceStep = 0; bool choiceChosen = false, choiceOpen = false, choiceNo = false, choiceWaits = false; };   // (choiceNo: No is lit; choiceWaits: Starter::waits)
     IntroInfo introInfo();
     // emulator thread, after frame(): the touch the overlay wants on the bottom screen this
     // frame (name screen typing): 1 = press at x, y; 0 = release; -1 = leave it to the player
@@ -244,6 +244,7 @@ private:
     // menu + messages + Yes/No: msg = her current message, yesNo = the game's Yes/No cursor)
     struct Starter { bool valid = false; int set = 0; int step = 0, sel = 0; bool chosen = false; int white = 0, black = 0;   // white / black: the game's fade, 0-16
                      std::vector<std::vector<Run>> msg; bool more = false; int yesNo = 0;
+                     bool waits = false;   // the gift: its menu isn't there to press yet (after No, she still speaks)
                      bool rosa = false; };   // rosa: the player is Rosa (player status +0x1D): Yes / No in her colours
     struct Naming { bool valid = false; QString name, codes; int len = 0; int max = 7; int page = 0; int gender = -1; bool rival = false; int species = 0; bool cut = false; };   // cut: the intro's, as last read (Intro::cut)   // species: a Pokemon's nickname; len: characters (name may show one as two: "Zz")
     struct State
@@ -347,7 +348,7 @@ public:
 private:
     bool readStarter(melonDS::NDS* nds, Starter& st);
     bool readPartner(State& s);                   // the support gift, from the menu and messages
-    int partnerPhase = 0, partnerSel = 0, partnerIdle = 0, partnerAutoA = 0;   // 0 none, 1 choosing, 2 explaining, 3 Yes/No, 4 received, 5 her reply
+    int partnerPhase = 0, partnerSel = 0, partnerIdle = 0, partnerAutoA = 0, partnerMenuFor = 0;   // 0 none, 1 choosing, 2 explaining, 3 Yes/No, 4 received, 5 her reply; MenuFor: frames its list menu has been up
     void loadStarterImages(int set);
     int starterImgSet = -1;
     void paintStarter(QPainter& p, int winW, int winH);
@@ -516,6 +517,7 @@ private:
     bool gridActive() const;
     int gridOfCursor() const;
     void gridInput(melonDS::u32& mask);   // emulator thread, mutex held
+    bool starterKeeps() const;   // the new look: what is pressed now is kept until the gift's menu is there
     void starterInput(melonDS::u32& mask);   // emulator thread, mutex held: the Yes / No highlight
     int starterYesNo = 0;                 // 0 Yes, 1 No (the overlay's own highlight)
     melonDS::u32 starterLastPad = 0xFFF;
