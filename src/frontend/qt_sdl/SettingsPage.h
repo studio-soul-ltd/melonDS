@@ -79,6 +79,7 @@ public:
     static constexpr int WorldChoices = 3;
     // ... then its pieces with a setting of their own, the last rows (WorldLooks::Piece, in its order); DRAFT wording
     static constexpr int WorldLastRow = WorldRow + WorldLooks::Pieces - 1;
+    static constexpr int FullScreenRow = WorldLastRow + 1;   // (the Options page's only, and its first: this page doesn't show it)
     static constexpr WorldLooks::Piece PieceOfRow(int row) { return WorldLooks::Piece(row - WorldRow); }
     static constexpr const char* PieceNames[] = {"World effects", "Window light", "People's shadows indoors", "Room darkness"};
     static constexpr int PieceChoices = 4;       // the same as World effects, then WorldNames
@@ -98,7 +99,7 @@ public:
     static constexpr int ControlsKeysRow = ControlsTouchRow;
     // Game: "Show the pick-four tutorial again", then (developers) "Battles on the engine", the last
     static constexpr int GamePickLessonRow = 6, GameEngineRow = 7;
-    static constexpr int GameFollowerRow = 8;   // (the Options page's only: this page doesn't show it)
+    static constexpr int GameFollowerRow = 8, GameLiveBoardsRow = 9;   // (the Options page's only: this page doesn't show them)
     // the most rows a tab has (rowCount()): Video's WorldLastRow + 1, Controls' ControlsTouchRow + 2 on a
     // phone layout, More's MoreRows, Game's GameEngineRow + 1. hits.rows' size
     static constexpr int MaxRows = std::max({WorldLastRow + 1, ControlsTouchRow + 2, MoreRows, GameEngineRow + 1});

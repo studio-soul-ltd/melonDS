@@ -315,16 +315,16 @@ public:
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
     virtual std::string savePath() const = 0;
     virtual int saveSlot() const = 0;
-    // what the Pocket Dimension says while the game saves, under the Save screen's progress, in
-    // its words (PocketWarnings::SaveLine / SaveDetail: "Trying again…", "Waiting for room in a
-    // box"; line "" = nothing)
-    struct PocketSaveNote
+    // what the Save screen says about a save that waits (SaveNews::OnSaveScreen): for the Pocket Dimension
+    // while the game saves ("Trying again…", "Waiting for room in a box"), or the last one for its file;
+    // line "" = nothing
+    struct SaveNote
     {
         QString line, detail;
-        bool operator==(const PocketSaveNote& o) const { return line == o.line && detail == o.detail; }
-        bool operator!=(const PocketSaveNote& o) const { return !(*this == o); }
+        bool operator==(const SaveNote& o) const { return line == o.line && detail == o.detail; }
+        bool operator!=(const SaveNote& o) const { return !(*this == o); }
     };
-    virtual PocketSaveNote pocketSave() const { return {}; }
+    virtual SaveNote saveNote() const { return {}; }
     // the game's save as the ring of lights at the player's feet shows it (the game draws the ring
     // itself: Duotone's src/code/field/save_lights.cpp; IronObjects reads its numbers): known =
     // the game reports it (an older ROM doesn't); progress 0..1, never back while it runs, 1 once
@@ -614,9 +614,9 @@ public:
     int saveSlot() const override { return saveSlotNow; }
     // AppShell tells us (each frame): this window's save file and slot
     void setSave(const std::string& path, int slot) { if (path != saveFile) saveFile = path; saveSlotNow = slot; }
-    // AppShell tells us (each frame): the Pocket Dimension's note at a save (PocketWarnings.h)
-    void setPocketSave(const PocketSaveNote& n) { if (n != pocketNote) { pocketNote = n; ver++; } }
-    PocketSaveNote pocketSave() const override { return pocketNote; }
+    // AppShell tells us (each frame): what the Save screen says about a save that waits
+    void setSaveNote(const SaveNote& n) { if (n != waitingNote) { waitingNote = n; ver++; } }
+    SaveNote saveNote() const override { return waitingNote; }
     // AppShell tells us (each frame): the game's save lights (IronObjects::save)
     void setSaveLights(const SaveLights& s) { if (s != saveLightsNow) { saveLightsNow = s; ver++; } }
     SaveLights saveLights() const override { return saveLightsNow; }
@@ -756,7 +756,7 @@ private:
     void flushRamWrites(melonDS::NDS* nds);
     std::string saveFile;
     int saveSlotNow = 1;
-    PocketSaveNote pocketNote;
+    SaveNote waitingNote;
     SaveLights saveLightsNow;
     int levelCapNow = 0;
     AffixLines::Key affixKeyNow;

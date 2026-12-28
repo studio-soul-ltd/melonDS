@@ -49,6 +49,7 @@
 #include "FreeBIOS.h"
 #include "main.h"
 #include "SaveAge.h"
+#include "SaveFile.h"
 #include "UiLook.h"
 #include "IronEngine.h"   // Duotone: Forget (a deleted NDS's Battle link)
 
@@ -706,7 +707,7 @@ std::string EmuInstance::getEffectiveFirmwareSavePath()
 // OR the path to the wi-fi settings.
 void EmuInstance::initFirmwareSaveManager() noexcept
 {
-    firmwareSave = std::make_unique<SaveManager>(getEffectiveFirmwareSavePath() + instanceFileSuffix());
+    firmwareSave = std::make_unique<SaveManager>(getEffectiveFirmwareSavePath() + instanceFileSuffix(), SaveFile::Kind::Other);
 }
 
 std::string EmuInstance::getSavestateName(int slot)
@@ -1955,12 +1956,40 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         return false;
     }
 
-    ndsSave = nullptr;
+    // Duotone: the game that runs goes only when the new one is certain. Until then every way out leaves it its
+    // names, its save manager and its store: it goes on, and its saves with it (docs/SAVE_BLOCK.md "The file itself")
+    struct RunningGame
+    {
+        EmuInstance& e;
+        const std::string dir = e.baseROMDir, name = e.baseROMName, asset = e.baseAssetName;
+        std::string sameFile;     // the save file both games have: its manager had to let go of it
+        QByteArray waiting;       // ... with this save, which the file didn't take
+        bool goes = false;
+
+        void letGoOf(const std::string& file)
+        {
+            // (one file has many spellings: compared as SaveFile does)
+            const auto whole = [](const std::string& path) { return QFileInfo(QString::fromStdString(path)).absoluteFilePath(); };
+            if (!e.ndsSave || whole(e.ndsSave->GetPath()) != whole(file)) return;
+            sameFile = e.ndsSave->GetPath();
+            if (!e.ndsSave->FlushLast()) waiting = e.ndsSave->Waiting();
+            e.ndsSave = nullptr;
+        }
+        ~RunningGame()
+        {
+            if (goes) return;
+            e.baseROMDir = dir;
+            e.baseROMName = name;
+            e.baseAssetName = asset;
+            if (sameFile.empty()) return;
+            e.ndsSave = std::make_unique<SaveManager>(sameFile);
+            if (!waiting.isEmpty()) e.ndsSave->Resume(waiting);
+        }
+    } running {*this};
 
     baseROMDir = basepath;
     baseROMName = romname;
     baseAssetName = romname.substr(0, romname.rfind('.'));
-    UiLook::SetGame(filepath.at(0));   // Duotone: where the new look's parts are, should a screen want them
 
     u32 savelen = 0;
     std::unique_ptr<u8[]> savedata = nullptr;
@@ -1970,6 +1999,15 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     std::string origsav = ironSlotChosen ? savname + instanceFileSuffix() : savname;
     savname += instanceFileSuffix();
 
+    running.letGoOf(savname);
+    // a write of this file that didn't end, ended before it is read (SaveFile.h)
+    const SaveFile::Finished ended = SaveFile(QString::fromStdString(savname), SaveManager::RescueFolder()).finish();
+    if (ended.left != SaveFile::Left::Nothing)
+    {
+        static const char* const left[] = {"", "completed from its rescue", "still can't be written: the game goes on from its rescue",
+                                           "holds another save than its rescue, which was put aside", "has a rescue that can't be used now"};
+        printf("Duotone: save file %s %s\n", savname.c_str(), left[int(ended.left)]);
+    }
     FileHandle* sav = Platform::OpenFile(savname, FileMode::Read);
     bool fromOrigin = false;   // Duotone: started from another window's save (its store comes too)
     if (!sav && ironSlotChosen)
@@ -2008,18 +2046,14 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         FileRead(savedata.get(), savelen, 1, sav);
         CloseFile(sav);
     }
-    // Duotone: the store file beside the save it will be written to (PocketKeeper.h); a save
-    // started from the first window's brings that save's store under this window's names
-    if (fromOrigin)
-        pocket.openCopy(savname, origsav, savedata.get(), savelen);
-    else
-        pocket.open(savname, savedata.get(), savelen);
-    // Duotone: a save with a game in it: the quick start skips the title and continues it
-    // (LoadingScreen.h, AppShell.h "quick start"). One the game has only set up starts a new game, which the
-    // quick start's cover hid while it waited for a map that never came (2026-11-26).
-    QByteArray saved = QByteArray::fromRawData(reinterpret_cast<const char*>(savedata.get()), savedata ? int(savelen) : 0);
-    QBuffer whole(&saved);
-    ironHasSave = whole.open(QIODevice::ReadOnly) && SaveAge::HoldsGame(whole);
+    if (ended.left == SaveFile::Left::Waiting)
+    {
+        // the newer save, not the file's: the player goes on from where they were
+        savelen = u32(ended.newer.size());
+        savedata = std::make_unique<u8[]>(savelen);
+        memcpy(savedata.get(), ended.newer.constData(), savelen);
+    }
+    QByteArray saved(reinterpret_cast<const char*>(savedata.get()), savedata ? int(savelen) : 0);   // (the cart takes savedata)
 
     NDSCart::NDSCartArgs cartargs {
             // Don't load the SD card itself yet, because we don't know if
@@ -2048,7 +2082,28 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
             errorstr = "Failed to load the DS ROM.";
             return false;
         }
+    }
 
+    // Duotone: nothing can go wrong any more: the running game's save manager and store go, the new one's come
+    running.goes = true;
+    UiLook::SetGame(filepath.at(0));   // where the new look's parts are, should a screen want them
+    ndsSave = std::make_unique<SaveManager>(savname);
+    if (ended.left == SaveFile::Left::Waiting) ndsSave->Resume(ended.newer);
+    // the store file beside the save it will be written to (PocketKeeper.h); a save
+    // started from the first window's brings that save's store under this window's names
+    const u8* savedBytes = saved.isEmpty() ? nullptr : reinterpret_cast<const u8*>(saved.constData());
+    if (fromOrigin)
+        pocket.openCopy(savname, origsav, savedBytes, savelen);
+    else
+        pocket.open(savname, savedBytes, savelen);
+    // a save with a game in it: the quick start skips the title and continues it
+    // (LoadingScreen.h, AppShell.h "quick start"). One the game has only set up starts a new game, which the
+    // quick start's cover hid while it waited for a map that never came (2026-11-26).
+    QBuffer whole(&saved);
+    ironHasSave = whole.open(QIODevice::ReadOnly) && SaveAge::HoldsGame(whole);
+
+    if (reset)
+    {
         initFirmwareSaveManager();
         nds->Reset();
 
@@ -2076,7 +2131,6 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     }
 
     cartType = 0;
-    ndsSave = std::make_unique<SaveManager>(savname);
 
     return true; // success
 }
@@ -2197,7 +2251,7 @@ bool EmuInstance::loadGBAROM(QStringList filepath, QString& errorstr)
     if (emuIsActive())
     {
         nds->SetGBACart(std::move(cart));
-        gbaSave = std::make_unique<SaveManager>(savname);
+        gbaSave = std::make_unique<SaveManager>(savname, SaveFile::Kind::Other);
     }
     else
     {

@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "BoardsFeed.h"
 #include "Config.h"
 #include "EffectsStepDown.h"
 #include "IronEngine.h"
@@ -45,6 +46,8 @@ using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailb
 
 std::function<void(int, int, int)> MenuOptionsBridge::change;
 bool MenuOptionsBridge::followers = false;
+std::function<bool()> MenuOptionsBridge::fullScreen;
+std::function<QString()> MenuOptionsBridge::fullScreenKey;
 
 namespace
 {
@@ -161,6 +164,10 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
             onOff("follower", "Follower", "Duotone · your first Pokémon walks with you",
                   "Follower: the first Pokémon of your party walks behind you. Face it and press A, or tap it, to see how it feels.",
                   OldGame, SettingsPage::GameFollowerRow, !(settings & NewGameSetup::FollowerOff));
+        if (const BoardsFeed* boards = BoardsFeed::Shared(); boards && boards->possible())
+            onOff("live_boards", "New lines on the gate signs", "Duotone · asks our server, at start and while you play",
+                  "New lines on the gate signs: we write them now and then. The game asks our server for them and sends nothing about you or your save.",
+                  OldGame, SettingsPage::GameLiveBoardsRow, cfg.GetBool("Duotone.LiveBoards"));
         onOff("sprite_credits", "Hold a sprite to see its artists", "Duotone",
               "Hold a Pokémon's sprite (summary, battle) for a card with the people who made it.", OldGame, 4, cfg.GetBool("Duotone.SpriteCredits"));
         {
@@ -220,6 +227,14 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
     else if (tab == TabVideo)
     {
         const bool gl = cfg.GetInt("3D.Renderer") != 0;
+#ifndef __ANDROID__   // (always full screen there)
+        if (MenuOptionsBridge::fullScreen)
+        {
+            onOff("full_screen", "Full screen", "Duotone", "Full screen: the game fills the whole screen.", OldVideo, SettingsPage::FullScreenRow,
+                  MenuOptionsBridge::fullScreen());
+            if (const QString key = MenuOptionsBridge::fullScreenKey(); !key.isEmpty()) out.back().help += QString(" Or press %1.").arg(key);
+        }
+#endif
         step("renderer", "3D renderer", "Duotone", "3D renderer: OpenGL draws at a higher resolution and shows Duotone's effects.",
              OldVideo, 0, {"Software", "OpenGL"}, gl ? 1 : 0);
         out.back().toggle = true;
@@ -499,7 +514,7 @@ QJsonObject MenuOptions::state() const
         for (const QString& o : r.opts) opts.append(o);
         for (const Hit& hit : lastHits.controls)
             if (hit.row == i && lastRows.size() == rs.size()) rects.append(QJsonObject{{"seg", hit.seg}, {"rect", RectJson(hit.r)}});
-        QJsonObject o{{"key", r.key}, {"label", r.label}, {"kind", kinds[r.kind]}, {"options", opts}, {"value", r.value},
+        QJsonObject o{{"key", r.key}, {"label", r.label}, {"help", r.help}, {"kind", kinds[r.kind]}, {"options", opts}, {"value", r.value},
                       {"value_text", r.kind == Level ? QString("%1%").arg(r.value) : r.opts.value(r.value)}, {"enabled", r.enabled},
                       {"source", r.game >= 0 ? "game" : r.kind == Locked ? "new_game" : "duotone"}, {"controls", rects}};
         if (i < int(lastHits.rowRects.size()) && lastRows.size() == rs.size()) o["rect"] = RectJson(lastHits.rowRects[i]);

@@ -37,6 +37,18 @@ bool SaveAge::HoldsGame(QIODevice& save)
     return false;
 }
 
+int SaveAge::Played(const QByteArray& save)
+{
+    constexpr qsizetype Player = 0x19400, Copy = 0x26000;   // (SaveSelect.h: +4 the name, +0x24 the hours, +0x26 the minutes)
+    for (const qsizetype at : {Player, Player + Copy})
+    {
+        if (save.size() < at + 0x28) break;
+        const auto u16At = [&](qsizetype i) { return quint8(save[at + i]) | quint8(save[at + i + 1]) << 8; };
+        if (const int first = u16At(4); first != 0 && first != 0xFFFF) return u16At(0x24) * 60 + quint8(save[at + 0x26]);
+    }
+    return -1;
+}
+
 QString SaveAge::Words(int minutes)
 {
     const auto ago = [](int n, const char* one, const char* more) { return QString("%1 %2 ago").arg(n).arg(n == 1 ? one : more); };

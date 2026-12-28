@@ -58,6 +58,7 @@
 #include "FollowerCard.h"
 #include "FollowerCoop.h"
 #include "FollowerLink.h"
+#include "LiveBoards.h"
 #include "RiftLink.h"
 #include "RunLink.h"
 #include "CoopWait.h"
@@ -68,6 +69,7 @@
 #include "DirectMailbox.h"
 #include "ReportNote.h"
 #include "RoundMenu.h"
+#include "SaveNews.h"
 #include "SettingsPage.h"
 #include "KeyBindingsPage.h"
 #include "UiKeySheet.h"
@@ -281,6 +283,7 @@ private:
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
+    LiveBoards liveBoards;  // the gates' live lines (LiveBoards.h): the IRONBORD mailbox
     FollowerCoop followerCoop;   // the players' followers between their games (FollowerCoop.h)
     FollowerLink followerFinds;  // what the follower Pokemon finds (FollowerLink.h): the IRONFIND mailbox, the rules
     RunLink runs;   // a dungeon run (RunLink.h): the IRONRUNS mailbox, the roll's draw, the run handed to the engine
@@ -362,6 +365,7 @@ private:
     std::string creditsRomDir;           // (battle_data.tsv's folder, for the page's data)
 
     melonDS::u32 stateVersion = 1;
+    bool fullScreen = false;    // (setFullScreen)
     bool pselBottom = false;             // showing the bottom screen for Bianca's starter scene
     bool pselWide = false;               // ... stretched to 16:9
     // the title screen (TitleScreen.h): the window shows its bottom screen (Black Kyurem, 3D)
@@ -477,6 +481,7 @@ public:
     // (only on the map with no event running: then X opens the game's menu; during a talk / a script
     // X keeps toggling the touch screen as before)
     bool menuWantsX() { std::lock_guard<ShellMutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
+    void setFullScreen(bool on) { std::lock_guard<ShellMutex> lock(mutex); fullScreen = on; stateVersion++; }   // the window fills the screen (the GUI thread, MainWindow::changeEvent)
     void repaint() { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; }   // control port ui_look: the overlays look different now
     QString menuAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return menus.act(a); }
     // the Moves screen (Moves.h): control port moves {"act": ...}
@@ -724,9 +729,10 @@ private:
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     IronWorld world{animClock};                      // the light and weather on the game's map (IronWorld.h)
     EffectsStepDown effectsStepDown;     // ... off by itself on a slow computer
+    SaveNews saveNews;                  // the save file can't be written: the note on the map
     bool playerFree = false;             // this frame the player walks: no battle, script, choice, menu or place banner
     ChampionScreen championFront{battle.championDemo(), true};
-    TrainingScreen trainingScreen{*this, training};
+    TrainingScreen trainingScreen{*this, training, routeDex, coop};
     AffixSummaryScreen affixSummary{*this, affixScreens};
     CatchCardScreen catchCard{caught, textUI};
     TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview", true};

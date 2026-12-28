@@ -45,6 +45,9 @@ void Semaphore_Post(Semaphore* sema, int count)
 FileHandle* OpenFile(const std::string&, FileMode) { return nullptr; }
 FileHandle* OpenLocalFile(const std::string&, FileMode) { return nullptr; }
 bool LocalFileExists(const std::string&) { return false; }
+bool FileExists(const std::string&) { return false; }
+bool CheckFileWritable(const std::string&) { return false; }
+std::string GetLocalFilePath(const std::string& name) { return name; }
 bool CloseFile(FileHandle*) { return false; }
 bool IsEndOfFile(FileHandle*) { return true; }
 bool FileReadLine(char*, int, FileHandle*) { return false; }
