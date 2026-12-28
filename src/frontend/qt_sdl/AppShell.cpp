@@ -651,6 +651,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 void AppShell::noteScreenFacts()
 {
     facts.seasonCard = placeBanner.enabled() && placeBanner.seasonCardUp();
+    facts.dungeonTitle = placeBanner.dungeonTitleUp();
     facts.training = training.active();
     facts.naming = textUI.namingUp();
     facts.coop = coop.status().phase != CoopSession::Off;
@@ -1123,6 +1124,7 @@ AppShell::AppShell()
     };
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
     affixScreens.controlHint = [this](int action) { return controlHint(action); };
+    placeBanner.controlHint = [this](int action) { return controlHint(action); };
     affixScreens.learnable = [this](int species, int form, int level) {
         MovesMon m;
         m.species = species;

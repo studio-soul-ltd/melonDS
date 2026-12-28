@@ -21,6 +21,23 @@ using namespace PanelStyle;
 namespace
 {
 const char* SeasonWords[4] = {"Spring", "Summer", "Autumn", "Winter"};
+// the zone header's weather (field 14 bits 0-5). Black 2 sets it in few places: 3 Route 4 /
+// Desert Resort (sandstorm), 12 the Desert Resort's inner part, 9 the Giant Chasm (its mist).
+QString WeatherWord(int w)
+{
+    switch (w)
+    {
+    case 3: case 12: return "Sandstorm";
+    case 9: return "Mist";
+    case 1: return "Rain";
+    case 2: return "Snow";
+    default: return "Weather";
+    }
+}
+
+// the sea routes (Blue; the others are Green, towns Amber)
+bool SeaRoute(const QString& name) { return name == "Route 17" || name == "Route 21"; }
+
 // the season chips (STYLE.md "C: banners": palette only)
 QColor SeasonColour(int s)
 {

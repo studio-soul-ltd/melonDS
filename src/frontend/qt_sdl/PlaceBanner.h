@@ -43,6 +43,7 @@
 #ifndef PLACEBANNER_H
 #define PLACEBANNER_H
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -56,12 +57,14 @@
 #include <QStringList>
 
 #include "types.h"
+#include "KeyBindings.h"
 #include "MenuScreens.h"
 #include "PartyTierView.h"
 #include "UnovaMap.h"
 
 namespace melonDS { class NDS; }
 class RouteDex;
+class RomArt;
 
 // A clock in emulated frames (60 a second): ours moves with the game (fast forward too, and a
 // recording, which runs at the game's speed, shows it as the player sees it)
@@ -122,6 +125,9 @@ public:
     void paint(QPainter& p, int winW, int winH);
     bool hitTier(int x, int y) const;     // the tier (opens the route Pokedex): GUI thread
     bool seasonCardUp() const { return seasonShown; }
+    // The new look: a dungeon's title is up or about to be; the effects card and its button wait for it (GameFacts::dungeonTitle)
+    bool dungeonTitleUp() const;
+    std::function<KeyBindings::Hint(int action)> controlHint;   // set once by the shell: what to press for an action (the new look)
     void dismissSeason();                 // A / a tap: the season card fades out now
     // Tests (control `season_card`, IRON_SEASON_CARD=0-3): the season card for `season` (0 spring ..
     // 3 winter) at the next update; `hold` = it stays until A (or a request with season < 0 closes it)
@@ -155,6 +161,7 @@ private:
     Kind kindOf(int zone, const QString& name) const;
     qreal elapsed() const;   // seconds since ours started
 
+    void paintLook(QPainter& p, int winW, int winH, const RomArt& art);   // all of them in the new look (PlaceBannerLook.cpp)
     void paintDungeon(QPainter& p, int winW, int winH);
     void paintLettering(QPainter& p, int winW, int winH);   // a route / town / ranch
     void paintSeason(QPainter& p, int winW, int winH);

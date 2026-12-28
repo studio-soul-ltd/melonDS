@@ -60,7 +60,7 @@ bool RunCard::badgeUp() const
 bool RunCard::freeOnMap() const
 {
     const GameFacts& g = host.game();
-    return g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
+    return g.field && !g.fieldEvent && !g.seasonCard && !g.dungeonTitle && !g.training && !g.naming;
 }
 
 void RunCard::show(bool on)
