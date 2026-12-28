@@ -35,8 +35,8 @@ public:
     static std::unique_ptr<BattleOutfits> Of(const melonDS::u8* rom, melonDS::u32 length);
     BattleOutfits(const melonDS::u8* rom, melonDS::u32 length);
     using SharedWardrobe = std::shared_ptr<const Wardrobe::Bytes>;
-    // Whose Pokemon are dressed: ours, and the friend's (null: not theirs).
-    struct Whose { bool ours = true; SharedWardrobe friends; };
+    // Whose Pokemon are dressed, and what the friend's wear (null: nothing, or no friend here).
+    struct Whose { bool ours = true, friends = true; SharedWardrobe theirs; };
     // The player's choice (Duotone.Outfits; Options, Game "Outfits"), in the order the page has them.
     enum class Choice { Everyones, OnlyMine, None, Count };
     static Whose Chosen(Choice choice, const SharedWardrobe& friends);
@@ -62,12 +62,14 @@ private:
 
     // A party Pokemon's species and trainer (tid | sid << 16).
     struct Member { int species = 0; melonDS::u32 trainer = 0; };
+    // Our party's Pokemon with a PID: any at all, and the one that wears (null: it can't be read this frame).
+    struct Ours { bool any = false; const Member* wearer = nullptr; };
 
     void dress(const melonDS::GPU3D& gpu3d, const BattleSprites::Sprite& sprite, melonDS::AddedPolygons& to, OutfitPolygons::Ids& ids);
-    // What the Pokemon with this PID wears: ours, or else the friend's (none: nothing, or it is neither's).
+    // What the Pokemon with this PID wears: ours or the friend's (none: nothing, or it is neither's).
     std::optional<DuoOutfit> outfitOf(melonDS::u32 pid, const PokeSprite::Which& which);
     // Our party's Pokemon with this PID; of several, the one of the sprite's species.
-    const Member* ourMember(melonDS::u32 pid, int species);
+    Ours ourMember(melonDS::u32 pid, int species);
     int flipFrame(int slot);
     // The picture's place in texture memory (-1: too big, or no room).
     int keep(const QImage& picture, Slot& to);
