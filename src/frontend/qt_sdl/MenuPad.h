@@ -17,6 +17,10 @@ struct MenuPad
     bool any() const { return dx || dy || a || b || x || y || l || r || start || select; }
 };
 
+// An A that would forget a move does nothing this soon after the A that asked (ms): a quick double
+// press never answers its own question (MoveOfferScreen, MovesPage).
+constexpr int DoublePressMs = 400;
+
 // The DS buttons of each frame turned into a MenuPad: presses, and a held direction as a step at
 // once, then after 18 frames every 5 (the analog stick and fast forward already pace it in real
 // time: IronStick pulses it, so each pulse is a fresh press). The menus' screens get theirs from
