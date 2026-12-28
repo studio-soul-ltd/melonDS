@@ -233,14 +233,20 @@ void Rainbow(AuraSpace& s, const Brush& e)
     });
 }
 
-// Panes of a clear veil that turns round it.
+// A sheer scarf that floats round it, once and a little more, rising: bright hems, soft folds.
 void Veil(AuraSpace& s, const Brush& e, const Palette& p)
 {
-    const double past = Past(e, 1.2), radius = s.girth() + 7 + past * 12, high = s.tall() * .9 * Come(e, .9);
-    Wall(s, radius, 3, high, [&](double way, double row) {
-        const double pane = Noise((way + e.t * .5) * 3.2 + 40, row * .07 - e.t * .25), rim = std::fabs(pane - .56);
-        if (rim < .035) return Paint {pane > .56 ? p.light : p.mid, .85 * e.on};
-        return Paint {p.deep, pane > .56 ? (.22 + past * .2) * e.on : 0};
+    const double past = Past(e, 1.2), radius = s.girth() + 8 + past * 12, wide = 7 + s.tall() * .09 + past * 5;
+    const double length = Turn * 1.12 * Come(e, .9);
+    AuraSpace::Along(e.t * .7, length, radius, [&](double way, double u) {
+        const double wave = std::sin(u * 11 - e.t * 2.2), narrow = std::min({1.0, u * 5, (1 - u) * 5});     // (its ends taper)
+        AuraSpace::Piece cloth = s.at(AuraSpace::Round(way, radius + wave * 2, s.tall() * (.22 + u * .5) + wave * 3));
+        const int half = int(wide * narrow / 2);
+        const double fold = .5 + .5 * std::sin(u * 34 - e.t * 3);
+        for (int j = -half; j <= half; j++) {
+            if (std::abs(j) == half) cloth.put(0, j, fold > .6 ? p.light : p.mid, .9 * e.on);
+            else cloth.put(0, j, fold > .75 ? p.mid : p.deep, (.3 + .25 * fold) * e.on);
+        }
     });
 }
 
