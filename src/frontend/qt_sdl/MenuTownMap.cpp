@@ -377,7 +377,10 @@ void MenuTownMap::lift(MenuHost& h, QPointF from, QPointF to)
 {
     hostNow = &h;
     if (pull.lift(to)) { targets.lost(); h.redraw(); return; }
-    if (const QString name = look ? tappedInLook(from, to) : tappedToday(from, to); !name.isEmpty()) tap(h, name, to);
+    const QString name = look ? tappedInLook(from, to) : tappedToday(from, to);
+    // (a map that is all in view, or that a button moved meanwhile, didn't follow the finger: still no tap)
+    if (look && name == "townmap.map" && TownMapLook::MapPull::swiped(from, to, hits.map)) { h.redraw(); return; }
+    if (!name.isEmpty()) tap(h, name, to);
 }
 
 void MenuTownMap::tap(MenuHost& h, const QString& name, QPointF at)

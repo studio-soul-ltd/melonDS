@@ -66,6 +66,8 @@ public:
     bool drag(QPointF at);                                       // true: it is pulled, so this is no tap
     bool lift(QPointF at) { const bool was = drag(at); letGo(); return was; }
     void letGo() { held = moved = false; }
+    // A finger that ends this far from where it went down swiped: no tap, also where the map couldn't follow it
+    static bool swiped(QPointF from, QPointF to, const QRectF& box);
     void tapped() { free = false; }                              // a place was picked by a tap: that one has to be in view
     bool holds(QSize seen) const { return pulled && shown.size() == seen; }   // (another size of the view: it was pulled in this one)
     bool anywhere() const { return free; }                       // the picked place may be out of view

@@ -431,6 +431,10 @@ void pulls()
     MapPull pull;
     pull.press(box.center(), box, QRect(QPoint(), UnovaMapLook::Whole));
     check(!pull.drag(box.center() + QPointF(200, 200)), "a map that is all in view stays");
+    const QPointF at = box.center();
+    const qreal slop = box.width() * 14 / 1024;
+    check(MapPull::swiped(at, at + QPointF(slop + 1, 0), box) && MapPull::swiped(at, at - QPointF(0, slop + 1), box), "... but a swipe over it is no tap");
+    check(!MapPull::swiped(at, at + QPointF(slop - 1, 1 - slop), box), "... and a finger that hardly moves is one");
     check(computer.seen(false) == UnovaMapLook::Whole, "a computer's page has all of it");
 }
 

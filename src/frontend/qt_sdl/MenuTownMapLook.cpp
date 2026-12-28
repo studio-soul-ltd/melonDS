@@ -236,6 +236,14 @@ QSize TownMapLook::Places::seen(bool closeUp) const
     return QSize(wide, map.height() * wide / map.width());
 }
 
+namespace
+{
+// further than a tap may move; box: where the map is drawn (1024 of the page's pixels wide)
+bool Beyond(QPointF by, qreal slop) { return std::max(std::abs(by.x()), std::abs(by.y())) >= slop; }
+}
+
+bool TownMapLook::MapPull::swiped(QPointF from, QPointF to, const QRectF& box) { return Beyond(to - from, box.width() * Slop / 1024); }
+
 void TownMapLook::MapPull::press(QPointF at, const QRectF& box, const QRect& now)
 {
     letGo();
@@ -250,7 +258,7 @@ void TownMapLook::MapPull::press(QPointF at, const QRectF& box, const QRect& now
 bool TownMapLook::MapPull::drag(QPointF at)
 {
     const QPointF by = at - from;
-    if (!held || (!moved && std::max(std::abs(by.x()), std::abs(by.y())) < slop)) return false;
+    if (!held || (!moved && !Beyond(by, slop))) return false;
     moved = pulled = free = true;
     // (up to Unova's edge; a view that was past it already may stay there)
     auto along = [&](int start, qreal by, int seen, int all) { return std::clamp(start - qRound(by / scale), std::min(0, start), std::max(all - seen, start)); };
