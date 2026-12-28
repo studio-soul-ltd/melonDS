@@ -12,6 +12,7 @@
 #include "TextUI.h"
 #include "TextUIShared.h"
 #include "TouchControls.h"
+#include "UiLook.h"
 #include "UiPage.h"
 
 using namespace melonDS;
@@ -21,6 +22,26 @@ namespace
 {
 constexpr int LowerHalf = 12;          // a window from this row of tiles on is one at the foot
 constexpr int PokeBall = 4;            // the item in the middle of Bianca's second card
+}
+
+std::optional<bool> TextUI::boxAtFoot()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    if (state.starter.valid) return UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout()) != nullptr;
+    if (!state.look)
+    {
+        if (state.messages.empty() && !state.menu.valid && !state.shopList.valid && !state.bag.valid) return {};
+        return false;
+    }
+    bool foot = state.menu.valid || !popupCardRect.isEmpty();   // (the item's window also while it fades)
+    for (const Message& m : state.messages)
+    {
+        if (m.panel) continue;
+        if (!m.cardHidden && m.box.y < LowerHalf) return false;   // (a talk along the top: the button would be on it there)
+        foot = true;
+    }
+    if (foot) return true;
+    return {};
 }
 
 // tail: whether it may point at who speaks (not under Bianca's two cards, which stand where it would)

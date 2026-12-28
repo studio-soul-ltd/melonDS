@@ -665,8 +665,13 @@ void AppShell::noteScreenFacts()
     facts.dungeonTitle = placeBanner.dungeonTitleUp();
     facts.training = training.active();
     facts.naming = textUI.namingUp();
-    // (the round menu button stands elsewhere meanwhile: the window is drawn again)
-    if (const bool now = textUI.choosingInLook(); now != facts.choosing) { facts.choosing = now; stateVersion++; }
+    // (the round menu button stands elsewhere meanwhile: the window is drawn again. Between two pages of a talk no box
+    // is up: it stays where it was until the event is over)
+    if (const bool now = textUI.boxAtFoot().value_or(facts.boxAtFoot && facts.fieldEvent); now != facts.boxAtFoot)
+    {
+        facts.boxAtFoot = now;
+        stateVersion++;
+    }
     facts.coop = coop.status().phase != CoopSession::Off;
     facts.devRoom = isDevRoomZone(routeDex.zone());
 }

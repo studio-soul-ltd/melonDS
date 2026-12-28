@@ -80,12 +80,6 @@ const QColor MonTypeColors[18] = {
 }
 
 
-bool TextUI::choosingInLook()
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    return state.starter.valid && UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout());
-}
-
 bool TextUI::starterKeeps() const
 {
     return state.starter.waits && UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout());
