@@ -38,7 +38,8 @@ public:
     AppArea area() const override { return AppArea::Full; }
     void paint(QPainter& p, const AppView& v) override;
 
-    // control port: state.affix_fx: AffixStage::state(), "picture": is the legendary's sprite there
+    // control port: state.affix_fx: AffixStage::state(), "picture": is the legendary's sprite there,
+    // "tab_from_edge": how far from the window's edge the small tab comes out (window pixels; none: no tab drawn)
     QJsonObject state() const override;
 
 private:
@@ -51,6 +52,7 @@ private:
     BattlePanel& battle;
     AffixStage shows;
     bool drawn = false;                     // the last paint had one: one more clears it away
+    std::optional<qreal> tabFromEdge;       // (tests: see state)
 
     // The battle's legendaries so far by species, from the ROM (their idle loops), and the banner's now.
     PokeSprite sprites;

@@ -216,7 +216,7 @@ int main(int argc, char** argv)
     // (on a thread of its own, whose stack is as small as the emulator thread's)
     std::thread([&] {
         Shapes();
-    Sheet();
+        Sheet();
         Effects(argc > 1 ? argv[1] : "");
     }).join();
     std::printf("%d failed\n", failed);

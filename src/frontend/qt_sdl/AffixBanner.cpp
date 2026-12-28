@@ -93,7 +93,9 @@ void AffixBanner::frame(const AppFrame& f)
         pictures.clear();
     }
     if (const int tier = shows.takeEntrance()) battle.playEntrance(f.nds, tier);
-    if (const auto b = now())
+    const auto b = now();
+    if (!b || b->first) tabFromEdge.reset();
+    if (b)
         if (const AffixLook* look = AffixLook::Of(b->affix)) front = pictureOf(f.nds, look->species);
     if (const AffixLook* look = AffixLook::Of(shows.takeCry()); look && f.inst) f.inst->ironMusic.playCry(f.nds, look->species, true);
 }
@@ -135,6 +137,7 @@ void AffixBanner::paint(QPainter& p, const AppView& v)
     }
     else
     {
+        tabFromEdge = b->ours ? v.area.left() : v.winW - v.area.right();
         p.setClipRect(v.area);
         p.translate(b->ours ? v.area.left() : v.area.right(), v.winH / 2.0 + ((b->ours ? TabOurs : TabFoe) - High / 2) * v.winH / High);
         p.scale(k, k);
@@ -250,5 +253,6 @@ QJsonObject AffixBanner::state() const
 {
     QJsonObject o = shows.state();
     o["picture"] = front && visible();
+    if (tabFromEdge) o["tab_from_edge"] = *tabFromEdge;
     return o;
 }

@@ -358,23 +358,26 @@ void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
 }
 
 // A battle record starts with pointers to its party Pokemon (+0) and, under Illusion, the one
-// it's disguised as (+4); show the disguise's name, as the game does.
+// it's disguised as (+4). The one it shows as, whose name the game says; false: can't be read.
+static bool ShownMon(NDS* nds, u32 recStart, DuoMon& m)
+{
+    u32 pk = Rd32(nds, recStart + 4);
+    if (pk < 0x02000000 || pk + 220 > 0x02400000) pk = Rd32(nds, recStart);
+    return GameData::Record(nds, pk, m);
+}
+
 void BattlePanel::readNickname(NDS* nds, u32 recStart, u16 out[11]) const
 {
     out[0] = 0;
-    u32 pk = Rd32(nds, recStart + 4);
-    if (pk < 0x02000000 || pk + 220 > 0x02400000) pk = Rd32(nds, recStart);
     DuoMon m;
-    if (GameData::Record(nds, pk, m)) GameData::Nickname(m, out);
+    if (ShownMon(nds, recStart, m)) GameData::Nickname(m, out);
 }
 
 // The name it goes by in the battle: under Illusion the disguise's, with a nickname or without.
 QString BattlePanel::shownName(NDS* nds, u32 recStart) const
 {
-    u32 pk = Rd32(nds, recStart + 4);
-    if (pk < 0x02000000 || pk + 220 > 0x02400000) pk = Rd32(nds, recStart);
     DuoMon m;
-    if (!GameData::Record(nds, pk, m)) return {};
+    if (!ShownMon(nds, recStart, m)) return {};
     u16 nick[11] = {};
     GameData::Nickname(m, nick);
     return displayName(m.species, nick);

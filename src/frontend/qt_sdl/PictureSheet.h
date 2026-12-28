@@ -20,7 +20,7 @@ struct PictureSheet
         std::vector<Picture*> order;
         for (Picture& p : pictures) order.push_back(&p);
         std::stable_sort(order.begin(), order.end(), [](const Picture* a, const Picture* b) { return a->h > b->h; });
-        struct Row { int y, high, used; };
+        struct Row { int y, used; };
         std::vector<Row> rows;
         int high = 0;
         for (Picture* p : order)
@@ -29,7 +29,7 @@ struct PictureSheet
             if (row == rows.end())
             {
                 if (p->w > Wide || high + p->h > High) continue;
-                row = rows.insert(rows.end(), {high, p->h, 0});
+                row = rows.insert(rows.end(), {high, 0});
                 high += p->h;
             }
             p->x = row->used;
