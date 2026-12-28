@@ -3042,6 +3042,22 @@ void BattlePanel::sideCursorOn(int id)
         if (hits[k].second == id) { sideCursor = k; return; }
 }
 
+// A Pokemon picked: the highlight goes on to Switch in, so A sends it in (it can't come in: the
+// highlight stays on it, to walk on from).
+void BattlePanel::sidePickMon(int k)
+{
+    sideMon = k;
+    sideCursorOn(SideMon + k);
+    sideCursorOn(SideSwitch);   // (not among the parts when it can't come in)
+}
+
+void BattlePanel::sideUnpickMon()
+{
+    const int was = sideMon;
+    sideMon = -1;
+    sideCursorOn(SideMon + was);
+}
+
 // The parts the controller walks (the panel's tap areas that do something), in reading order
 std::vector<std::pair<QRectF, int>> BattlePanel::sidePadHits() const
 {
@@ -3152,12 +3168,13 @@ void BattlePanel::sideAction(int id)
             sidePanel = Side::None;
             sideUseItem = 0;
         }
-        else sideMon = sideMon == k ? -1 : k;
+        else if (sideMon == k) sideUnpickMon();
+        else sidePickMon(k);
     }
     else if (game == Side::Mon && id == SideBack)
     {
         if (sideUseItem) { sideUseItem = 0; sidePanel = Side::Bag; sideCursorOn(SideItem + sideItem); }   // back to the Bag, on the item
-        else if (sideMon >= 0) sideMon = -1;
+        else if (sideMon >= 0) sideUnpickMon();
         else sidePanel = Side::None;
     }
     else if (game == Side::Mon && (id == SideSwitch || id == SideSummary) && sideMon >= 0)
@@ -3259,14 +3276,16 @@ void BattlePanel::sidePad(u32 pressed)
         return;
     }
     // A presses the highlighted part, B goes back (from Use: to its item); sideAction puts the
-    // highlight where the step leads (else the first part), and on the Bag's items it picks
+    // highlight where the step leads (else it stays on the part pressed; that part gone: the
+    // first), and on the Bag's items it picks
     int id = -1;
     if (pressed & BtnA) id = hits[c].second;
     else if (pressed & BtnB && sidePanel == Side::Bag && hits[c].second == SideUse) { sideCursorOn(SideItem + sideItem); host.redraw(); return; }
     else if (pressed & BtnB) id = sidePanel == Side::Bag ? (sideCat >= 0 ? SideBack : SideClose) : SideBack;
     if (id < 0) return;
-    sideCursor = 0;
+    sideCursor = -1;
     sideAction(id);
+    if (sideCursor < 0) { sideCursor = 0; sideCursorOn(id); }
     sidePickHovered();
 }
 
@@ -3934,7 +3953,7 @@ bool BattlePanel::directSide(int id)
     {
         if (id == SideOutside || id == SideClose || id == SideBack)
         {
-            if (sideMon >= 0) sideMon = -1;
+            if (sideMon >= 0) sideUnpickMon();
             else if (!dirc.replPicks.empty()) dirc.replPicks.pop_back();
             return true;
         }
@@ -3943,7 +3962,7 @@ bool BattlePanel::directSide(int id)
         {
             if (!directMonOk(sideMon)) return true;
             dirc.replPicks.push_back(sideMon);
-            sideMon = -1;
+            sideUnpickMon();
             if (int(dirc.replPicks.size()) >= state.replCount) { dirc.replPending = true; sidePanel = Side::None; }
             return true;
         }

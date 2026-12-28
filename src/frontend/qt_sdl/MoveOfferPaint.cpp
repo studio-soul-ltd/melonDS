@@ -72,6 +72,7 @@ QString MoveOfferScreen::sayLine() const
     const MoveOfferLink::Offer& offer = link.current();
     const int forget = sel >= 0 && sel < 4 ? mon.known[sel].move : 0;
     if (!offer.move) return {};
+    if (sel < 0) return QString("%1 wants to learn %2. Pick a move to forget.").arg(mon.name, GameData::MoveNamed(offer.move));
     if (!forget) return QString("%1 learns %2.").arg(mon.name, GameData::MoveNamed(offer.move));
     return QString("%1 forgets %2 and learns %3.").arg(mon.name, GameData::MoveNamed(forget), GameData::MoveNamed(offer.move));
 }
@@ -156,17 +157,22 @@ void MoveOfferScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const
     // Learn (the main button: the player's colour) and Skip
     {
         const QPainterPath b = RoundBox(g.learn, 16 * k);
-        QLinearGradient gr(g.learn.topLeft(), g.learn.bottomRight());
-        gr.setColorAt(0, light);
-        gr.setColorAt(1, acc.darker(140));
-        p.fillPath(b.translated(0, 3 * k), WRing);
-        WShape(p, b, gr, acc, 2.5 * k, 0);
-        WText(p, g.learn, Qt::AlignCenter, "Learn", 21 * k, Qt::white);
+        if (sel >= 0)
+        {
+            QLinearGradient gr(g.learn.topLeft(), g.learn.bottomRight());
+            gr.setColorAt(0, light);
+            gr.setColorAt(1, acc.darker(140));
+            p.fillPath(b.translated(0, 3 * k), WRing);
+            WShape(p, b, gr, acc, 2.5 * k, 0);
+        }
+        else WShape(p, b, Duo::Card, Duo::Line, 1.5 * k, 0);   // (nothing picked: it does nothing yet)
+        WText(p, g.learn, Qt::AlignCenter, "Learn", 21 * k, sel >= 0 ? QColor(Qt::white) : Duo::Dim);
         WShape(p, RoundBox(g.skip, 16 * k), Duo::Card, Duo::Line, 1.5 * k, 0);
         WText(p, g.skip, Qt::AlignCenter, "Skip", 19 * k, Duo::Text);
     }
     // the controller's place (its highlight, DuoHighlight in the player's colours) once it moved
-    if (padUsed && sel >= 0 && sel < 4 && mon.known[sel].move)
+    if (padUsed && onLearn) DuoHighlight(p, g.learn.adjusted(-5 * k, -5 * k, 5 * k, 5 * k), 19 * k, 3 * k);
+    else if (padUsed && sel >= 0 && sel < 4 && mon.known[sel].move)
         DuoHighlight(p, g.cells[sel].adjusted(-5 * k, -5 * k, 5 * k, 5 * k), 19 * k, 3 * k);
     p.restore();
 }

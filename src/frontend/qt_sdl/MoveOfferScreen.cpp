@@ -33,7 +33,8 @@ void MoveOfferScreen::step(NDS* nds, u32 playerState)
     if (link.serial() != seen)
     {
         seen = link.serial();
-        sel = 0;
+        sel = -1;
+        onLearn = false;
         padUsed = false;
         openedAt = host.clock().nowMs();
         pad.swallow();
@@ -90,6 +91,7 @@ bool MoveOfferScreen::animating()
 
 void MoveOfferScreen::choose(int choice)
 {
+    if (choice < 0) return;   // (nothing picked yet)
     const int move = link.current().move;
     if (!link.answer(choice)) return;
     if (choice == Mb::ChoiceDontLearn && hintVar != 1)
@@ -106,24 +108,45 @@ void MoveOfferScreen::choose(int choice)
 
 void MoveOfferScreen::moveSel(int dx, int dy)
 {
+    if (sel < 0) { sel = 0; ver++; return; }   // (the first press picks the first)
     int c = sel % 2, r = sel / 2;
     c = std::clamp(c + dx, 0, 1);
     r = std::clamp(r + dy, 0, 1);
     if (r * 2 + c != sel) { sel = r * 2 + c; ver++; }
 }
 
+void MoveOfferScreen::onPad(int dx, int dy, bool a, bool b)
+{
+    if (dx || dy)
+    {
+        padUsed = true;
+        if (!onLearn) moveSel(dx, dy);   // (from Learn: back to the move picked)
+        onLearn = false;
+    }
+    else if (a && onLearn) choose(sel);
+    else if (a)
+    {
+        padUsed = true;
+        if (sel < 0) sel = 0;   // (the first press picks the first)
+        else onLearn = true;
+    }
+    else if (b && onLearn) onLearn = false;
+    else if (b) choose(Mb::ChoiceDontLearn);
+    else return;
+    ver++;
+    host.redraw();
+}
+
 void MoveOfferScreen::sidePad(u32 pressed)
 {
     if (!wantsSide()) return;
     const int dx = (pressed & KeyRight) ? 1 : (pressed & KeyLeft) ? -1 : 0, dy = (pressed & KeyDown) ? 1 : (pressed & KeyUp) ? -1 : 0;
-    if (dx || dy) { padUsed = true; moveSel(dx, dy); host.redraw(); return; }
-    if (pressed & KeyA) choose(sel);
-    else if (pressed & KeyB) choose(Mb::ChoiceDontLearn);
+    onPad(dx, dy, pressed & KeyA, pressed & KeyB);
 }
 
 void MoveOfferScreen::sideAction(int id)
 {
-    if (id >= PartBase && id < PartBase + 4) { sel = id - PartBase; padUsed = false; ver++; host.redraw(); }
+    if (id >= PartBase && id < PartBase + 4) { sel = id - PartBase; onLearn = false; padUsed = false; ver++; host.redraw(); }
     else if (id == PartLearn) choose(sel);
     else if (id == PartSkip) choose(Mb::ChoiceDontLearn);
 }
@@ -133,9 +156,7 @@ bool MoveOfferScreen::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
     (void)f;
     const MenuPad p = pad.step(~b.held & 0xFFF);   // (every frame: a held direction repeats as in the menus)
     if (!cardUp()) return false;
-    if (p.dx || p.dy) { padUsed = true; moveSel(p.dx, p.dy); }
-    else if (p.a) choose(sel);
-    else if (p.b) choose(Mb::ChoiceDontLearn);
+    onPad(p.dx, p.dy, p.a, p.b);
     mask |= 0xFFF;   // (no button reaches the game meanwhile)
     return true;
 }
@@ -166,7 +187,7 @@ bool MoveOfferScreen::key(int qtKey, const QString& text)
 {
     (void)text;
     if (!cardUp()) return false;
-    if (qtKey == Qt::Key_Escape) { choose(Mb::ChoiceDontLearn); return true; }
+    if (qtKey == Qt::Key_Escape) { onPad(0, 0, false, true); return true; }
     return false;   // (the keyboard plays the DS buttons: buttons() takes them)
 }
 
@@ -176,6 +197,8 @@ void MoveOfferScreen::addState(QJsonObject& o) const
 {
     o["battle_panel"] = link.waiting() && !cardUp();   // (the battle panel shows it: BattlePanel::showsSide)
     o["sel"] = sel;
+    o["on_learn"] = onLearn;
+    o["pad_used"] = padUsed;
     o["say"] = sayLine();
     o["hint"] = QJsonObject{{"var", hintVar}, {"text", hintText}, {"shown", hintAt >= 0 && host.clock().nowMs() - hintAt < HintMs}, {"pending_write", hintWrite}};
 }
