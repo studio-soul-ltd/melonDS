@@ -445,9 +445,10 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
                 if (as.beside && !a.subtitle.isEmpty())
                 {
                     Font(p, c, 13);
-                    const qreal after = p.fontMetrics().horizontalAdvance(a.name) + space;
+                    // (with its grade or without: it doesn't come and go with the numbers)
+                    const qreal longest = std::max(p.fontMetrics().horizontalAdvance(mon.affixes[i].shown(false).name), p.fontMetrics().horizontalAdvance(mon.affixes[i].shown(true).name));
                     Font(p, c, 10);
-                    if (after + p.fontMetrics().horizontalAdvance(a.subtitle) <= name.width()) laid.beside = a.subtitle;
+                    if (longest + space + p.fontMetrics().horizontalAdvance(a.subtitle) <= name.width()) laid.beside = a.subtitle;
                     laid.under.subtitle.clear();
                 }
                 if (as.unbroken) laid.under.text.replace('\n', ' ');

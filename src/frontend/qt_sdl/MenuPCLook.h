@@ -77,7 +77,7 @@ struct View
     Over over = Over::None;
     std::vector<Button> buttons;                // the open one's, in the order it draws them
     // Details
-    struct Affix { QString name, text, plain, numbers, subtitle; };   // text: the one of the two that shows now; its room is for both, so nothing moves as it changes
+    struct Affix { QString name, text, plain, numbers, subtitle, otherName; };   // text, name: the one of the two that shows now; the room is for both, so nothing moves as they change
     std::vector<Affix> affixes;
     QString help;                               // how to see their numbers
     // Items, two in a row

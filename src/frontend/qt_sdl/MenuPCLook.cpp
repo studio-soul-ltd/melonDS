@@ -691,7 +691,7 @@ void addOpen(PictureKey& key, const View& v)
 {
     key << v.over << v.heading << v.help << v.typed << v.room << v.marks << v.markFocus << v.wanted << v.wantedFocus << v.found << v.tierFocus << v.items.empty();
     for (const Button& b : v.buttons) add(key, b);
-    for (const View::Affix& a : v.affixes) key << a.name << a.text << a.plain << a.numbers << a.subtitle;
+    for (const View::Affix& a : v.affixes) key << a.name << a.text << a.plain << a.numbers << a.subtitle << a.otherName;
     for (const View::Box& b : v.all)
     {
         key << b.name << b.count << b.found << b.wall << b.now << b.focus << b.empty;

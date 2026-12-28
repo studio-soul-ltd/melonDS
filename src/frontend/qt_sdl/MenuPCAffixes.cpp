@@ -32,7 +32,8 @@ AffixLaid layOne(const RomArt& art, View::Affix a, const QRect& r, UiType name, 
     if (as.beside && !a.subtitle.isEmpty())
     {
         const int after = UiText::Width(art, a.name, name) + NameSpace;
-        if (after + UiText::Width(art, a.subtitle, type) <= r.width())
+        const int longest = std::max(after, UiText::Width(art, a.otherName, name) + NameSpace);
+        if (longest + UiText::Width(art, a.subtitle, type) <= r.width())
             laid.lines.push_back({QRect(r.x() + after, r.y() + nameHigh - high, r.width() - after, high), a.subtitle, type, true});
         a.subtitle.clear();
     }

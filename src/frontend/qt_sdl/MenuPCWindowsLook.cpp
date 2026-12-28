@@ -51,7 +51,7 @@ void DetailsWindow::look(PcLook::View& v, const LookAt& at)
     {
         const bool asks = asked.numbers(i);
         const QString plain = joined(all[size_t(i)].shown(false)), numbered = joined(all[size_t(i)].shown(true));
-        v.affixes.push_back({all[size_t(i)].shown(asks).name, asks ? numbered : plain, plain, numbered, all[size_t(i)].plain.subtitle});
+        v.affixes.push_back({all[size_t(i)].shown(asks).name, asks ? numbered : plain, plain, numbered, all[size_t(i)].plain.subtitle, all[size_t(i)].shown(!asks).name});
     }
     v.help = AffixLines::HelpFor(view.affixKey(), "an affix").full();
     v.buttons = {button(at, 1, "BACK", true)};

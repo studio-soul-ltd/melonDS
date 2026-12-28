@@ -377,6 +377,23 @@ void brokenLines()
             check(subtitles == count, where + "subtitles, " + std::to_string(subtitles));
             check(titled.filter("...").isEmpty(), where + "nothing is cut under a subtitle");
         }
+    // a subtitle beside a name stays or goes with both names, whichever shows
+    const Glass on = WindowGlass({1920, 1080});
+    View v = details(8);
+    for (View::Affix& a : v.affixes) a.text = a.plain = a.numbers = text;
+    int stayed = 0, gone = 0;
+    for (int letters = 20; letters <= 80; letters++)
+    {
+        const QString subtitle = QString(letters, 'n');
+        const auto shown = [&](const QString& name, const QString& other) {
+            for (View::Affix& a : v.affixes) { a.name = name; a.otherName = other; a.subtitle = subtitle; }
+            return int(written(v, on).count(subtitle));
+        };
+        const int plain = shown("the Swift", "the Swift III"), numbered = shown("the Swift III", "the Swift");
+        check(plain == numbered, "a subtitle of " + std::to_string(letters) + " letters: " + std::to_string(plain) + " in words, " + std::to_string(numbered) + " in numbers");
+        (plain ? stayed : gone)++;
+    }
+    check(stayed && gone, "of 61 subtitles " + std::to_string(stayed) + " fit beside the name and " + std::to_string(gone) + " don't");
 }
 
 void odd()
