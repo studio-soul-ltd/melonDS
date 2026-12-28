@@ -68,6 +68,7 @@ void PaintBox(QPainter& p, UiPage& page, QPoint at, const Size& size, const Box&
 
 // A party, a ball each. Theirs stand at the right, the first one farthest left all the same
 enum class Ball : unsigned char { Empty, Able, Status, Fainted };
+Ball BallOf(int state, bool egg);   // of the panel's State::balls; an Egg can't fight: no more than a fainted one
 constexpr int BallsWide(int k) { return (6 * 15 + 5 * 3) * k; }
 void PaintBalls(UiPage& page, QPoint at, int k, const std::vector<Ball>& balls, UiPlace place);
 

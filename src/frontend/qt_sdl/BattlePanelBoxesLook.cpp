@@ -238,6 +238,14 @@ void PaintBox(QPainter& p, UiPage& page, QPoint at, const Size& size, const Box&
     p.setOpacity(before);
 }
 
+Ball BallOf(int state, bool egg)
+{
+    constexpr int Able = 1, Fainted = 2, Status = 0x10;
+    if (state == 0) return Ball::Empty;
+    if (egg || state == Fainted) return Ball::Fainted;
+    return state >= Status ? Ball::Status : state == Able ? Ball::Able : Ball::Empty;
+}
+
 void PaintBalls(UiPage& page, QPoint at, int k, const std::vector<Ball>& balls, UiPlace place)
 {
     static constexpr const char* Parts[] = {"ball.empty", "ball.able", "ball.status", "ball.fainted"};

@@ -249,6 +249,7 @@ public:
         // each side's party balls (0 ours, 1 the foes'), party order: 0 no Pokemon, 1 able,
         // 2 fainted, 0x10 | status (1 PAR .. 5 PSN) able with a status condition
         melonDS::u8 balls[2][6] = {};
+        bool ballEgg[2][6] = {};            // it is an Egg (its ball says able: only the new look asks this)
         // the Bag / Pokemon panels (wide battle screen): our party in the game's party order (the
         // order its party screen shows), and the battle's bag by the panel's categories (0 Poke
         // Balls, 1 HP / PP, 2 Status, 3 Battle Items) in the game's own order (the bag's)

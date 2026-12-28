@@ -176,6 +176,9 @@ void reach()
 
 void ballsAndField()
 {
+    using BattleBoxesLook::BallOf;
+    check(BallOf(1, false) == Ball::Able && BallOf(1, true) == Ball::Fainted && BallOf(0, false) == Ball::Empty && BallOf(2, false) == Ball::Fainted && BallOf(0x15, false) == Ball::Status,
+          "a ball for each state, and an Egg's isn't one that can fight");
     const std::vector<Ball> six{Ball::Able, Ball::Status, Ball::Fainted, Ball::Able, Ball::Empty, Ball::Empty};
     const BattleBoxesLook::Field field{"Tailwind 3 · Reflect 2", "Rain 4 · Trick Room 3", "Spikes ×3 · Stealth Rock"};
     QRect at;

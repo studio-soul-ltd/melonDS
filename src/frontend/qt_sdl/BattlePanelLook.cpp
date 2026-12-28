@@ -114,12 +114,6 @@ Places::Places(const UiPage& page, const QMargins& in, bool triple) : in(in), fo
     detailsBelow = foeTop + foes.gridHigh() + 9;
 }
 
-Boxes::Ball BallOf(u8 state)   // State::balls
-{
-    constexpr u8 Able = 1, Fainted = 2, Status = 0x10;
-    return state >= Status ? Boxes::Ball::Status : state == Fainted ? Boxes::Ball::Fainted : state == Able ? Boxes::Ball::Able : Boxes::Ball::Empty;
-}
-
 QPainterPath Outline(const QPolygonF& shape)
 {
     QPainterPath path;
@@ -292,10 +286,11 @@ void BattlePanel::lookSide(LookPen& pen, bool ours)
         if (box.role == Boxes::Box::Role::Aimed || box.role == Boxes::Box::Role::Target) Feel(buttonShapes[t], buttonRects[t], Outline(r));
     }
 
-    const auto& party = state.balls[ours ? 0 : 1];
+    const int side = ours ? 0 : 1;
+    const auto& party = state.balls[side];
     if (std::all_of(std::begin(party), std::end(party), [](u8 b) { return b == 0; })) return;
     std::vector<Boxes::Ball> balls;
-    for (const u8 b : party) balls.push_back(BallOf(b));
+    for (int i = 0; i < 6; i++) balls.push_back(Boxes::BallOf(party[i], state.ballEgg[side][i]));
     const int k = pen.at.balls;
     const QPoint at = ours ? pen.at.ourBalls : QPoint(pen.at.foeRight - 2 - Boxes::BallsWide(k), pen.at.foeBalls);
     Boxes::PaintBalls(pen.page, at, k, balls, place);
