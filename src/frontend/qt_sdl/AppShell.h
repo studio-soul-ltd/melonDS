@@ -253,6 +253,9 @@ public:
     // takes the D-pad (move the highlight), A (press it) and B (Back) out of `mask` (active low).
     void gamepad(melonDS::NDS* nds, melonDS::u32& mask);
     void watchMenuKey(melonDS::u32 mask);   // X to the game on the map: the field menu's band hidden at once
+    // the last word before the game gets the buttons and the finger, whatever pressed them (keys,
+    // controller, a tap, the control port): what would turn a page nobody has seen yet stays here
+    void keepFromGame(melonDS::u32& mask, bool& touching);
     void toggleTraining();      // GUI thread (T key): open / close the stat training overlay
     void toggleRouteDex();      // GUI thread (P key): open / close the route Pokedex
     void forgetPlace(const std::string& name);   // tests (control route_dex forget): never visited

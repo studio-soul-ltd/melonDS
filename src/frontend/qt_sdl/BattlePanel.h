@@ -304,6 +304,7 @@ public:
     bool hintExpired();                           // lock held: the >> hint's time is up (redraw)
     void store(const State& s);                   // lock held: the snapshot becomes the GUI's
     bool levelUpFrame(melonDS::NDS* nds, const State& s);   // lock held: the level-up card (after the text overlay)
+    void keepFromGame(melonDS::u32& mask, bool& touching) { levelUp.keepFromGame(mask, touching); }   // lock held: a page nobody has seen yet
     void runGame(EmuInstance* inst, melonDS::NDS* nds, const State& s);   // lock held: the game's screens, requests, taps
     // the emulator's fast forward as the battle screen's >> shows it (on, x the normal speed with 0
     // = Max; locked: a co-op guest's, the room's host decides). true = changed (redraw)

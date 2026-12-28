@@ -882,6 +882,10 @@ if (NOT ANDROID)
     # alone; Duotone: make emulator-buttonhold-test)
     add_executable(duotone-buttonhold-tests EXCLUDE_FROM_ALL tests/ButtonHoldTests.cpp)
     target_include_directories(duotone-buttonhold-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src")
+    # no page of the level-up card goes unseen (tests/PageHoldTests.cpp: PageHold.h alone; Duotone:
+    # make emulator-pagehold-test)
+    add_executable(duotone-pagehold-tests EXCLUDE_FROM_ALL tests/PageHoldTests.cpp)
+    target_include_directories(duotone-pagehold-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src")
     # what a frame's snapshot of the battle starts as (tests/BattleStateTests.cpp: BattlePanel.h alone,
     # QtGui; Duotone: make emulator-battlestate-test)
     add_executable(duotone-battlestate-tests EXCLUDE_FROM_ALL tests/BattleStateTests.cpp)

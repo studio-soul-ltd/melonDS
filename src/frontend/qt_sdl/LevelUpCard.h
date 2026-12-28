@@ -5,10 +5,11 @@
     2026-12-02, the lead: our own panel instead of the game's stats box. Our party's levels and
     stats are read every battle frame (each party Pokemon's 220-byte record: the stats part,
     PID-keyed); a level that went up queues one card (from, to, the six stats before / after). The
-    game's own box (the client's level-up step, a BG window at the top right of the top screen) is
-    found by its tiles in BG3's map (BattleLayers.h), hidden there (HideRects) and followed: its
-    first page = the gains, a change of its picture = the totals, closed = the card slides away and
-    the next one comes. Exp. Share's and a double's second Pokemon queue cards of their own.
+    game's own box (a BG window at the top right of the top screen) is hidden there (HideRects) and
+    followed by the step its level-up is at, in the battle client: the gains, the totals, closed = the
+    card slides away and the next one comes. (Until 2026-12-28 the page was guessed from the box's
+    picture, and a quick tap lost the totals.) No page goes before it has been seen: PageHold.h.
+    Exp. Share's and a double's second Pokemon queue cards of their own.
 
     An App screen (Refactor 6, branch 3): its own file and state on the App screen interface,
     owned by the battle panel (BattlePanel; the shell's until Refactor 6b, F1). Gaps the interface doesn't cover: it reads the battle's
@@ -33,6 +34,7 @@
 #include "BattleDraw.h"
 #include "MenuScreens.h"
 #include "OverlayClock.h"
+#include "PageHold.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -46,9 +48,13 @@ public:
     std::function<void(melonDS::NDS* nds, melonDS::u32 battleMon, melonDS::u16 out[11])> nickname;
     std::function<QString(melonDS::u16 species, const melonDS::u16* nick)> name;
 
-    // Emulator thread, every frame: `open` = the game's box is up (BattleLayers::OnFoeLayer), `party` = our side's party in the battle's mailbox (0: none
-    // yet); outside a battle everything is forgotten. true = something changed (the shell redraws)
-    bool frame(melonDS::NDS* nds, bool battle, bool open, melonDS::u32 party, bool affixesOn, int instance);
+    // Emulator thread, every frame: `open` = the game's box is up (BattleLayers::OnFoeLayer), `pokeCon` =
+    // the clients' Pokemon (0: not known yet), `me` = the player's client; outside a battle everything
+    // is forgotten. true = something changed (the shell redraws)
+    bool frame(melonDS::NDS* nds, bool battle, bool open, melonDS::u32 pokeCon, int me, bool affixesOn, int instance);
+    // Emulator thread: the buttons (active low) and the finger as the game is about to get them, the
+    // ones that would turn a page nobody has seen yet taken out
+    void keepFromGame(melonDS::u32& mask, bool& touching);
     int page() const { return pageNow; }   // 0 none, 1 gains, 2 new totals
 
     // where and how it is painted next (the shell, before each paint()): `above` = its bottom
@@ -85,9 +91,9 @@ private:
     std::deque<LvUp> queue;
     LvUp card;                         // the card shown (or sliding away)
     int pageNow = 0;                   // 0 none, 1 gains, 2 new totals
+    int gamePage = 0;                  // the game's own box's (a card may be missing: pageNow 0)
     bool boxOpen = false;
-    melonDS::u32 boxHash = 0;
-    int openFrames = 0;
+    PageHold hold;
     Place place;
     OverlayClock::Ramp slide;          // the card's slide 0 .. 1 (GUI thread; on the overlay clock: Place::nowMs)
     qreal shownT = 0;                  // where the last paint had it (state: shown)

@@ -1298,7 +1298,7 @@ void BattlePanel::store(const State& s)
 // (after the text overlay's rects: AppShell::frame calls it there)
 bool BattlePanel::levelUpFrame(NDS* nds, const State& s)
 {
-    return levelUp.frame(nds, s.inBattle || s.battleLoaded, foeLayer == BattleLayers::FoeLayer::LevelStats, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0,
+    return levelUp.frame(nds, s.inBattle || s.battleLoaded, foeLayer == BattleLayers::FoeLayer::LevelStats, ram.mbPokeCon, ram.mbMyClient,
                          !(host.game().gameSettings & NewGameSetup::NoAffixes), inst ? inst->getInstanceID() : 0);
 }
 

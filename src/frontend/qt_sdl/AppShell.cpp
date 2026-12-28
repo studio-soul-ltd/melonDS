@@ -1532,6 +1532,12 @@ bool AppShell::takeTouchScreenToggle()
     return r;
 }
 
+void AppShell::keepFromGame(u32& mask, bool& touching)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    battle.keepFromGame(mask, touching);
+}
+
 void AppShell::watchMenuKey(u32 mask)
 {
     // EmuThread, the buttons as they go to the game (after the panel and the control port): X on
