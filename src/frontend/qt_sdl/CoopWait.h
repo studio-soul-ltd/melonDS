@@ -54,7 +54,7 @@ public:
     // upright), sized by its shorter side; the whole window while the top screen is hidden.
     // In the new look (UiLook "coop") it is a small C-Gear with both players (CoopGearLook.h)
     void paint(QPainter& p, const AppView& v) override;
-    // control port state.coop_wait: shown, the line, ms since the opening began and since our
+    // control port state.coop_wait: shown, the line, whether it was drawn in the new look, ms since the opening began and since our
     // game started waiting in it
     QJsonObject state() const override;
 
@@ -71,6 +71,7 @@ private:
     bool isShown = false;
     melonDS::u32 shownVersion = 0;   // +1 each time isShown changes (the window redraws)
     QString line;
+    bool inNewLook = false;          // the last paint was in the new look (state(), for the tests)
     CoopGearLook::Figure partner;    // (the new look shows both players)
     // (real time: how long we have really waited for the partner, not an animation)
     QElapsedTimer opened;   // since the opening began (invalid = none)
