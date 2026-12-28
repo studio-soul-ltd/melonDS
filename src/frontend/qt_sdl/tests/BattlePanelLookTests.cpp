@@ -237,15 +237,31 @@ BattleTextLook::Details legendary()
     return d;
 }
 
+// Where the panel puts them (Places, BattlePanelLook.cpp), in a double
+struct DetailsRoom { BattleTextLook::OwnWhere own; BattleTextLook::FoeWhere foe; };
+DetailsRoom detailsRoom(bool phone)
+{
+    if (phone) return {{{{171, 862}, 364, 3, UiPage::Left}, 194, 1283}, {{QRect(320, 32, 778, 785), QRect(177, 200, 921, 617)}, QRect(177, 200, 1271, 617), 3, UiPage::Left}};
+    return {{{{36, 826}, 400, 2, UiPage::Left}, 197, 1084}, {{QRect(139, 42, 559, 774), QRect(34, 145, 664, 671)}, QRect(34, 203, 1080, 613), 2, UiPage::Left}};
+}
+
 void details()
 {
     const auto show = [](const BattleTextLook::Details& d, const Glass& on, BattleTextLook::DetailsPlaces& places) {
         return paint([&](QPainter&, UiPage& page) {
-            // (a phone's stand under its menu button, one column or two)
-            const BattleTextLook::DetailsWhere where = on.room.phone ? BattleTextLook::DetailsWhere{{171, 194}, 194, QRect(165, 194, 2154, 865), 3, UiPage::Left}
-                                                                     : BattleTextLook::DetailsWhere{{116, 36}, 192, QRect(36, 36, 1848, 1008), 2, UiPage::Left};
-            places = BattleTextLook::PaintDetails(page, art(), where, d);
-            check(where.clear.contains(places.frame), "the details stand inside the page: " + d.name.toStdString() + ", " + on.name);
+            const std::string who = d.name.toStdString() + ", " + std::to_string(d.affixes.size()) + " affixes, " + on.name;
+            const auto& [own, foe] = detailsRoom(on.room.phone);
+            if (d.ours)
+            {
+                places = BattleTextLook::PaintOwnDetails(page, art(), own, d);
+                check(places.frame.top() >= own.top && places.frame.bottom() < own.box.foot.y(), "our own details fit above our boxes: " + who);
+                check(places.frame.x() == own.box.foot.x() && places.frame.width() <= own.widest, "... as wide as there is room: " + who);
+                return;
+            }
+            places = BattleTextLook::PaintFoeDetails(page, art(), foe, d);
+            const bool beside = std::any_of(foe.beside.begin(), foe.beside.end(), [&](const QRect& r) { return r.contains(places.frame); });
+            check(beside || foe.under.contains(places.frame), "a foe's details fit beside the foes' boxes or under them: " + who);
+            check(BattleTextLook::FoeDetailsFrame(art(), foe, d) == places.frame, "... and stand where they're said to");
         }, on);
     };
     std::vector<std::pair<QString, BattleTextLook::Details>> all{{"legendary", legendary()}};
@@ -256,9 +272,19 @@ void details()
     all.push_back({"none-found", d});
     d.rarity = d.most = 0;
     all.push_back({"plain", d});
+    // the longest two there are, with a level sync
     d = legendary();
-    d.ours = true, d.name = Longest, d.rarity = 2, d.affixes.resize(4), d.level = 50, d.real = 63, d.help = "Hold an affix: its numbers";
-    all.push_back({"ours", d});
+    d.name = Longest, d.rarity = 2, d.least = 2, d.most = 4, d.level = 50, d.real = 63;
+    const QString text = "Its first move after it comes in hits harder, and the more of its team has fainted, the more HP it gets back from it.";
+    d.affixes = {{{"Touched by Virizion", text, "20% + 2.5% from Speed EVs", false}, true, true}, {{"of the Hoarder", text, "20% + 2.5% from Speed EVs", false}, false, true}};
+    all.push_back({"two-longest", d});
+    const size_t foes = all.size();
+    for (size_t i = 0; i < foes; i++)
+    {
+        d = all[i].second;
+        d.ours = true, d.help = "Hold an affix: its numbers";
+        all.push_back({"ours-" + all[i].first, d});
+    }
     const Glass phone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
     for (const auto& [name, one] : all)
         for (const Glass& on : {WindowGlass({1920, 1080}), phone})

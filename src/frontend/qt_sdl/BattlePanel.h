@@ -524,7 +524,11 @@ private:
     std::vector<std::pair<QRectF, int>> lookSideParts(const UiPage& page, const QMargins& in) const;   // sideParts, in the design's pixels
     std::vector<std::pair<QRectF, int>> lookSideHits(const RomArt& art, const QRectF& window, const QSizeF& clear) const;   // ... in the window's units, for any window
     qreal lookDensity = 1;               // the window's screen pixels to a unit when it was last painted (the grid stands by them)
-    void lookDetails(LookPen& pen);      // of the box that was tapped
+    bool lookDetails(LookPen& pen);      // of the box that was tapped: whether they're drawn
+    void followWords();                  // is something newer than the open details asked for in the text box's place (wordsNewer)?
+    int wordsMove = -1;                  // what that place was last asked for: the move described, the page
+    Mode wordsMode = Hidden;
+    bool wordsNewer = false;
     bool ballPicked() const { return directBallItem >= 0 && directBallItem < state.dbagCount; }   // a target for a Poke Ball
     bool onBoxes() const { return state.mode == Targets && (!targetsByCircle || state.triple); }  // the targets are the HP boxes
     // A tap on its HP box opens its details: in the new look every Pokemon's, else those of one with a rarity

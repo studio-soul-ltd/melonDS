@@ -47,12 +47,15 @@ namespace
 constexpr UiPlace TopLeft{UiPlace::Left, UiPlace::Top}, TopRight{UiPlace::Right, UiPlace::Top}, FootLeft{UiPlace::Left, UiPlace::Foot}, FootRight{UiPlace::Right, UiPlace::Foot};
 constexpr int Air = 14;   // between two parts of a phone's page
 
-// Where the menu button in a phone's top left corner ends (RoundMenu::layout: as large as a finger there)
-int MenuButtonEnd(const UiPage& page, const QRectF& window)
+// The menu button in the top left corner (RoundMenu::layout: as large as a finger on a phone), from the window's top left
+QRect MenuButton(const UiPage& page, const QRectF& window)
 {
-    constexpr int Finger = 40;
-    const int side = std::max(Finger, int(window.height() * 0.085 * 0.75)), edge = int(window.height() * 0.03);
-    return qCeil((edge + std::max(TouchControls::CornerMargin() * 0.5, TouchControls::Insets().top) + side) / page.unit());
+    constexpr int Finger = 40, Least = 24;
+    const TouchControls::ScreenInsets ins = TouchControls::Insets();
+    const qreal corner = TouchControls::CornerMargin() * 0.5;
+    const int side = std::max(page.onPhone() ? Finger : Least, int(window.height() * 0.085 * 0.75)), edge = int(window.height() * 0.03);
+    const QRectF r(edge + std::max(corner, ins.left), edge + std::max(corner, ins.top), side, side);
+    return QRectF(r.topLeft() / page.unit(), r.size() / page.unit()).toAlignedRect();
 }
 
 // Where everything stands, in the design's pixels. A computer's window is all clear; a phone's parts are larger and
@@ -62,11 +65,12 @@ struct Places
     Places(const UiPage& page, const QRectF& window, const QMargins& in, bool triple);
 
     const QMargins in;
-    const int foot, across, balls = 2, field = 2;
+    const int foot, across, low, balls = 2, field = 2;   // low: a place from the foot is so much further from the top
     int boxGap = 32, ourGap = 18, foeRight, foeTop, foeBalls, ourLeft, ourTop;
     Boxes::Size foes{Boxes::FoeWide, 3}, ours{Boxes::OurWide, 3};
-    QPoint ourBalls, fieldAt, desk, moves, details;
-    int movesWide, movesDot, movesStep, detailsDot, detailsBelow, detailsTop;
+    QPoint ourBalls, fieldAt, desk, moves;
+    int movesWide, movesDot, movesStep;
+    const QRect menu;
     int menuBelow = 139;   // clear of the menu button in the top left corner from here on
     Words::Where words, held;
     QPoint noteEnd;
@@ -74,9 +78,14 @@ struct Places
 
     QPoint foe(int i, int n) const { return {foeRight - foes.gridWide() - (n - 1 - i) * (foes.gridWide() + boxGap), foeTop}; }
     QPoint our(int i) const { return {ourLeft + i * (ours.gridWide() + ourGap), ourTop}; }
+    int movesLeft() const { return across - 1920 + moves.x(); }   // (from the window's left edge)
+    // The details of a tapped HP box. The player's own: where a held move's are; a foe's: left of the foes' boxes, the first
+    // of which starts at `foesLeft`, beside the menu button or below it
+    Words::OwnWhere ownDetails() const { return {held, std::max(foeTop + foes.gridHigh(), menu.bottom()) + Air - low, movesLeft() - Air - held.foot.x()}; }
+    Words::FoeWhere foeDetails(int foesLeft) const;
 };
 
-Places::Places(const UiPage& page, const QRectF& window, const QMargins& in, bool triple) : in(in), foot(1080 - in.bottom()), across(page.all().width())
+Places::Places(const UiPage& page, const QRectF& window, const QMargins& in, bool triple) : in(in), foot(1080 - in.bottom()), across(page.all().width()), low(page.high() - 1080), menu(MenuButton(page, window))
 {
     if (page.onPhone())
     {
@@ -95,14 +104,10 @@ Places::Places(const UiPage& page, const QRectF& window, const QMargins& in, boo
         desk = {std::min(0, 12 - in.right()), std::min(0, 6 - in.bottom())};
         movesWide = 150, movesDot = 3, movesStep = 112;
         moves = {1051 + desk.x(), foot - 444};
-        menuBelow = MenuButtonEnd(page, window) + Air;
-        constexpr int Frame = 6;   // the details' frame stands so far out
-        detailsBelow = detailsTop = std::max(foeBalls, menuBelow + Frame);
-        details = {ourLeft + Frame, detailsTop};
-        detailsDot = 3;
+        menuBelow = menu.bottom() + Air;
         words = {{ourLeft, ourTop - 16}, 364, 3, FootLeft};
         held = words;
-        held.wide = std::min(held.wide, (across - 1920 + moves.x() - Air - ourLeft) / held.k);
+        held.wide = std::min(held.wide, (movesLeft() - Air - ourLeft) / held.k);
         noteEnd = {1766 + desk.x(), 992 + desk.y()};
         noteDot = 3;
     }
@@ -118,15 +123,20 @@ Places::Places(const UiPage& page, const QRectF& window, const QMargins& in, boo
         fieldAt = {triple ? 34 : 28, ourTop - (triple ? 40 : 38)};
         movesWide = 188, movesDot = 2, movesStep = 80;
         moves = {1134, 709};
-        details = {116, foeTop};
-        detailsBelow = foeTop + foes.gridHigh() + 9;
-        detailsTop = in.top();
-        detailsDot = 2;
         words = {{36, ourTop - 48}, 344, 3, FootLeft};
         held = {words.foot, 400, 2, FootLeft};
         noteEnd = {1776, 998};
         noteDot = 2;
     }
+}
+
+Words::FoeWhere Places::foeDetails(int foesLeft) const
+{
+    constexpr int Edge = 6;   // the panel's black line is outside of its frame
+    const int k = held.k, foot = fieldAt.y() + low - Air - Edge, left = ourLeft + Edge, below = menu.bottom() + Air + Edge;
+    const auto room = [&](int x, int y, int right) { return QRect(x, y, right - x, foot - y); };
+    return {{room(menu.right() + Air + Edge, foeTop + Edge, foesLeft - Air), room(left, below, foesLeft - Air)},
+            room(left, std::max(below, foeTop + foes.gridHigh() + Air + Edge), movesLeft() - Air - Edge), k, TopLeft};
 }
 
 Boxes::Ball BallOf(u8 state)   // State::balls
@@ -197,6 +207,8 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
     {
         lookShown = true;
         lookDensity = PanelStyle::DeviceScale(p);
+        followWords();
+        if (wordsNewer && affixPopupOurs) openAffixPopup(-1);
     }
 
     lookSide(pen, false);
@@ -213,7 +225,7 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
     else if (state.mode == GiveUp) lookGiveUp(pen);
     else if (state.mode == Targets) lookTargets(pen);
     else lookCommand(pen);
-    lookWords(pen);
+    if (!affixPopupOurs || !lookDetails(pen)) lookWords(pen);   // (they stand in the words' place)
     lookField(pen);
 
     // the two that keep today's drawing: the level-up card on the text box's top edge, the abilities' tabs
@@ -224,7 +236,7 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
     lookFast(pen);
     const QRectF balls = page.toWindow(QRect(at.foeRight, at.foeBalls, 1, 16 * at.balls), TopRight);
     paintAbilityTabs(p, d, balls.bottom() / d.k + 12, box.top());
-    lookDetails(pen);
+    if (!affixPopupOurs) lookDetails(pen);
 }
 
 // ---- the Pokemon ------------------------------------------------------------------------------------
@@ -572,13 +584,25 @@ void BattlePanel::lookFast(LookPen& pen)
 
 // ---- the details of the Pokemon whose box was tapped ---------------------------------------------------
 
-void BattlePanel::lookDetails(LookPen& pen)
+// A move's details, a question and the turn's messages are asked for too: do they come after the open details?
+void BattlePanel::followWords()
 {
-    if (affixPopup < 0) return;
+    const int described = describedMove();
+    const bool move = described >= 0 && described != wordsMove, page = state.mode != wordsMode && (state.mode == Targets || state.mode == GiveUp || state.mode == Hidden);
+    wordsMove = described;
+    wordsMode = state.mode;
+    if (move || page) wordsNewer = true;
+}
+
+// Our own stand in the text box's place, a foe's beside the foes' boxes. Of two in one place only the last one asked for shows.
+// False: none are drawn
+bool BattlePanel::lookDetails(LookPen& pen)
+{
+    if (affixPopup < 0) return false;
     const Mon* const m = std::find_if(std::begin(state.targets), std::end(state.targets), [&](const Mon& t) { return t.valid && t.id == affixPopup; });
     const bool there = m != std::end(state.targets), kept = picture != AppPicture::Recording;
     if (kept) affixPopupBig = there;   // (any tap closes them)
-    if (!there) return;
+    if (!there) return false;
 
     const bool ours = affixPopupOurs;
     Words::Details d;
@@ -603,14 +627,32 @@ void BattlePanel::lookDetails(LookPen& pen)
         d.help = AffixLines::HelpFor(host.affixKey(), "an affix").full();
     d.foot = SpriteCredits::CardFor(m->species, m->form, ours, m->shiny, false).lines.join(QString::fromUtf8(" · "));
 
-    const Places& at = pen.at;
-    const QRect clear(at.in.left(), at.detailsTop, at.across - at.in.left() - at.in.right(), pen.page.high() - at.detailsTop - at.in.bottom());
-    const Words::DetailsPlaces drawn = Words::PaintDetails(pen.page, pen.art, {at.details, at.detailsBelow, clear, at.detailsDot, TopLeft}, d);
-    const QRectF frame = pen.page.toWindow(drawn.frame, TopLeft);
+    Words::DetailsPlaces drawn;
+    const UiPlace place = ours ? FootLeft : TopLeft;
+    if (ours) drawn = Words::PaintOwnDetails(pen.page, pen.art, pen.at.ownDetails(), d);
+    else
+    {
+        const std::vector<int> order = state.triple ? std::vector<int>{0, FoeCentre, 1} : std::vector<int>{0, 1};
+        const int first = int(std::find_if(order.begin(), order.end(), [&](int t) { return state.targets[t].valid; }) - order.begin());
+        const Words::FoeWhere where = pen.at.foeDetails(pen.at.across - 1920 + pen.at.foe(first, int(order.size())).x());
+        if (wordsNewer && pen.words.intersects(pen.page.toWindow(Words::FoeDetailsFrame(pen.art, where, d), place)))
+        {
+            if (picture == AppPicture::Window) openAffixPopup(-1);
+            return false;
+        }
+        drawn = Words::PaintFoeDetails(pen.page, pen.art, where, d);
+    }
+    const QRectF frame = pen.page.toWindow(drawn.frame, place);
     drawnPart("details", frame);
-    if (!kept) return;
+    if (ours)
+    {
+        pen.words = frame;
+        if (picture == AppPicture::Window) wideTextRect = frame;
+    }
+    if (!kept) return true;
     affixPopupRect = frame.translated(battleOff);
     std::vector<QRectF> places;
-    for (const QRect& r : drawn.affixes) places.push_back(r.isEmpty() ? QRectF() : pen.page.toWindow(r, TopLeft).translated(battleOff));
+    for (const QRect& r : drawn.affixes) places.push_back(r.isEmpty() ? QRectF() : pen.page.toWindow(r, place).translated(battleOff));
     affixAsked.setPlaces(std::move(places));
+    return true;
 }

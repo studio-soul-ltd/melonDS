@@ -24,6 +24,7 @@ constexpr int LineHigh = 14;   // the game's pixels
 
 // ---- the dark box ---------------------------------------------------------------------------------
 constexpr int Side = 10, Above = 5, Under = 6;   // from its edge to its words
+constexpr int FirstHigh = 17;                    // the row with a name, and what stands beside it
 
 struct Box
 {
@@ -108,12 +109,12 @@ QRect PaintWords(UiPage& page, const RomArt& art, const Where& where, const QStr
 
 QRect PaintMove(UiPage& page, const RomArt& art, const Where& where, const Move& move)
 {
-    constexpr int First = 17, Gap = 6, IconWide = 32, IconHigh = 16;
+    constexpr int Gap = 6, IconWide = 32, IconHigh = 16;
     const UiType type{UiType::Body.face, where.k};
     const int inner = (where.wide - 2 * Side) * where.k;
     const std::vector<UiLine> reach = ReachLines(art, move, inner, type);
     const QStringList words = UiText::Wrap(art, move.words, inner, type);
-    const Box box(where, Above + First + int(reach.size() + words.size()) * LineHigh + Under);
+    const Box box(where, Above + FirstHigh + int(reach.size() + words.size()) * LineHigh + Under);
     PictureKey key("battle.move");
     key << where.foot.x() << where.foot.y() << where.wide << where.k << move.name << move.type << move.category << move.power << move.accuracy << move.pp << move.most << move.words;
     for (const Move::Reach& r : move.reach) key << r.name << r.times4 << r.words;
@@ -121,15 +122,15 @@ QRect PaintMove(UiPage& page, const RomArt& art, const Where& where, const Move&
     {
         const int k = box.k;
         box.ground(ui);
-        const QRect first = box.row(Above, First);
+        const QRect first = box.row(Above, FirstHigh);
         int x = first.x() + ui.text(first, UiLine{{move.name, BattleLook::White}}, type) + Gap * k;
         for (const QImage& icon : {GameData::TypeIcon(move.type), GameData::CategoryIcon(move.category)})
         {
-            if (!icon.isNull()) ui.picture(QPoint(x, first.y() + (First - IconHigh) / 2 * k), k, icon);
+            if (!icon.isNull()) ui.picture(QPoint(x, first.y() + (FirstHigh - IconHigh) / 2 * k), k, icon);
             x += (IconWide + Gap) * k;
         }
         ui.text(first, QStringLiteral("Pow %1   Acc %2   PP %3/%4").arg(move.power, move.accuracy).arg(move.pp).arg(move.most), TextColours::Soft, type, UiPainter::Right);
-        int top = Above + First;
+        int top = Above + FirstHigh;
         for (const UiLine& line : reach) ui.text(box.row(top), line, type), top += LineHigh;
         for (const QString& line : words) ui.text(box.row(top), line, TextColours::Soft, type), top += LineHigh;
     }, where.place);
@@ -139,9 +140,10 @@ QRect PaintMove(UiPage& page, const RomArt& art, const Where& where, const Move&
 // ---- the details panel ----------------------------------------------------------------------------
 namespace
 {
-constexpr int Bar = 26, Pad = 8, OneColumn = 278, TwoColumns = 556, Between = 12, HeadHigh = 21, Frame = 5;
+constexpr int Bar = 26, Pad = 8, Between = 12, HeadHigh = 21, Frame = 5, Edge = 2;   // Edge: the black line round the frame
+constexpr int OneColumn = 278, LeastColumn = 220, TwoColumns = 556;                   // how wide the panel is
 
-// The panel as it will stand: its rows with their places, in the game's pixels from its corner
+// The details as they will stand: its rows with their places, in the game's pixels from its corner
 struct Sheet
 {
     struct Row { enum Kind { Head, Text } kind; int x, y, wide; UiInk ink; QString words, right; };
@@ -159,49 +161,97 @@ QString StillHidden(const Details& d)
     return found > 0 ? QStringLiteral("??? The others show when they do something in battle.") : QStringLiteral("??? They show when they do something in battle.");
 }
 
-Sheet LayOut(const RomArt& art, const Details& d, int columns, int k)
+constexpr const char* Tiers[] = {"Plain", "Trained", "Gifted", "Champion", "Legendary"};
+QString TierWord(const Details& d) { return QString(Tiers[std::clamp(d.rarity, 0, 4)]) + " "; }
+
+// Fills a sheet from the top down, between two edges
+struct Writer
 {
-    const UiType type{UiType::Body.face, k};
-    Sheet s;
-    s.wide = columns == 2 ? TwoColumns : OneColumn;
-    const int whole = s.wide - 2 * (Frame + Pad), column = columns == 2 ? (whole - Between) / 2 : whole;
-    int y = Frame + Bar;
-    const auto head = [&](const QString& words, const QString& right) { s.rows.push_back({Sheet::Row::Head, Frame + Pad, y, whole, BattleLook::Yellow, words, right}); y += HeadHigh; };
+    const RomArt& art;
+    Sheet& s;
+    int left, whole, k, y;
+
+    UiType type() const { return {UiType::Body.face, k}; }
+    void head(const QString& words, const QString& right) { s.rows.push_back({Sheet::Row::Head, left, y, whole, BattleLook::Yellow, words, right}); y += HeadHigh; }
     // words broken to a width; gives back where they end
-    const auto say = [&](int x, int from, int wide, const QString& words, UiInk ink)
+    int say(int x, int from, int wide, const QString& words, UiInk ink)
     {
-        for (const QString& line : UiText::Wrap(art, words, wide * k, type)) s.rows.push_back({Sheet::Row::Text, x, from, wide, ink, line, {}}), from += LineHigh;
+        for (const QString& line : UiText::Wrap(art, words, wide * k, type())) s.rows.push_back({Sheet::Row::Text, x, from, wide, ink, line, {}}), from += LineHigh;
         return from;
-    };
+    }
+    void say(const QString& words, UiInk ink) { y = say(left, y, whole, words, ink); }
+    void sync(const Details& d)
+    {
+        say(QStringLiteral("It's above %1 level cap, so it battles at Lv %2. It's Lv %3 again after the battle.").arg(d.ours ? "your" : "the").arg(d.level).arg(d.real), TextColours::Words);
+        y += 2;
+    }
+    void affixes(const Details& d, int columns)
+    {
+        if (d.rarity <= 0) say(QStringLiteral("Plain Pokémon have no affixes."), TextColours::Quiet);
+        const int found = int(d.affixes.size()), column = (whole - (columns - 1) * Between) / columns, each = std::max(1, (found + columns - 1) / columns);
+        int foot = y;
+        for (int i = 0, at = y; i < found; i++)
+        {
+            if (i % each == 0) at = y;
+            const Details::Affix& a = d.affixes[i];
+            const int x = left + i / each * (column + Between), from = at;
+            at = say(x, at, column, a.words.name, a.prefix ? TextColours::Prefix : TextColours::Suffix);
+            if (!a.words.text.isEmpty()) at = say(x, at, column, a.words.text, a.words.numbers ? BattleLook::White : TextColours::Words);
+            if (!a.words.split.isEmpty()) at = say(x, at, column, a.words.split, TextColours::Quiet);
+            s.affixes.push_back(a.asks ? QRect(x, from, column, at - from) : QRect());
+            at += 4;
+            foot = std::max(foot, at);
+        }
+        y = foot;
+    }
+};
+
+// A foe's panel, `wide` of the game's pixels
+Sheet FoeSheet(const RomArt& art, const Details& d, int columns, int wide, int k)
+{
+    Sheet s;
+    s.wide = wide;
+    Writer w{art, s, Frame + Pad, wide - 2 * (Frame + Pad), k, Frame + Bar};
     if (d.real > 0)
     {
-        head(QStringLiteral("Level sync"), QStringLiteral("Lv %1 to Lv %2").arg(d.real).arg(d.level));
-        y = say(Frame + Pad, y, whole, QStringLiteral("It's above %1 level cap, so it battles at Lv %2. It's Lv %3 again after the battle.").arg(d.ours ? "your" : "the").arg(d.level).arg(d.real), TextColours::Words) + 2;
+        w.head(QStringLiteral("Level sync"), QStringLiteral("Lv %1 to Lv %2").arg(d.real).arg(d.level));
+        w.sync(d);
     }
-    const int found = int(d.affixes.size());
-    head(QStringLiteral("Affixes"), d.rarity <= 0 ? QString() : d.ours ? QString::number(found) : QStringLiteral("%1 of %2–%3 found").arg(found).arg(d.least).arg(d.most));
-    if (d.rarity <= 0) y = say(Frame + Pad, y, whole, QStringLiteral("Plain Pokémon have no affixes."), TextColours::Quiet);
-    const int first = columns == 2 ? (found + 1) / 2 : found;   // so many in the left column
-    int foot = y;
-    for (int i = 0, at = y; i < found; i++)
-    {
-        if (i == first) at = y;
-        const Details::Affix& a = d.affixes[i];
-        const int x = Frame + Pad + (i < first ? 0 : column + Between), from = at;
-        at = say(x, at, column, a.words.name, a.prefix ? TextColours::Prefix : TextColours::Suffix);
-        if (!a.words.text.isEmpty()) at = say(x, at, column, a.words.text, a.words.numbers ? BattleLook::White : TextColours::Words);
-        if (!a.words.split.isEmpty()) at = say(x, at, column, a.words.split, TextColours::Quiet);
-        s.affixes.push_back(a.asks ? QRect(x, from, column, at - from) : QRect());
-        at += 4;
-        foot = std::max(foot, at);
-    }
-    y = foot;
-    if (const QString hidden = StillHidden(d); d.rarity > 0 && !hidden.isEmpty()) y = say(Frame + Pad, y, whole, hidden, TextColours::Quiet);
-    s.foot = y + 4;
-    for (const QString& words : {d.help, d.foot})
-        if (!words.isEmpty()) s.footLines += UiText::Wrap(art, words, whole * k, type);
+    w.head(QStringLiteral("Affixes"), d.rarity <= 0 ? QString() : QStringLiteral("%1 of %2–%3 found").arg(d.affixes.size()).arg(d.least).arg(d.most));
+    w.affixes(d, columns);
+    if (const QString hidden = StillHidden(d); d.rarity > 0 && !hidden.isEmpty()) w.say(hidden, TextColours::Quiet);
+    s.foot = w.y + 4;
+    if (!d.foot.isEmpty()) s.footLines = UiText::Wrap(art, d.foot, w.whole * k, w.type());
     s.high = s.foot + (s.footLines.isEmpty() ? 0 : 1 + 4 + int(s.footLines.size()) * LineHigh + 3) + Frame;
     return s;
+}
+
+// The player's own, in the dark box
+Sheet OwnSheet(const RomArt& art, const Details& d, int columns, int wide, int k)
+{
+    Sheet s;
+    s.wide = wide;
+    Writer w{art, s, Side, wide - 2 * Side, k, Above + FirstHigh};
+    if (d.real > 0) w.sync(d);
+    w.affixes(d, columns);
+    for (const QString& words : {d.help, d.foot})
+        if (!words.isEmpty()) w.say(words, TextColours::Quiet);
+    s.high = w.y + Under;
+    return s;
+}
+
+// Everything the details say
+void Add(PictureKey& key, const Details& d)
+{
+    key << d.ours << d.name << d.rarity << d.level << d.real << d.least << d.most << d.help << d.foot;
+    for (const Details::Affix& a : d.affixes) key << a.words.name << a.words.text << a.words.split << a.words.numbers << a.prefix;
+}
+
+DetailsPlaces PlacesOf(const QRect& r, const Sheet& s, int k)
+{
+    DetailsPlaces places{r, {}};
+    for (const QRect& a : s.affixes) places.affixes.push_back(a.isEmpty() ? QRect() : QRect(r.x() + a.x() * k, r.y() + a.y() * k, a.width() * k, a.height() * k));
+    return places;
 }
 
 void DrawFrame(UiPainter& ui, const QRect& r, const Sheet& s, const Details& d, int k)
@@ -230,8 +280,7 @@ void DrawFrame(UiPainter& ui, const QRect& r, const Sheet& s, const Details& d, 
     ui.text(line, level, d.real > 0 ? BattleLook::Blue : TextColours::Title, large, UiPainter::Right);
     ui.text(line.adjusted(0, 0, -figures, 0), lv, BattleLook::Yellow, large, UiPainter::Right);
     ui.at(k + 1).rarity(QRect(line.x(), line.y(), shape, line.height()), d.rarity, QString());
-    static constexpr const char* Tiers[] = {"Plain", "Trained", "Gifted", "Champion", "Legendary"};
-    ui.text(line.adjusted(shape, 0, -figures - word - 4 * k, 0), UiLine{{QString(Tiers[std::clamp(d.rarity, 0, 4)]) + " ", TextColours::Title}, {d.name, TextColours::Title, true}}, large);
+    ui.text(line.adjusted(shape, 0, -figures - word - 4 * k, 0), UiLine{{TierWord(d), TextColours::Title}, {d.name, TextColours::Title, true}}, large);
 }
 
 void DrawRows(UiPainter& ui, const QRect& r, const Sheet& s, int k)
@@ -252,32 +301,83 @@ void DrawRows(UiPainter& ui, const QRect& r, const Sheet& s, int k)
 }
 }
 
-DetailsPlaces PaintDetails(UiPage& page, const RomArt& art, const DetailsWhere& where, const Details& d)
+DetailsPlaces PaintOwnDetails(UiPage& page, const RomArt& art, const OwnWhere& where, const Details& d)
 {
-    constexpr int MostInOne = 5;
-    int k = where.k, columns = int(d.affixes.size()) > MostInOne ? 2 : 1;
-    Sheet s = LayOut(art, d, columns, k);
-    const auto fits = [&] { return s.high * k <= where.clear.height(); };
-    if (!fits() && columns == 1 && d.affixes.size() > 1) s = LayOut(art, d, columns = 2, k);
-    if (!fits() && k > UiType::Note.scale) s = LayOut(art, d, columns, k = UiType::Note.scale);
-    const QSize size(s.wide * k, s.high * k);
-    const QRect& c = where.clear;
-    const int x = std::clamp(where.at.x(), c.x(), std::max(c.x(), c.x() + c.width() - size.width()));
-    const int y = std::max(c.y(), std::min(columns == 2 ? where.below : where.at.y(), c.y() + c.height() - size.height()));
-    const QRect r(QPoint(x, y), size);
+    const int room = where.box.foot.y() - where.top, usual = where.box.wide * where.box.k;
+    int k = where.box.k;
+    Sheet s;
+    const auto fits = [&](int dot) {
+        k = dot;
+        for (const auto& [columns, wide] : {std::pair{1, usual}, {2, std::max(usual, where.widest)}, {3, std::max(usual, where.widest)}})
+        {
+            s = OwnSheet(art, d, columns, wide / k, k);
+            if (s.high * k <= room) return true;
+        }
+        return false;
+    };
+    if (!fits(k) && k > UiType::Note.scale) fits(UiType::Note.scale);
 
-    PictureKey key("battle.details");
-    key << x << y << k << columns << d.ours << d.name << d.rarity << d.level << d.real << d.least << d.most << d.help << d.foot;
-    for (const Details::Affix& a : d.affixes) key << a.words.name << a.words.text << a.words.split << a.words.numbers << a.prefix;
-    page.piece(r.adjusted(-2 * k, -2 * k, 2 * k, 2 * k), key, [&](UiPainter& ui)
+    const Box box({where.box.foot, s.wide, k, where.box.place}, s.high);
+    PictureKey key("battle.own");
+    key << box.r.x() << box.r.y() << box.r.width() << box.r.height() << k;
+    Add(key, d);
+    page.piece(box.r, key, [&](UiPainter& ui)
     {
-        ui.fill(r.adjusted(-2 * k, -2 * k, 2 * k, 2 * k), TextColours::Edge);
-        DrawFrame(ui, r, s, d, k);
-        DrawRows(ui, r, s, k);
-    }, where.place);
+        box.ground(ui);
+        const QRect first = box.row(Above, FirstHigh);
+        const QString level = QString::number(d.level), lv = QStringLiteral("Lv ");
+        const int figures = ui.width(level, box.type), word = ui.width(lv, box.type), shape = (12 + 5) * k;
+        ui.text(first, level, d.real > 0 ? BattleLook::Blue : BattleLook::White, box.type, UiPainter::Right);
+        ui.text(first.adjusted(0, 0, -figures, 0), lv, BattleLook::Yellow, box.type, UiPainter::Right);
+        ui.at(k).rarity(QRect(first.x(), first.y(), shape, first.height()), d.rarity, QString());
+        ui.text(first.adjusted(shape, 0, -figures - word - 4 * k, 0), UiLine{{TierWord(d), BattleLook::White}, {d.name, BattleLook::White, true}}, box.type);
+        DrawRows(ui, box.r, s, k);
+    }, where.box.place);
+    return PlacesOf(box.r, s, k);
+}
 
-    DetailsPlaces places{r, {}};
-    for (const QRect& a : s.affixes) places.affixes.push_back(a.isEmpty() ? QRect() : QRect(x + a.x() * k, y + a.y() * k, a.width() * k, a.height() * k));
-    return places;
+namespace
+{
+struct FoePlan { Sheet s; QRect r; int k; };
+
+FoePlan PlanFoe(const RomArt& art, const FoeWhere& where, const Details& d)
+{
+    FoePlan plan;
+    const auto fits = [&](const QRect& room, int columns, int least, int most) {
+        const int wide = std::min(most, room.width() / plan.k);
+        if (wide < least) return false;
+        plan.s = FoeSheet(art, d, columns, wide, plan.k);
+        const QSize size(plan.s.wide * plan.k, plan.s.high * plan.k);
+        plan.r = QRect(QPoint(room.x() + room.width() - size.width(), room.y()), size);
+        return size.height() <= room.height();
+    };
+    for (const int k : {where.k, UiType::Note.scale})
+    {
+        plan.k = k;
+        for (const QRect& room : where.beside)
+            if (fits(room, 1, LeastColumn, OneColumn)) return plan;
+        for (const int columns : {2, 3})
+            if (fits(where.under, columns, 0, TwoColumns)) return plan;
+    }
+    return plan;
+}
+}
+
+QRect FoeDetailsFrame(const RomArt& art, const FoeWhere& where, const Details& d) { return PlanFoe(art, where, d).r; }
+
+DetailsPlaces PaintFoeDetails(UiPage& page, const RomArt& art, const FoeWhere& where, const Details& d)
+{
+    const FoePlan plan = PlanFoe(art, where, d);
+    const QRect &r = plan.r, black = r.adjusted(-Edge * plan.k, -Edge * plan.k, Edge * plan.k, Edge * plan.k);
+    PictureKey key("battle.details");
+    key << r.x() << r.y() << r.width() << r.height() << plan.k;
+    Add(key, d);
+    page.piece(black, key, [&](UiPainter& ui)
+    {
+        ui.fill(black, TextColours::Edge);
+        DrawFrame(ui, r, plan.s, d, plan.k);
+        DrawRows(ui, r, plan.s, plan.k);
+    }, where.place);
+    return PlacesOf(r, plan.s, plan.k);
 }
 }

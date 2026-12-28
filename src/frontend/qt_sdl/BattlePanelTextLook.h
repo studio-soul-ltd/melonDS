@@ -2,8 +2,8 @@
     Duotone: what is read in a battle, in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md; the
     approved pictures: 07b (the battle's words), 01 (a move's details), 05 (the details panel).
 
-    The dark box with the battle's words; the same box with a move's details; the panel a tapped HP box opens: the
-    Pokemon's rarity and name, its level sync, its affixes. Pictures only: BattlePanelLook.cpp fills them and places them.
+    The dark box with the battle's words; the same box with a move's details, or with those of the player's own Pokemon
+    whose HP box was tapped: its rarity and name, its level sync, its affixes. A foe's are on a panel beside the foes' boxes. Pictures only: BattlePanelLook.cpp fills them and places them.
 */
 #ifndef BATTLEPANELTEXTLOOK_H
 #define BATTLEPANELTEXTLOOK_H
@@ -47,9 +47,15 @@ struct Details
     QString help, foot;                        // how the numbers are asked for; who made its pictures
 };
 struct DetailsPlaces { QRect frame; std::vector<QRect> affixes; };   // an affix that doesn't ask: empty
-// At `at` when it has one column; two go under `below` (the foes' boxes). `clear`: it stays inside of it
-struct DetailsWhere { QPoint at; int below; QRect clear; int k; UiPlace place; };
-DetailsPlaces PaintDetails(UiPage& page, const RomArt& art, const DetailsWhere& where, const Details& details);
+
+// Both lay the details out in one column, two or three, in the first way that fits; if none does, in the smaller letters.
+// The player's own: the dark box at `box`, growing upwards as far as `top`; its columns may be `widest` wide (the page's pixels)
+struct OwnWhere { Where box; int top, widest; };
+DetailsPlaces PaintOwnDetails(UiPage& page, const RomArt& art, const OwnWhere& where, const Details& details);
+// A foe's: the first of `beside` that it fits in one column, at its right edge; else in more columns at the right of `under`
+struct FoeWhere { std::vector<QRect> beside; QRect under; int k; UiPlace place; };
+DetailsPlaces PaintFoeDetails(UiPage& page, const RomArt& art, const FoeWhere& where, const Details& details);
+QRect FoeDetailsFrame(const RomArt& art, const FoeWhere& where, const Details& details);   // where that will stand
 }
 
 #endif
