@@ -44,19 +44,6 @@ struct Box
     }
 };
 
-QString TimesWord(int times4)
-{
-    switch (times4)
-    {
-    case 16: return QStringLiteral("×4");
-    case 8: return QStringLiteral("×2");
-    case 4: return QStringLiteral("×1");
-    case 2: return QStringLiteral("×½");
-    case 1: return QStringLiteral("×¼");
-    case 0: return QStringLiteral("×0");
-    default: return QString();
-    }
-}
 UiInk TimesInk(int times4)
 {
     return times4 >= 16 ? TextColours::Four : times4 >= 8 ? TextColours::Two : times4 == 1 || times4 == 2 ? TextColours::Less : TextColours::Reach;
@@ -70,7 +57,7 @@ std::vector<UiLine> ReachLines(const RomArt& art, const Move& move, int wide, Ui
     for (const Move::Reach& r : move.reach)
     {
         UiLine one{{r.name, TextColours::Reach, true}};
-        if (const QString times = TimesWord(r.times4); !times.isEmpty()) one.push_back({" " + times, TimesInk(r.times4)});
+        if (const QString times = BattleLook::TimesWord(r.times4); !times.isEmpty()) one.push_back({" " + times, TimesInk(r.times4)});
         if (!r.words.isEmpty()) one.push_back({" " + r.words, BattleLook::White});
         int own = 0;
         for (const UiRun& run : one) own += UiText::Width(art, run.words, type);

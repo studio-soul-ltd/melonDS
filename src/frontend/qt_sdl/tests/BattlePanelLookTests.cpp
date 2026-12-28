@@ -87,7 +87,7 @@ void everyBox()
     choosing[1].role = Box::Role::Aimed, choosing[1].hit = {"KO", 16, 1.0};
     choosing[2].role = Box::Role::User;
     choosing[3].role = Box::Role::Target, choosing[3].hit = {"", 0, 0};
-    choosing[4].role = Box::Role::Target, choosing[4].hit = {"12–15%", 2, 0.15};
+    choosing[4].role = Box::Role::Target, choosing[4].hit = {"12–15%", 1, 0.15};
     choosing[5].role = Box::Role::Far;
     std::vector<Box> held{mine(), mine(), foe(), foe(), foe(), mine()};
     held[0].role = held[1].role = Box::Role::Commanded, held[1].lit = true;
@@ -127,6 +127,13 @@ void narrow()
     save(paint([&](QPainter& p, UiPage& page) {
         for (int i = 0; i < 6; i++) BattleBoxesLook::PaintBox(p, page, {i < 3 ? 80 + 416 * i : 80 + 416 * (i - 3), i < 3 ? 56 : 500}, {132, 3, false, true}, six[i], false, UiPage::Left);
     }), "triple-phone");
+    // the most that is said there, of an ally and of a foe
+    Box most[] = {mine("Emolga"), mine("Emolga"), foe("Bronzong")};
+    most[0].hit = {"20–24%", 1, 0.24}, most[1].hit = most[2].hit = {"40–48% of sub", 1, 0};
+    for (Box& b : most) b.role = Box::Role::Target, b.tags.clear();
+    save(paint([&](QPainter& p, UiPage& page) {
+        for (int i = 0; i < 3; i++) BattleBoxesLook::PaintBox(p, page, {80 + 416 * i, 500}, {132, 3, false, true}, most[i], false, UiPage::Left);
+    }), "most-said-phone");
 }
 
 void ballsAndField()
@@ -174,6 +181,7 @@ void moves()
     check(a != show(move), "what a move does shows");
     move = flare();
     for (int i = 0; i < 2; i++) move.reach.push_back({Longest, 8, "40–48% of sub"});
+    move.reach[1].times4 = 2, move.reach[2].times4 = 1;
     move.name = "Never-Ending Nightmare";
     save(show(move), "move-long");
 }

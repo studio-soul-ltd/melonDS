@@ -164,6 +164,8 @@ struct BattlePanel::LookPen
         const int more = std::max(0, Finger - std::min(r.width(), r.height())) / 2;
         return page.toWindow(r.adjusted(-more, -more, more, more), desk.place);
     }
+    // The big button's edge: its corners are cut off, and Run / Back and fast forward stand on two of them
+    QPainterPath bigShape() const { return Outline(Command::BigShape(page.toWindow(Command::BigPlace(desk), desk.place))); }
 };
 
 void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
@@ -388,8 +390,7 @@ void BattlePanel::lookCommand(LookPen& pen)
     pen.p.save();
     pen.p.setOpacity(pen.p.opacity() * btnAlpha);
     // Pokemon and Bag end under FIGHT!; cut off at its edge, they don't show through it while it is dimmed
-    const QRect big = Command::BigPlace(pen.desk);
-    const QPainterPath fight = Outline(Command::BigShape(pen.page.toWindow(big, FootRight)));
+    const QPainterPath fight = pen.bigShape();
     pen.p.save();
     if (!open || btnAlpha < 1) pen.p.setClipPath(Outline(pen.window).subtracted(fight), Qt::IntersectClip);
     for (const auto& [strip, i, name] : {std::tuple{Strip::Pokemon, 2, "bar_pokemon"}, {Strip::Bag, 1, "bar_bag"}})
@@ -440,9 +441,10 @@ void BattlePanel::lookMoves(LookPen& pen)
     big.kind = state.canMega ? Big::Mega : Big::Who;
     big.picture = state.canMega ? GameData::ItemIcon(state.megaStone) : GameData::MonIcon(state.species);
     big.on = state.megaOn;
-    const QRectF r = pen.page.toWindow(PaintBig(pen.desk, big, pen.use(true, state.canMega && state.cursor == CursorMega)), FootRight);
-    drawnPart("circle", r);
-    if (state.canMega) Feel(megaShape, megaRect, Outline(BigShape(r)));
+    PaintBig(pen.desk, big, pen.use(true, state.canMega && state.cursor == CursorMega));
+    const QPainterPath edge = pen.bigShape();
+    drawnPart("circle", edge.boundingRect());
+    if (state.canMega) Feel(megaShape, megaRect, edge);
     lookBack(pen);
     if (state.canShift)   // a triple's side Pokemon: to the centre
     {
@@ -457,7 +459,8 @@ void BattlePanel::lookGiveUp(LookPen& pen)
     using namespace Command;
     Big big;
     big.kind = Big::GiveUp;
-    drawnPart("circle", pen.page.toWindow(PaintBig(pen.desk, big, Use::Ready), FootRight));
+    PaintBig(pen.desk, big, Use::Ready);
+    drawnPart("circle", pen.bigShape().boundingRect());
     constexpr int Psychic = 13, Water = 10;
     static constexpr int Types[2] = {Psychic, Water};   // Yes, No: pink, blue
     for (int i = 0; i < 2; i++)
@@ -486,7 +489,8 @@ void BattlePanel::lookTargets(LookPen& pen)
         big.name = QString::fromStdString(move->name);
         big.picture = GameData::TypeIcon(move->type);
     }
-    drawnPart("circle", pen.page.toWindow(PaintBig(pen.desk, big, Use::Ready), FootRight));
+    PaintBig(pen.desk, big, Use::Ready);
+    drawnPart("circle", pen.bigShape().boundingRect());
     lookBack(pen);
     if (onBoxes()) return;
 

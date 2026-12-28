@@ -39,6 +39,9 @@ void Arrow(UiPainter& ui, QPoint at, int k, bool up, UiInk ink);
 int TagWidth(const UiPainter& ui, const Tag& tag, int k);         // grid pixels, k to one of the game's
 int DrawTag(UiPainter& ui, QPoint at, const Tag& tag, int k);     // gives back its width
 
+// How much a type counts against another, in quarters (16: ×4, 1: ×0.25; the game's letters have no ½); not known: nothing
+QString TimesWord(int times4);
+
 // The player's own colour in a battle, and the four corners in it round what the controller (or a finger that asked) is on
 constexpr QRgb You(bool rosa) { return rosa ? BattleColours::Rosa : BattleColours::Nate; }
 void Brackets(UiPainter& ui, const QRect& round, int k, bool rosa);

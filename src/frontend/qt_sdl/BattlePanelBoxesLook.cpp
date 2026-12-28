@@ -112,14 +112,8 @@ void Gauge(const Pen& pen, const QRect& r, const Box& box)
 BattleLook::Tag Times(int times4)
 {
     using Tag = BattleLook::Tag;
-    switch (times4)
-    {
-    case 16: return {Tag::Times4, QStringLiteral("×4")};
-    case 8: return {Tag::Times2, QStringLiteral("×2")};
-    case 2: return {Tag::Half, QStringLiteral("×½")};
-    case 1: return {Tag::Quarter, QStringLiteral("×¼")};
-    default: return {Tag::None, QStringLiteral("×0")};
-    }
+    const Tag::Kind kind = times4 == 16 ? Tag::Times4 : times4 == 8 ? Tag::Times2 : times4 == 2 ? Tag::Half : times4 == 1 ? Tag::Quarter : Tag::None;
+    return {kind, BattleLook::TimesWord(times4)};
 }
 
 void NameRow(const Pen& pen, const Box& box, const Size& size)
@@ -171,7 +165,7 @@ void SecondRow(const Pen& pen, const Box& box, const Size& size)
     else
     {
         say(box.hit.words, BattleLook::White);
-        if (box.hit.times4 == 4) say(QStringLiteral("×1"), BattleLook::Grey);
+        if (box.hit.times4 == 4) say(BattleLook::TimesWord(4), BattleLook::Grey);
         else if (box.hit.times4 >= 0)
         {
             const BattleLook::Tag tag = Times(box.hit.times4);
@@ -179,7 +173,11 @@ void SecondRow(const Pen& pen, const Box& box, const Size& size)
             tagAt(right, tag);
             right -= gap;
         }
-        if (box.ours && box.choosing()) say(QStringLiteral("ally"), BattleLook::Grey);
+        if (box.ours && box.choosing())
+        {
+            const QString ally = QStringLiteral("ally");   // (left out where a long "40–48% of sub" needs its room)
+            if (right - ui.width(ally, type) >= x + (size.shapeBelow ? 14 * k : 0)) say(ally, BattleLook::Grey);
+        }
         else if (box.ours) say(QStringLiteral("%1/%2").arg(box.hp).arg(box.most), BattleLook::White);
     }
     if (size.shapeBelow)

@@ -48,6 +48,20 @@ void Arrow(UiPainter& ui, QPoint at, int k, bool up, UiInk ink)
         }
 }
 
+QString TimesWord(int times4)
+{
+    switch (times4)
+    {
+    case 16: return QStringLiteral("×4");
+    case 8: return QStringLiteral("×2");
+    case 4: return QStringLiteral("×1");
+    case 2: return QStringLiteral("×0.5");
+    case 1: return QStringLiteral("×0.25");
+    case 0: return QStringLiteral("×0");
+    default: return QString();
+    }
+}
+
 int TagWidth(const UiPainter& ui, const Tag& tag, int k)
 {
     int wide = 2 * Pad * k;
