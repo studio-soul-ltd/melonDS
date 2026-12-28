@@ -783,7 +783,7 @@ void theMail()
 void missingPieces()
 {
     const AccountPieces none = AccountPieces::Of("");
-    check(!none.enough() && !AccountPieces::Of("play_data").enough() && AccountPieces::Of("gifts,receive,play_data").enough(), "players are asked once play data and gifts are in");
+    check(!none.any() && AccountPieces::Of("play_data").any(), "players are asked to connect once there is something to connect for");
     check(!AccountPieces::Of("play").has(AccountPiece::PlayData), "a name it doesn't know is none");
     {
         Player p("");
@@ -819,6 +819,12 @@ void missingPieces()
         settled(p);
         p.flow.mailIs(mail(1, 1));
         check(p.view().rows[0].note == "1 message is waiting for you", "no gifts yet: only the message");
+        check(p.view().rows[0].words == "MESSAGES" && !p.view().gifts, "... and the row is called after it");
+    }
+    {
+        Player p("sync_team,play_data,report_name,messages");
+        p.connects(16);
+        check(p.count("thank") == 0 && p.count("answered") == 1 && p.page() == Page::Connected && p.view().rows.size() == 4, "everything but gifts, 13 to 17: connected at once, nothing asked, nothing given");
     }
 }
 }

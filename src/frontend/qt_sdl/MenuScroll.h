@@ -72,18 +72,18 @@ public:
     int drawCount() const { return shown + (offsetPx() > 0 ? 1 : 0); }          // rows to draw from top()
     qreal rowPx() const { return row; }
     // the rows wholly in view
-    int visibleFirst() const { return int(std::ceil(pos - 1e-3)); }
-    int visibleLast() const { return std::min(total - 1, int(std::floor(pos + 1e-3)) + shown - 1); }
+    int visibleFirst() const { return firstAt(pos); }
+    int visibleLast() const { return lastAt(pos); }
     bool visible(int r) const { return r >= visibleFirst() && r <= visibleLast(); }
     // ... or will be, once the list is where it is going (show(), the wheel, a row's settling)
-    bool staysVisible(int r) const
+    bool staysVisible(int r) const { return r == nearestVisible(r); }
+    // a row the focus left out of view: the nearest one in view once the list is where it is going (the D-pad after a drag
+    // starts there)
+    int nearestVisible(int r) const
     {
-        if (wanted >= 0) return r == wanted || visible(r);
-        const qreal to = target >= 0 ? target : pos;
-        return r >= int(std::ceil(to - 1e-3)) && r <= std::min(total - 1, int(std::floor(to + 1e-3)) + shown - 1);
+        const qreal to = goingTo();
+        return std::clamp(r, firstAt(to), std::max(firstAt(to), lastAt(to)));
     }
-    // a row the focus left out of view: the nearest one in view (the D-pad after a drag starts there)
-    int nearestVisible(int r) const { return std::clamp(r, visibleFirst(), std::max(visibleFirst(), visibleLast())); }
 
     // ---- the focus (pad, emulator thread) ------------------------------------------------------
     // bring row r into view (eased by the next paints); nothing when it already is
@@ -108,20 +108,15 @@ public:
         struct Done { MenuScroll* s; ~Done() { s->active = s->held || s->moving(); } } done{this};
         if (wanted >= 0 && fresh)   // (the first paint after opening: straight there, no easing in)
         {
-            const int r = std::min(wanted, std::max(0, total - 1));
+            pos = std::clamp(goingTo(), 0.0, maxTop());
             wanted = -1;
-            if (r < pos) pos = r;
-            else if (r > pos + shown - 1) pos = r - shown + 1;
-            pos = std::clamp(pos, 0.0, maxTop());
         }
         fresh = false;
         if (wanted >= 0 && !held)
         {
-            const int r = std::min(wanted, std::max(0, total - 1));
+            const qreal to = goingTo();
             wanted = -1;
-            const qreal base = target >= 0 ? target : pos;
-            if (r < base) { target = r; vel = 0; }
-            else if (r > base + shown - 1) { target = r - shown + 1; vel = 0; }
+            if (to != (target >= 0 ? target : pos)) { target = to; vel = 0; }
         }
         if (held || now - pushedAt < PushMs) return;   // the finger has it, or the stick
         if (vel != 0)
@@ -267,6 +262,18 @@ public:
     static constexpr qreal StickViews = 1.6;    // of what shows, a second: the stick all the way
 
 private:
+    // the rows wholly in view with the list's top at `at`
+    static int firstAt(qreal at) { return int(std::ceil(at - 1e-3)); }
+    int lastAt(qreal at) const { return std::min(total - 1, int(std::floor(at + 1e-3)) + shown - 1); }
+    // where the list's top comes to rest: a row show() asked for, brought in from where it was easing to (a flick's end isn't
+    // known yet: where it is now)
+    qreal goingTo() const
+    {
+        const qreal base = target >= 0 ? target : pos;
+        if (wanted < 0) return base;
+        const int r = std::min(wanted, std::max(0, total - 1));
+        return r < base ? r : r > base + shown - 1 ? r - shown + 1 : base;
+    }
     // (a finger that rests sends no new place: the last move's time tells a flick from a lift at rest)
     void sample(QPointF p)
     {

@@ -75,6 +75,7 @@ public:
     QJsonObject test(const QJsonObject& asked);
 
 signals:
+    void reported(const QString& id);   // the report service has it under this number
     void closed();   // the page has hidden and deletes itself
 
 protected:
@@ -158,6 +159,9 @@ public:
     // Shows the report now, or after the pages before it; `then` runs when its page closes. A
     // folder already on screen or waiting isn't shown twice (its `then` joins the first offer's).
     void offer(const QString& folder, const QString& kind, std::function<void()> then = {});
+
+signals:
+    void reported(const QString& id);   // ReportPage::reported, of whichever page is up
 
 private:
     struct Entry

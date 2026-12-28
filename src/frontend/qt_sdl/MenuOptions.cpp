@@ -48,6 +48,8 @@ using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailb
 
 std::function<void(int, int, int)> MenuOptionsBridge::change;
 bool MenuOptionsBridge::followers = false;
+bool MenuOptionsBridge::outfits = false;
+bool MenuOptionsBridge::megaScene = false;
 std::function<bool()> MenuOptionsBridge::fullScreen;
 std::function<QString()> MenuOptionsBridge::fullScreenKey;
 
@@ -170,6 +172,10 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
             onOff("follower", "Follower", "Duotone · your first Pokémon walks with you",
                   "Follower: the first Pokémon of your party walks behind you. Face it and press A, or tap it, to see how it feels.",
                   OldGame, SettingsPage::GameFollowerRow, !(settings & NewGameSetup::FollowerOff));
+        if (MenuOptionsBridge::outfits)
+            step("outfits", "Outfits", "Duotone · whose Pokémon are dressed in battle",
+                 "Outfits: whose Pokémon wear their outfits in your battles. Your friend chooses for their own screen.",
+                 OldGame, SettingsPage::GameOutfitsRow, {"Everyone's", "Only mine", "None"}, cfg.GetInt("Duotone.Outfits"));
         if (const BoardsFeed* boards = BoardsFeed::Shared(); boards && boards->possible())
             onOff("live_boards", "New lines on the gate signs", "Duotone · asks our server, at start and while you play",
                   "New lines on the gate signs: we write them now and then. The game asks our server for them and sends nothing about you or your save.",
@@ -213,6 +219,10 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
         onOff("targets_circle", "Targets next to the circle", "Duotone",
               "Targets next to the circle: pick targets as pills by the moves, instead of tapping the HP boxes.", OldGame, 1,
               cfg.GetBool("Duotone.TargetsByCircle"));
+        if (MenuOptionsBridge::megaScene)
+            onOff("mega_scene", "Mega Evolution scene", "Duotone · your trainer, then the change up close",
+                  "Mega Evolution scene: a short scene plays when a Pokémon Mega Evolves; B skips it. Off: the Pokémon just changes.",
+                  OldGame, SettingsPage::GameMegaSceneRow, cfg.GetBool("Duotone.MegaScene"));
         if (!battleNew)   // (the new look's boxes have one size: the saved value is kept for today's)
             step("hp_boxes", "HP box size", "Duotone", "HP box size: the battle's HP boxes, bars and party balls (Auto: bigger on a phone).",
                  OldGame, SettingsPage::GameHpBoxRow, {"Auto", "Small", "Normal", "Large", "Extra large"}, cfg.GetInt("Duotone.HpBoxSize"));
@@ -438,7 +448,7 @@ void MenuOptions::pad(MenuHost& h, const MenuPad& p)
     const int n = int(rs.size());
     if (n == 0) return;
     focus = std::clamp(focus, 0, look ? n - 1 : n);   // n = the Close button (desk)
-    if (p.dy && focus < n && !sc.visible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); sc.show(focus); h.redraw(); return; }   // (a drag left it out of view)
+    if (p.dy && focus < n && !sc.staysVisible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); sc.show(focus); h.redraw(); return; }   // (a drag left it out of view; not one the list is still on its way to)
     if (p.dy) { focus = std::clamp(focus + p.dy, 0, lastFocus(n)); if (focus < n) sc.show(focus); h.redraw(); return; }
     if (focus == n) { if (p.a) h.answer(CmdOptionsBack); return; }
     const Row& r = rs[focus];

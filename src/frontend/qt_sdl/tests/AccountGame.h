@@ -85,7 +85,7 @@ private:
     std::shared_ptr<Shelf> shelf;
 };
 
-struct Marks { bool questions = false, thanks = false; };
+struct Marks { bool questions = false, thanks = false; QString day; QByteArray team; };
 
 class TestMarks : public AccountMarks
 {
@@ -95,6 +95,10 @@ public:
     void setQuestionsDone(bool done) override { m->questions = done; }
     bool thanksGiven() const override { return m->thanks; }
     void setThanksGiven(bool given) override { m->thanks = given; }
+    QString playDataDay() const override { return m->day; }
+    void setPlayDataDay(const QString& day) override { m->day = day; }
+    QByteArray teamSent() const override { return m->team; }
+    void setTeamSent(const QByteArray& key) override { m->team = key; }
 
 private:
     std::shared_ptr<Marks> m;
@@ -112,7 +116,7 @@ struct Game
     std::shared_ptr<Marks> marks = std::make_shared<Marks>();
     std::vector<QUrl> opened;
     std::unique_ptr<Account> account;
-    int fetchMs = 120 * 1000;   // from the next start()
+    int fetchMs = 120 * 1000, quietAgainMs = 10 * 60 * 1000;   // from the next start()
 
     explicit Game(const QString& service, int limitMs = 3000) : service(service), limitMs(limitMs) { start(); }
 
@@ -121,12 +125,12 @@ struct Game
     {
         account.reset();
         account = std::make_unique<Account>(Account::Parts{AddressOf(service), std::make_unique<TestKeys>(shelf), std::make_unique<TestMarks>(marks),
-                                                           [this](const QUrl& u) { opened.push_back(u); }, 30, limitMs, fetchMs});
+                                                           [this](const QUrl& u) { opened.push_back(u); }, 30, limitMs, quietAgainMs, fetchMs});
     }
     Account* operator->() const { return account.get(); }
     Account::View view() const { return account->view(); }
     bool comesTo(Phase p) const { return until([&] { return view().phase == p; }); }
-    bool isGone() const { return until([&] { return shelf->get().isEmpty(); }) && !marks->questions && !marks->thanks; }
+    bool isGone() const { return until([&] { return shelf->get().isEmpty(); }) && !marks->questions && !marks->thanks && marks->day.isEmpty() && marks->team.isEmpty(); }
 
 private:
     QString service;

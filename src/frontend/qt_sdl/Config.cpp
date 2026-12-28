@@ -75,6 +75,7 @@ DefaultList<int> DefaultInts =
     {"Duotone.WorldEffectsPeopleShadows", WorldLooks::Same},
     {"Duotone.WorldEffectsRoomDarkness", WorldLooks::Same},
     {"Duotone.HpBoxSize", 0},   // Duotone: the battle's HP boxes: 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large (Settings page, Game)
+    {"Duotone.Outfits", 0},     // Duotone: whose Pokemon are dressed in battle: 0 everyone's, 1 only mine, 2 none (BattleOutfits::Choice; Options page, Game)
     {"Duotone.MusicVolume", 100},
     {"Duotone.EffectsVolume", 100},
     {"Duotone.StickDeadzone", 25},   // Duotone: the analog stick's dead zone, % (Settings page, Controls; IronStick.h)
@@ -140,6 +141,7 @@ DefaultList<bool> DefaultBools =
     {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
     {"Duotone.SkipTitle", true},
     {"Duotone.LiveBoards", true},   // Duotone: new lines for the gates' electric boards from our service (BoardsFeed.h; Settings page, Game)
+    {"Duotone.MegaScene", true},   // Duotone: Mega Evolution's scene in a battle (MegaCutIn.h; Options, Battle); off = the game's own change of form
     {"Duotone.SpriteCredits", true},   // Duotone: hold a Pokemon's sprite to see who made it (Settings page, Game)
     {"Duotone.FieldPopups", true},   // Duotone: the map's Yes / No, lists, item card, heal note in our look (Settings page, Game)
     {"Duotone.DirectBattle", true},   // Duotone: the battle panel's choices go straight into the battle (Settings page)

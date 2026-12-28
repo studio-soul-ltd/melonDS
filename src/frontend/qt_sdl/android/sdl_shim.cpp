@@ -17,6 +17,7 @@
 #include <QAudioSink>
 #include <QCoreApplication>
 #include <QIODevice>
+#include <cstdlib>
 #include <QMediaDevices>
 #include <QMetaObject>
 #include <QThread>
@@ -29,6 +30,9 @@ int SDL_InitSubSystem(Uint32) { return 0; }
 void SDL_Quit() {}
 SDL_bool SDL_SetHint(const char*, const char*) { return SDL_TRUE; }
 const char* SDL_GetError() { return "not available on Android"; }
+int SDL_SetError(const char*, ...) { return -1; }
+void SDL_free(void* mem) { free(mem); }
+void SDL_GetVersion(SDL_version* ver) { *ver = {}; }
 void SDL_Delay(Uint32 ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 Uint64 SDL_GetPerformanceCounter()
 {
@@ -183,3 +187,22 @@ int SDL_GameControllerSetSensorEnabled(SDL_GameController*, SDL_SensorType, SDL_
 int SDL_GameControllerGetSensorData(SDL_GameController*, SDL_SensorType, float*, int) { return -1; }
 SDL_bool SDL_GameControllerHasRumble(SDL_GameController*) { return SDL_FALSE; }
 int SDL_GameControllerRumble(SDL_GameController*, Uint16, Uint16, Uint32) { return -1; }
+const char* SDL_JoystickName(SDL_Joystick*) { return nullptr; }
+Uint16 SDL_JoystickGetVendor(SDL_Joystick*) { return 0; }
+SDL_JoystickID SDL_JoystickInstanceID(SDL_Joystick*) { return -1; }
+SDL_JoystickID SDL_JoystickGetDeviceInstanceID(int) { return -1; }
+SDL_JoystickGUID SDL_JoystickGetDeviceGUID(int) { return {}; }
+void SDL_JoystickGetGUIDString(SDL_JoystickGUID, char* text, int size) { if (text && size > 0) text[0] = 0; }
+SDL_GameControllerType SDL_GameControllerGetType(SDL_GameController*) { return SDL_CONTROLLER_TYPE_UNKNOWN; }
+SDL_bool SDL_GameControllerHasButton(SDL_GameController*, SDL_GameControllerButton) { return SDL_FALSE; }
+Uint8 SDL_GameControllerGetButton(SDL_GameController*, SDL_GameControllerButton) { return 0; }
+Sint16 SDL_GameControllerGetAxis(SDL_GameController*, SDL_GameControllerAxis) { return 0; }
+SDL_GameControllerButtonBind SDL_GameControllerGetBindForAxis(SDL_GameController*, SDL_GameControllerAxis) { return {}; }
+SDL_GameControllerButtonBind SDL_GameControllerGetBindForButton(SDL_GameController*, SDL_GameControllerButton) { return {}; }
+char* SDL_GameControllerMapping(SDL_GameController*) { return nullptr; }
+int SDL_GameControllerAddMapping(const char*) { return -1; }
+int SDL_JoystickAttachVirtualEx(const SDL_VirtualJoystickDesc*) { return -1; }
+int SDL_JoystickDetachVirtual(int) { return -1; }
+SDL_bool SDL_JoystickIsVirtual(int) { return SDL_FALSE; }
+int SDL_JoystickSetVirtualAxis(SDL_Joystick*, int, Sint16) { return -1; }
+int SDL_JoystickSetVirtualButton(SDL_Joystick*, int, Uint8) { return -1; }

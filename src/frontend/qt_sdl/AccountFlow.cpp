@@ -2,6 +2,7 @@
     Duotone: the account pages' steps (see AccountFlow.h). GPL-3.0, like melonDS.
 */
 #include "AccountFlow.h"
+#include "AccountWords.h"
 
 #include <algorithm>
 #include <utility>
@@ -11,11 +12,9 @@ using Phase = Account::Phase;
 
 namespace
 {
-struct SwitchRow { AccountPiece piece; Account::Switch s; const char *name, *words, *help; };
-constexpr SwitchRow Team = {AccountPiece::SyncTeam, Account::SyncTeam, "team", "SYNC MY TEAM", "Lets you post your team on Discord with /team. Nobody else can."},
-                    Play = {AccountPiece::PlayData, Account::Telemetry, "play", "SHARE HOW I PLAY", "Only for balancing the game, stored without your name."},
-                    Reports = {AccountPiece::ReportName, Account::ReportName, "reports", "NAME ON MY BUG REPORTS", "Our team sees who sent a report, so we can ask you about it."},
-                    Messages = {AccountPiece::Messages, Account::MayMessage, "messages", "DUOTONE CAN MESSAGE ME", "Stuck? We can message you, if you want."};
+struct SwitchRow { AccountPiece piece; Account::Switch s; const char* name; };   // (its words: AccountWords.h)
+constexpr SwitchRow Team = {AccountPiece::SyncTeam, Account::SyncTeam, "team"}, Play = {AccountPiece::PlayData, Account::Telemetry, "play"},
+                    Reports = {AccountPiece::ReportName, Account::ReportName, "reports"}, Messages = {AccountPiece::Messages, Account::MayMessage, "messages"};
 constexpr const SwitchRow* SwitchRows[] = {&Team, &Play, &Reports, &Messages};
 constexpr int Teens = 13, Adults = 18;
 QString Number(int n, const char* what) { return QString("%1 %2%3").arg(n).arg(what, n == 1 ? "" : "s"); }
@@ -183,11 +182,11 @@ std::vector<Row> AccountFlow::rows() const
     const auto toggle = [&](const SwitchRow& r) {
         if (!pieces.has(r.piece)) return;
         // (on its way it is shown as it was asked for)
-        all.push_back({r.name, r.words, true, wanted && wanted->s == r.s ? wanted->on : account.on[r.s], QString()});
+        all.push_back({r.name, AccountWords::Switches[r.s].name, true, wanted && wanted->s == r.s ? wanted->on : account.on[r.s], QString()});
     };
     if (const Page p = page(); p == Page::Connected)
     {
-        if (pieces.has(AccountPiece::Gifts) || pieces.has(AccountPiece::Messages)) all.push_back({"gifts", "GIFTS", false, false, waiting()});
+        if (pieces.has(AccountPiece::Gifts) || pieces.has(AccountPiece::Messages)) all.push_back({"gifts", pieces.has(AccountPiece::Gifts) ? "GIFTS" : "MESSAGES", false, false, waiting()});
         toggle(Team);
         toggle(Play);
         if (pieces.has(AccountPiece::ReportName) || pieces.has(AccountPiece::Messages)) all.push_back({"choices", "CHOICES", false, false, "Your name and messages"});
@@ -263,14 +262,14 @@ bool AccountFlow::isThere(const QString& name) const
 
 QString AccountFlow::helpOf(const QString& row) const
 {
-    if (row == "gifts") return "Your welcome gift, and mail from the Duotone server.";
+    if (row == "gifts") return pieces.has(AccountPiece::Gifts) ? "Your welcome gift, and mail from the Duotone server." : "What Playwright wrote to you.";
     if (row.startsWith("mail."))
     {
         const int i = row.mid(5).toInt(), gifts = int(mail.gifts.size());
         return i < gifts ? mail.gifts[i].contents() : "Sent on " + AccountMail::Day(mail.messages[i - gifts].sent) + ".";
     }
     for (const SwitchRow* r : SwitchRows)
-        if (row == r->name) return r->help;
+        if (row == r->name) return AccountWords::Switches[r->s].help;
     return {};
 }
 
@@ -312,6 +311,7 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
         promise(AccountPiece::ReportName, "Your name on bug reports, if you want");
         promise(AccountPiece::Messages, "Stuck? We can message you, if you want");
     }
+    v.gifts = pieces.has(AccountPiece::Gifts);
     v.code = account.code;
     v.name = account.name;
     v.trainer = trainer;
