@@ -1,6 +1,7 @@
 /*
     Duotone: the lists' scrolling (MenuScroll.h; Duotone docs/MENUS.md "Scrolling"): a wheel step or a finger on the
-    bar just after the focus asked for a row (show()) isn't pulled back to that row by the next paint.
+    bar just after the focus asked for a row (show()) isn't pulled back to that row by the next paint; and which rows count as in view while the list
+    still glides.
 
         cmake --build <build> --target duotone-menuscroll-tests && <build>/duotone-menuscroll-tests
         (Duotone: make emulator-look-test)
@@ -89,6 +90,26 @@ int main()
         s.lift(top);
         rest(s);
         isAt(s, 0, "a finger on the bar right after show(): where it pointed");
+    }
+    {
+        MenuScroll s = opened();
+        s.show(Shown);   // one row below the view: it glides down one
+        check(!s.visible(Shown) && s.staysVisible(Shown), "a row the list is on its way to stays, before the paint");
+        paint(s);
+        check(!s.visible(Shown) && s.staysVisible(Shown), "... and while it glides");
+        check(s.nearestVisible(Shown) == Shown, "... so the focus stays on it");
+        check(!s.staysVisible(0) && s.nearestVisible(0) == 1, "the row that leaves doesn't: the nearest is the first one left");
+        rest(s);
+        check(s.visible(Shown) && s.staysVisible(Shown), "at rest both say the same");
+    }
+    {
+        MenuScroll s = opened();
+        s.wheel(10);
+        paint(s);
+        check(!s.staysVisible(0) && s.nearestVisible(0) == 10, "the wheel turned: the nearest row where the list is going");
+        s.show(s.nearestVisible(0));
+        rest(s);
+        isAt(s, 10, "... and showing that one doesn't pull the list back");
     }
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
