@@ -160,6 +160,10 @@ bool Move(int id, MoveInfo& out);
 std::vector<int32_t> List(int list, int key = 0);
 // The forms' and the Egg's battle sprite entries (X lines: DUO_LIST_SPRITES) into a PokeSprite.
 void SpriteForms(PokeSprite& sprites);
+// One of the game's system text files (a/0/0/2) from the ROM that `sprites` reads, its lines trimmed; what each
+// ability does, a line each
+std::vector<QString> SystemText(const PokeSprite& sprites, int file);
+std::vector<QString> AbilityWords(const PokeSprite& sprites);
 
 // Pictures from the tables' folder (null when missing): a PC icon's first 32 x 32 frame (the
 // sheet is 32 x 64), an item's bag icon, a type's icon (type_N.png).
