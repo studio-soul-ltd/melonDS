@@ -47,9 +47,17 @@ struct Choice
     QString words;
     int type = 0;
     int pp = 0, most = 0;  // 0: an answer
-    QString does;          // a target's: what the move does to it ("×2  38–46%"), in the PP's place
+    QString note;                // a target's that can't be chosen: why, in the PP's place
+    BattleLook::Reach reach;     // a target's: what the move does to it, there too
 };
-struct Row { QPoint at; int wide, k; UiPlace place; static constexpr int High = 36; };
+struct Row
+{
+    QPoint at;
+    int wide, k;
+    UiPlace place;
+    static constexpr int High = 36;
+    int inside() const { return wide - 2 * 20; }   // between its slanting rims, on the lower line
+};
 QRect PaintChoice(const Desk& desk, const Row& row, const Choice& choice, Use use);
 QRect PaintNoMove(const Desk& desk, const Row& row);   // a place without a move
 

@@ -210,6 +210,18 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
 
 // ---- the Pokemon ------------------------------------------------------------------------------------
 
+// hitInfo, a substitute's times apart from its words (engineTag has them in one, with a ½ the game's letters lack)
+BattlePanel::HitInfo BattlePanel::lookHit(int slot, int target) const
+{
+    HitInfo h = hitInfo(slot, target);
+    if (!h.shown || !state.engine) return h;
+    const EngineCell& c = state.cells[slot][target];
+    if (!(c.flags & CellSub) || (c.flags & (CellBlocked | CellDisguise))) return h;
+    if (c.flags & 32) h.times4 = c.eff4;
+    h.pct = h.times4 == 0 ? QString() : subWords(c);
+    return h;
+}
+
 BattleBoxesLook::Box BattlePanel::lookBox(int target, bool ours)
 {
     using Box = Boxes::Box;
@@ -235,7 +247,7 @@ BattleBoxesLook::Box BattlePanel::lookBox(int target, bool ours)
     const int move = onBoxes() ? (aimed ? slotOf(chosenMove) : -1) : described >= 0 && (state.cells[described][target].flags & 2) ? described : -1;
     if (move >= 0)
     {
-        const HitInfo h = hitInfo(move, target);
+        const HitInfo h = lookHit(move, target);
         box.hit = {h.pct, h.times4, h.range ? h.hi : 0};
     }
 
@@ -365,7 +377,7 @@ void BattlePanel::lookHeldMove(LookPen& pen, int held)
     for (const int t : {0, FoeCentre, 1, 2, AllyCentre, 3})
     {
         if (!state.targets[t].valid || !reached.allowed[t]) continue;
-        if (const HitInfo h = hitInfo(held, t); h.shown) move.reach.push_back({displayName(state.targets[t].species, state.targets[t].nick), h.times4, h.pct});
+        if (const HitInfo h = lookHit(held, t); h.shown) move.reach.push_back({displayName(state.targets[t].species, state.targets[t].nick), h.times4, h.pct});
     }
     const QRectF r = pen.page.toWindow(Words::PaintMove(pen.page, pen.art, pen.at.held, move), FootLeft);
     pen.words = r;
@@ -508,10 +520,10 @@ void BattlePanel::lookTargets(LookPen& pen)
         choice.type = std::max(0, typesOf(m).first);
         if (can)
         {
-            const HitInfo h = hitInfo(slot, t);
-            choice.does = QStringList{t < 2 ? QString() : "ally", h.eff, h.pct}.join(' ').simplified();
+            const HitInfo h = lookHit(slot, t);
+            choice.reach = {h.pct, h.times4, t >= 2};
         }
-        else choice.does = t == user ? "the user" : "out of reach";
+        else choice.note = t == user ? "the user" : "out of reach";
         const Row row{pen.at.moves + QPoint(0, int(i) * pen.at.movesStep), pen.at.movesWide, pen.at.movesDot, FootRight};
         const QRectF r = pen.page.toWindow(PaintChoice(pen.desk, row, choice, pen.use(can, state.cursor == t)), FootRight);
         drawnPart("target_pill", r);

@@ -287,21 +287,30 @@ void Plate(const Pen& pen, int wide, int type, const CommandColours::Fill& fill)
     }
 }
 
-void ChoiceWords(const Pen& pen, int wide, const Choice& choice)
+void ChoiceWords(const Pen& pen, const Row& plate, const Choice& choice)
 {
-    const int k = pen.k;
+    const int k = pen.k, wide = plate.wide;
     const UiType type{UiType::Body.face, k};
     const auto row = [&](int y, int high) { return QRect(pen.at.x(), pen.at.y() + y * k, wide * k, high * k); };
-    if (!choice.most && choice.does.isEmpty())
+    if (!choice.most && choice.note.isEmpty() && !choice.reach.any())
     {
         pen.ui.text(row(0, Row::High), choice.words, BattleLook::White, type, UiPainter::Centre);
         return;
     }
     constexpr int Gap = 7, IconWide = 32, IconTop = 18, IconHigh = 16;
     pen.ui.text(row(3, 16), choice.words, BattleLook::White, type, UiPainter::Centre);
-    if (!choice.does.isEmpty())
+    if (!choice.note.isEmpty())
     {
-        pen.ui.text(row(IconTop, IconHigh), choice.does, BattleLook::White, type, UiPainter::Centre);
+        pen.ui.text(row(IconTop, IconHigh), choice.note, BattleLook::White, type, UiPainter::Centre);
+        return;
+    }
+    if (choice.reach.any())
+    {
+        constexpr auto Style = BattleLook::ReachStyle::Plain;
+        const BattleLook::Reach reach = BattleLook::FitReach(pen.ui, choice.reach, plate.inside() * k, Style, k);
+        const QRect line = row(IconTop, IconHigh);
+        const int reachWide = BattleLook::ReachWidth(pen.ui, reach, Style, k);
+        BattleLook::DrawReach(pen.ui, QRect(line.x() + (line.width() - reachWide) / 2, line.y(), reachWide, line.height()), reach, Style, k);
         return;
     }
     const QString pp = QStringLiteral("PP"), left = QStringLiteral("%1/%2").arg(choice.pp).arg(choice.most);
@@ -405,12 +414,12 @@ QRect PaintChoice(const Desk& desk, const Row& row, const Choice& choice, Use us
 {
     const QRect r(row.at, QSize(row.wide, Row::High) * row.k);
     PictureKey key("battle.choice");
-    key << row.k << choice.words << choice.type << choice.pp << choice.most << choice.does;
+    key << row.k << choice.words << choice.type << choice.pp << choice.most << choice.note << choice.reach.words << choice.reach.times4 << choice.reach.ally;
     return Button(desk, r, row.k, row.place, key, use, [&](UiPainter& ui)
     {
         const Pen pen{ui, r.topLeft(), row.k};
         Plate(pen, row.wide, choice.type, use != Use::Picked && use != Use::Held ? CommandColours::Plain : desk.rosa ? CommandColours::Rosas : CommandColours::Nates);
-        ChoiceWords(pen, row.wide, choice);
+        ChoiceWords(pen, row, choice);
     });
 }
 

@@ -432,10 +432,15 @@ QString BattlePanel::engineTag(const EngineCell& c)
         case 0: return QString::fromUtf8("\u00d70");
         default: break;
         }
-    if (!(c.flags & CellSub) || !(c.flags & 1)) return eff.trimmed();
-    if (c.flags & CellBreaks) return eff + "breaks sub";
+    return (eff + subWords(c)).trimmed();
+}
+
+QString BattlePanel::subWords(const EngineCell& c)
+{
+    if (!(c.flags & CellSub) || !(c.flags & 1)) return {};
+    if (c.flags & CellBreaks) return "breaks sub";
     const int lo = int(c.minPct10 / 10.0 + 0.5), hi = int(c.maxPct10 / 10.0 + 0.5);
-    return eff + (lo == hi ? QString("%1% of sub").arg(hi) : QString::fromUtf8("%1\u2013%2% of sub").arg(lo).arg(hi));
+    return lo == hi ? QString("%1% of sub").arg(hi) : QString::fromUtf8("%1\u2013%2% of sub").arg(lo).arg(hi);
 }
 
 using namespace PanelStyle;

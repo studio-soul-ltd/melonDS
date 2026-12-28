@@ -42,6 +42,22 @@ int DrawTag(UiPainter& ui, QPoint at, const Tag& tag, int k);     // gives back 
 // How much a type counts against another, in quarters (16: ×4, 1: ×0.25; the game's letters have no ½); not known: nothing
 QString TimesWord(int times4);
 
+// What a move does to one it reaches, on one line: "ally", "×2", "38–46%"
+struct Reach
+{
+    QString words;       // "38–46%", "KO", "40–48% of sub"
+    int times4 = -1;     // 4 times its effectiveness; -1: not said
+    bool ally = false;
+    bool any() const { return ally || !words.isEmpty() || !TimesWord(times4).isEmpty(); }
+};
+// Tags: the times stand on their colour; Plain: all in white
+enum class ReachStyle { Tags, Plain };
+constexpr int ReachGap = 6, AfterTag = 4;   // the game's pixels between them: a digit's width, so that "×1 97%" isn't read as "×197%"
+int ReachWidth(const UiPainter& ui, const Reach& reach, ReachStyle style, int k);
+// As much of it as `wide` holds: first "ally" goes, then the "of" in "of sub", last the times
+Reach FitReach(const UiPainter& ui, Reach reach, int wide, ReachStyle style, int k);
+void DrawReach(UiPainter& ui, const QRect& in, const Reach& reach, ReachStyle style, int k);   // from its left edge
+
 // The player's own colour in a battle, and the four corners in it round what the controller (or a finger that asked) is on
 constexpr QRgb You(bool rosa) { return rosa ? BattleColours::Rosa : BattleColours::Nate; }
 void Brackets(UiPainter& ui, const QRect& round, int k, bool rosa);

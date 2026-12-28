@@ -129,11 +129,49 @@ void narrow()
     }), "triple-phone");
     // the most that is said there, of an ally and of a foe
     Box most[] = {mine("Emolga"), mine("Emolga"), foe("Bronzong")};
-    most[0].hit = {"20–24%", 1, 0.24}, most[1].hit = most[2].hit = {"40–48% of sub", 1, 0};
+    most[0].hit = {"97–100%", 4, 1.0}, most[1].hit = most[2].hit = {"40–48% of sub", 1, 0};
     for (Box& b : most) b.role = Box::Role::Target, b.tags.clear();
     save(paint([&](QPainter& p, UiPage& page) {
         for (int i = 0; i < 3; i++) BattleBoxesLook::PaintBox(p, page, {80 + 416 * i, 500}, {132, 3, false, true}, most[i], false, UiPage::Left);
     }), "most-said-phone");
+}
+
+// What a move does, at its longest, stays inside every place it is said in, and its times keep clear of its figures
+void reach()
+{
+    using namespace BattleLook;
+    struct Place { const char* what; int wide, k; ReachStyle style; bool allyToo; };
+    const auto box = [](const BattleBoxesLook::Size& size, bool ours) { return BattleBoxesLook::RowWide(size, ours) * size.k; };
+    const auto choice = [](int wide, int k) { return BattleCommandLook::Row{{}, wide, k, UiPage::Right}.inside() * k; };
+    const BattleBoxesLook::Size narrow{132, 3, false, true};
+    const Place places[] = {
+        {"a foe's box", box({BattleBoxesLook::FoeWide, 3}, false), 3, ReachStyle::Tags, true},
+        {"our box", box({BattleBoxesLook::OurWide, 3}, true), 3, ReachStyle::Tags, true},
+        {"a foe's narrow box", box(narrow, false), 3, ReachStyle::Tags, false},
+        {"our narrow box", box(narrow, true), 3, ReachStyle::Tags, false},
+        {"a target by the circle", choice(188, 2), 2, ReachStyle::Plain, true},
+        {"a target by the circle on a phone", choice(150, 3), 3, ReachStyle::Plain, false},
+    };
+    int looked = 0;
+    paint([&](QPainter&, UiPage& page) {
+        page.piece(QRect(0, 0, 9, 9), PictureKey("test.reach"), [&](UiPainter& ui) {
+            for (const Place& p : places)
+            {
+                const std::string where = std::string(" in ") + p.what;
+                check(ReachGap * p.k >= ui.width("0", {UiType::Body.face, p.k}) - p.k, "a digit's room before the figures" + where);
+                for (const char* const words : {"97–100%", "KO", "breaks sub", "40–48% of sub", "120–141% of sub"})
+                    for (const int times4 : {-1, 0, 1, 2, 4, 8, 16})
+                    {
+                        const Reach fit = FitReach(ui, {words, times4, true}, p.wide, p.style, p.k);
+                        check(ReachWidth(ui, fit, p.style, p.k) <= p.wide, std::string(words) + " fits" + where);
+                        looked++;
+                    }
+                const Reach longest = FitReach(ui, {"40–48% of sub", 1, true}, p.wide, p.style, p.k);
+                check(longest.times4 == 1 && longest.words.endsWith("sub") && longest.ally == p.allyToo, "the longest keeps its times" + where);
+            }
+        }, UiPage::Left);
+    });
+    check(looked > 0, "what a move does was measured");
 }
 
 void ballsAndField()
@@ -287,6 +325,11 @@ void command()
         PaintChoice(d, {{1134, 789}, 188, 2, UiPage::Right}, {"Yes", 13}, Use::Ready);
         PaintChoice(d, {{1134, 869}, 188, 2, UiPage::Right}, {"No", 10}, Use::Picked);
     }), "target-and-answers");
+    save(desk([&](const Desk& d) {   // targets beside the circle: the usual line, and the longest there is
+        const Choice at[] = {{"Patrat", 0, 0, 0, {}, {"97–100%", 4}}, {Longest, 13, 0, 0, {}, {"40–48% of sub", 1}}, {"Serperior", 11, 0, 0, {}, {"40–48% of sub", 1, true}}, {"Charizard", 9, 0, 0, "the user"}};
+        for (int i = 0; i < 4; i++) PaintChoice(d, {{1134, 709 + i * 80}, 188, 2, UiPage::Right}, at[i], i == 3 ? Use::Greyed : Use::Ready);
+        for (int i = 0; i < 4; i++) PaintChoice(d, {{600, 584 + i * 112}, 150, 3, UiPage::Right}, at[i], i == 3 ? Use::Greyed : Use::Ready);
+    }), "targets-by-circle");
     save(desk([](const Desk& d) { PaintBig(d, {Big::GiveUp, {}, {}, false}, Use::Ready); }), "give-up");
 
     // what a button is in shows, and a press lands on what was drawn
@@ -312,6 +355,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     everyBox();
     narrow();
+    reach();
     ballsAndField();
     words();
     moves();

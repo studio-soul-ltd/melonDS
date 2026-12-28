@@ -59,6 +59,9 @@ struct Size
     int gridHigh() const { return High * k; }
 };
 constexpr int FoeWide = 190, OurWide = 178;
+// Its second row: from where, and how wide (the game's pixels)
+constexpr int RowFrom(bool ours) { return ours ? 20 : 6; }
+constexpr int RowWide(const Size& size, bool ours) { return size.wide - RowFrom(ours) - 6; }
 // The place a tap on it is felt in, its top left corner at `at`
 inline QRect Place(QPoint at, const Size& size) { return QRect(at, QSize(size.gridWide(), size.gridHigh())); }
 void PaintBox(QPainter& p, UiPage& page, QPoint at, const Size& size, const Box& box, bool rosa, UiPlace place);

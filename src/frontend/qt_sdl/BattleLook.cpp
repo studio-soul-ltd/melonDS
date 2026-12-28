@@ -85,6 +85,60 @@ int DrawTag(UiPainter& ui, QPoint at, const Tag& tag, int k)
     return r.width();
 }
 
+namespace
+{
+Tag TimesTag(int times4)
+{
+    const Tag::Kind kind = times4 == 16 ? Tag::Times4 : times4 == 8 ? Tag::Times2 : times4 == 2 ? Tag::Half : times4 == 1 ? Tag::Quarter : Tag::None;
+    return {kind, TimesWord(times4)};
+}
+
+// The pieces of `reach` from its left on: put(from, words, on a tag) draws one and gives back its width. The whole width
+template <typename Put> int Lay(const Reach& reach, ReachStyle style, int k, const Put& put)
+{
+    int x = 0, gap = 0;
+    const auto next = [&](const QString& words, bool tag)
+    {
+        if (words.isEmpty()) return;
+        x += gap;
+        x += put(x, words, tag);
+        gap = (tag ? AfterTag : ReachGap) * k;
+    };
+    next(reach.ally ? QStringLiteral("ally") : QString(), false);
+    next(TimesWord(reach.times4), style == ReachStyle::Tags && reach.times4 != 4);   // (×1 is nothing to point out)
+    next(reach.words, false);
+    return x;
+}
+}
+
+int ReachWidth(const UiPainter& ui, const Reach& reach, ReachStyle style, int k)
+{
+    return Lay(reach, style, k, [&](int, const QString& words, bool tag) { return tag ? TagWidth(ui, TimesTag(reach.times4), k) : ui.width(words, {UiType::Body.face, k}); });
+}
+
+Reach FitReach(const UiPainter& ui, Reach reach, int wide, ReachStyle style, int k)
+{
+    const auto fits = [&] { return ReachWidth(ui, reach, style, k) <= wide; };
+    if (!fits()) reach.ally = false;
+    if (!fits()) reach.words.replace(QStringLiteral(" of sub"), QStringLiteral(" sub"));
+    if (!fits()) reach.times4 = -1;
+    return reach;
+}
+
+void DrawReach(UiPainter& ui, const QRect& in, const Reach& reach, ReachStyle style, int k)
+{
+    Lay(reach, style, k, [&](int from, const QString& words, bool tag)
+    {
+        const int x = in.x() + from;
+        if (tag) return DrawTag(ui, QPoint(x, in.y() + (in.height() - Tag::High * k) / 2), TimesTag(reach.times4), k);
+        const UiType type{UiType::Body.face, k};
+        const bool aside = style == ReachStyle::Tags && words != reach.words;
+        const int wide = ui.width(words, type);
+        ui.text(QRect(x, in.y(), wide, in.height()), words, aside ? Grey : White, type);
+        return wide;
+    });
+}
+
 void Brackets(UiPainter& ui, const QRect& round, int k, bool rosa)
 {
     constexpr int Long = 7, Thick = 2;

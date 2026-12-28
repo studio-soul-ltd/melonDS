@@ -58,7 +58,7 @@ std::vector<UiLine> ReachLines(const RomArt& art, const Move& move, int wide, Ui
     {
         UiLine one{{r.name, TextColours::Reach, true}};
         if (const QString times = BattleLook::TimesWord(r.times4); !times.isEmpty()) one.push_back({" " + times, TimesInk(r.times4)});
-        if (!r.words.isEmpty()) one.push_back({" " + r.words, BattleLook::White});
+        if (!r.words.isEmpty()) one.push_back({"  " + r.words, BattleLook::White});   // (two: "×1 97%" isn't "×197%")
         int own = 0;
         for (const UiRun& run : one) own += UiText::Width(art, run.words, type);
         const int gap = UiText::Width(art, QStringLiteral("   "), type);

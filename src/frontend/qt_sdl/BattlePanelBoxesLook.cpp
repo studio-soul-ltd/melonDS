@@ -109,13 +109,6 @@ void Gauge(const Pen& pen, const QRect& r, const Box& box)
     if (box.hit.most > 0) fill(std::min(now, Round(inside * std::max(0.0, left - box.hit.most))), now, BoxColours::Lost);
 }
 
-BattleLook::Tag Times(int times4)
-{
-    using Tag = BattleLook::Tag;
-    const Tag::Kind kind = times4 == 16 ? Tag::Times4 : times4 == 8 ? Tag::Times2 : times4 == 2 ? Tag::Half : times4 == 1 ? Tag::Quarter : Tag::None;
-    return {kind, BattleLook::TimesWord(times4)};
-}
-
 void NameRow(const Pen& pen, const Box& box, const Size& size)
 {
     UiPainter& ui = pen.ui;
@@ -147,48 +140,44 @@ void NameRow(const Pen& pen, const Box& box, const Size& size)
 void SecondRow(const Pen& pen, const Box& box, const Size& size)
 {
     UiPainter& ui = pen.ui;
-    const QRect row = box.ours ? pen(20, 27, size.wide - 26, 14) : pen(6, 28, size.wide - 12, 13);
-    const int k = pen.k, y = row.y(), high = row.height(), gap = 2 * k;
+    const QRect row = pen(RowFrom(box.ours), box.ours ? 27 : 28, RowWide(size, box.ours), box.ours ? 14 : 13);
+    const int k = pen.k, y = row.y(), high = row.height(), gap = 2 * k, shape = size.shapeBelow ? 14 * k : 0;
     const UiType type = pen.type();
     int x = row.x(), right = x + row.width();
+    bool shapeToo = shape > 0;
     const auto say = [&](const QString& words, UiInk ink)
     {
-        if (words.isEmpty()) return;
         const int from = right - ui.width(words, type);
         ui.text(QRect(from, y, right - from, high), words, ink, type);
         right = from - gap;
     };
-    const auto tagAt = [&](int from, const BattleLook::Tag& tag) { return BattleLook::DrawTag(ui, QPoint(from, y + (high - BattleLook::Tag::High * k) / 2), tag, k); };
 
     if (box.role == Box::Role::User) say(QStringLiteral("the user"), BattleLook::Grey);
     else if (box.role == Box::Role::Far) say(QStringLiteral("out of reach"), BattleLook::Grey);
+    else if (box.ours && !box.choosing()) say(QStringLiteral("%1/%2").arg(box.hp).arg(box.most), BattleLook::White);
     else
     {
-        say(box.hit.words, BattleLook::White);
-        if (box.hit.times4 == 4) say(BattleLook::TimesWord(4), BattleLook::Grey);
-        else if (box.hit.times4 >= 0)
+        constexpr auto Style = BattleLook::ReachStyle::Tags;
+        const BattleLook::Reach all{box.hit.words, box.hit.times4, box.ours};
+        BattleLook::Reach reach = BattleLook::FitReach(ui, all, right - x - shape, Style, k);
+        if (reach.times4 != all.times4)   // (the rarity's shape goes before the times do)
         {
-            const BattleLook::Tag tag = Times(box.hit.times4);
-            right -= BattleLook::TagWidth(ui, tag, k);
-            tagAt(right, tag);
-            right -= gap;
+            reach = BattleLook::FitReach(ui, all, right - x, Style, k);
+            shapeToo = false;
         }
-        if (box.ours && box.choosing())
-        {
-            const QString ally = QStringLiteral("ally");   // (left out where a long "40–48% of sub" needs its room)
-            if (right - ui.width(ally, type) >= x + (size.shapeBelow ? 14 * k : 0)) say(ally, BattleLook::Grey);
-        }
-        else if (box.ours) say(QStringLiteral("%1/%2").arg(box.hp).arg(box.most), BattleLook::White);
+        const int wide = BattleLook::ReachWidth(ui, reach, Style, k);
+        BattleLook::DrawReach(ui, QRect(right - wide, y, wide, high), reach, Style, k);
+        if (wide) right -= wide + gap;
     }
-    if (size.shapeBelow)
+    if (shapeToo)
     {
         ui.at(k).rarity(QRect(x, y, 12 * k, high), box.rarity, QString());
-        x += 14 * k;
+        x += shape;
     }
     for (const BattleLook::Tag& tag : box.tags)
     {
         if (x + BattleLook::TagWidth(ui, tag, k) > right) break;   // (no room: the last ones are left out, as ever)
-        x += tagAt(x, tag) + gap;
+        x += BattleLook::DrawTag(ui, QPoint(x, y + (high - BattleLook::Tag::High * k) / 2), tag, k) + gap;
     }
 }
 

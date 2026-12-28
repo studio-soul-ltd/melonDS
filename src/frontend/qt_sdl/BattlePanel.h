@@ -204,6 +204,7 @@ public:
     struct EngineCell { melonDS::s8 eff4 = -1; melonDS::u16 flags = 0; melonDS::u16 minPct10 = 0, maxPct10 = 0; };
     static constexpr melonDS::u16 CellSub = 64, CellBreaks = 128, CellCanBreak = 256, CellBlocked = 512, CellDisguise = 1024;
     static QString engineTag(const EngineCell& c);   // the words for a cell: "x2 31-37%", "breaks sub", "blocked" ...
+    static QString subWords(const EngineCell& c);    // its part about a substitute: "31-37% of sub", "breaks sub"; none: nothing
     struct State
     {
         // A frame's snapshot begun: zeros, the padding too, so states compare with memcmp (differs), then the
@@ -526,6 +527,7 @@ private:
     // (taller: effectiveness and range), glow = can be picked
     struct HitInfo { bool shown = false; QString eff, pct; QColor effCol; qreal lo = 0, hi = 0; bool range = false; int times4 = -1; };
     HitInfo hitInfo(int slot, int target) const;   // move slot x panel target slot: what the panel may show
+    HitInfo lookHit(int slot, int target) const;   // ... in the new look
     void paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int t, bool ours, int mode);
     void paintBalls(QPainter& p, const Dock& d, const QRectF& row, int side);
     QString messageText(bool whole = false) const { return MessageTextOf(state, whole); }   // the battle message as plain text (as printed so far; whole: all of it)
