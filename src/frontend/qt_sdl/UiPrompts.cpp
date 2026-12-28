@@ -266,16 +266,21 @@ int UiPrompts::width(const UiPainter& ui, bool onMap) const
     return wide ? wide + (onMap ? 2 * Edge : 0) : 0;
 }
 
+void UiPrompts::place(UiPainter& ui, const QRect& r, UiPainter::Align align, const Row& row, const UiInk& ink) const
+{
+    const int left = align == UiPainter::Left ? r.x() : align == UiPainter::Right ? r.x() + r.width() - row.wide : r.x() + (r.width() - row.wide) / 2;
+    for (const Row::Placed& b : row.buttons) b.button.draw(ui, QPoint(left + b.x, r.y() + (r.height() - b.button.high * Scale) / 2), ink);
+    for (const Row::Words& w : row.words) ui.text(QRect(left + w.x, r.y(), w.wide, r.height()), w.words, ink, UiType::Note);
+}
+
 void UiPrompts::draw(UiPainter& ui, const QRect& r, UiPainter::Align align, bool onMap) const
 {
-    const QRect in = onMap ? r.adjusted(Edge, 0, -Edge, 0) : r;
+    if (!onMap) { draw(ui, r, align, UiInks::White); return; }
+    const QRect in = r.adjusted(Edge, 0, -Edge, 0);
     const Row row = this->row(ui, in.width());
-    const int left = align == UiPainter::Left ? in.x() : align == UiPainter::Right ? in.x() + in.width() - row.wide : in.x() + (in.width() - row.wide) / 2;
-    auto all = [&](QPoint by, const UiInk& ink) {
-        for (const Row::Placed& b : row.buttons) b.button.draw(ui, QPoint(left + b.x, r.y() + (r.height() - b.button.high * Scale) / 2) + by, ink);
-        for (const Row::Words& w : row.words) ui.text(QRect(left + w.x, r.y(), w.wide, r.height()).translated(by), w.words, ink, UiType::Note);
-    };
-    if (onMap && !TextAudit::Listening())   // (the tests' ui_audit: the words once)
-        for (const QPoint& by : {QPoint(Edge, 0), QPoint(-Edge, 0), QPoint(0, Edge), QPoint(0, -Edge)}) all(by, PromptColours::OnMapEdge);
-    all({}, onMap ? UiInks::OnMap : UiInks::White);
+    if (!TextAudit::Listening())   // (the tests' ui_audit: the words once)
+        for (const QPoint& by : {QPoint(Edge, 0), QPoint(-Edge, 0), QPoint(0, Edge), QPoint(0, -Edge)}) place(ui, in.translated(by), align, row, PromptColours::OnMapEdge);
+    place(ui, in, align, row, UiInks::OnMap);
 }
+
+void UiPrompts::draw(UiPainter& ui, const QRect& r, UiPainter::Align align, const UiInk& ink) const { place(ui, r, align, row(ui, r.width()), ink); }

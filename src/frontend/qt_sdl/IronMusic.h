@@ -60,7 +60,9 @@ public:
     // the game's SEQ_PV001 does. Species without one (past 649) stay silent. false = none.
     // overMusic: the music steps back while it sounds and the cry is a little softer, so that the two
     // together never go over full scale (a battle's music is loud: the affixes' cut-ins)
-    bool playCry(melonDS::NDS* nds, int species, bool overMusic = false);
+    // loudness: how loud it is, 0 to 1 (its loudest), LoudnessSteps a second
+    static constexpr int LoudnessSteps = 200;
+    bool playCry(melonDS::NDS* nds, int species, bool overMusic = false, std::vector<float>* loudness = nullptr);
     // emulator thread: play one of the game's own sound effects once (a sequence of the sound
     // archive by its name, e.g. "SEQ_SE_W248_TIKIRIN"), with SSEQPlayer, mixed at the effects
     // volume like the cries (the entrances of Pokemon with a rarity). Several may play together; at most 4

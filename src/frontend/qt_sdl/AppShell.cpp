@@ -38,7 +38,7 @@
 
 // our Pokedex screen (MenuPokedex.cpp): the cry it asks for, played here on the emulator thread
 int MenuPokedexTakeCry();
-void MenuPokedexCryResult(bool ok);
+void MenuPokedexCryResult(bool ok, std::vector<float> loudness);
 #include <QClipboard>
 #include <QRegularExpression>
 #include <QThread>
@@ -320,7 +320,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             else if (const u32 ps = routeDex.playerState(nds))
                 textUI.popups().boxNote(find->named() ? follower.called(nds, Rd32(nds, GameRam::GameDataOf(ps) + GameRam::PartyAt)) : QString(), find->note(nds));
         }
-        if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
+        if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst)   // (our Pokedex: MenuPokedex.cpp)
+        {
+            std::vector<float> loudness;
+            const bool played = inst->ironMusic.playCry(nds, cry, false, &loudness);
+            MenuPokedexCryResult(played, std::move(loudness));
+        }
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
         // (the summary is played with buttons: Up / Down, L / R, B), and comes back afterwards

@@ -204,6 +204,27 @@ int main(int argc, char** argv)
     check(within(all3, full - 1) == within(only2, full - 1) && within(all3, full) != within(only2, full) && used(within(all3, full)).width() == full, "a prompt that doesn't fit goes as a whole");
     check(used(within(all3, 20)).isNull(), "no room for any: nothing");
 
+    // in a page's own colour: the same shapes in it
+    {
+        const UiPrompts open = prompts(b, true, PadStyle::Xbox, {{{UiButton::A}, "INFO"}});
+        QImage gold(1000, 140, QImage::Format_ARGB32_Premultiplied);
+        gold.fill(0);
+        {
+            QPainter g(&gold);
+            UiPainter ui(g, art(), false);
+            open.draw(ui, Room, UiPainter::Left, UiInk{0xFFFBCB38, 0xFF826118});
+        }
+        const QImage white = drawn(open);
+        bool same = true, tinted = false;
+        for (int y = 0; y < gold.height(); y++)
+            for (int x = 0; x < gold.width(); x++)
+            {
+                same = same && !gold.pixel(x, y) == !white.pixel(x, y);
+                tinted = tinted || gold.pixel(x, y) == 0xFFFBCB38;
+            }
+        check(same && tinted, "a prompt in a page's own colour");
+    }
+
     // words alone, what no button does
     const std::vector<UiPrompt> says = {{{}, "TYPE THE NAME"}, {{UiButton::B}, "KEEP IT"}};
     const UiPrompts typed = prompts(b, false, PadStyle::Xbox, says), back = prompts(b, false, PadStyle::Xbox, {says[1]});

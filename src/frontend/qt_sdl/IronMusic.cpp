@@ -247,7 +247,23 @@ bool IronMusic::muteChannel(NDS* nds, u32 ch)
     return false;
 }
 
-bool IronMusic::playCry(NDS* nds, int species, bool overMusic)
+namespace
+{
+std::vector<float> LoudnessOf(const std::vector<float>& pcm, int rate)
+{
+    std::vector<float> out(pcm.size() * IronMusic::LoudnessSteps / rate + 1);
+    for (size_t i = 0; i < pcm.size(); i++)
+    {
+        float& most = out[i * IronMusic::LoudnessSteps / rate];
+        most = std::max(most, std::fabs(pcm[i]));
+    }
+    const float loudest = *std::max_element(out.begin(), out.end());
+    if (loudest > 0) for (float& v : out) v /= loudest;
+    return out;
+}
+}
+
+bool IronMusic::playCry(NDS* nds, int species, bool overMusic, std::vector<float>* loudness)
 {
     if (!archiveTried && nds) loadArchive(nds);
     if (!sdatData || species < 1 || species > 649) return false;
@@ -306,6 +322,7 @@ bool IronMusic::playCry(NDS* nds, int species, bool overMusic)
     }
     else return false;
     if (c.pcm.empty()) return false;
+    if (loudness) *loudness = LoudnessOf(c.pcm, c.rate);
     std::lock_guard<std::mutex> g(lock);
     for (Cry& last : cries) last.leaving = true;   // (one at a time: a new one takes over from the last)
     cries.push_back(std::move(c));
