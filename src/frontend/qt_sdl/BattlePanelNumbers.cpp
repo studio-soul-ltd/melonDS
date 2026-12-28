@@ -389,9 +389,8 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
 QString BattlePanel::engineRanges(int slot) const
 {
     if (slot < 0 || slot > 3) return QString();
-    const std::vector<int> order = state.triple ? std::vector<int>{0, FoeCentre, 1, 2, AllyCentre, 3} : std::vector<int>{0, 1, 2, 3};
     QStringList parts;
-    for (int i : order)
+    for (int i : foesThenOurs())
     {
         const EngineCell& c = state.cells[slot][i];
         if (!state.targets[i].valid || !(c.flags & 2) || !(c.flags & (1 | 32 | CellBlocked | CellDisguise))) continue;

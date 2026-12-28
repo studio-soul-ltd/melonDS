@@ -295,8 +295,7 @@ BattleBoxesLook::Box BattlePanel::lookBox(int target, bool ours)
 
 void BattlePanel::lookSide(LookPen& pen, bool ours)
 {
-    const std::vector<int> doubles = ours ? std::vector<int>{2, 3} : std::vector<int>{0, 1}, triples = ours ? std::vector<int>{2, AllyCentre, 3} : std::vector<int>{0, FoeCentre, 1};
-    const std::vector<int>& order = state.triple ? triples : doubles;
+    const std::vector<int> order = fieldOrder(ours);
     const UiPlace place = ours ? FootLeft : TopRight;
     const Boxes::Size& size = ours ? pen.at.ours : pen.at.foes;
     for (size_t i = 0; i < order.size(); i++)
@@ -398,14 +397,10 @@ void BattlePanel::lookHeldMove(LookPen& pen, int held)
         if (info->priority) move.words = QString("Priority %1%2. ").arg(info->priority > 0 ? "+" : "").arg(info->priority) + move.words;
         if (!m.maxPP) move.most = info->pp;
     }
-    State reached = state;
-    const u16 keep = chosenMove;
-    chosenMove = m.id;
-    allowTargets(reached);
-    chosenMove = keep;
-    for (const int t : {0, FoeCentre, 1, 2, AllyCentre, 3})
+    const Reached reached = reachedBy(state, m.id);
+    for (const int t : foesThenOurs())
     {
-        if (!state.targets[t].valid || !reached.allowed[t]) continue;
+        if (!state.targets[t].valid || !reached[t]) continue;
         if (const HitInfo h = lookHit(held, t); h.shown) move.reach.push_back({displayName(state.targets[t].species, state.targets[t].nick), h.times4, h.pct});
     }
     const QRectF r = pen.page.toWindow(Words::PaintMove(pen.page, pen.art, pen.at.held, move), FootLeft);
@@ -630,7 +625,7 @@ bool BattlePanel::lookDetails(LookPen& pen)
     if (ours) drawn = Words::PaintOwnDetails(pen.page, pen.art, pen.at.ownDetails(), d);
     else
     {
-        const std::vector<int> order = state.triple ? std::vector<int>{0, FoeCentre, 1} : std::vector<int>{0, 1};
+        const std::vector<int> order = fieldOrder(false);
         const int first = int(std::find_if(order.begin(), order.end(), [&](int t) { return state.targets[t].valid; }) - order.begin());
         const Words::FoeWhere where = pen.at.foeDetails(pen.at.across - 1920 + pen.at.foe(first, int(order.size())).x());
         if (wordsNewer && pen.words.intersects(pen.page.toWindow(Words::FoeDetailsFrame(pen.art, where, d), place)))

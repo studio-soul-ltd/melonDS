@@ -18,13 +18,8 @@
 #include "SpriteCredits.h"
 #include "BattlePanelParts.h"
 
-// Which of the 4 field positions the chosen move can target (the game's own target screen
-// only offers these). Target kinds are the move data's, from battle_data.tsv.
 void BattlePanel::allowTargets(State& s) const
 {
-    std::string kind;
-    const std::optional<MoveInfo> it = moveOf(chosenMove);
-    if (chosenMove && it) kind = it->target;
     if (directBallItem >= 0)   // a Poke Ball (direct controls): the foes the game says it may go to
     {
         for (int i = 0; i < Targets6; i++)
@@ -34,7 +29,19 @@ void BattlePanel::allowTargets(State& s) const
         }
         return;
     }
-    if (s.triple) { allowTargetsTriple(s, kind); return; }
+    const Reached reached = reachedBy(s, chosenMove);
+    std::copy(reached.begin(), reached.end(), s.allowed);
+}
+
+// Which of the field positions a move can target (the game's own target screen
+// only offers these). Target kinds are the move data's, from battle_data.tsv.
+BattlePanel::Reached BattlePanel::reachedBy(const State& s, u16 move) const
+{
+    std::string kind;
+    const std::optional<MoveInfo> it = moveOf(move);
+    if (move && it) kind = it->target;
+    if (s.triple) return reachedInTriple(s, kind);
+    Reached reached{};
     int self = 2 + (s.chooser & 1), partner = 2 + ((s.chooser & 1) ^ 1);
     // a tag / link battle: our own Pokemon's slot is tagSelf (readTargets: 2, or 3 on the partner's
     // game, as the game's buttons are laid out), the partner's the other
@@ -52,8 +59,23 @@ void BattlePanel::allowTargets(State& s) const
         else if (kind == "random_foe") ok = ok && i == self;
         else if (kind == "adjacent_foe") ok = ok && i < 2;
         else ok = ok && i != self;   // any other Pokemon
-        s.allowed[i] = ok;
+        reached[i] = ok;
     }
+    return reached;
+}
+
+std::vector<int> BattlePanel::fieldOrder(bool ours) const
+{
+    if (state.triple) return ours ? std::vector<int>{2, AllyCentre, 3} : std::vector<int>{0, FoeCentre, 1};
+    return ours ? std::vector<int>{2, 3} : std::vector<int>{0, 1};
+}
+
+std::vector<int> BattlePanel::foesThenOurs() const
+{
+    std::vector<int> all = fieldOrder(false);
+    const std::vector<int> ours = fieldOrder(true);
+    all.insert(all.end(), ours.begin(), ours.end());
+    return all;
 }
 
 // Triple battles: which of our three is choosing (0 left, 1 right, 2 centre: ourActive). The
@@ -92,8 +114,9 @@ int BattlePanel::panelColumn(int i)
     return col[i];
 }
 
-void BattlePanel::allowTargetsTriple(State& s, const std::string& kind) const
+BattlePanel::Reached BattlePanel::reachedInTriple(const State& s, const std::string& kind) const
 {
+    Reached reached{};
     static const int allySlot[3] = {2, 3, AllyCentre};   // chooser position -> panel slot
     const int self = allySlot[s.chooser >= 0 && s.chooser < 3 ? s.chooser : 0];
     const int c = panelColumn(self);
@@ -111,8 +134,9 @@ void BattlePanel::allowTargetsTriple(State& s, const std::string& kind) const
         else if (kind == "random_foe" || kind == "foe_side") ok = ok && foe;
         else if (kind == "adjacent" || kind == "all_adjacent") ok = ok && (foeNear || allyNear);
         else ok = ok && i != self;   // the field, everyone, counter, or a move picked on the touch screen
-        s.allowed[i] = ok;
+        reached[i] = ok;
     }
+    return reached;
 }
 
 bool BattlePanel::cursorUsable(int i) const

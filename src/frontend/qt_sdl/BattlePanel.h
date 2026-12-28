@@ -465,8 +465,12 @@ private:
     QRectF affixPopupRect;               // the pop-up as last painted (window pixels; tests)
     melonDS::u32 affixPadLast = 0xFFF;
     QString engineRanges(int slot) const;           // the move list's line: each target's range
-    void allowTargets(State& s) const;
-    void allowTargetsTriple(State& s, const std::string& kind) const;
+    using Reached = std::array<bool, Targets6>;     // by panel target slot
+    Reached reachedBy(const State& s, melonDS::u16 move) const;   // whom that move can go to
+    Reached reachedInTriple(const State& s, const std::string& kind) const;
+    void allowTargets(State& s) const;              // s.allowed: the chosen move's, or the ball's
+    std::vector<int> fieldOrder(bool ours) const;   // one side's target slots, left to right on the field
+    std::vector<int> foesThenOurs() const;
     static int panelColumn(int i);       // a panel target slot's column on the field: 0 left, 1 centre, 2 right
     int tripleChooser(melonDS::NDS* nds, int byte, bool settled, const std::function<bool(melonDS::u32)>& alive);
     void faintSwitch(melonDS::NDS* nds, bool found, const State& s);

@@ -217,10 +217,8 @@ void BattlePanel::paintHPBoxes(QPainter& p, const Dock& d)
     // ours on the left, foes on the right (their 1st, on the right of the field, first like the
     // game's boxes); a triple in party order: ours left, centre, right, the foe's right, centre, left
     std::vector<const Mon*> foes, ours;
-    const std::vector<int> foeOrder = state.triple ? std::vector<int>{1, FoeCentre, 0} : std::vector<int>{1, 0};
-    const std::vector<int> ourOrder = state.triple ? std::vector<int>{2, AllyCentre, 3} : std::vector<int>{2, 3};
-    for (int i : foeOrder) if (state.targets[i].valid) foes.push_back(&state.targets[i]);
-    for (int i : ourOrder) if (state.targets[i].valid) ours.push_back(&state.targets[i]);
+    for (int i : fieldOrder(false)) if (state.targets[i].valid) foes.insert(foes.begin(), &state.targets[i]);
+    for (int i : fieldOrder(true)) if (state.targets[i].valid) ours.push_back(&state.targets[i]);
     // fewer than the rows: they sit in the lower rows, next to the buttons
     for (size_t i = 0; i < ours.size(); i++) box(*ours[i], d.hp.x(), int(i + rows - ours.size()), true);
     for (size_t i = 0; i < foes.size(); i++) box(*foes[i], d.hp.right() + 1 - bw, int(i + rows - foes.size()), false);

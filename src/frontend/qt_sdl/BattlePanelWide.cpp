@@ -300,8 +300,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     dh.hs = hs;
     dh = dh.scaled();
     const qreal bw = (tri ? 170 : 200) * hs, bg = (tri ? 10 : 20) * hs, bh = (boxTargets ? 74 : HpBoxTall) * hs;
-    const std::vector<int> foeOrder = tri ? std::vector<int>{0, FoeCentre, 1} : std::vector<int>{0, 1};
-    const std::vector<int> ourOrder = tri ? std::vector<int>{2, AllyCentre, 3} : std::vector<int>{2, 3};
+    const std::vector<int> foeOrder = fieldOrder(false), ourOrder = fieldOrder(true);
     const qreal foeX = 1004 - n * bw - (n - 1) * bg, ourY = 552 - HpRowTall * hs;
     for (int i = 0; i < n; i++)
     {
@@ -624,17 +623,13 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
             if (mi && mi->priority) bits << QString("Priority %1%2").arg(mi->priority > 0 ? "+" : "").arg(mi->priority);
             WText(p, QRectF(x, in.y(), in.right() - x, 28 * k), Qt::AlignRight | Qt::AlignVCenter, bits.join(QString::fromUtf8(" · ")), 14 * k, Duo::Dim);
             // what it does to each Pokemon it reaches (the engine's numbers, else the type guess)
-            State t = state;
-            const u16 keep = chosenMove;
-            chosenMove = m.id;
-            allowTargets(t);
-            chosenMove = keep;
+            const Reached reached = reachedBy(state, m.id);
             qreal lx = in.x();
             const qreal ly = in.y() + 34 * k, lh = 20 * k;
             bool first = true;
-            for (int i : {0, FoeCentre, 1, 2, AllyCentre, 3})
+            for (int i : foesThenOurs())
             {
-                if (!state.targets[i].valid || !t.allowed[i]) continue;
+                if (!state.targets[i].valid || !reached[i]) continue;
                 const HitInfo h = hitInfo(held, i);
                 if (!h.shown) continue;
                 QString who = displayName(state.targets[i].species, state.targets[i].nick);
