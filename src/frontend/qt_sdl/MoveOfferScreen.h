@@ -107,6 +107,8 @@ private:
     melonDS::u32 seen = 0;                  // the link's serial() last taken
     int sel = 0;                            // the selected slot (0-3); -1: none picked yet
     bool onLearn = false;                   // the controller is on Learn: sel is picked, A learns
+    qint64 onLearnAt = 0;                   // since when
+    bool tooSoon() const { return onLearn && host.clock().nowMs() - onLearnAt < DoublePressMs; }
     bool padUsed = false;                   // the controller moved last (its glow shows on the card it is on)
     qint64 openedAt = 0;   // (overlay clock ms)
     MenuPadRepeat pad;

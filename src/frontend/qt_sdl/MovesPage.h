@@ -130,6 +130,8 @@ private:
     int zone = 0;                           // the controller: 0 the slots, 1 the list
     int rowCursor = 0;
     int askRow = -1;                        // the row the question is about (-1: none asked)
+    qint64 askedAt = 0;                     // since when
+    bool tooSoon() const { return asking() && host.clock().nowMs() - askedAt < DoublePressMs; }
     bool askOnLearn = true;                 // the controller's place in it: Learn, else Back
     bool padUsed = false;                   // the controller moved last (its focus shows)
     MenuScroll list;                        // the "Can learn" list's scroll (rows)

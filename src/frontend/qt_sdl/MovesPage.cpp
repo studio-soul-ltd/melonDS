@@ -126,6 +126,7 @@ void MovesPage::pickRow(int row)
     if (!who.known[slotPick].move) { swapIn(row); return; }
     askRow = row;
     askOnLearn = true;
+    askedAt = host.clock().nowMs();
     ver++;
 }
 
@@ -178,7 +179,7 @@ void MovesPage::onPad(const MenuPad& p)
     {
         padUsed = true;
         if (p.dx) askOnLearn = p.dx < 0;
-        else if (p.a) answer(askOnLearn);
+        else if (p.a && !tooSoon()) answer(askOnLearn);
         else if (p.b) answer(false);
         ver++;
         return;
@@ -277,6 +278,7 @@ void MovesPage::addState(QJsonObject& o) const
     o["ask"] = askLine();   // (the question's words; empty: none)
     o["ask_row"] = askRow;
     o["ask_on_learn"] = askOnLearn;
+    o["too_soon"] = tooSoon();   // (an A now does nothing: DoublePressMs)
     o["scroll"] = list.json()["pos"];
     o["toast"] = toast;
     o["writes"] = writes;
