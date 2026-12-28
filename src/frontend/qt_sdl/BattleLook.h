@@ -15,9 +15,15 @@
 
 #include "UiPainter.h"
 
-namespace BattleLook
+namespace BattleColours
 {
 constexpr UiInk White{0xFFF8F8F8, 0xFF303030}, OnTag{0xFFF8F8F8, 0xFF181818}, Grey{0xFFC8C8D0, 0xFF101018}, Yellow{0xFFF8C838, 0xFF302000}, Blue{0xFF58A8F8, 0xFF102030};
+constexpr QRgb Nate = 0xFF3A8CFF, Rosa = 0xFFFF4A6E;
+}
+
+namespace BattleLook
+{
+using BattleColours::White, BattleColours::OnTag, BattleColours::Grey, BattleColours::Yellow, BattleColours::Blue;
 
 // A word on its colour, its ends straight, in the battle's plain letters
 struct Tag
@@ -34,7 +40,7 @@ int TagWidth(const UiPainter& ui, const Tag& tag, int k);         // grid pixels
 int DrawTag(UiPainter& ui, QPoint at, const Tag& tag, int k);     // gives back its width
 
 // The player's own colour in a battle, and the four corners in it round what the controller (or a finger that asked) is on
-constexpr QRgb You(bool rosa) { return rosa ? 0xFFFF4A6E : 0xFF3A8CFF; }
+constexpr QRgb You(bool rosa) { return rosa ? BattleColours::Rosa : BattleColours::Nate; }
 void Brackets(UiPainter& ui, const QRect& round, int k, bool rosa);
 constexpr int BracketsOver(int k) { return 4 * k; }               // how far they reach out of it
 }
