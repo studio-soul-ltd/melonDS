@@ -57,6 +57,7 @@
 #include "PocketCard.h"
 #include "RunCard.h"
 #include "FollowerCard.h"
+#include "MegaCutIn.h"
 #include "FollowerCoop.h"
 #include "OutfitCoop.h"
 #include "FollowerLink.h"
@@ -76,6 +77,7 @@
 #include "KeyBindingsPage.h"
 #include "UiKeySheet.h"
 #include "AccountPage.h"
+#include "AccountTeamWatch.h"
 #include "CoopPage.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
@@ -284,6 +286,7 @@ private:
     // the Moves screen (Moves.h, docs/MOVES_SCREEN.md): move offers and changing moves any time
     // (two App screens in the list, 26b / 26c; while the battle panel shows the wide battle, its
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
+    AccountTeamWatch teamWatch;          // the team for the account's errands
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
     LiveBoards liveBoards;  // the gates' live lines (LiveBoards.h): the IRONBORD mailbox
@@ -498,8 +501,13 @@ public:
     void useAccount(std::unique_ptr<Account> account, std::function<void(AccountFlow::Paper)> openPaper)
     {
         std::lock_guard<ShellMutex> lock(mutex);
-        accountPage.use(std::move(account), std::move(openPaper));
+        accountPage.use(std::move(account), std::move(openPaper), [this](const std::function<void()>& what) {
+            std::lock_guard<ShellMutex> held(mutex);
+            what();
+        });
     }
+    // the report service has a report of the player's under this number (ReportOffers; GUI thread)
+    void accountReportSent(const QString& id) { std::lock_guard<ShellMutex> lock(mutex); accountPage.reportSent(id); }
     // tests (control port vs_prompt): VsPrompt::act
     QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
     // tests (control port account): AccountPage::act
@@ -747,6 +755,7 @@ private:
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
     RunCard runCard{*this, runs, textUI.popups()};   // a dungeon run's card and badge (RunCard.h)
+    MegaCutIn megaCutIn{*this};                     // the trainer's cut-in as a Pokemon Mega Evolves (MegaCutIn.h)
     FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
@@ -782,6 +791,7 @@ private:
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
         &placeBannerScreen,   // 11 the place banner, the season card
         &runCard,             // 11a a dungeon run's badge and card (in front of the battle panel and the text box)
+        &megaCutIn,           // 11b the trainer's cut-in of a Mega Evolution, and its Skip
         &testQuick,           // 13 a test battle's quick bar
         &reportNote,          // 14 "Report saved" (draw only)
         &roundMenu,           // 15 the round button and its menu
@@ -816,7 +826,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&affixBanner, &loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &keys};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys};
 };
 
 #endif

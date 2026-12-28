@@ -3,8 +3,8 @@
     melonDS.
 
     Who is connected, and what each answer of the service changes. It draws nothing and asks the player nothing: the
-    account page shows view() and calls the actions. Everything here is wanted by the player at that moment; nothing in
-    the game ever waits for it.
+    account page shows view() and calls the actions. What the game does for a connected player on its own is the errands'
+    (AccountErrands.h), which ask line() first. Nothing in the game ever waits for any of it.
 
     Threads: lives on the GUI thread. view() and the actions may be called from any; an action asked for elsewhere is
     done on the GUI thread a moment later. An action that doesn't fit the phase does nothing.
@@ -79,6 +79,7 @@ public:
         std::function<void(const QUrl&)> browse;   // opens the player's browser
         int pollMs = 2500;
         int limitMs = AccountService::LimitMs;     // of a request, and of the store's answer
+        int quietAgainMs = 10 * 60 * 1000;         // line(): the service didn't answer: not asked again before
         int fetchMs = 120 * 1000;                  // a sign-in finished at the last moment can still be fetched for so long
                                                    // (docs/ACCOUNT_SYNC.md "Signing in")
     };
@@ -99,6 +100,21 @@ public:
     void setQuestionsDone();            // the two marks. Both go when the connection is forgotten
     void setThanksGiven();
 
+    // ---- for the errands. On the GUI thread
+    // May something be sent for the player that needs switch `needs`? Later: nobody knows yet (onChange tells when), or
+    // the service can't be reached. Shut: not connected, not asked yet, or switched off. The first time after the app's
+    // start the store and the service are asked, but never for somebody who didn't answer the questions after connecting
+    struct Line
+    {
+        enum class Way { Open, Later, Shut } way = Way::Shut;
+        QByteArray session;                // Open
+    };
+    Line line(Switch needs);
+    void over(const QByteArray& session);  // the service said to another request that this session is over
+    void lookAgain(const QByteArray& session);   // the service said that a switch is off which is on here: another device's doing
+    QUrl serviceAddress() const { return address.service; }
+    AccountMarks& remembered() { return *marks; }
+
 private:
     enum class Doing { Visiting, SigningIn, Leaving };
 
@@ -109,6 +125,7 @@ private:
     // Everything of the connection is forgotten here; `why`, Deleted or SignedOut, is what the player may be told
     void forget(Ended why);
     void connected(const AccountService::Me& me, View next);
+    void startVisit();
     void readStore();
     void saveSession();
     void isKept(const QByteArray& saved, bool yes);   // the store's word about this session
@@ -132,10 +149,13 @@ private:
     bool unreadable = false;   // the store has a session it doesn't give out
     int reads = 0;             // of the store: one more at each start and each end, so what comes late sees that it is
     Doing doing = Doing::Visiting;
+    bool quiet = false;        // the visit under way, or the last one, was line()'s and not the player's
+    Ended unseen = Ended::No;  // how a connection ended while nobody looked: the player's next visit says it
+    QElapsedTimer visitedAt;   // not valid: nobody asked the store since the app's start
     QByteArray secret;         // the sign-in under way
     QUrl signinPage;
     QElapsedTimer signinFor;
-    const int fetchMs, limitMs;
+    const int fetchMs, limitMs, quietAgainMs;
     qint64 signinMs = 0;       // how long it is worth asking
     QTimer pollTimer;
 
