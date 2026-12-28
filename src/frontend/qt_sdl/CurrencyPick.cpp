@@ -27,13 +27,14 @@ using namespace MenuStyle;
 
 namespace
 {
-// Every job's words (DRAFT: Playwright's to settle; the Startled Heart's are settled, 2026-12-27).
+// Every job's words (DRAFT: Playwright's to settle; settled, 2026-12-27: the Startled Heart's, and the
+// Fragments' for a full Pokemon and one that has it already).
 // %n = how many affixes it has, %who = the Pokemon, %r = its new rarity.
 struct JobWords
 {
     int job;
     const char* does;    // what will happen to the Pokemon picked
-    const char* needs;   // why it can't when its rarity isn't the one the item works on
+    const char* needs;   // why it can't when its rarity isn't the one the item works on, or it has the item's affix
     const char* done;    // the result card's headline
     bool takes = false;  // it can take an affix it has
 };
@@ -49,6 +50,9 @@ const JobWords Words[] = {
     {DUO_CURRENCY_STEP_CHAMPION, "It becomes a Champion. It keeps its affixes and may gain more.", "Only a Gifted Pokémon can take it.", "%who is now %r!"},
     {DUO_CURRENCY_STEP_LEGENDARY, "It becomes Legendary. It keeps its affixes and may gain more.", "Only a Champion Pokémon can take it.", "%who is now %r!"},
     {DUO_CURRENCY_RAISE_GRADE, "One of its affixes (%n now) becomes one grade stronger. Which one is luck.", "", "One of %who's affixes is stronger."},
+    // (the Fragments: without room for theirs `says` tells which affix makes way first)
+    {DUO_CURRENCY_PUT_TIME, "It gets Touched by Dialga.", "It's Touched by Dialga already.", "%who is Touched by Dialga!"},
+    {DUO_CURRENCY_PUT_SPACE, "It gets Blessed by Palkia.", "It's Blessed by Palkia already.", "%who is Blessed by Palkia!"},
 };
 const JobWords* WordsOf(int job)
 {
@@ -165,7 +169,8 @@ QString CurrencyPick::whyNot(int code, const Affixed& mon) const
     case DUO_CURRENCY_EGG: return "An Egg can't take it.";
     case DUO_CURRENCY_AFFIXES_OFF: return "This game is played without affixes.";
     case DUO_CURRENCY_PLAIN: return "It has no rarity, so it has no affixes.";
-    case DUO_CURRENCY_WRONG_RARITY: return w ? QString(w->needs) : QString();
+    case DUO_CURRENCY_WRONG_RARITY:
+    case DUO_CURRENCY_HAS_IT: return w ? QString(w->needs) : QString();
     case DUO_CURRENCY_NO_AFFIX: return "It has no affix to change.";
     case DUO_CURRENCY_FULL: return QString("It's full: %1 is the most for %2.").arg(mon.affixes.size()).arg(tier);
     case DUO_CURRENCY_AT_FEWEST: return QString("It can't lose one: %1 is the fewest for %2.").arg(mon.affixes.size()).arg(tier);
@@ -182,7 +187,12 @@ QString CurrencyPick::says(int slot) const
     const JobWords* w = WordsOf(job);
     if (!w) return {};
     QString words = QString(w->does).replace("%n", QString::number(mon.affixes.size()));
-    if (w->takes && mon.knows) words += QString(" Without Taught by Mew it forgets %1.").arg(mon.taught);
+    // (which one goes is the engine's to say: DUO_CURRENCY_WAY_*)
+    const int way = duo_currency_makes_way(job, &askedFor[size_t(slot) * GameRam::RecordBytes]);
+    if (way == DUO_CURRENCY_WAY_FULL) words = "Its affixes are full. One of them, by luck, makes way.";
+    if (way == DUO_CURRENCY_WAY_SIDE_FULL) words = "Four of its affixes come from legendaries, the most it can have. One of those, by luck, makes way.";
+    if ((job == DUO_CURRENCY_PUT_TIME || job == DUO_CURRENCY_PUT_SPACE) && mon.rarity == 0) words += " It becomes Trained.";
+    if ((w->takes || way != DUO_CURRENCY_WAY_NONE) && mon.knows) words += QString(" Without Taught by Mew it forgets %1.").arg(mon.taught);
     // (Mew teaches a move of the affix's grade: a stronger one teaches another, also in place of one that waits)
     const bool mewCanRise = std::any_of(mon.affixes.begin(), mon.affixes.end(), [](const AffixLines::Line& l) { return l.taught && l.grade < l.grades; });
     if (job == DUO_CURRENCY_RAISE_GRADE && mewCanRise && !mon.taught.isEmpty())
@@ -214,7 +224,8 @@ void CurrencyPick::used(int slot) { result.after = mon(slot); }
 QJsonObject CurrencyPick::monJson(int slot) const
 {
     QJsonObject o{{"affixed", mon(slot).json()}, {"says", says(slot)}};
-    if (slot == target.slot) o["card"] = QJsonObject{{"words", target.words}, {"affixes", target.affixes}, {"window", QJsonArray{target.window.width(), target.window.height()}}};
+    // (not the last pick's card, before this one is painted)
+    if (slot == target.slot && target.said == says(slot)) o["card"] = QJsonObject{{"words", target.words}, {"affixes", target.affixes}, {"window", QJsonArray{target.window.width(), target.window.height()}}};
     return o;
 }
 
@@ -272,7 +283,7 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     const bool columns = names.size() <= 8 && row >= fm.height() && std::all_of(names.begin(), names.end(), [&](const QString& name) { return fm.horizontalAdvance(name) <= column; });
     const QString joined = names.join(" · ");
     const qreal needs = columns ? row * down : names.isEmpty() ? 0 : fm.boundingRect(QRectF(0, 0, w, r.height()), wrapped, joined).height();
-    target = {slot, r.top() + c.u(40) + wordsH <= r.bottom(), needs <= left, c.screen.size().toSize()};
+    target = {slot, words, r.top() + c.u(40) + wordsH <= r.bottom(), needs <= left, c.screen.size().toSize()};
     if (!columns)
     {
         if (left > 0) Text(p, QRectF(r.left() + pad, top, w, left), wrapped, joined, t.textDim);
