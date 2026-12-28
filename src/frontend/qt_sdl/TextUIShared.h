@@ -37,6 +37,7 @@ inline const u16 HeapUsed = 0x5544;
 
 inline bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 inline u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; }
+inline void Wr32(NDS* nds, u32 a, u32 v) { memcpy(&nds->MainRAM[a & nds->MainRAMMask], &v, 4); }
 inline u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 2); return v; }
 inline u8  Rd8 (NDS* nds, u32 a) { return nds->MainRAM[a & nds->MainRAMMask]; }
 

@@ -28,11 +28,13 @@ using namespace TextUIShared;
 // Found 2026-11-20 from save states 2-6: the screen's work is a procsys.c block whose +0x14 points
 // at the psel_graphic.c block and +0x38 at the psel.c block. +0xC step: 4 choosing (Left / Right
 // move, A picks), 5-10 the pick animation, 11 "Is this the Pokemon you want?" (A = Yes, B = No:
-// back to 4), 12-15 then 1 after Yes, then it closes. +0x224 cursor: 0 Snivy, 1 Tepig, 2 Oshawott.
+// back to 4), 12-15 then 1 after Yes, then it closes. +0x224 cursor: 0 Snivy, 1 Tepig, 2 Oshawott, 4 none
+// yet. +8: 1 = the last input was a touch (so it opens). Then the first key only shows a cursor: step 3 again, on Tepig.
 
 namespace
 {
-const u32 PselStep = 0x0C, PselGraphic = 0x14, PselMain = 0x38, PselCursor = 0x224;
+const u32 PselTouched = 0x08, PselStep = 0x0C, PselGraphic = 0x14, PselMain = 0x38, PselCursor = 0x224;
+const u32 PselShowsCursor = 3;
 const u32 PselNo = 12, PselAfterYes = 14;   // No: 12, 13, 3, then 4
 struct StarterInfo { const char* file; const char* name; const char* type; QColor band; };
 const StarterInfo Starters[3] = {
@@ -254,6 +256,15 @@ bool TextUI::readStarter(NDS* nds, Starter& st)
     if (st.step == (int)PselNo || st.step == (int)PselNo + 1) pselBacking = true;
     if (st.step >= (int)PselAfterYes && st.step < 0x40) { pselChosen = true; pselBacking = false; }
     if (st.step == (int)PselChoose) pselChosen = pselBacking = false;
+    if (st.step == (int)PselChoose && Rd32(nds, pselWork + PselTouched))
+    {
+        // the game takes the player's first key only to show its cursor, and shows it on Tepig: a press lost, and
+        // not the one shown as picked here. So it is told now what that key would tell it, on the one shown
+        Wr32(nds, pselWork + PselCursor, (u32)st.sel);
+        Wr32(nds, pselWork + PselTouched, 0);
+        Wr32(nds, pselWork + PselStep, PselShowsCursor);
+        pselBacking = true;   // (step 3 again: still the choice)
+    }
     st.chosen = pselChosen;
     pselOpening = st.step < (int)PselChoose && !pselChosen && !pselBacking;
     // steps 0-3 before the first choice are the game's own opening (Bianca holds out the box
