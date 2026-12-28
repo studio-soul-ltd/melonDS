@@ -5,8 +5,10 @@
 
 #include "MenuBagShapes.h"
 #include "MonPhone.h"
+#include "MovePlate.h"
 
 using namespace MonShapes;
+using namespace MovePlate;
 
 // What only the summary has
 namespace SummaryColours
@@ -18,12 +20,6 @@ constexpr UiColours::Bar Exp = {0xFF202020, 0xFFFBFBFB, 0xFF2848F8, 0xFF0000D3},
 // a marking: its octagon and its sign, on and off; the picked one has the player's lines
 constexpr UiColours::Octagon MarkOff = {{0xFF6D757D, 0xFFFFFFFF, 0xFFE4EAEE, 0xFFBEC7CF}}, MarkOn = {{0xFF000000, 0xFFFFD0DC, 0xFFFF7AA8, 0xFF9C2440}};
 constexpr UiInk SignOff = {0xFF9AA2B0, 0xFFFFFFFF}, SignOn = {0xFFFFFFFF, 0xFF9C2440};
-// a move's plate, from outside: its edge, its line (lighter at the top, darker at the foot), the line's shade, the face
-struct PlateTones { QRgb edge, top, line, foot, shade, inner, face; };
-constexpr PlateTones Plain = {0xFF202020, 0xFFC369F3, 0xFFBA59F3, 0xFFB249EB, 0xFF7130AA, 0xFF202020, 0xFF303030},
-                     Nate = {0xFF202020, 0xFFA8D8FF, 0xFFA8D8FF, 0xFFA8D8FF, 0xFF1C4F9C, 0xFF202020, 0xFF215A9C},
-                     Rosa = {0xFF202020, 0xFFFFB8C8, 0xFFFFB8C8, 0xFFFFB8C8, 0xFF9C2440, 0xFF202020, 0xFFB8304E},
-                     Lifted = {0xFF202020, 0xFFF8E038, 0xFFF8E038, 0xFFF8E038, 0xFFA08000, 0xFF202020, 0xFF303030};
 constexpr UiInk Pp = {0xFFC8C4E8, 0xFF101020};
 }
 using namespace SummaryColours;
@@ -220,27 +216,6 @@ void AddInfo(PictureKey& key, const SummaryView& v)
 }
 
 // ---- Moves -----------------------------------------------------------------------------------------
-// A plate pointed at both ends, a column every two rows
-void DrawPlate(UiPainter& ui, const QRect& r, const PlateTones& t)
-{
-    constexpr int Dot = 2, Deep = 10, Least = 2;
-    const int high = r.height() / Dot, wide = r.width() / Dot;
-    const auto in = [&](int row) { return std::max(Least, Deep - std::min(row, high - 1 - row) / 2); };
-    const auto span = [&](int row, int from, int to, QRgb colour) { ui.fill(QRect(r.x() + from * Dot, r.y() + row * Dot, (to - from) * Dot, Dot), colour); };
-    for (int row = 0; row < high; row++)
-    {
-        const int end = std::min(row, high - 1 - row), from = in(row);
-        if (end == 0) { span(row, from, wide - from, t.edge); continue; }
-        // where the edge steps the line is as long as the step, so it stays whole
-        const int line = from + 1, next = line + 1 + (end > 1 && in(end - 1) > from ? 1 : 0);
-        span(row, from, wide - from, t.edge);
-        span(row, line, wide - line, row < 12 || end == 1 ? t.top : row < 27 ? t.line : t.foot);
-        if (end == 1) continue;
-        span(row, next, wide - next, row == high - 3 ? t.shade : t.inner);
-        if (end > 2) span(row, next + 1, wide - next - 1, t.face);
-    }
-}
-
 void DrawMoves(UiPainter& ui, bool rosa, const SummaryView& v)
 {
     const auto heading = [&](const QRect& r, const char* words) { v.phone ? ui.at(3).heading(r.adjusted(0, -4, 0, 6), words, UiInks::White) : ui.heading(r, words, UiInks::White); };
