@@ -1,5 +1,6 @@
 #include "AccountPageLook.h"
 #include "AccountSign.h"
+#include "AccountWords.h"
 #include "UiCentred.h"
 #include "UiWindows.h"
 
@@ -64,7 +65,6 @@ void lines(UiPainter& ui, int x, int y, int step, const QStringList& all, UiInk 
 // What is kept, what stays: small print in a sunk frame
 QRect factsAt(Page page)
 {
-    if (page == Page::Offer) return At(6, 116, 388, 68);
     if (page == Page::Share) return At(6, 147, 388, 33);
     if (page == Page::ShareOn) return At(6, 120, 388, 33);
     return QRect();
@@ -166,12 +166,11 @@ void drawOffer(UiPainter& ui, const View& v)
         ui.fill(QRect(X(12), Y(65 + 14 * k), 4 * Dot, 4 * Dot), AccountColours::Point);
         line(ui, 20, 58 + 14 * k, v.promises[k], AccountColours::Words, UiType::Large);
     }
-    ui.at(Dot).well(factsAt(v.page));
-    if (v.gifts) lines(ui, 12, 119, 12, {"We keep your Discord number and name, your choices,", "and which gifts you took. Pictures of your team only if you switch",
-                                         "that on. Disconnect and we delete it. You sign in on Discord's own", "page: we never see your password."}, Dim);
-    else lines(ui, 12, 119, 12, {"We keep your Discord number and name, and your choices.", "Pictures of your team only if you switch that on.",
-                                 "Disconnect and we delete it. You sign in on Discord's own page:", "we never see your password."}, Dim);
-    line(ui, 12, 167, "You must be 13 or older, or as old as Discord asks for in your country.");
+    const QStringList kept = AccountWords::Offer(v.gifts), age = AccountWords::Age();
+    const int ageTop = 179 - 12 * int(age.size()), top = ageTop - 12 * int(kept.size());   // (the last line stands just above the bar)
+    ui.at(Dot).well(At(6, top - 3, 388, 184 - (top - 3)));
+    lines(ui, 12, top, 12, kept, Dim);
+    lines(ui, 12, ageTop, 12, age);
 }
 
 void drawBrowser(UiPainter& ui, const View& v)
@@ -190,9 +189,10 @@ void drawBrowser(UiPainter& ui, const View& v)
 
 void drawShare(UiPainter& ui, const View& v, const Pictures& pictures)
 {
-    line(ui, 12, 29, "Share how you play?", AccountColours::Asks, UiType::Large);
-    lines(ui, 12, 46, 12, {"It helps us balance Pok\u00e9mon and moves and make the game better.", "We don't store your name with it. You can turn it off at any time."});
-    lines(ui, 12, 75, 12, {"We get your team when you win a badge, and otherwise once a day", "at most: the Pok\u00e9mon, their levels, moves, items, EVs, natures,", "abilities and affixes, your badges and the game's version."});
+    const AccountWords::Question q = AccountWords::Share();
+    line(ui, 12, 29, q.title, AccountColours::Asks, UiType::Large);
+    lines(ui, 12, 46, 12, q.why);
+    lines(ui, 12, 75, 12, q.what);
     if (v.candies)
     {
         ui.icon(QPoint(X(26), Y(127)), Dot, pictures.item(SmallCandy));
@@ -200,8 +200,8 @@ void drawShare(UiPainter& ui, const View& v, const Pictures& pictures)
     }
     const QRect facts = factsAt(v.candies ? v.page : Page::ShareOn);   // (without the candies' line it moves up)
     ui.at(Dot).well(facts);
-    ui.text(QRect(X(12), facts.y() + 3 * Dot, 376 * Dot, UiText::High(UiType::Body)), "Teams you've already sent can't be taken back, because we don't", Dim);
-    ui.text(QRect(X(12), facts.y() + 16 * Dot, 376 * Dot, UiText::High(UiType::Body)), "know whose they are. They're deleted after 12 months.", Dim);
+    for (int k = 0; k < int(q.after.size()); k++)
+        ui.text(QRect(X(12), facts.y() + (3 + 13 * k) * Dot, 376 * Dot, UiText::High(UiType::Body)), q.after[k], Dim);
 }
 
 void drawConnected(UiPainter& ui, const View& v)

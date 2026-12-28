@@ -18,6 +18,7 @@
     Prints each failure and "N checks, M failed"; exit 1 when any failed. No browser opens: the test is the browser.
     GPL-3.0, like melonDS.
 */
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <map>
@@ -25,7 +26,10 @@
 #include <thread>
 #include <vector>
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QRegularExpression>
@@ -33,6 +37,7 @@
 
 #include "AccountErrandsTests.h"
 #include "AccountServices.h"
+#include "AccountWords.h"
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -213,9 +218,42 @@ void lostAnswer()
     b.says["GET /v1/me"] = {Me(true)};
     (*g)->change(Account::SyncTeam, true);
     check(until([&] { return g->view().on[Account::SyncTeam]; }) && !g->view().changing && !g->view().changeFailed, "a switch's answer lost, but it is on: shown on");
+    const auto patch = std::find_if(b.heard.begin(), b.heard.end(), [](const QByteArray& h) { return h.startsWith("PATCH "); });
+    check(patch != b.heard.end() && patch->contains("{\"sync_team\":{\"on\":true,\"words\":1}}"), "... and it went with the version of the words the player saw");
     b.says["GET /v1/me"] = {{401, SignedOut}};
     (*g)->change(Account::SyncTeam, false);
     check(g->comesTo(Phase::NotConnected) && g->isGone() && g->view().ended == Account::Ended::SignedOut, "... and signed out meanwhile: that");
+}
+
+// The words on the pages are the ones the service has under their version (its consent.json, beside the stand-in)
+void sameWords(const QString& standin)
+{
+    QFile file(QFileInfo(standin).dir().filePath("../worker/src/consent.json"));
+    check(file.open(QIODevice::ReadOnly), "the service's file of words");
+    const QJsonObject versions = QJsonDocument::fromJson(file.readAll()).object();
+    const auto same = [](const QJsonObject& version, const QStringList& shown, const std::string& what) {
+        const QString words = shown.join(' ');
+        check(version["game"].toString() == words, what + ": other words need a new version (AccountWords.h, consent.json). The game says: " + words.toStdString());
+    };
+    const char* names[] = {"sync_team", "telemetry", "report_name", "may_message"};
+    for (int s = 0; s < AccountService::Switches; s++)
+    {
+        const AccountWords::Switch& row = AccountWords::Switches[s];
+        QStringList shown = {QString(row.name) + ":", row.help};
+        if (s == AccountService::Telemetry)
+        {
+            const AccountWords::Question q = AccountWords::Share();
+            shown << q.title << q.why << q.what << q.after;
+        }
+        same(versions[names[s]].toArray().at(row.version - 1).toObject(), shown, names[s]);
+    }
+    for (const bool gifts : {false, true})
+    {
+        QJsonObject newest;
+        for (const auto& v : versions["connection"].toArray())
+            if (v.toObject()["gifts"].toBool() == gifts) newest = v.toObject();
+        same(newest, AccountWords::Offer(gifts) + AccountWords::Age(), gifts ? "connecting, with gifts" : "connecting");
+    }
 }
 
 // What the requests promise, whatever the service does
@@ -725,6 +763,7 @@ int main(int argc, char** argv)
     if (standin.isEmpty()) check(false, "DUO_ACCOUNT_STANDIN names the service's stand-in (Duotone's make emulator-account-test)");
     else
     {
+        sameWords(standin);
         realService(standin);
         errandsAtTheService(standin);
     }

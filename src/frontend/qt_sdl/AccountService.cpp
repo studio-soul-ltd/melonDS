@@ -2,6 +2,7 @@
     Duotone: the requests to the account service (see AccountService.h). GPL-3.0, like melonDS.
 */
 #include "AccountService.h"
+#include "AccountWords.h"
 
 #include <cstdio>
 #include <optional>
@@ -18,6 +19,7 @@ namespace
 constexpr qint64 MostBytes = 256 * 1024;   // no answer of the service's is near this long
 
 constexpr const char* SwitchNames[AccountService::Switches] = {"sync_team", "telemetry", "report_name", "may_message"};
+static_assert(AccountWords::Switches.size() == AccountService::Switches);
 
 // 64 hex letters, a session's or a sign-in's; {} for anything else
 QByteArray Token(const QJsonValue& v)
@@ -131,7 +133,13 @@ void AccountService::drop()
 void AccountService::startSignin(Done<Signin> done) { ask("POST", "/v1/signin", {}, {}, Reader("signin", SigninOf, std::move(done))); }
 void AccountService::pollSignin(const QByteArray& secret, Done<Polled> done) { ask("POST", "/v1/signin/poll", {}, Json({{"secret", QString::fromLatin1(secret)}}), Reader("poll", PolledOf, std::move(done))); }
 void AccountService::me(const QByteArray& session, Done<Me> done) { ask("GET", "/v1/me", session, {}, Reader("me", MeOf, std::move(done))); }
-void AccountService::change(const QByteArray& session, Switch s, bool on, Done<Me> done) { ask("PATCH", "/v1/me", session, Json({{SwitchNames[s], on}}), Reader("change", MeOf, std::move(done))); }
+
+// (with the version of the words the player saw: the service keeps who said yes or no to what)
+void AccountService::change(const QByteArray& session, Switch s, bool on, Done<Me> done)
+{
+    ask("PATCH", "/v1/me", session, Json({{SwitchNames[s], QJsonObject{{"on", on}, {"words", AccountWords::Switches[s].version}}}}), Reader("change", MeOf, std::move(done)));
+}
+
 void AccountService::disconnectAccount(const QByteArray& session, Done<Deleted> done) { ask("DELETE", "/v1/me", session, {}, Reader("disconnect", DeletedOf, std::move(done))); }
 
 void AccountService::reportIsMine(const QByteArray& session, const QString& report, Done<Sent> done)
