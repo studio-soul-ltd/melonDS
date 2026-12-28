@@ -199,7 +199,6 @@ void CaughtScreen::NewLook::key(int qtKey, const QString& typed)
         else page.key(qtKey, typed, field());
         return;
     }
-    if (caught.step == Step::Caught && qtKey == Qt::Key_D) return caught.go(Step::Details, false, text);
     u32 as = enter ? DsButton::A : 0;
     if (qtKey == Qt::Key_Left) as = DsButton::Left;
     if (qtKey == Qt::Key_Right) as = DsButton::Right;
