@@ -16,6 +16,8 @@
 #include <array>
 #include <functional>
 #include <optional>
+#include <set>
+#include <vector>
 
 #include "IRONSAVE_reader.h"
 #include "duo_engine.h"
@@ -32,6 +34,8 @@ using Bytes = std::array<melonDS::u8, IronMailbox::Save::WardrobeRecord::Size>;
 std::optional<Bytes> Read(melonDS::NDS* nds);
 // The game is at its save's block: nothing can be changed now, ask again next frame.
 bool Busy(melonDS::NDS* nds);
+// The kept looks of these Pokemon (by PID), one OutfitEntry after another, as they are kept.
+std::vector<melonDS::u8> EntriesOf(const Bytes& wardrobe, const std::set<melonDS::u32>& pids);
 // `change` made to them, in the game's memory. False = nothing written: Busy, or no wardrobe.
 [[nodiscard]] bool Edit(melonDS::NDS* nds, const std::function<void(Bytes&)>& change);
 // A Pokemon as the wardrobe knows it, on the sprite it has now (`form`: OutfitDraw::spriteForm).
@@ -39,6 +43,8 @@ DuoOutfitWho Who(const DuoMon& mon, int form);
 
 // What it wears, as it shows on the sprite it has now (`who`'s form: OutfitDraw::spriteForm). None = nothing, or no wardrobe (outfits off).
 std::optional<DuoOutfit> Of(melonDS::NDS* nds, const DuoOutfitWho& who);
+// The same in another wardrobe, a friend's (OutfitCoop.h), of the Pokemon with this PID, whoever its trainer is.
+std::optional<DuoOutfit> OfFriend(const Bytes& wardrobe, melonDS::u32 pid, int species, int form);
 enum class Dressed
 {
     Done,

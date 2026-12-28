@@ -349,7 +349,7 @@ bool BattlePanel::directSide(int id)
     {
         if (id == SideOutside || id == SideClose || id == SideBack)
         {
-            if (sideMon >= 0) sideMon = -1;
+            if (sideMon >= 0) sideUnpickMon();
             else if (!dirc.replPicks.empty()) dirc.replPicks.pop_back();
             return true;
         }
@@ -358,7 +358,7 @@ bool BattlePanel::directSide(int id)
         {
             if (!directMonOk(sideMon)) return true;
             dirc.replPicks.push_back(sideMon);
-            sideMon = -1;
+            sideUnpickMon();
             if (int(dirc.replPicks.size()) >= state.replCount) { dirc.replPending = true; sidePanel = Side::None; }
             return true;
         }

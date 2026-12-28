@@ -555,6 +555,8 @@ private:
     void sidePad(melonDS::u32 pressed);
     void sideReopenLast();               // sideOpen(Bag): on the last item used, if it is still there
     void sideCursorOn(int id);           // the controller's highlight on a part (by its tap id)
+    void sidePickMon(int k);             // the Pokemon panel: k picked, the highlight on Switch in
+    void sideUnpickMon();                // nobody picked, the highlight on who was
     int sideCursorId() const;            // the part the highlight is on (its tap id; -1 none; also state side_panel.cursor_id)
     void sidePickHovered();              // the Bag's highlight on an item picks it
     std::vector<std::pair<QRectF, int>> sidePadHits() const;   // the parts the controller walks (tap ids >= 0)

@@ -50,11 +50,11 @@ SummaryView tepig(Tab tab)
     v.plate.behind = "the Swift";
     v.plate.level = 7;
     v.plate.rarity = 2;
-    v.ability = "Blaze";
-    v.abilityWords = "Powers up Fire-type moves in a pinch.";
-    v.item = "Oran Berry";
-    v.itemPicture = item(155);
-    v.itemWords = "Held: it restores 10 HP when its HP is low.";
+    v.strips.ability = "Blaze";
+    v.strips.abilityWords = "Powers up Fire-type moves in a pinch.";
+    v.strips.item = "Oran Berry";
+    v.strips.itemPicture = item(155);
+    v.strips.itemWords = "Held: it restores 10 HP when its HP is low.";
     constexpr const char* Party[] = {"tepig", "cottonee", "riolu", "pidove", "lillipup"};
     for (int i = 0; i < 5; i++) v.party[i] = {true, false, pokemon(Party[i])};
     v.count = 5;
@@ -97,7 +97,7 @@ SummaryView fullInfo()
     v.full = true;
     for (SummaryView::Stat& s : v.stats) s.why = "▲ +9 from the Swift";
     v.ivs = "31 0 31 30 7 31";
-    v.itemWords = "A Berry to be consumed by Pokémon. If a Pokémon holds one, it can recover its own HP by a little in battle.";
+    v.strips.itemWords = "A Berry to be consumed by Pokémon. If a Pokémon holds one, it can recover its own HP by a little in battle.";
     v.markings = 0x3F;
     v.mark = 2;
     v.foot = "Marked square.";
@@ -143,9 +143,9 @@ SummaryView boxed()
     v.party = {};
     v.count = 0;
     v.change = false;
-    v.item.clear();
-    v.itemWords.clear();
-    v.itemPicture = QImage();
+    v.strips.item.clear();
+    v.strips.itemWords.clear();
+    v.strips.itemPicture = QImage();
     return v;
 }
 
@@ -392,8 +392,8 @@ void facts()
         {"its ball", [](SummaryView& v) { v.plate.ball = item(17); }}, {"its name", [](SummaryView& v) { v.plate.name = "Piggy"; }, true}, {"its gender", [](SummaryView& v) { v.plate.gender = 1; }, true}, {"that it is shiny", [](SummaryView& v) { v.plate.shiny = true; }, true},
         {"its prefix", [](SummaryView& v) { v.plate.before.clear(); }, true}, {"its species", [](SummaryView& v) { v.plate.species = "Pignite"; }, true}, {"its suffix", [](SummaryView& v) { v.plate.behind.clear(); }, true}, {"its level", [](SummaryView& v) { v.plate.level = 8; }, true},
         {"its rarity", [](SummaryView& v) { v.plate.rarity = 4; }}, {"a game without affixes", [](SummaryView& v) { v.plate.rarity = -1; }},
-        {"its ability", [](SummaryView& v) { v.ability = "Thick Fat"; }, true}, {"what that does", [](SummaryView& v) { v.abilityWords = "Other words."; }, true}, {"its item", [](SummaryView& v) { v.item = "Leftovers"; }, true}, {"the item's picture", [](SummaryView& v) { v.itemPicture = item(17); }},
-        {"what the item does", [](SummaryView& v) { v.itemWords = "Other words."; }, true}, {"that it holds none", [](SummaryView& v) { v.item.clear(); }, true},
+        {"its ability", [](SummaryView& v) { v.strips.ability = "Thick Fat"; }, true}, {"what that does", [](SummaryView& v) { v.strips.abilityWords = "Other words."; }, true}, {"its item", [](SummaryView& v) { v.strips.item = "Leftovers"; }, true}, {"the item's picture", [](SummaryView& v) { v.strips.itemPicture = item(17); }},
+        {"what the item does", [](SummaryView& v) { v.strips.itemWords = "Other words."; }, true}, {"that it holds none", [](SummaryView& v) { v.strips.item.clear(); }, true},
         {"the place shown", [](SummaryView& v) { v.shown = 1; }}, {"how many there are", [](SummaryView& v) { v.count = 6; }, true}, {"one of the party", [](SummaryView& v) { v.party[1].picture = item(4); }}, {"an Egg among them", [](SummaryView& v) { v.party[1].egg = true; }}, {"one that is there", [](SummaryView& v) { v.party[5] = {true, false, item(4)}; }},
         {"who made its picture", [](SummaryView& v) { v.credit = "Sprite by N-Kin."; }, true}, {"what was just done", [](SummaryView& v) { v.foot = "Marked heart."; }, true}, {"the buttons", [](SummaryView& v) { v.buttons = true; }}, {"the tab", [](SummaryView& v) { v.tab = Tab::Affixes; }},
     }, "the page: ");

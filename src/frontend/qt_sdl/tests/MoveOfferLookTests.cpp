@@ -128,6 +128,9 @@ void looks()
     MoveOfferLook::View still = offer(0);
     still.cursor = false;
     check(paint(offer(0)).picture != paint(still).picture, "the controller's corners show");
+    still = offer(0);
+    still.onLearn = true;
+    check(paint(offer(0)).picture != paint(still).picture, "... on Learn too");
     check(none != paint(withRoom()).picture, "a free place shows");
     check(none != paint(offer(), WindowGlass({1920, 1080}), true).picture, "in the player's colour");
     for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(PixelCanvas::High).front()})

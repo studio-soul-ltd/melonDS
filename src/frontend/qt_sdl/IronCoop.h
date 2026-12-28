@@ -103,6 +103,9 @@ public:
     // frame, once per emulated frame, also in battles and menus. mine: null = our game has none. theirs: the friend's, all 0
     // = in its ball, or nobody's.
     void followerFrame(const CoopFollower* mine, CoopFollower& theirs);
+    // What the Pokemon in the players' parties wear (docs/DRESS_UP.md "In co-op"; coop.h coop_outfits_frame): OutfitCoop's.
+    // mine: `count` entries (-1: our game has no outfits). theirs: the friend's, room for COOP_OUTFITS; how many.
+    int outfitsFrame(const melonDS::u8* mine, int count, melonDS::u8* theirs);
     // every frame: A would start a talk with a follower now, so it isn't a wave at the partner behind it
     void setFollowerAnswers(bool answers) { std::lock_guard<std::mutex> lock(mutex); followerAnswers = answers; }
 #endif

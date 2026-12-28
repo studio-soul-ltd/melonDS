@@ -26,7 +26,6 @@ public:
     void cartGoes() { sprite.clear(); }
     bool paint(QPainter& p, const AppView& v);   // false: today's page is to be painted
     int idAt(QPoint at) const;                   // the page's tap id under a finger (-1: none)
-    bool answers() const;                        // Learn and Back are up
     void addTo(QJsonObject& o) const;
 
 private:

@@ -7,8 +7,10 @@
     (AffixScreens) ask for it (MovesPage::Ask); the Pocket Dimension's island card asks for a stored
     Pokemon with a new move from work (askStored: the "!", Duotone docs/POCKET_DIMENSION.md Q19d). Left the four known moves (pick a slot), right "Can
     learn": every level-up move at or below its level, its earlier evolutions' included, newest
-    first (MovesRom::learnable). A on a row (or a tap) puts it into the picked slot at once with
-    full PP (the ROM's move data a/0/2/1 +5) and no PP Ups (duo_record_set_move, written into every
+    first (MovesRom::learnable). A on a row (or a tap) puts it into the picked slot: an empty
+    one at once, a known move only after the question "X forgets Y and learns Z." (Learn / Back,
+    under the slots: away from the list, so a double click never answers it; Playwright
+    2026-12-28). With full PP (the ROM's move data a/0/2/1 +5) and no PP Ups (duo_record_set_move, written into every
     copy of the record in main RAM, as the summary card's reorder does; a stored Pokemon's record
     is the store's, written back through the store: where a record lives is MovesHome.h); B
     closes. Not in a battle,
@@ -102,7 +104,7 @@ public:
 
     // the control port (Moves.h puts the parts' fields together under state.moves_screen)
     const MovesMon& mon() const { return who; }
-    void addState(QJsonObject& o) const;    // its own keys: rows, slot_pick, zone, row_cursor, scroll, toast, writes, ids
+    void addState(QJsonObject& o) const;    // its own keys: rows, slot_pick, zone, row_cursor, ask, scroll, toast, writes, ids
     QJsonArray hitsJson() const;            // the page's parts as last painted ([x, y, w, h, id] each)
     QString act(const QJsonObject& a) override;   // anytime, pick, swap, scroll, close, pad; "" done, else why not
 
@@ -118,14 +120,15 @@ private:
     void applySwaps(const MovesWhere& w);
     void take(const MovesWhere& w, bool busy);   // the Ask: opens the page on it
     void refused();                              // a swap that couldn't be written: says so
+    void pickRow(int row);                  // a row pressed: into an empty slot at once, else the question
     void swapIn(int row);                   // row's move into the picked slot
+    bool asking() const { return askRow >= 0; }
+    void answer(bool learn);                // the question's Learn / Back
+    QString askLine() const;                // "X forgets Y and learns Z."
     bool isFree(int slot) const;            // empty, and no swap waits for it
     int freeSlot() const;                   // the first free slot (-1: none)
     bool canLearn(int row) const;           // a row of the list, and not a move it knows
     bool toastUp() const;
-    // The new look: a row picked with A or tapped. A free slot: A teaches at once, a tap shows the move and Learn
-    // teaches it (Playwright 2026-12-28). A slot with a move: never without the question
-    void choose(int row);
     void tapped(int id);
     void onPad(const MenuPad& p);
     void paintPage(QPainter& p, const AppView& v);
@@ -140,6 +143,8 @@ private:
     int slotPick = 0;                       // the slot a row goes into (opens on the first empty one)
     int zone = 0;                           // the controller: 0 the slots, 1 the list
     int rowCursor = 0;
+    int askRow = -1;                        // the row the question is about (-1: none asked)
+    bool askOnLearn = true;                 // the controller's place in it: Learn, else Back
     bool padUsed = false;                   // the controller moved last (its focus shows)
     MenuScroll list;                        // the "Can learn" list's scroll (rows)
     MenuPadRepeat pad;

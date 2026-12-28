@@ -95,13 +95,21 @@ MovesLook::View list(int picked = 0, int first = 0)
     return v;
 }
 
-MovesLook::View freePlace(bool answers = true)
+MovesLook::View asked(MovesLook::Answers lit = MovesLook::Answers::Learn)
+{
+    MovesLook::View v = list();
+    v.answers = lit;
+    v.said = "Pignite forgets Ember and learns " + v.offered->name + ".";
+    return v;
+}
+
+MovesLook::View freePlace(MovesLook::Answers answers = MovesLook::Answers::Learn)
 {
     MovesLook::View v = list();
     v.slot = 3;
     v.known[3].reset();
     v.answers = answers;
-    v.said = answers ? "Pignite learns Arm Thrust 0." : "Arm Thrust 0 goes in the empty place, with full PP.";
+    v.said = answers != MovesLook::Answers::None ? "Pignite learns Arm Thrust 0." : "Arm Thrust 0 goes in the empty place, with full PP.";
     return v;
 }
 
@@ -124,7 +132,8 @@ MovesLook::View longest(const QString& about)
     v.offered->target = "Both foes and its ally";
     v.rows[0].from = MovesLook::From::Earlier;
     v.rows[0].when = "Fletchinder Lv. 100";
-    v.said = name + " goes in " + name + "'s place, with full PP.";
+    v.answers = MovesLook::Answers::Learn;
+    v.said = v.plate.name + " forgets " + name + " and learns " + name + ".";
     return v;
 }
 
@@ -187,7 +196,8 @@ void looks()
         differ(second, list(), "the row the cursor is on shows");
         differ(list(), list(3), "... and which");
         differ(list(3), list(3, 3), "how far the list is shows");
-        differ(freePlace(), freePlace(false), "Learn and Back show");
+        differ(freePlace(), freePlace(MovesLook::Answers::None), "Learn and Back show");
+        differ(asked(), asked(MovesLook::Answers::Back), "... and which of them is lit");
         differ(places(), places(0), "an empty list shows");
         differ(places(), refused(), "what went wrong shows");
         check(paint(list(), glass).picture != paint(list(), glass, true).picture, glass.name + ": in the player's colour");
@@ -204,7 +214,7 @@ void pictures(const QString& dir)
 {
     const QString about = qEnvironmentVariable("DUO_LONGEST_MOVE", places().known[0]->words);   // (the longest text of the game's data)
     const std::pair<const char*, MovesLook::View> all[] = {
-        {"places", places()}, {"list", list()}, {"scrolled", list(9, 5)}, {"free", freePlace()}, {"free-pad", freePlace(false)}, {"nothing", places(0)}, {"refused", refused()}, {"longest", longest(about)}};
+        {"places", places()}, {"list", list()}, {"scrolled", list(9, 5)}, {"free", freePlace()}, {"free-pad", freePlace(MovesLook::Answers::None)}, {"question", asked()}, {"question-back", asked(MovesLook::Answers::Back)}, {"nothing", places(0)}, {"refused", refused()}, {"longest", longest(about)}};
     for (const auto& [name, view] : all)
     {
         check(paint(view).picture.save(QString("%1/moves-%2.png").arg(dir, name)), "a picture is saved");

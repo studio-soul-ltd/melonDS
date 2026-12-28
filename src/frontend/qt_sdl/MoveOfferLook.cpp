@@ -253,7 +253,7 @@ void Paint(UiPage& page, const View& v, bool rosa, QPoint at)
 
     if (!v.cursor || v.picked < 0) return;
     const int out = MoveButton::CursorOut * Dot;
-    const QRect round = on.moves[v.picked].translated(at);
+    const QRect round = (v.onLearn ? on.learn : on.moves[v.picked]).translated(at);
     page.piece(round.adjusted(-out, -out, out, out), PictureKey("offer.cursor") << phone, [&](UiPainter& ui) { MoveButton::Cursor(ui, round, Dot, rosa); });
 }
 }

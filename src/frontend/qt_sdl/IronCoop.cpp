@@ -518,6 +518,13 @@ void CoopSession::followerFrame(const CoopFollower* mine, CoopFollower& theirs)
     coop_follower_frame(client, mine);
     coop_peer_follower(client, 0, &theirs);   // (all 0 without a client, or a friend)
 }
+
+int CoopSession::outfitsFrame(const u8* mine, int count, u8* theirs)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    coop_outfits_frame(client, mine, count);
+    return coop_peer_outfits(client, 0, theirs);   // (0 without a client, or a friend)
+}
 #endif
 
 // Where the partner's character stands relative to ours, from both characters' world positions

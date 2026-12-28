@@ -41,6 +41,9 @@ struct Row
     bool known = false;
 };
 
+// Learn and Back, once a move is about to be learned: which of them is lit, the one A means
+enum class Answers { None, Learn, Back };
+
 struct View
 {
     bool phone = false;
@@ -60,7 +63,7 @@ struct View
 
     QString said;
     bool refused = false;                  // `said` is about something that went wrong
-    bool answers = false;                  // Learn and Back are up
+    Answers answers = Answers::None;
 };
 
 // Where the list stands, and how many whole rows it shows

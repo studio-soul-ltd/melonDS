@@ -57,6 +57,7 @@ struct View
     std::array<int, 2> age{-1, -1};   // Age: its two places; -1: nothing there yet
     int place = 0;                    // ... the picked one
     QStringList promises;             // Offer
+    bool gifts = false;               // the account has gifts: without them no page has a word about any
     QString code;                     // Browser: the four letters
     QString name, trainer;            // who is connected; the save's player (none: not said)
     QString help;                     // under the rows

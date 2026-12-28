@@ -81,7 +81,7 @@ Places PlacesOf(const UiPage& page)
 QRect SlotAt(const Places& at, int i) { return at.slot.translated(0, i * SlotStep); }
 QRect RowAt(const Places& at, int i) { return QRect(at.list.x(), at.list.y() + ListTop + i * at.rowHigh, at.list.width(), at.rowHigh); }
 QRect ButtonAt(const Places& at, int i) { return at.button.translated(at.said.x() + at.said.width() - (2 - i) * at.button.width() - (1 - i) * Gap, 0); }
-QRect SaidAt(const Places& at, const View& v) { return v.answers ? at.said.adjusted(0, 0, -2 * (at.button.width() + Gap), 0) : at.said; }
+QRect SaidAt(const Places& at, const View& v) { return v.answers != Answers::None ? at.said.adjusted(0, 0, -2 * (at.button.width() + Gap), 0) : at.said; }
 QRect PhoneBack() { return QRect(1762, 44, 84, 84); }
 
 // ---- the parts -------------------------------------------------------------------------------------
@@ -260,11 +260,11 @@ void DrawFoot(UiPainter& ui, const Places& at, const View& v, bool rosa)
     if (lines.size() > 1)
         for (int i = 0; i < 2; i++) ui.text(QRect(room.x(), box.y() + 8 + i * 34, room.width(), Line), UiLine{{i ? QStringList(lines.mid(1)).join(' ') : lines[0], ink, true}}, UiType::Note);
     else ui.text(room, UiLine{{v.said, ink, true}}, UiType::Note);
-    if (v.answers)
+    if (v.answers != Answers::None)
         for (int i = 0; i < 2; i++)
         {
             const QRect r = ButtonAt(at, i);
-            CardParts::PointedPlate(ui, r, 2, 8, i ? CardParts::Grey : UiColours::OctagonOf(UiState::Picked, rosa));
+            CardParts::PointedPlate(ui, r, 2, 8, (v.answers == Answers::Back) == (i == 1) ? UiColours::OctagonOf(UiState::Picked, rosa) : CardParts::Grey);
             ui.text(r, i ? "Back" : "Learn", UiInks::White, UiType::Note, UiPainter::Centre);
         }
     if (!v.phone) Fitting(ui, QRect(88, 1012, 1120, 28), UiLine{{v.credit, Credit, true}});
@@ -328,14 +328,14 @@ void MovesLook::Paint(UiPage& page, bool rosa, const View& v, const UiPrompts& t
     piece(at.right, rows, [&](UiPainter& ui) { DrawRows(ui, at, v, rosa); });
     more.paint(page, QRect(at.list.x(), at.list.y(), 1854 - at.list.x(), at.list.height()), {qreal(v.all), qreal(ListOf(page).rows), qreal(v.first)}, nowMs, keep);
 
-    piece(at.foot, PictureKey("moves.foot") << v.said << v.refused << v.answers << v.credit, [&](UiPainter& ui) { DrawFoot(ui, at, v, rosa); });
+    piece(at.foot, PictureKey("moves.foot") << v.said << v.refused << int(v.answers) << v.credit, [&](UiPainter& ui) { DrawFoot(ui, at, v, rosa); });
 
     // (a phone's places stand close: each is felt up to the next one)
     const int by = v.phone ? (SlotStep - SlotHigh) / 2 : 0;
     for (int i = 0; i < int(v.known.size()); i++) page.touch(SlotTarget + QString::number(i), SlotAt(at, i).adjusted(0, -by, 0, by));
     for (int i = 0; i < int(v.rows.size()); i++)
         if (!v.rows[i].known) page.touch(RowTarget + QString::number(v.first + i), RowAt(at, i));
-    if (v.answers)
+    if (v.answers != Answers::None)
     {
         page.touch(Learn, ButtonAt(at, 0));
         page.touch(No, ButtonAt(at, 1));

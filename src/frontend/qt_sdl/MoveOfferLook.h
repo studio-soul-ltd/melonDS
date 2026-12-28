@@ -34,7 +34,8 @@ struct View
     QString about;                        // what the offered one does
     std::array<Move, 4> known;
     int picked = -1;                      // the place it would take; -1: none yet
-    bool cursor = false;                  // the controller's corners round it
+    bool cursor = false;                  // the controller's corners: round it,
+    bool onLearn = false;                 // ... or round Learn
     QString said;                         // what happens on Learn
 };
 

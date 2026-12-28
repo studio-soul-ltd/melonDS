@@ -13,6 +13,7 @@
 
 #include "BattleDraw.h"
 #include "GameData.h"
+#include "MenuGadgets.h"
 #include "MenuScreens.h"
 #include "MovesDraw.h"
 #include "MovesPageLook.h"
@@ -65,7 +66,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
     Text(p, closeButton, Qt::AlignCenter, "Close", t.text);
     keep(closeButton, HitClose);
     Font(p, c, 12);
-    if (!phone) Text(p, at(px0 + pw - 24 - 104 - 330, 30, 318, 40), Qt::AlignRight | Qt::AlignVCenter, QString::fromUtf8("Changes apply at once · B closes"), t.textDim);
+    if (!phone) Text(p, at(px0 + pw - 24 - 104 - 330, 30, 318, 40), Qt::AlignRight | Qt::AlignVCenter, QString::fromUtf8("B closes"), t.textDim);
 
     // the left column: the Pokemon, its four moves (pick a slot), the last change
     const qreal colW = phone ? 420 : 380;
@@ -103,10 +104,21 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
             Font(p, c, 12);
             Text(p, QRectF(r.right() - c.u(90), r.y() + c.u(7), c.u(78), c.u(24)), Qt::AlignRight | Qt::AlignVCenter, kn.move ? "Replace" : "Learn here", t.you);
         }
-        if (padUsed && zone == 0 && i == slotPick) Focus(p, c, r, c.u(10), t);
+        if (padUsed && !asking() && zone == 0 && i == slotPick) Focus(p, c, r, c.u(10), t);
         keep(r, HitSlot + i);
     }
-    if (toastUp())
+    if (asking())
+    {
+        Font(p, c, 14);
+        Text(p, at(L, 430, colW, 44), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, askLine(), t.text);
+        const qreal gap = 12, bw = (colW - gap) / 2;
+        const QRectF learn = at(L, 480, bw, 46), back = at(L + bw + gap, 480, bw, 46);
+        MenuGadgets::Button(p, c, learn, t, "Learn", true, padUsed && askOnLearn, true);
+        MenuGadgets::Button(p, c, back, t, "Back", true, padUsed && !askOnLearn);
+        keep(learn, HitLearn);
+        keep(back, HitBack);
+    }
+    else if (toastUp())
     {
         Font(p, c, 13);
         Text(p, at(L, 434, colW, 60 + E), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, toast, Duo::Green);
@@ -142,7 +154,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         const bool knows = who.knows(row.move);
         GameData::MoveInfo mi;
         const bool has = GameData::Move(row.move, mi);
-        if (!knows) Flat(p, c, r, c.u(9), t);
+        if (!knows) Flat(p, c, r, c.u(9), t, i == askRow);
         const QColor txt = knows ? t.textDim : t.text;
         p.fillPath(RoundBox(QRectF(r.x() + c.u(10), r.y() + c.u(8), c.u(5), r.height() - c.u(16)), c.u(2.5)), knows || !has ? Duo::Line : TypeColour(mi.type));
         Font(p, c, 15);
@@ -155,7 +167,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         const bool byMew = row.level == MoveRow::ByMew;
         Text(p, QRectF(r.right() - c.u(140), r.y(), c.u(128), r.height()), Qt::AlignRight | Qt::AlignVCenter, row.whenWords(),
              row.from ? Duo::Pink : byMew ? Duo::Blue : row.level == MoveRow::Asked ? Duo::Amber : t.textDim);
-        if (padUsed && zone == 1 && i == rowCursor) Focus(p, c, r, c.u(9), t);
+        if (padUsed && !asking() && zone == 1 && i == rowCursor) Focus(p, c, r, c.u(9), t);
         if (!knows && r.bottom() <= area.bottom() + 1 && r.top() >= area.top() - 1) keep(r, HitRow + i);
     }
     p.restore();

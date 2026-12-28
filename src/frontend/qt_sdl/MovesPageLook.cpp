@@ -35,7 +35,8 @@ bool MovesPage::NewLook::paint(QPainter& p, const AppView& v)
     std::vector<UiPrompt> tips;
     if (!v.phone)
     {
-        if (!page.rows.empty()) tips.push_back({{UiButton::A}, page.zone ? "LEARN" : "PICK"});
+        const bool learns = page.asking() ? page.askOnLearn : page.zone == 1 && page.canLearn(page.rowCursor);
+        if (learns || (page.zone == 0 && !page.asking() && !page.rows.empty())) tips.push_back({{UiButton::A}, learns ? "LEARN" : "PICK"});
         tips.push_back({{UiButton::B}, "BACK"});
     }
     MovesLook::Paint(ui, rosa, view(v.phone, at), UiPrompts([this](int action) { return page.host.controlHint(action); }, tips), more, page.host.clock().nowMs(), v.keeps());
@@ -67,13 +68,9 @@ MovesLook::Move MovesPage::NewLook::moveOf(int move) const
     return m;
 }
 
-bool MovesPage::NewLook::answers() const
-{
-    return on() && page.zone == 1 && !page.padUsed && page.canLearn(page.rowCursor) && page.isFree(page.slotPick);
-}
-
 QString MovesPage::NewLook::said() const
 {
+    if (page.asking()) return page.askLine();
     if (page.toastUp()) return page.toast;
     const bool free = !page.who.known[page.slotPick].move;
     if (page.rows.empty()) return free ? "This place is free." : "Nothing to learn for now.";
@@ -81,7 +78,6 @@ QString MovesPage::NewLook::said() const
     const int move = page.rows[page.rowCursor].move;
     const QString name = GameData::MoveNamed(move);
     if (page.who.knows(move)) return QString("%1 knows %2 already.").arg(page.who.name, name);
-    if (answers()) return QString("%1 learns %2.").arg(page.who.name, name);
     return free ? QString("%1 goes in the empty place, with full PP.").arg(name)
                 : QString("%1 goes in %2's place, with full PP.").arg(name, GameData::MoveNamed(page.who.known[page.slotPick].move));
 }
@@ -121,14 +117,14 @@ MovesLook::View MovesPage::NewLook::view(bool phone, const MovesLook::List& at)
         row.when = from.whenWords();
         v.rows.push_back(std::move(row));
     }
-    if (page.zone == 1 && !page.rows.empty())
+    if ((page.zone == 1 || page.asking()) && !page.rows.empty())   // (another place tapped meanwhile: the question is about that one)
     {
         v.picked = page.rowCursor;
         v.offered = moveOf(page.rows[page.rowCursor].move);
     }
     v.said = said();
-    v.refused = page.toastUp() && page.toastRefused;
-    v.answers = answers();
+    v.refused = !page.asking() && page.toastUp() && page.toastRefused;
+    v.answers = !page.asking() ? MovesLook::Answers::None : page.askOnLearn ? MovesLook::Answers::Learn : MovesLook::Answers::Back;
     return v;
 }
 
@@ -165,7 +161,6 @@ void MovesPage::NewLook::addTo(QJsonObject& o) const
     o["look"] = on() ? "new" : "today";
     if (!on() || !page.isOpen) return;
     o["said"] = said();
-    o["answers"] = answers();
     o["crowded"] = QJsonArray::fromStringList(targets.crowded());
     o["scroll_sign"] = more.state();
 }

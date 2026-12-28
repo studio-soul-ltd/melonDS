@@ -31,6 +31,7 @@ void MovesPage::open(const MovesMon& m, int pick)
     slotPick = std::max(0, freeSlot());
     zone = pick ? 1 : 0;
     rowCursor = 0;
+    askRow = -1;
     padUsed = false;
     toast.clear();
     rows = rom.learnable(who, pick, HitRows);   // (every row tappable: HitRow + row)
@@ -128,6 +129,33 @@ bool MovesPage::animating()
 
 // --- input ---------------------------------------------------------------------------------------
 
+void MovesPage::pickRow(int row)
+{
+    if (!isOpen || !canLearn(row)) return;   // (known: greyed)
+    // (a tap in the new look shows the move first, and Learn teaches it: Playwright 2026-12-28)
+    if (!who.known[slotPick].move && (padUsed || !look->on())) { swapIn(row); return; }
+    askRow = row;
+    askOnLearn = true;
+    ver++;
+}
+
+void MovesPage::answer(bool learn)
+{
+    const int row = askRow;
+    askRow = -1;
+    if (learn) swapIn(row);
+    ver++;
+}
+
+QString MovesPage::askLine() const
+{
+    if (!asking()) return {};
+    const int was = who.known[slotPick].move;
+    const QString learns = GameData::MoveNamed(rows[size_t(askRow)].move);
+    return was ? QString("%1 forgets %2 and learns %3.").arg(who.name, GameData::MoveNamed(was), learns)
+               : QString("%1 learns %2.").arg(who.name, learns);
+}
+
 void MovesPage::swapIn(int row)
 {
     if (!isOpen || !canLearn(row)) return;   // (known: greyed)
@@ -157,16 +185,17 @@ bool MovesPage::canLearn(int row) const { return row >= 0 && row < int(rows.size
 
 bool MovesPage::toastUp() const { return !toast.isEmpty() && toastAt >= 0 && host.clock().nowMs() - toastAt < ToastMs; }
 
-void MovesPage::choose(int row)
-{
-    if (!canLearn(row)) return;
-    if (isFree(slotPick) && padUsed) swapIn(row);
-    // (a slot with a move: the question's place)
-}
-
 void MovesPage::onPad(const MenuPad& p)
 {
-    if (p.b && look->answers()) { tapped(HitBack); return; }
+    if (asking())
+    {
+        padUsed = true;
+        if (p.dx) askOnLearn = p.dx < 0;
+        else if (p.a) answer(askOnLearn);
+        else if (p.b) answer(false);
+        ver++;
+        return;
+    }
     if (p.b) { close(); return; }
     padUsed = true;
     if (look->on()) toastAt = -1;   // (what it did last goes when something else is picked: its box says that)
@@ -180,8 +209,7 @@ void MovesPage::onPad(const MenuPad& p)
     if (p.a)
     {
         if (zone == 0) { if (!rows.empty()) zone = 1; }
-        else if (look->on()) choose(rowCursor);
-        else swapIn(rowCursor);
+        else pickRow(rowCursor);
     }
     ver++;
 }
@@ -228,10 +256,13 @@ void MovesPage::tapped(int id)
     padUsed = false;
     if (id == HitClose) { close(); return; }
     if (look->on()) toastAt = -1;
-    if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; }
-    else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; look->on() ? choose(rowCursor) : swapIn(rowCursor); }
-    else if (id == HitLearn) { swapIn(rowCursor); zone = 0; }
-    else if (id == HitBack) zone = 0;
+    if (id == HitLearn || id == HitBack)
+    {
+        answer(id == HitLearn);
+        if (look->on()) zone = 0;   // (its row's facts go with it)
+    }
+    else if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; }
+    else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; pickRow(rowCursor); }
     ver++;
     host.redraw();
 }
@@ -248,7 +279,13 @@ bool MovesPage::key(int qtKey, const QString& text)
 {
     (void)text;
     if (!isOpen) return false;
-    if (qtKey == Qt::Key_Escape) { look->answers() ? tapped(HitBack) : close(); return true; }
+    if (qtKey == Qt::Key_Escape)
+    {
+        if (asking()) answer(false);
+        else close();
+        host.redraw();
+        return true;
+    }
     return false;   // (the keyboard plays the DS buttons: buttons() takes them)
 }
 
@@ -262,6 +299,9 @@ void MovesPage::addState(QJsonObject& o) const
     o["slot_pick"] = slotPick;
     o["zone"] = zone;
     o["row_cursor"] = rowCursor;
+    o["ask"] = askLine();   // (the question's words; empty: none)
+    o["ask_row"] = askRow;
+    o["ask_on_learn"] = askOnLearn;
     o["scroll"] = list.json()["pos"];
     o["toast"] = toast;
     o["writes"] = writes;
@@ -291,7 +331,7 @@ QString MovesPage::act(const QJsonObject& a)
     if (what == "pad") { padUsed = a["on"].toBool(true); ver++; return {}; }
     if (!isOpen) return "not open";
     if (what == "pick") { slotPick = std::clamp(a["slot"].toInt(), 0, 3); zone = 0; ver++; return {}; }
-    if (what == "swap")   // {"row": n} or {"move": id}, into the picked slot (or "slot")
+    if (what == "swap")   // {"row": n} or {"move": id}, into the picked slot (or "slot"); never asks
     {
         if (a.contains("slot")) slotPick = std::clamp(a["slot"].toInt(), 0, 3);
         int row = a["row"].toInt(-1);
@@ -299,6 +339,7 @@ QString MovesPage::act(const QJsonObject& a)
             for (int i = 0; i < int(rows.size()); i++) if (rows[size_t(i)].move == a["move"].toInt()) row = i;
         if (row < 0 || row >= int(rows.size())) return "no such row";
         rowCursor = row;
+        askRow = -1;
         swapIn(row);
         return {};
     }

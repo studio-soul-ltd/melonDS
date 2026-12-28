@@ -9,7 +9,7 @@
 
 namespace
 {
-constexpr const char* Released = "";   // none yet
+constexpr const char* Released = "sync_team,play_data,report_name,messages";
 constexpr const char* Names[] = {"gifts", "receive", "thank_you", "sync_team", "play_data", "report_name", "messages"};
 static_assert(std::size(Names) == size_t(AccountPiece::Count), "every piece has a name");
 }
