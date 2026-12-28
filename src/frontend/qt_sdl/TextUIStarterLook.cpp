@@ -106,7 +106,7 @@ void TextUI::paintStarterLook(QPainter& p, int winW, int winH, const RomArt& art
         const Told& told = Tells[st.set][i];
         const MonMore& rom = monMore[st.set][i];
         StarterLook::Mon& mon = v.mons[i];
-        mon = {told.theme, Names[st.set][i], told.role, told.kind, QString::fromUtf8(told.after), MovesOf(rom.learn), {}, told.ability, told.hidden, {}};
+        mon = {told.theme, Names[st.set][i], told.role, told.kind, told.after, MovesOf(rom.learn), {}, told.ability, told.hidden, {}};
         for (const MonStage& s : rom.evo)
             mon.stages.push_back({GameData::SpeciesName(s.species), mon.stages.empty() ? QString() : StepTo(s.method, s.param), s.pic, TypesOf(s.species)});
         DuoSpeciesFacts facts{};
@@ -118,7 +118,7 @@ void TextUI::paintStarterLook(QPainter& p, int winW, int winH, const RomArt& art
     if (st.step == int(PselAsk))
     {
         v.answer = (st.set ? st.yesNo : starterYesNo) ? StarterLook::Answer::No : StarterLook::Answer::Yes;
-        v.question = st.set ? QStringList{QString("So you'd like %1?").arg(Names[1][st.sel]), "Does that sound good to you?"} : QStringList{QString::fromUtf8("Is this the Pokémon"), "you want?"};
+        v.question = st.set ? QStringList{QString("So you'd like %1?").arg(Names[1][st.sel]), "Does that sound good to you?"} : QStringList{"Is this the Pokémon", "you want?"};
     }
     else if (st.set && st.chosen)
         for (const Message& m : state.messages)

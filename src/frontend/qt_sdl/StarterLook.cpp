@@ -36,6 +36,7 @@ constexpr int PanelFrames = 12, OpenFrames = 10, ShutFrames = 8;
 constexpr int BoxHigh = 73;                               // the window without its tab, the game's pixels
 constexpr int PlateWide = 196, PlateHigh = 35, PlateAcross = 412, PlateDown = 78;
 constexpr int GoodStat = 60;                              // from here on a bar is pink
+constexpr int HintDown = 55, HintWide = 700;              // a phone's TAP TO CHOOSE, over the picked one
 
 // ---- how the window and its words are laid out: a computer's and a phone's (grid pixels unless said) ----
 struct Sizes
@@ -548,8 +549,8 @@ void Paint(QPainter& p, UiPage& page, const View& v, bool rosa, QSizeF glass, co
     {
         const Panel& on = v.moment.panels[v.goal.picked];
         const qreal middle = (scene.x((on.left + on.right) / 2) + on.across * scene.unit - shown.x()) / scene.unit;
-        const QRect hintAt(0, page.all().y() + 106 - 51, 700, Line * Dot);
-        page.piece(hintAt, PictureKey("starter.hint"), [&](UiPainter& ui) { ui.text(hintAt, "TAP TO CHOOSE", UiInks::White, UiType::Large, UiPainter::Centre); }, UiPage::Middle, QPointF(page.all().x() + middle - 350, 0));
+        const QRect hintAt(0, page.all().y() + HintDown, HintWide, Line * Dot);
+        page.piece(hintAt, PictureKey("starter.hint"), [&](UiPainter& ui) { ui.text(hintAt, "TAP TO CHOOSE", UiInks::White, UiType::Large, UiPainter::Centre); }, UiPage::Middle, QPointF(page.all().x() + middle - HintWide / 2, 0));
     }
 }
 }
