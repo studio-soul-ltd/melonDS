@@ -10,12 +10,17 @@
 
 #include "UiPage.h"
 
+namespace CardColours
+{
+// The grey button's plate: Skip, Back, a known move
+constexpr UiColours::Octagon Grey = {{0xFF000000, 0xFFCBCBCB, 0xFF414141, 0xFF202020}};
+}
+
 namespace CardParts
 {
 constexpr QRect Inset(const QRect& r, int by, int dot) { return r.adjusted(by * dot, by * dot, -by * dot, -by * dot); }
 
-// The grey button's plate: Skip, Back, a known move
-constexpr UiColours::Octagon Grey = {{0xFF000000, 0xFFCBCBCB, 0xFF414141, 0xFF202020}};
+using CardColours::Grey;
 
 // Two tones, the upper half's and the lower's
 void Halves(UiPainter& ui, const QRect& r, int dot, QRgb high, QRgb low);
