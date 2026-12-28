@@ -588,17 +588,21 @@ void wantsTheMenu()
     w.frames();
     check(w.said() == Said::Received && !w.gifts.wantsMenu());
 
-    // No room: over at once. And it is given up when no menu comes
+    // No room: over at once
     World v;
     v.visit({candies("5")});
     v.game.room = Mb::GiftBagFull;
     v.gifts.take("5", "");
     v.frames();
     check(v.idle() && !v.gifts.wantsMenu());
-    v.game.atMenu = false;
-    v.gifts.take("5", "");
-    v.frames(LongTime);
-    check(v.said() == Said::CantSaveHere && !v.gifts.wantsMenu());
+
+    // Given up when no menu comes
+    World u;
+    u.visit({candies("5")});
+    u.game.atMenu = false;
+    u.gifts.take("5", "");
+    u.frames(LongTime);
+    check(u.said() == Said::CantSaveHere && !u.gifts.wantsMenu());
 }
 
 void noGame()
