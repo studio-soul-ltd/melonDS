@@ -2,7 +2,8 @@
     Duotone: the battle's panel in the new look (BattlePanel*Look.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a
     game behind it:
       - every state of the HP boxes, the party balls, the field line, the battle's words, a move's details and the
-        details panel is drawn whole, and every button of the battle: large, strip, sign, move and answer, on computers and on phones, with the longest names there are;
+        details panel is drawn whole, and every button of the battle: large, strip, sign, move and answer, and
+        the Bag and the party, on computers and on phones, with the longest names there are;
       - what changes shows, and only that is drawn again.
 
         cmake --build <build> --target duotone-battlelook-tests && [DUO_ROM=<ROM>] <build>/duotone-battlelook-tests
@@ -18,6 +19,7 @@
 #include "BagShapesTests.h"
 #include "BattlePanelBoxesLook.h"
 #include "BattlePanelCommandLook.h"
+#include "BattlePanelSideLook.h"
 #include "BattlePanelTextLook.h"
 #include "PhoneGlasses.h"
 
@@ -350,6 +352,175 @@ void command()
         check(big.size() == QSize(376, 368) && run.center().x() > 1830 && bag.bottom() < 1002, "the buttons say where they stand");
     });
 }
+
+// ---- the Bag and the party over the battle --------------------------------------------------------
+namespace Side = BattleSideLook;
+
+const Glass SidePhone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
+constexpr UiPlace SideRight{UiPlace::Right, UiPlace::Centre};
+
+using OnCard = std::function<void(const Side::Card&)>;
+QImage card(const OnCard& draw, bool rosa = false, const Glass& on = WindowGlass({1920, 1080}), const std::function<QRect(const Side::Places&)>& cursor = {})
+{
+    return paint([&](QPainter&, UiPage& page) {
+        const Side::Places at({1916 - Side::Places::Wide, 40});
+        Side::Card c{page, art(), rosa, at, SideRight, 0, {}};
+        if (cursor) c.cursor = cursor(at);
+        draw(c);
+    }, on, rosa);
+}
+
+QImage icon32(QRgb colour)
+{
+    QImage img = swatch(0, {32, 32});
+    QPainter(&img).fillRect(6, 8, 20, 22, QColor::fromRgb(colour));
+    return img;
+}
+
+std::vector<Side::Pocket> pockets() { return {{"Poké Balls", item(4), 3}, {"HP / PP", item(17), 14}, {"Status", item(27), 1}, {"Battle items", item(57), 0}}; }
+
+Side::Items itemsPage()
+{
+    Side::Items v;
+    v.pocket = "HP / PP", v.pages = 2;
+    const int counts[] = {3, 12, 1, 999, 7, 2, 1, 4, 30, 5, 99, 1};
+    for (int i = 0; i < Side::Places::Page; i++) v.shown.push_back({item(17 + i), counts[i]});
+    v.picked = 0, v.name = "Potion", v.count = 3, v.usable = true;
+    v.about = "A spray-type medicine for wounds.\nIt restores the HP of one Pokémon by\njust 20 points.";
+    return v;
+}
+
+Side::Party team()
+{
+    Side::Party v;
+    const auto one = [&](int i, const QString& name, int gender, int rarity, int level, int hp, int most, int status, bool out) {
+        v.members[i] = {true, false, out, name, icon32(QColor::fromHsv(i * 57, 160, 220).rgb()), gender, rarity, level, hp, most, status};
+    };
+    one(0, "Emboar", 0, 2, 50, 96, 171, 0, true);
+    one(1, Longest, 1, 4, 100, 714, 714, 0, true);
+    one(2, Longest, 0, 3, 100, 20, 714, 1, false);
+    one(3, "Stoutland", 1, -1, 50, 0, 160, 0, false);
+    one(4, "Nidoran♀", 1, 0, 5, 9, 18, 4, false);
+    v.members[5].there = v.members[5].egg = true;
+    v.members[5].icon = icon32(0xFFF0E8D0);
+    v.line = {{"Choose one to send in.", Side::Words}};
+    return v;
+}
+
+Side::Party asked(int member, bool can)
+{
+    Side::Party v = team();
+    v.picked = member, v.can = can;
+    const auto name = [&](int i) { return UiRun{v.members[i].name, Side::Words, true}; };
+    if (can) v.line = {name(member), {" replaces ", Side::Words}, name(1), {".", Side::Words}};
+    else v.line = {name(member), {" is in battle already.", Side::Words}};
+    return v;
+}
+
+Side::Party forItem(const QString& name)
+{
+    Side::Party v = team();
+    v.forItem = true;
+    v.shorter = {{"Use it on which Pokémon?", Side::Words}};
+    v.line = {{QString("Use the %1 on which Pokémon?").arg(name), Side::Words}};
+    return v;
+}
+
+void bagPictures()
+{
+    using Places = Side::Places;
+    const auto items = [](const Side::Items& v) { return [v](const Side::Card& c) { Side::PaintItems(c, v); }; };
+    const auto tiles = [](const Side::Card& c) { Side::PaintPockets(c, pockets()); };
+    for (const bool rosa : {false, true})
+    {
+        const QString who = rosa ? "-rosa" : "";
+        save(card(tiles, rosa, WindowGlass({1920, 1080}), [](const Places& at) { return at.cats[1]; }), "side-pockets" + who);
+        save(card(items(itemsPage()), rosa), "side-items" + who);
+    }
+    save(card(tiles, false, SidePhone), "side-pockets-phone");
+    save(card(items(itemsPage()), false, SidePhone), "side-items-phone");
+
+    // our own items at their longest, one that can't be used, none picked, none there, the second page
+    Side::Items v = itemsPage();
+    v.name = "Fragment of Space", v.count = 999, v.usable = false;
+    v.about = "A stone a Trainer wears close. Its glow\nreaches a partner holding the matching\nMega Stone and lets it Mega Evolve.";
+    save(card(items(v)), "side-item-longest");
+    v = itemsPage();
+    v.page = 1, v.shown.resize(2), v.picked = -1, v.name.clear(), v.usable = false, v.about = "Pick an item.";
+    save(card(items(v), true, WindowGlass({1920, 1080}), [](const Places& at) { return at.next; }), "side-items-page2");
+    v.pages = 1, v.page = 0, v.shown.clear(), v.about = "Nothing here.";
+    save(card(items(v)), "side-items-empty");
+}
+
+void partyPictures()
+{
+    const auto party = [](const Side::Party& v) { return [v](const Side::Card& c) { Side::PaintParty(c, v); }; };
+    for (const bool rosa : {false, true})
+    {
+        const QString who = rosa ? "-rosa" : "";
+        save(card(party(team()), rosa), "side-party" + who);
+        save(card(party(asked(2, true)), rosa), "side-party-picked" + who);
+    }
+    save(card(party(asked(0, false))), "side-party-cannot");
+    save(card(party(forItem("Potion"))), "side-party-item");
+    save(card(party(forItem("Fragment of Space"))), "side-party-item-longest");
+    save(card(party(asked(2, true)), false, SidePhone), "side-party-picked-phone");
+    save(card(party(team()), false, SidePhone, [](const Side::Places& at) { return at.mons[4]; }), "side-party-phone");
+    Side::Party two = team();
+    for (int i = 2; i < 6; i++) two.members[i] = {};
+    two.line = {{"Send in which Pokémon? (1 of 2)", Side::Words}};
+    save(card(party(two)), "side-party-of-two");
+}
+
+// Whatever the two panels say shows, each by itself
+void sideShows()
+{
+    const auto bag = [](const Side::Items& v) { return card([&](const Side::Card& c) { Side::PaintItems(c, v); }); };
+    const auto party = [](const Side::Party& v) { return card([&](const Side::Card& c) { Side::PaintParty(c, v); }); };
+    eachShows<Side::Items>(itemsPage(), {
+        {"which item is picked", [](Side::Items& v) { v.picked = 3; }},
+        {"whether it can be used", [](Side::Items& v) { v.usable = false; }},
+        {"how many there are", [](Side::Items& v) { v.shown[5].count = 8; }, true},
+        {"the page", [](Side::Items& v) { v.page = 1; }, true},
+        {"fewer items", [](Side::Items& v) { v.shown.pop_back(); }},
+    }, "the Bag shows ", bag);
+    eachShows<Side::Party>(team(), {
+        {"HP", [](Side::Party& v) { v.members[0].hp = 20; }},
+        {"who is out", [](Side::Party& v) { v.members[0].out = false; }},
+        {"a status", [](Side::Party& v) { v.members[0].status = 2; }},
+        {"who fainted", [](Side::Party& v) { v.members[0].hp = 0; }},
+        {"an Egg", [](Side::Party& v) { v.members[0].egg = true; }},
+        {"rarity", [](Side::Party& v) { v.members[0].rarity = 4; }, true},
+        {"the level", [](Side::Party& v) { v.members[0].level = 51; }, true},
+    }, "the party shows ", party);
+    check(party(asked(2, true)) != party(asked(2, false)), "Switch in shows whether it can be done");
+    // an item is for the fainted too: then they aren't faint
+    const auto fainted = [&](bool forIt) { Side::Party v = team(); v.forItem = forIt; return party(v).copy(QRect(Side::Places({1127, 40}).mons[3])); };
+    check(fainted(true) != fainted(false), "a fainted one is there for an item, and faint for a switch");
+}
+
+// On every glass a card stands whole on the screen, no part covers another, a finger finds each, and it stays kept
+void sidePlaces()
+{
+    const Side::Places at({1127, 40});
+    std::vector<QRect> bag(std::begin(at.items), std::end(at.items)), tiles(std::begin(at.cats), std::end(at.cats)), party(std::begin(at.mons), std::end(at.mons)), asks = party;
+    for (const QRect& r : {at.desc, at.use, at.prev, at.close, at.next}) bag.push_back(r);
+    tiles.push_back(at.catClose);
+    for (const QRect& r : {at.box, at.monClose}) party.push_back(r);
+    for (const QRect& r : {at.box, at.switchIn, at.summary, at.back}) asks.push_back(r);
+    for (const auto& parts : {bag, tiles, party, asks})
+        for (size_t i = 0; i < parts.size(); i++)
+        {
+            check(at.card.contains(parts[i]), "a part stands on its card");
+            for (size_t k = 0; k < i; k++) check(!parts[i].intersects(parts[k]), "no part covers another");
+        }
+    for (const Glass& on : AllGlasses(PixelCanvas::High))
+        card([&](const Side::Card& c) {
+            check(on.window().adjusted(-1, -1, 1, 1).contains(c.page.toWindow(c.at.card, c.place)), "the card is whole on " + on.name);
+        }, false, on);
+    piecesOf("the Bag's items", [] { card([](const Side::Card& c) { Side::PaintItems(c, itemsPage()); }); });
+    piecesOf("the party", [] { card([](const Side::Card& c) { Side::PaintParty(c, asked(2, true)); }); });
+}
 }
 
 int main(int argc, char** argv)
@@ -364,6 +535,10 @@ int main(int argc, char** argv)
     moves();
     details();
     command();
+    bagPictures();
+    partyPictures();
+    sideShows();
+    sidePlaces();
     const QJsonArray mistakes = art().report()["mistakes"].toArray();
     for (const QJsonValue& m : mistakes) fprintf(stderr, "%s\n", qPrintable(m.isString() ? m.toString() : QString::fromUtf8(QJsonDocument(QJsonArray{m}).toJson(QJsonDocument::Compact))));
     check(!art().whole() || mistakes.isEmpty(), "every part and every word is drawn as it can be");
