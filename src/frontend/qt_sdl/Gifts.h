@@ -94,7 +94,7 @@ public:
         NoAnswer,      // the service's: nothing was given, it can be tried again
         SignedOut,
         CantSaveHere,  // nothing was given
-        NotSaved,      // the game has it, but its save didn't happen: gone at the next start unless the player saves
+        NotSaved,      // the game has it, but its save didn't happen: gone at the next start unless it is taken again or the player saves
         FileTrouble    // saved in the game, and the file can't be written yet (SaveNews tells the player)
     };
 
@@ -168,6 +168,7 @@ private:
     bool order(const GiftGame& game, melonDS::u8* out) const;
     bool stoodStill(const GiftGame& game);
     bool send(GiftGame& game, GiftGame::Cmd cmd, const melonDS::u8* bytes, GiftGame::Heard then);
+    bool canTake(const Known& k) const;
     Known* find(const QString& id, const QString& period);
     void lose(const QString& id, const QString& period);
     // A `done` for the service: `then` runs in a later step(), unless this was dropped meanwhile

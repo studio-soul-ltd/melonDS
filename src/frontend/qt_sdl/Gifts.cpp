@@ -84,16 +84,22 @@ void Gifts::visit()
     if (!job) said = Said::Nothing;
 }
 
+// Also one the game has and hasn't saved ("Save error."): taking it again only saves
+bool Gifts::canTake(const Known& k) const
+{
+    return k.next == DUO_GIFT_TAKE || (k.next == DUO_GIFT_GIVE && !job);
+}
+
 bool Gifts::take(const QString& id, const QString& period)
 {
     const Known* k = find(id, period);
-    if (job || list != List::Here || !k || k->next != DUO_GIFT_TAKE || k->noRoom) return false;
+    if (job || list != List::Here || !k || !canTake(*k) || k->noRoom) return false;
     job = Job{};
     job->gift = k->gift;
     aboutId = id;
     aboutPeriod = period;
     said = Said::Nothing;
-    stage = Stage::AskingRoom;
+    stage = k->next == DUO_GIFT_TAKE ? Stage::AskingRoom : Stage::Saving;
     return true;
 }
 
@@ -116,7 +122,7 @@ Gifts::View Gifts::view() const
     View v{list, rolesKnown, {}, stage, aboutId, aboutPeriod, said};
     for (const Known& k : known)
     {
-        if (k.next == DUO_GIFT_TAKE) v.offers.push_back({k.gift, k.noRoom ? Can::NoRoom : Can::Take});
+        if (canTake(k)) v.offers.push_back({k.gift, k.noRoom ? Can::NoRoom : Can::Take});
         else if (k.next == DUO_GIFT_NEEDS_UPDATE) v.offers.push_back({k.gift, Can::NeedsUpdate});
         else if (k.next == DUO_GIFT_LIST_FULL) v.offers.push_back({k.gift, Can::ListFull});
     }

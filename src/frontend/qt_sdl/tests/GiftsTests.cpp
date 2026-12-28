@@ -432,10 +432,24 @@ void itsSave()
     v.frames();
     v.service.take(candies("5"));
     v.frames(LongTime);
-    check(v.said() == Said::NotSaved && v.idle() && v.game.given == 1 && v.offers() == 0 && v.service.confirms.empty());
+    check(v.said() == Said::NotSaved && v.idle() && v.game.given == 1 && v.offers() == 1 && v.service.confirms.empty());
     v.game.saved = v.game.memory;
     v.frames();
-    check(v.service.confirms.size() == 1 && v.game.given == 1);
+    check(v.service.confirms.size() == 1 && v.game.given == 1 && v.offers() == 0);
+
+    // ... or it is taken again, which only saves: the service isn't asked, and nothing is given twice
+    World again;
+    again.game.saves = false;
+    again.visit({candies("5")});
+    again.gifts.take("5", "");
+    again.frames();
+    again.service.take(candies("5"));
+    again.frames(LongTime);
+    again.game.saves = again.game.atMenu = true;
+    const size_t asked = again.service.takes.size();
+    check(again.gifts.take("5", "") && again.offers() == 0);
+    again.frames();
+    check(again.said() == Said::Received && again.game.given == 1 && again.service.takes.size() == asked);
 
     // The power goes before a save: the service has it as unfinished, and it can be had again
     World u;
