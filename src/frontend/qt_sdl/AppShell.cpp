@@ -86,6 +86,7 @@ void AppShell::forgetGameLocked()
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     rift.forgetGame();   // the day's Rift: its asks (RiftLink.h)
     followerCoop.forgetGame();   // whether it has followers (FollowerCoop.h)
+    outfitCoop.forgetGame();
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
     menus.forgetGame();   // the dressing room: its Undo is the game's before
@@ -156,6 +157,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         skipTitle = inst->getGlobalConfig().GetBool("Duotone.SkipTitle");   // (Settings page, Game)
         battle.setDirect(inst->getGlobalConfig().GetBool("Duotone.DirectBattle") && !getenv("IRON_NO_DIRECT"));   // (Settings page, Game)
         battle.setHpBoxSize(inst->getGlobalConfig().GetInt("Duotone.HpBoxSize"));   // (Settings page, Game)
+        outfitsShown = BattleOutfits::Choice(std::clamp(inst->getGlobalConfig().GetInt("Duotone.Outfits"), 0, int(BattleOutfits::Choice::Count) - 1));   // (Options, Game)
         SpriteCredits::HoldEnabled() = inst->getGlobalConfig().GetBool("Duotone.SpriteCredits");   // (Settings page, Game)
         SpriteCredits::Load(romDir);
         creditsRomDir = romDir;
@@ -333,7 +335,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the battle itself, all read WITHOUT the lock (BattlePanel::read)
     battle.readMailboxes(nds);
     writeViewMailbox(nds);
-    battlePicture->frame(nds, facts.battleLoaded, routeDex.playerState(nds));
+    battlePicture->frame(nds, facts.battleLoaded, routeDex.playerState(nds), BattleOutfits::Chosen(outfitsShown, outfitCoop.friends()));
     evolvedOutfits.frame(nds, facts.battleLoaded, routeDex.playerState(nds));
     BattlePanel::State s = battle.read(nds);
     // on a map outside battle (GameFacts::field, stored with the battle's snapshot below)
@@ -645,6 +647,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
     followerCoop.step(nds, follower.gameSide(), coop);
     MenuOptionsBridge::followers = follower.known();
+    outfitCoop.step(nds, battlePicture->hasOutfits(), routeDex.playerState(nds), coop);
+    MenuOptionsBridge::outfits = battlePicture->hasOutfits();
     noteAfterMessages();   // (what this frame brought up)
 }
 
@@ -902,6 +906,15 @@ void AppShell::applySetting(int tab, int row, int dir)
     if (tab == 2 && row == SettingsPage::GameFollowerRow)   // the follower Pokemon on or off: the save's play bit
     {
         playBits.ask(NewGameSetup::FollowerOff, !(playBits.over(facts.gameSettings) & NewGameSetup::FollowerOff));
+        stateVersion++;
+        return;
+    }
+    if (tab == 2 && row == SettingsPage::GameOutfitsRow)   // whose Pokemon are dressed in battle (BattleOutfits.h)
+    {
+        const int choices = int(BattleOutfits::Choice::Count);
+        outfitsShown = BattleOutfits::Choice((int(outfitsShown) + (dir < 0 ? choices - 1 : 1)) % choices);
+        cfg.SetInt("Duotone.Outfits", int(outfitsShown));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;
     }
@@ -1194,6 +1207,8 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)},
                                   {"buttons", QString::fromStdString(took.buttons)}};
     o["battle_outfits"] = battlePicture->outfitsState();   // (BattleOutfits.h)
+    o["outfits_shown"] = int(outfitsShown);                // (BattleOutfits::Choice)
+    o["outfits_friend"] = bool(outfitCoop.friends());      // something the co-op friend's party wears is here (OutfitCoop.h)
     {
         QJsonObject effects = affixBanner.state();         // a legendary's affix acts, entrances (AffixBanner.h) ...
         effects["sprites"] = battlePicture->affixesState();   // ... and what the last picture has of them (BattleAffixes.h)

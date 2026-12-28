@@ -48,6 +48,7 @@ using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailb
 
 std::function<void(int, int, int)> MenuOptionsBridge::change;
 bool MenuOptionsBridge::followers = false;
+bool MenuOptionsBridge::outfits = false;
 std::function<bool()> MenuOptionsBridge::fullScreen;
 std::function<QString()> MenuOptionsBridge::fullScreenKey;
 
@@ -169,6 +170,10 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
             onOff("follower", "Follower", "Duotone · your first Pokémon walks with you",
                   "Follower: the first Pokémon of your party walks behind you. Face it and press A, or tap it, to see how it feels.",
                   OldGame, SettingsPage::GameFollowerRow, !(settings & NewGameSetup::FollowerOff));
+        if (MenuOptionsBridge::outfits)
+            step("outfits", "Outfits", "Duotone · whose Pokémon are dressed in battle",
+                 "Outfits: whose Pokémon wear their outfits in your battles. Your friend chooses for their own screen.",
+                 OldGame, SettingsPage::GameOutfitsRow, {"Everyone's", "Only mine", "None"}, cfg.GetInt("Duotone.Outfits"));
         if (const BoardsFeed* boards = BoardsFeed::Shared(); boards && boards->possible())
             onOff("live_boards", "New lines on the gate signs", "Duotone · asks our server, at start and while you play",
                   "New lines on the gate signs: we write them now and then. The game asks our server for them and sends nothing about you or your save.",

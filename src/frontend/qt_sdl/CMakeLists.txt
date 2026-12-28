@@ -53,6 +53,7 @@ set(SOURCES_QT_SDL
     RunCard.cpp
     FollowerCard.cpp
     FollowerCoop.cpp
+    OutfitCoop.cpp
     RunLink.cpp
     RiftLink.cpp
     FollowerLink.cpp

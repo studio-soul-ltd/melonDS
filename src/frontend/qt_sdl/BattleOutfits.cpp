@@ -55,7 +55,12 @@ std::unique_ptr<BattleOutfits> BattleOutfits::Of(const u8* rom, u32 length)
     return outfits.props() ? std::make_unique<BattleOutfits>(rom, length) : nullptr;
 }
 
-void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
+BattleOutfits::Whose BattleOutfits::Chosen(Choice choice, const SharedWardrobe& friends)
+{
+    return {choice != Choice::None, choice == Choice::Everyones ? friends : nullptr};
+}
+
+void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps, const Whose& dressed)
 {
     nds = running;
     if (battleLoaded && !battle)
@@ -66,6 +71,7 @@ void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
     }
     battle = battleLoaded;
     playerState = ps;
+    whose = dressed;
 }
 
 void BattleOutfits::collect(const GPU3D& gpu3d, const std::vector<BattleSprites::Sprite>& onScreen, AddedPolygons& picture, OutfitPolygons::Ids& ids)
@@ -133,8 +139,15 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
 
 std::optional<DuoOutfit> BattleOutfits::outfitOf(u32 pid, const PokeSprite::Which& which)
 {
+    if (const Member* ours = ourMember(pid, which.species))
+        return whose.ours ? Wardrobe::Of(nds, {pid, ours->trainer, u16(which.species), u8(which.form)}) : std::nullopt;
+    return whose.friends ? Wardrobe::OfFriend(*whose.friends, pid, which.species, which.form) : std::nullopt;
+}
+
+const BattleOutfits::Member* BattleOutfits::ourMember(u32 pid, int species)
+{
     const u32 party = GameRam::Party(nds, playerState);
-    if (!party) return std::nullopt;
+    if (!party) return nullptr;
     const u32 count = std::min<u32>(Rd32(nds, party + GameRam::PartyCount), 6);
     const Member* wearer = nullptr;
     for (u32 i = 0; i < count; i++)
@@ -147,14 +160,13 @@ std::optional<DuoOutfit> BattleOutfits::outfitOf(u32 pid, const PokeSprite::Whic
         if (member == members.end())
         {
             DuoMon mon;
-            if (!GameData::Record(nds, record, mon)) return std::nullopt;
+            if (!GameData::Record(nds, record, mon)) return nullptr;
             member = members.emplace(std::pair{pid, i}, Member{mon.species, u32(mon.tid) | u32(mon.sid) << 16}).first;
         }
         // (none of the sprite's species: a Transform or an Illusion, the first one's)
-        if (!wearer || (wearer->species != which.species && member->second.species == which.species)) wearer = &member->second;
+        if (!wearer || (wearer->species != species && member->second.species == species)) wearer = &member->second;
     }
-    if (!wearer) return std::nullopt;
-    return Wardrobe::Of(nds, DuoOutfitWho{pid, wearer->trainer, u16(which.species), u8(which.form)});
+    return wearer;
 }
 
 int BattleOutfits::flipFrame(int slot)

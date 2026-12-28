@@ -75,6 +75,7 @@ DefaultList<int> DefaultInts =
     {"Duotone.WorldEffectsPeopleShadows", WorldLooks::Same},
     {"Duotone.WorldEffectsRoomDarkness", WorldLooks::Same},
     {"Duotone.HpBoxSize", 0},   // Duotone: the battle's HP boxes: 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large (Settings page, Game)
+    {"Duotone.Outfits", 0},     // Duotone: whose Pokemon are dressed in battle: 0 everyone's, 1 only mine, 2 none (BattleOutfits::Choice; Options page, Game)
     {"Duotone.MusicVolume", 100},
     {"Duotone.EffectsVolume", 100},
     {"Duotone.StickDeadzone", 25},   // Duotone: the analog stick's dead zone, % (Settings page, Controls; IronStick.h)
