@@ -632,10 +632,10 @@ bool AffixScreens::press(int x, int y)
         for (int i = 0; i < 3; i++)
         {
             if (!phoneButtons[i].contains(x, y)) continue;
-            const int to = steps.from(summary.pos) + (i == 0 ? -1 : 1);
+            // (past the party's ends round to the other one, as a swipe goes: the game's own key stops there)
+            const int n = summary.count, from = steps.from(summary.pos);
             if (i == 2) steps.back();
-            else if (!summary.mon.boxForm && to >= 0 && to < summary.count) stepTo(to);
-            else if (steps.target() >= 0) stepTo((to + summary.count) % summary.count);   // (past the end while a step is on its way: the game would lose the key)
+            else if (!summary.mon.boxForm && n > 0) stepTo((from + (i == 0 ? n - 1 : 1)) % n);
             else steps.once(i == 0 ? SummarySteps::Up : SummarySteps::Down);
             ver++;
             return true;

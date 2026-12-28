@@ -23,7 +23,7 @@ public:
         return true;
     }
     void back() { ask(Back); }
-    // The game's own key, once: a step in a box, or past the party's ends
+    // The game's own key, once: a step in a box
     void once(unsigned button)
     {
         if (want != None) return;
