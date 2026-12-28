@@ -46,7 +46,7 @@ template <class F> void Motes(const Brush& e, double n, double life, F each)
 struct Paint { Rgb c; double a; };
 template <class F> void Wall(AuraSpace& s, double radius, double bottom, double high, F of)
 {
-    AuraSpace::Along(-Half, Turn, radius, [&](double way, double) {
+    s.along(-Half, Turn, radius, [&](double way, double) {
         AuraSpace::Piece column = s.at(AuraSpace::Round(way, radius, bottom));
         for (int row = 0; row < high * column.size; row++)
             if (const Paint p = of(way, row / column.size); p.a > 0) column.put(0, -row, p.c, p.a);
@@ -78,7 +78,7 @@ void Smoke(AuraSpace& s, const Brush& e, Ramp ramp, double high, double a)
 void Hoop(AuraSpace& s, double radius, double up, Rgb c, double a, int thick = 1)
 {
     if (a <= 0 || radius <= 0) return;
-    AuraSpace::Along(-Half, Turn, radius, [&](double way, double) {
+    s.along(-Half, Turn, radius, [&](double way, double) {
         AuraSpace::Piece piece = s.at(AuraSpace::Round(way, radius, up));
         for (int q = 0; q < thick; q++) piece.put(0, q, c, a);
     });
@@ -168,7 +168,7 @@ void Song(AuraSpace& s, const Brush& e, const Palette& p)
     const double past = Past(e, 1.2), radius = (s.girth() + 9) * Come(e, .8) + past * 15;
     const auto at = [&](double way, double line) { return AuraSpace::Round(way, radius, s.tall() * .5 + std::sin(way * 3 - e.t * 4) * (4 + past * 5) + line * 5); };
     const double shown = Turn * (.62 + .3 * past), head = e.t * 1.2;
-    AuraSpace::Along(head, -shown, radius, [&](double way, double u) {
+    s.along(head, -shown, radius, [&](double way, double u) {
         for (int line = 0; line < 2; line++) s.dot(at(way, line), line ? p.mid : p.deep, .7 * Ends(u, 12, 2) * e.on);
     });
     const int notes = 4 + int(std::lround(past * 3));
@@ -190,7 +190,7 @@ void Tornado(AuraSpace& s, const Brush& e, const Palette& p)
     for (int band = 0; band < 4; band++)
     {
         const double climb = Part(e.t * .28 + band / 4.0), fade = Ends(climb, 5, 5) * e.on;
-        AuraSpace::Along(e.t * 5.2 + band * 2.2 - (1 - come) * 9, -Turn * .8, radius + 13, [&](double way, double u) {
+        s.along(e.t * 5.2 + band * 2.2 - (1 - come) * 9, -Turn * .8, radius + 13, [&](double way, double u) {
             const double high = (climb - u * .10) * tall;
             if (high < 0) return;
             AuraSpace::Piece wind = s.at(AuraSpace::Round(way, radius * .8 + 5 + high / tall * 13, high));
@@ -206,7 +206,7 @@ void Ribbons(AuraSpace& s, const Brush& e, const Palette& p)
     const Rgb shades[4] = {p.light, p.mid, Hex(0x8f7cf0), p.deep};
     const double come = Come(e, 1.2), past = Past(e, 1.2), radius = s.girth() + 6 + past * 9;
     for (int ribbon = 0; ribbon < 2; ribbon++)
-        AuraSpace::Along(e.t * 1.1 + ribbon * Half, Turn * 1.35, radius, [&](double way, double u) {
+        s.along(e.t * 1.1 + ribbon * Half, Turn * 1.35, radius, [&](double way, double u) {
             if (u > come) return;
             AuraSpace::Piece cloth = s.at(AuraSpace::Round(way, radius + std::sin(u * 7 - e.t * 2.4) * 3, 6 + u * s.tall() * .95 + std::sin(u * 9 - e.t * 3 + ribbon) * 3));
             // it turns about its own length: broad, then nearly on its edge
@@ -222,7 +222,7 @@ void Rainbow(AuraSpace& s, const Brush& e)
 {
     static constexpr Rgb colours[6] = {Hex(0xff5b4a), Hex(0xff9d3c), Hex(0xffe14a), Hex(0x6fe07a), Hex(0x5cb0ec), Hex(0xb07af0)};
     const double past = Past(e, 1.2), radius = s.girth() + 8 + past * 12;
-    AuraSpace::Along(e.t * 2 - (1 - Come(e, 1.2)) * 6, -Turn * .86 * Come(e, .8), radius, [&](double way, double u) {
+    s.along(e.t * 2 - (1 - Come(e, 1.2)) * 6, -Turn * .86 * Come(e, .8), radius, [&](double way, double u) {
         AuraSpace::Piece band = s.at(AuraSpace::Round(way, radius, s.tall() * (.42 + .16 * std::sin(way + .6)) + std::sin(u * 9 - e.t * 4) * 2));
         const double thick = (1.15 + past * .7) * band.size * std::min(1.0, u * 14);
         for (int q = 0; q < thick * 6; q++)
@@ -238,7 +238,7 @@ void Veil(AuraSpace& s, const Brush& e, const Palette& p)
 {
     const double past = Past(e, 1.2), radius = s.girth() + 8 + past * 12, wide = 7 + s.tall() * .09 + past * 5;
     const double length = Turn * 1.12 * Come(e, .9);
-    AuraSpace::Along(e.t * .7, length, radius, [&](double way, double u) {
+    s.along(e.t * .7, length, radius, [&](double way, double u) {
         const double wave = std::sin(u * 11 - e.t * 2.2), narrow = std::min({1.0, u * 5, (1 - u) * 5});     // (its ends taper)
         AuraSpace::Piece cloth = s.at(AuraSpace::Round(way, radius + wave * 2, s.tall() * (.22 + u * .5) + wave * 3));
         const int half = int(wide * narrow / 2);
@@ -255,7 +255,7 @@ void Hoops(AuraSpace& s, const Brush& e, const Palette& p)
 {
     const double past = Past(e, 1.1), radius = (s.girth() + 9) * Come(e, .7) + past * 15;
     for (int hoop = 0; hoop < 2; hoop++)
-        AuraSpace::Along(-Half, Turn, radius, [&](double way, double) {
+        s.along(-Half, Turn, radius, [&](double way, double) {
             AuraSpace::Piece steel = s.at(AuraSpace::Round(way, radius, s.tall() * (.5 + (hoop ? -.24 : .24) * std::sin(way + e.t * .5))));
             const double behind = Part((e.t * 2.6 - way) / Turn * (hoop ? -1 : 1) + hoop * .5);        // the glint
             const Rgb c = behind < .06 * e.power ? White : behind < .16 * e.power ? p.light : behind < .38 ? p.mid : p.deep;
@@ -494,7 +494,7 @@ void Ripples(AuraSpace& s, const Brush& e, const Palette& p)
     for (int k = 0; k < 3; k++)
     {
         const double u = Part(e.t * .42 + k / 3.0), radius = s.girth() * .8 + u * 22 * e.power;
-        AuraSpace::Along(-Half, Turn, radius, [&](double way, double) {
+        s.along(-Half, Turn, radius, [&](double way, double) {
             AuraSpace::Piece ring = s.at(AuraSpace::Round(way, radius, s.tall() * (.2 + k * .3) + std::sin(way * 5 + e.t * 6) * 1.6 * e.power));
             ring.put(0, 0, u < .35 ? p.light : p.mid, (1 - u) * .95 * e.on);
             ring.put(0, 1, p.deep, (1 - u) * .7 * e.on);
@@ -530,7 +530,7 @@ void AfterImages(AuraSpace& s, const Brush& e, const Palette& p)
     }
     const double radius = s.girth() + 8 + past * 12;
     for (int streak = 0; streak < 2; streak++)
-        AuraSpace::Along(e.t * 8 + streak * 2.6, -1.9, radius, [&](double way, double u) {
+        s.along(e.t * 8 + streak * 2.6, -1.9, radius, [&](double way, double u) {
             AuraSpace::Piece light = s.at(AuraSpace::Round(way, radius, s.tall() * (.25 + .4 * streak)));
             for (int q = 0; q < 1 + int((1 - u) * (1.5 + past * 2)); q++) light.put(0, q, u < .15 ? White : u < .5 ? p.mid : p.deep, (1 - u) * e.on);
         });

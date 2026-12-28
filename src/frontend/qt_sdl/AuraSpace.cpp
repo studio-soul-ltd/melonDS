@@ -13,6 +13,8 @@ constexpr double Tilt = .30;        // the eye looks down: something nearer stan
 constexpr double WidestRing = 60;   // where `away` is 1
 constexpr double Darkest = .55;     // how much of the dark a piece takes on there
 
+constexpr double NextTo = 1.5;      // so near in depth, two pieces of a sheet are neighbours; its far side isn't
+
 // How large a piece is drawn, so far towards you.
 double SizeAt(double toward) { return Distance / (Distance - std::min(toward, Distance / 2)); }
 }
@@ -28,7 +30,7 @@ int AuraSpace::StepsAlong(double length, double radius)
 
 AuraSpace::Piece AuraSpace::at(const AuraPlace& place)
 {
-    made.push_back({place.toward, pixels.size()});
+    made.push_back({place.toward, pixels.size(), sheet});
     Piece piece;
     piece.space = this;
     piece.size = SizeAt(place.toward);
@@ -70,13 +72,23 @@ void AuraSpace::paint(Layer& back, Layer& front, Layer& over)
     std::vector<size_t> order(made.size());
     for (size_t i = 0; i < order.size(); i++) order[i] = i;
     std::stable_sort(order.begin(), order.end(), [this](size_t a, size_t b) { return made[a].toward < made[b].toward; });
+    // Which sheet each pixel of the picture was last drawn from, and how near that was.
+    struct Last { int sheet = 0; float toward = 0; };
+    std::vector<Last> last(size_t(SpriteShape::Side) * SpriteShape::Side);
     for (size_t i : order)
     {
+        const Made& piece = made[i];
+        const bool behind = piece.toward < 0;
         const size_t end = i + 1 < made.size() ? made[i + 1].first : pixels.size();
-        for (size_t k = made[i].first; k < end; k++)
+        for (size_t k = piece.first; k < end; k++)
         {
             const Pixel& p = pixels[k];
-            if (made[i].toward < 0) { back.put(p.x, p.y, p.c, p.a); continue; }
+            const int x = int(std::floor(p.x)), y = int(std::floor(p.y));
+            if (x < 0 || y < 0 || x >= SpriteShape::Side || y >= SpriteShape::Side) continue;
+            Last& before = last[size_t(SpriteShape::At(x, y))];
+            if (piece.sheet && before.sheet == piece.sheet && (before.toward < 0) == behind && piece.toward - before.toward < NextTo) continue;
+            before = {piece.sheet, float(piece.toward)};
+            if (behind) { back.put(p.x, p.y, p.c, p.a); continue; }
             front.put(p.x, p.y, p.c, p.a);
             over.put(p.x, p.y, p.c, p.a);
         }
