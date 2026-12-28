@@ -11,7 +11,7 @@ constexpr UiPlace RightTop{UiPlace::Right, UiPlace::Top}, RightFoot{UiPlace::Rig
 // The answers' pills: at the right edge, with no gap between them
 constexpr int Pill = 96, PillWide = 432, ListWide = 560, ListMost = 1000, Edge = 1892;
 constexpr int UnderTalk = 36, OverTalk = 16, ListOverTalk = 176, ByTail = 16;
-constexpr int Band = 60, BandHigh = 52;                    // "▲ 3 more", with what is free between it and the rows
+constexpr int Band = 60, BandHigh = 52, MoreWide = 200;    // "▲ 3 more", with what is free between it and the rows
 
 // Rows on the game's four-dot grid
 int Even(int y) { return y / Dot * Dot; }
@@ -24,16 +24,18 @@ void Pills(UiPage& page, const char* name, const QRect& r, const QString& words,
 }
 
 // How many of a long list aren't seen, over or under the ones that are
-void More(UiPage& page, const QRect& r, int count, bool down, UiPlace place)
+void More(UiPage& page, const QRect& band, int count, bool down, UiPlace place)
 {
+    // no wider than its words: what is see-through over the map and ends where nothing does looks like a slip
+    const QRect r(band.x() + (band.width() - MoreWide) / 2 / Dot * Dot, band.y(), MoreWide, band.height());
     page.piece(r, PictureKey("popups.more") << count << down, [&](UiPainter& ui) {
         ui.fill(r, UiColours::FoundFace);
         for (int row = 0; row < 4; row++)
         {
             const int in = Dot * (down ? row : 3 - row);
-            ui.fill(QRect(r.x() + r.width() / 2 - 100 + in, r.y() + 18 + Dot * row, 28 - 2 * in, Dot), UiInks::Found.letter);
+            ui.fill(QRect(r.x() + 24 + in, r.y() + 18 + Dot * row, 28 - 2 * in, Dot), UiInks::Found.letter);
         }
-        ui.text(QRect(r.x() + r.width() / 2 - 44, r.y(), 200, r.height()), QString("%1 more").arg(count), UiInks::White, UiType::Note);
+        ui.text(QRect(r.x() + 80, r.y(), MoreWide - 80, r.height()), QString("%1 more").arg(count), UiInks::White, UiType::Note);
     }, place);
 }
 

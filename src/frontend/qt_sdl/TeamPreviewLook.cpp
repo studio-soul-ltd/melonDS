@@ -29,7 +29,7 @@ namespace TeamPreviewLook
 namespace
 {
 using namespace PreviewColours;
-constexpr int Dot = 3, Icon = 32, Portrait = 128;
+constexpr int Dot = 3, Icon = 32, Portrait = 128, PortraitSeen = 124;   // (the eight Leaders' art lies in these columns, but for one dot)
 constexpr int WidePhone = 696;   // the window on a phone that has the room (most have), else 620
 
 constexpr QRect Dots(int x, int y, int w, int h) { return QRect(x * Dot, y * Dot, w * Dot, h * Dot); }
@@ -191,13 +191,13 @@ Layout LayoutOf(const UiPage& page)
         const int x = 9 + 6 * (card + gap) + 3, w = wide - x - 9;
         l.autoPick = at(x, second, w, 49);
         l.battle = at(x, second + ourHigh - 49, w, 49);
-        l.portrait = at(x - 6, first + theirHigh - 61, w + 11, 64);
+        l.portrait = at(wide - 4 - PortraitSeen, first + theirHigh - 61, PortraitSeen, 64);   // (its left end behind the sixth card)
     }
     else
     {
         l.autoPick = at(9, second + ourHigh + 5, 92, 26);
         l.battle = at(wide - 9 - 162, second + ourHigh + 5, 162, 26);
-        l.portrait = at(wide - 126, 22 - 64, 124, 64);
+        l.portrait = at(wide - 2 - PortraitSeen, 22 - 64, PortraitSeen, 64);
     }
     return l;
 }
@@ -258,13 +258,12 @@ void Paint(UiPage& page, const RomArt& art, const View& v)
         ui.text(l.theirHeading, "THEIR TEAM", look.heading);
         ui.text(l.ourHeading, "YOUR TEAM", Yours);
     });
+    if (look.portrait)
+        piece(l.portrait, PictureKey("preview.portrait") << look.badge, [&](UiPainter& ui) {
+            ui.picture(l.portrait.topLeft(), Dot, art.part(look.portrait), QRect((Portrait - PortraitSeen) / 2, 0, PortraitSeen, 64));
+        });
     for (size_t i = 0; i < v.theirs.size() && i < 6; i++) TheirPiece(page, l, v, i, shift);
     for (size_t i = 0; i < v.ours.size() && i < 6; i++) OurPiece(page, l, v, i, shift);
-    if (look.portrait)
-        piece(l.portrait, PictureKey("preview.portrait") << look.badge << l.portrait.width(), [&](UiPainter& ui) {
-            const int wide = l.portrait.width() / Dot;
-            ui.picture(l.portrait.topLeft(), Dot, art.part(look.portrait), QRect((Portrait - wide) / 2, 0, wide, 64));
-        });
     const bool sent = v.button == Button::Sent;
     piece(l.autoPick, PictureKey("preview.auto") << sent, [&](UiPainter& ui) { Press(ui, l.autoPick, "Auto-pick", sent ? Counting : Grey, sent ? Waiting : White, 6); });
     piece(l.battle, PictureKey("preview.battle") << v.button << v.buttonText, [&](UiPainter& ui) {
