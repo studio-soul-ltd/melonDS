@@ -158,8 +158,9 @@ void MovesPage::NewLook::keepHits()
 
 void MovesPage::NewLook::addTo(QJsonObject& o) const
 {
+    if (!page.isOpen) return;   // (the offer has its own)
     o["look"] = on() ? "new" : "today";
-    if (!on() || !page.isOpen) return;
+    if (!on()) return;
     o["said"] = said();
     o["crowded"] = QJsonArray::fromStringList(targets.crowded());
     o["scroll_sign"] = more.state();

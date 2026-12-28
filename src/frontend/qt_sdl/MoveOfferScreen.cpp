@@ -197,7 +197,7 @@ bool MoveOfferScreen::key(int qtKey, const QString& text)
 void MoveOfferScreen::addState(QJsonObject& o) const
 {
     o["battle_panel"] = link.waiting() && !cardUp();   // (the battle panel shows it: BattlePanel::showsSide)
-    o["look"] = look() != nullptr;
+    o["look"] = look() ? "new" : "today";
     o["sel"] = sel;
     o["on_learn"] = onLearn;
     o["too_soon"] = tooSoon();   // (an A now does nothing: DoublePressMs)
