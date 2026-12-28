@@ -134,17 +134,13 @@ void UiPainter::picture(QPoint at, int scale, const QImage& img, const QRect& fr
     p.drawImage(QRect(at, piece.size() * scale), img, piece);
 }
 
-namespace
-{
-// The part of a picture with something on it
-QRect DrawnOf(const QImage& img)
+QRect UiPainter::DrawnOf(const QImage& img)
 {
     QRect drawn;
     for (int y = 0; y < img.height(); y++)
         for (int x = 0; x < img.width(); x++)
             if (qAlpha(img.pixel(x, y))) drawn |= QRect(x, y, 1, 1);
     return drawn;
-}
 }
 
 void UiPainter::icon(QPoint middle, int scale, const QImage& img, qreal opacity)
@@ -665,6 +661,11 @@ void UiPainter::moreArrow(QPoint at, bool down, bool more)
     if (!more) p.setOpacity(p.opacity() * UiColours::MoreOff);
     part(at, dot, down ? "more.down" : "more.up", UiColours::More());
     p.restore();
+}
+
+void UiPainter::moreAside(QPoint at, bool right)
+{
+    picture(at, dot, art.part("more.up", UiColours::More()).transformed(QTransform().rotate(right ? 90 : -90)));
 }
 
 void UiPainter::bar(const QRect& r, int now, int most, const UiColours::Bar& tone)
