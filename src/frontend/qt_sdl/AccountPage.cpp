@@ -40,7 +40,7 @@ QString AccountPage::whyNot() const
 {
     if (!account) return "this build has no account service";
 #ifdef IRON_RELEASE
-    if (!pieces.enough()) return "the account isn't ready yet";
+    if (!pieces.any()) return "the account isn't ready yet";
 #endif
     if (!look()) return "the account page is only there in the new look";
     return {};
@@ -53,7 +53,7 @@ AccountDoor AccountPage::door() const
     if (v.connectAgain) return {true, false, "Please connect again", {}};
     if (v.phase == Account::Phase::Connected) return {true, true, "Connected: ", v.name};
     if (v.questionsDone) return {true, true, "Connected", {}};
-    return {true, false, "Connect for free gifts (optional)", {}};
+    return {true, false, pieces.has(AccountPiece::Receive) ? "Connect for free gifts (optional)" : "Connect your Discord (optional)", {}};
 }
 
 QString AccountPage::open(const QString& who, bool saves)

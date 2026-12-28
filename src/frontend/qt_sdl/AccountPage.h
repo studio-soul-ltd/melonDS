@@ -6,7 +6,7 @@
     player asked for it here; the game never waits for it.
 
     There is no old look: the page opens only in the new one (UiLook "account"), only where the build has the service's
-    addresses, and in a player build only once enough of the account's pieces exist (AccountPieces::enough).
+    addresses, and in a player build only once one of the account's pieces exists (AccountPieces).
 
     What the age page is told stays in AccountFlow: state() says which page is up and nothing of what is typed.
 

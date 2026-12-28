@@ -167,8 +167,10 @@ void drawOffer(UiPainter& ui, const View& v)
         line(ui, 20, 58 + 14 * k, v.promises[k], AccountColours::Words, UiType::Large);
     }
     ui.at(Dot).well(factsAt(v.page));
-    lines(ui, 12, 119, 12, {"We keep your Discord number and name, your choices,", "and which gifts you took. Pictures of your team only if you switch",
-                            "that on. Disconnect and we delete it. You sign in on Discord's own", "page: we never see your password."}, Dim);
+    if (v.gifts) lines(ui, 12, 119, 12, {"We keep your Discord number and name, your choices,", "and which gifts you took. Pictures of your team only if you switch",
+                                         "that on. Disconnect and we delete it. You sign in on Discord's own", "page: we never see your password."}, Dim);
+    else lines(ui, 12, 119, 12, {"We keep your Discord number and name, and your choices.", "Pictures of your team only if you switch that on.",
+                                 "Disconnect and we delete it. You sign in on Discord's own page:", "we never see your password."}, Dim);
     line(ui, 12, 167, "You must be 13 or older, or as old as Discord asks for in your country.");
 }
 
@@ -196,7 +198,7 @@ void drawShare(UiPainter& ui, const View& v, const Pictures& pictures)
         ui.icon(QPoint(X(26), Y(127)), Dot, pictures.item(SmallCandy));
         line(ui, 44, 120, "You get 5 Small Candies as a thank-you.", AccountColours::Gold);
     }
-    const QRect facts = factsAt(v.page);
+    const QRect facts = factsAt(v.candies ? v.page : Page::ShareOn);   // (without the candies' line it moves up)
     ui.at(Dot).well(facts);
     ui.text(QRect(X(12), facts.y() + 3 * Dot, 376 * Dot, UiText::High(UiType::Body)), "Teams you've already sent can't be taken back, because we don't", Dim);
     ui.text(QRect(X(12), facts.y() + 16 * Dot, 376 * Dot, UiText::High(UiType::Body)), "know whose they are. They're deleted after 12 months.", Dim);
@@ -229,7 +231,7 @@ void drawGifts(UiPainter& ui, const View& v)
     {
         drawSign(ui, 186, 48, false);
         centred(ui, 88, {{"Nothing here right now.", AccountColours::Words}}, UiType::Large);
-        centred(ui, {"When there's a gift or a message for you, you'll see it here."}, 112, 14, Dim);
+        centred(ui, {v.gifts ? "When there's a gift or a message for you, you'll see it here." : "When there's a message for you, you'll see it here."}, 112, 14, Dim);
         return;
     }
     for (int i = 0; i < int(v.rows.size()); i++) drawRow(ui, i, v.rows[i], v.rows[i].name == v.lit, rowsTop(v.page));
@@ -317,7 +319,7 @@ void drawThanks(UiPainter& ui, const View& v, const Pictures& pictures)
 void drawLeaving(UiPainter& ui, const View& v)
 {
     centred(ui, 29, {{"Disconnect ", AccountColours::Words}, {v.name, AccountColours::Words, true}, {"?", AccountColours::Words}}, UiType::Large);
-    centred(ui, {"We delete your Discord number and name, your choices,", "pictures of your team, the list of gifts you took and messages waiting for you.",
+    centred(ui, {"We delete your Discord number and name, your choices,", v.gifts ? "pictures of your team, the list of gifts you took and messages waiting for you." : "pictures of your team and messages waiting for you.",
                  "Your save and everything in it stay as they are."}, 49, 13);
     ui.at(Dot).well(At(6, 96, 388, 76));
     line(ui, 12, 99, "What stays:", UiInks::Row(UiState::Plain));
@@ -333,6 +335,7 @@ void drawFailed(UiPainter& ui)
 
 void drawPage(UiPainter& ui, const View& v, const Pictures& pictures)
 {
+    const QString still = v.gifts ? "Your account, your choices and your gifts are all still there." : "Your account and your choices are still there.";
     switch (v.page)
     {
     case Page::Checking: centred(ui, 86, {{"One moment...", AccountColours::Words}}, UiType::Large); break;
@@ -353,9 +356,9 @@ void drawPage(UiPainter& ui, const View& v, const Pictures& pictures)
     case Page::Once: drawSaid(ui, true, "You're connected!", AccountColours::Good, {"This device can't store your sign-in safely, so we don't store it.", "You'll have to connect again the next time you start the game."}); break;
     case Page::SignedOut: drawSaid(ui, false, "Not connected any more.", AccountColours::Words, {"You can connect again whenever you like.", "To delete what may still be there, type /account delete on Discord."}); break;
 #ifdef __APPLE__
-    case Page::Again: drawSaid(ui, true, "Please connect again after the update.", AccountColours::Words, {"The updated game can't read your old sign-in on this Mac.", "Your account, your choices and your gifts are all still there."}); break;
+    case Page::Again: drawSaid(ui, true, "Please connect again after the update.", AccountColours::Words, {"The updated game can't read your old sign-in on this Mac.", still}); break;
 #else
-    case Page::Again: drawSaid(ui, true, "Please connect again.", AccountColours::Words, {"The game can't read your old sign-in on this device.", "Your account, your choices and your gifts are all still there."}); break;
+    case Page::Again: drawSaid(ui, true, "Please connect again.", AccountColours::Words, {"The game can't read your old sign-in on this device.", still}); break;
 #endif
     }
 }
@@ -363,7 +366,7 @@ void drawPage(UiPainter& ui, const View& v, const Pictures& pictures)
 PictureKey middleKey(const View& v, const Pictures& pictures)
 {
     PictureKey key("account.middle");
-    key << int(v.page) << v.age[0] << v.age[1] << v.place << v.promises.join('\n') << v.code << v.name << v.trainer << v.help << v.unchanged << v.candies << v.balls << v.lines.join('\n') << v.sent << v.last;
+    key << int(v.page) << v.gifts << v.age[0] << v.age[1] << v.place << v.promises.join('\n') << v.code << v.name << v.trainer << v.help << v.unchanged << v.candies << v.balls << v.lines.join('\n') << v.sent << v.last;
     if (v.page == Page::Gift)
     {
         key << v.gift.id << v.gift.title << v.gift.message << v.gift.pokemon << v.gift.from() << int(v.gift.can) << v.saves;
@@ -383,7 +386,7 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
     const UiCentred window(page);
     const auto touch = [&](const QString& name, const QRect& r) { window.touch("account." + name, r); };
 
-    const auto title = [](Page p) { return QString(p == Page::Gift || p == Page::Gifts ? "GIFTS" : p == Page::Message ? "A MESSAGE FOR YOU" : "ACCOUNT SYNC"); };
+    const auto title = [&v](Page p) { return QString(p == Page::Gift || p == Page::Gifts ? v.gifts ? "GIFTS" : "MESSAGES" : p == Page::Message ? "A MESSAGE FOR YOU" : "ACCOUNT SYNC"); };
     page.back(UiColours::Shade);
     const auto papers = tips.empty() ? papersOf(v.page) : std::vector<std::pair<Button, QRect>>();
     PictureKey top("account.top");

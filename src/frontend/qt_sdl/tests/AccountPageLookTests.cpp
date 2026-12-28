@@ -47,6 +47,7 @@ const RomArt& art()
     return a;
 }
 
+using AccountLook::Page;
 struct Shown { std::string name; AccountLook::View view; std::vector<UiPrompt> prompts; };
 
 // Every page, as the steps really bring it up
@@ -64,32 +65,37 @@ std::vector<Shown> pages()
     acts.thank = [](bool) {};
     acts.seen = [](const QString&) {};
     AccountFlow flow(AccountPieces::Of("all"), acts);
+    flow.standFor(UiFreshGuard::StandsMs);
+    const auto tap = [&](const char* name) { flow.pressed(); flow.tap(name); };
     const auto is = [&](Account::Phase p) { now.phase = p; now.shown++; flow.see(now); flow.see(now); };
-    const auto keep = [&](const char* name) { all.push_back({name, flow.view({}, false, {}), flow.prompts()}); };
+    const auto keep = [&](const char* name, Page page) {
+        check(flow.page() == page, std::string("the page that came up is ") + name);
+        all.push_back({name, flow.view({}, false, {}), flow.prompts()});
+    };
     now.code = "KQTM";
     now.name = "route19_runner";
     flow.open();
-    keep("0-checking");
+    keep("0-checking", Page::Checking);
     is(Account::Phase::NotConnected);
-    keep("1-age");
+    keep("1-age", Page::Age);
     flow.digit(1);
     flow.digit(6);
-    keep("1-age-typed");
+    keep("1-age-typed", Page::Age);
     flow.a();
-    keep("3-offer");
+    keep("3-offer", Page::Offer);
     is(Account::Phase::Waiting);
-    keep("4-browser");
+    keep("4-browser", Page::Browser);
     is(Account::Phase::Connected);
     flow.thankedNow(AccountFlow::Thanked::Saved);
     is(Account::Phase::Connected);
-    keep("8-thanks-13");
+    keep("8-thanks-13", Page::Thanks);
     flow.a();
-    keep("6-connected");
-    flow.tap("play");
-    keep("13-share-on");
+    keep("6-connected", Page::Connected);
+    tap("play");
+    keep("13-share-on", Page::ShareOn);
     flow.b();
-    flow.tap("choices");
-    keep("6-choices");
+    tap("choices");
+    keep("6-choices", Page::Choices);
     flow.b();
     AccountMail mail = AccountMail::From(QJsonDocument::fromJson(R"({"gifts": [
         {"id": "welcome", "title": "Welcome gift", "pokemon": "welcome-eevee", "items": [{"id": 718, "count": 10}, {"id": 700, "count": 5}, {"id": 703, "count": 5}, {"id": 706, "count": 5}, {"id": 709, "count": 5}, {"id": 712, "count": 5}, {"id": 715, "count": 5}]},
@@ -99,32 +105,32 @@ std::vector<Shown> pages()
     for (auto& g : mail.gifts)
         for (auto& i : g.items) i.name = i.id == 718 ? "Small Candy" : i.id == 1 ? "Master Ball" : "Metal Coat Two";
     for (auto& m : mail.messages) m.lines = UiText::Wrap(art(), m.text, AccountLook::MessageWide(), UiType::Body);
-    flow.tap("gifts");
-    keep("15-none");
+    tap("gifts");
+    keep("15-none", Page::Gifts);
     flow.b();
     flow.mailIs(mail);
-    flow.tap("gifts");
-    keep("14-list");
-    flow.tap("mail.2");
-    keep("7-gift-of-seven");
+    tap("gifts");
+    keep("14-list", Page::Gifts);
+    tap("mail.2");
+    keep("7-gift-of-seven", Page::Gift);
     flow.b();
     flow.move(0, 1);
     flow.move(0, 1);
-    keep("14-list-three-lines");
-    flow.tap("mail.3");
-    keep("18-message");
+    keep("14-list-three-lines", Page::Gifts);
+    tap("mail.3");
+    keep("18-message", Page::Message);
     flow.b();
     using Can = AccountMail::Gift::Can;
     for (const auto& [can, name] : {std::pair(Can::Take, "7-gift-new-year"), std::pair(Can::NeedsUpdate, "16-update"), std::pair(Can::NoRoom, "17-room")})
     {
         mail.gifts[0].can = mail.gifts[1].can = can;
         flow.mailIs(mail);
-        flow.tap("mail.1");
-        keep(name);
+        tap("mail.1");
+        keep(name, Page::Gift);
         flow.b();
     }
-    flow.tap("mail.0");
-    keep("7-welcome-no-room");
+    tap("mail.0");
+    keep("7-welcome-no-room", Page::Gift);
     flow.b();
     mail.gifts[0].can = mail.gifts[1].can = Can::Take;
     flow.close();
@@ -133,64 +139,109 @@ std::vector<Shown> pages()
     flow.mailIs(mail);
     for (const auto& [which, name] : {std::pair("mail.0", "7-welcome-no-saving"), std::pair("mail.1", "7-gift-no-saving")})
     {
-        flow.tap("gifts");
-        flow.tap(which);
-        keep(name);
+        tap("gifts");
+        tap(which);
+        keep(name, Page::Gift);
         flow.b();
         flow.b();
     }
     flow.close();
     flow.open();
     is(Account::Phase::Connected);
-    flow.tap("gifts");
+    tap("gifts");
     mail.messages[0].lines = QStringList{"1", "2", "3", "4", "5", "6", "7"};
     flow.mailIs(mail);
-    flow.tap("mail.3");
-    keep("18-message-long");
+    tap("mail.3");
+    keep("18-message-long", Page::Message);
     flow.b();
     mail.gifts = {mail.gifts[0]};
     mail.gifts[0].can = Can::Take;
     mail.messages.clear();
     flow.mailIs(mail);
     flow.b();
-    flow.tap("gifts");
-    keep("7-gift");
+    tap("gifts");
+    keep("7-gift", Page::Gift);
     flow.b();
-    flow.tap("team");
+    tap("team");
     now.changeFailed = true;
     is(Account::Phase::Connected);
     now.changeFailed = false;
-    keep("20-switch");
+    keep("20-switch", Page::Connected);
     now.kept = false;
     is(Account::Phase::Connected);
-    keep("19-once");
+    keep("19-once", Page::Once);
     now.kept = true;
     is(Account::Phase::Connected);
-    flow.tap("leave");
-    keep("9-leaving");
+    tap("leave");
+    keep("9-leaving", Page::Leaving);
     flow.close();
     now = {};
     flow.open();
     is(Account::Phase::Failed);
-    keep("9-failed");
+    keep("9-failed", Page::Failed);
     is(Account::Phase::NotConnected);
     flow.move(1, 0);
     flow.digit(9);
     flow.a();
-    keep("2-young");
+    keep("2-young", Page::Young);
     flow.close();
     flow.open();
     is(Account::Phase::Connected);
     flow.digit(1);
     flow.digit(8);
     flow.a();
-    keep("5-share");
+    keep("5-share", Page::Share);
     now.ended = Account::Ended::SignedOut;
     is(Account::Phase::NotConnected);
-    keep("21-signed-out");
+    keep("21-signed-out", Page::SignedOut);
     now.connectAgain = true;
     is(Account::Phase::NotConnected);
-    keep("22-again");
+    keep("22-again", Page::Again);
+    return all;
+}
+
+// A build without gifts: the pages that would speak of them
+std::vector<Shown> withoutGifts()
+{
+    std::vector<Shown> all;
+    Account::View now;
+    now.name = "route19_runner";
+    AccountFlow::Acts acts;
+    const auto none = [] {};
+    acts.visit = acts.connect = acts.openAgain = acts.cancel = acts.disconnect = acts.retry = acts.thanked = none;
+    acts.change = [](Account::Switch, bool) {};
+    acts.answered = [&] { now.questionsDone = true; now.shown++; };
+    AccountFlow flow(AccountPieces::Of("sync_team,play_data,report_name,messages"), acts);
+    flow.standFor(UiFreshGuard::StandsMs);
+    const auto tap = [&](const char* name) { flow.pressed(); flow.tap(name); };
+    const auto is = [&](Account::Phase p) { now.phase = p; now.shown++; flow.see(now); flow.see(now); };
+    const auto keep = [&](const char* name, Page page) {
+        check(flow.page() == page, std::string("without gifts, the page that came up is ") + name);
+        all.push_back({std::string("nogifts-") + name, flow.view({}, false, "Nate"), flow.prompts()});
+    };
+    flow.open();
+    is(Account::Phase::NotConnected);
+    keep("age", Page::Age);
+    flow.digit(1);
+    flow.digit(8);
+    flow.a();
+    keep("offer", Page::Offer);
+    is(Account::Phase::Connected);
+    keep("share", Page::Share);
+    tap("no");
+    is(Account::Phase::Connected);
+    keep("connected", Page::Connected);
+    tap("gifts");
+    keep("messages", Page::Gifts);
+    flow.b();
+    tap("play");
+    keep("share-on", Page::ShareOn);
+    flow.b();
+    tap("leave");
+    keep("leaving", Page::Leaving);
+    now.connectAgain = true;
+    is(Account::Phase::NotConnected);
+    keep("again", Page::Again);
     return all;
 }
 
@@ -215,9 +266,9 @@ QStringList names(const AccountLook::View& v, bool phone)
     QStringList all{"cross", "arrow"};
     for (const auto& b : v.buttons) all << b.name;
     for (const auto& r : v.rows) all << r.name;
-    if (v.page == AccountLook::Page::Age) all << "place.0" << "place.1" << "up" << "down";
-    const bool offer = v.page == AccountLook::Page::Offer;
-    if (phone && (offer || v.page == AccountLook::Page::Share || v.page == AccountLook::Page::ShareOn)) all << "privacy";
+    if (v.page == Page::Age) all << "place.0" << "place.1" << "up" << "down";
+    const bool offer = v.page == Page::Offer;
+    if (phone && (offer || v.page == Page::Share || v.page == Page::ShareOn)) all << "privacy";
     if (phone && offer) all << "terms";
     return all;
 }
@@ -227,8 +278,9 @@ int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
-    const std::vector<Shown> all = pages();
+    std::vector<Shown> all = pages();
     check(all.size() == 30, "every page came up (" + std::to_string(all.size()) + ")");
+    for (Shown& s : withoutGifts()) all.push_back(std::move(s));
     const QString folder = qEnvironmentVariable("DUO_LOOK_PICTURES");
     const Glass desktop = WindowGlass({1920, 1080}), hand = PhoneGlasses(AccountLook::PhoneRows).front();
     std::vector<Glass> glasses = AllGlasses(AccountLook::PhoneRows);
@@ -265,7 +317,10 @@ int main(int argc, char** argv)
                 for (const QJsonValue& t : texts)
                     if (t["t"].toString().contains(QChar(0x2026))) { whole = false; cut += " " + t["t"].toString().toStdString(); }
                 check(whole, at + "every word fits its line" + cut);
-                if (s.view.page == AccountLook::Page::SignedOut)
+                if (!s.view.gifts)
+                    for (const QJsonValue& t : texts)
+                        for (const char* word : {"gift", "candies", "candy"}) check(!t["t"].toString().contains(word, Qt::CaseInsensitive), at + "no gifts here, and not a word about them: " + t["t"].toString().toStdString());
+                if (s.view.page == Page::SignedOut)
                     for (const QJsonValue& t : texts) check(!t["t"].toString().contains("deleted"), at + "it never says that anything is deleted");
             }
             if (!folder.isEmpty() && (glass.name == desktop.name || glass.name == hand.name)) d.picture.save(QString("%1/account-%2-%3.png").arg(folder, QString::fromStdString(s.name), phone ? "phone" : "desktop"));

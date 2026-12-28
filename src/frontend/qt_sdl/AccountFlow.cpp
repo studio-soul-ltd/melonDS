@@ -187,7 +187,7 @@ std::vector<Row> AccountFlow::rows() const
     };
     if (const Page p = page(); p == Page::Connected)
     {
-        if (pieces.has(AccountPiece::Gifts) || pieces.has(AccountPiece::Messages)) all.push_back({"gifts", "GIFTS", false, false, waiting()});
+        if (pieces.has(AccountPiece::Gifts) || pieces.has(AccountPiece::Messages)) all.push_back({"gifts", pieces.has(AccountPiece::Gifts) ? "GIFTS" : "MESSAGES", false, false, waiting()});
         toggle(Team);
         toggle(Play);
         if (pieces.has(AccountPiece::ReportName) || pieces.has(AccountPiece::Messages)) all.push_back({"choices", "CHOICES", false, false, "Your name and messages"});
@@ -263,7 +263,7 @@ bool AccountFlow::isThere(const QString& name) const
 
 QString AccountFlow::helpOf(const QString& row) const
 {
-    if (row == "gifts") return "Your welcome gift, and mail from the Duotone server.";
+    if (row == "gifts") return pieces.has(AccountPiece::Gifts) ? "Your welcome gift, and mail from the Duotone server." : "What Playwright wrote to you.";
     if (row.startsWith("mail."))
     {
         const int i = row.mid(5).toInt(), gifts = int(mail.gifts.size());
@@ -312,6 +312,7 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
         promise(AccountPiece::ReportName, "Your name on bug reports, if you want");
         promise(AccountPiece::Messages, "Stuck? We can message you, if you want");
     }
+    v.gifts = pieces.has(AccountPiece::Gifts);
     v.code = account.code;
     v.name = account.name;
     v.trainer = trainer;
