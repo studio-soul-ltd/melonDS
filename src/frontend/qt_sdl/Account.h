@@ -111,6 +111,7 @@ public:
     };
     Line line(Switch needs);
     void over(const QByteArray& session);  // the service said to another request that this session is over
+    void lookAgain(const QByteArray& session);   // the service said that a switch is off which is on here: another device's doing
     QUrl serviceAddress() const { return address.service; }
     AccountMarks& remembered() { return *marks; }
 

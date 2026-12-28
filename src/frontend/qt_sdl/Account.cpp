@@ -325,6 +325,13 @@ void Account::over(const QByteArray& which)
     unseen = Ended::SignedOut;
 }
 
+void Account::lookAgain(const QByteArray& which)
+{
+    if (now.phase != Phase::Connected || now.changing || which != session) return;
+    quiet = true;
+    startVisit();
+}
+
 void Account::setQuestionsDone()
 {
     here([this] {

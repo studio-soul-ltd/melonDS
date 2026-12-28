@@ -91,7 +91,7 @@ bool IsNumber(const QString& s, const char* form) { return QRegularExpression(QS
 AccountService::Kind NoOf(int status, const QJsonObject& body)
 {
     using Kind = AccountService::Kind;
-    if (status < 400 || status == 429 || status >= 500 || !body["error"].isString()) return Kind::Later;
+    if (status < 400 || status == AccountService::TooMany || status >= 500 || !body["error"].isString()) return Kind::Later;
     if (status == 401) return body["error"].toString() == "signed out" ? Kind::SignedOut : Kind::Later;
     return Kind::Refused;
 }
@@ -101,6 +101,7 @@ auto Reader(const char* what, std::optional<Yes> (*yesOf)(int, const QJsonObject
 {
     return [what, yesOf, done = std::move(done)](int status, const QJsonObject& body) {
         AccountService::Answer<Yes> a;
+        a.status = status;
         if (const auto yes = yesOf(status, body))
         {
             a.kind = AccountService::Kind::Ok;
@@ -154,7 +155,7 @@ void AccountService::dropPictures(const QByteArray& session, int from, Done<Sent
 // (its answer comes later too, like any other's)
 void AccountService::refuse(Done<Sent> done)
 {
-    QTimer::singleShot(0, asked, [done = std::move(done)] { done({Kind::Refused, {}, {}}); });
+    QTimer::singleShot(0, asked, [done = std::move(done)] { done({Kind::Refused}); });
 }
 
 AccountService::Body AccountService::Json(const QJsonObject& body) { return {"application/json", QJsonDocument(body).toJson(QJsonDocument::Compact)}; }

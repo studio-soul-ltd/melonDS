@@ -20,6 +20,7 @@ struct AccountTeam
     int badges = 0;
     bool affixes = true;             // this save plays with them
     bool rosa = false;
+    unsigned save = 0;               // the player's trainer ID: is it still the same save? Never sent
     QString trainer;                 // the save's player
     QString game;                    // the game's file: the Pokemon's pictures come from it
 

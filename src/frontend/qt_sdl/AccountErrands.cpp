@@ -4,56 +4,47 @@
 */
 #include "AccountErrands.h"
 
-#include <memory>
 #include <utility>
 
-#include <QThread>
 #include <QTimer>
 
 using Kind = AccountService::Kind;
 using Way = Account::Line::Way;
 
 AccountErrands::AccountErrands(Account& account, AccountPieces pieces, Parts p, QObject* parent)
-    : QObject(parent), account(account), pieces(pieces), parts(std::move(p)), service(account.serviceAddress(), parts.limitMs)
+    : QObject(parent), account(account), pieces(pieces), parts(std::move(p)), service(account.serviceAddress(), parts.limitMs),
+      pictures(account, service, parts.pictures)
 {
     // (a moment later: the account is still in the middle of what changed it)
-    account.onChange([this] { here([this] { step(); }); });
+    account.onChange([this] {
+        pictures.accountChanged(this->account.view());
+        here([this] { step(); });
+    });
 }
 
-AccountErrands::~AccountErrands()
-{
-    account.onChange({});
-    if (!drawing) return;
-    drawing->wait();
-    delete drawing;
-}
+AccountErrands::~AccountErrands() { account.onChange({}); }
 
 // (always a moment later: who says it may hold the shell's lock, which parts.messages takes)
 void AccountErrands::here(std::function<void()> what) { QMetaObject::invokeMethod(this, std::move(what), Qt::QueuedConnection); }
 
 void AccountErrands::step()
 {
-    tidy(account.view());
+    clearMessages();
     sendReports();
     fetchMessages();
     tellRead();
     sendPlayData();
-    drawTeam();
-    sendPictures();
+    if (team && pieces.has(AccountPiece::SyncTeam)) pictures.step(*team);
 }
 
-void AccountErrands::tidy(const Account::View& v)
+void AccountErrands::clearMessages()
 {
-    const bool connected = v.phase == Account::Phase::Connected && !v.changing;
-    const bool gone = v.phase == Account::Phase::NotConnected;
-    if (showsMessages && (gone || (connected && !v.on[Account::MayMessage])))
-    {
-        showsMessages = false;
-        parts.messages({});
-    }
-    // (switched off, the service deleted the pictures: switched on again they are sent again)
-    if (gone || (connected && !v.on[Account::SyncTeam])) givenUp.clear();
-    if (connected && !v.on[Account::SyncTeam]) account.remembered().setTeamSent({});
+    if (!showsMessages) return;
+    const Account::View v = account.view();
+    const bool off = v.phase == Account::Phase::Connected && !v.changing && !v.on[Account::MayMessage];
+    if (!off && v.phase != Account::Phase::NotConnected) return;
+    showsMessages = false;
+    parts.messages({});
 }
 
 // ---- the name on a report -------------------------------------------------------------------------
@@ -77,7 +68,7 @@ void AccountErrands::sendReports()
     for (const QString& id : now)
         service.reportIsMine(line.session, id, [this, id, session = line.session](const auto& a) {
             if (over(a, session)) return;
-            const bool again = a.kind == Kind::Later && !reportsAgain.contains(id);
+            const bool again = a.kind == Kind::Later && a.status != AccountService::TooMany && !reportsAgain.contains(id);
             if (!again) { reportsAgain.removeAll(id); return; }
             reportsAgain << id;
             QTimer::singleShot(parts.reportAgainMs, this, [this, id] { reports << id; step(); });
@@ -147,9 +138,8 @@ void AccountErrands::tellRead()
 void AccountErrands::playing(const AccountTeam& now)
 {
     here([this, now] {
-        // (one more than a moment ago: won. Any other step is another save)
-        if (badges >= 0 && now.badges == badges + 1) badgeWon = true;
-        badges = now.badges;
+        // (another save may have one more too)
+        if (team && now.save == team->save && now.badges == team->badges + 1) badgeWon = true;
         team = now;
         step();
     });
@@ -168,65 +158,4 @@ void AccountErrands::sendPlayData()
     account.remembered().setPlayDataDay(day);
     badgeWon = false;
     service.playData(line.session, entry, [this, session = line.session](const auto& a) { over(a, session); });
-}
-
-void AccountErrands::drawTeam()
-{
-    if (!team || !pieces.has(AccountPiece::SyncTeam) || drawing || sending) return;
-    const Account::Line line = account.line(Account::SyncTeam);
-    if (line.way != Way::Open) return;
-    const QString player = account.view().name;
-    const QByteArray seen = team->pictureKey(player);
-    if (seen != key)
-    {
-        key = seen;
-        still.start();
-    }
-    if (key == givenUp || key == account.remembered().teamSent()) return;
-    if (still.elapsed() < parts.teamStillMs || (drawnAt.isValid() && drawnAt.elapsed() < parts.teamEveryMs)) return;
-    drawnAt.start();
-    const auto pictures = std::make_shared<std::vector<QByteArray>>();
-    drawing = QThread::create([pictures, draw = parts.draw, what = *team, player] { *pictures = draw(what, player); });
-    connect(drawing, &QThread::finished, this, [this, pictures, session = line.session, drawn = key] {
-        drawing->deleteLater();
-        drawing = nullptr;
-        if (pictures->size() < 2) return;
-        sending = Sending{session, drawn, std::move(*pictures)};
-        sendPictures();
-    });
-    drawing->start(QThread::LowPriority);
-}
-
-// Each Pokemon's, then the whole team's, then a longer team's rest goes: /team never shows more than there is
-void AccountErrands::sendPictures()
-{
-    if (!sending || sending->asking) return;
-    const Account::Line line = account.line(Account::SyncTeam);
-    if (line.way == Way::Later) return;
-    if (line.way == Way::Shut || line.session != sending->session) { sending.reset(); return; }
-
-    const auto answered = [this](const auto& a) {
-        const Sending was = *sending;
-        sending->asking = false;
-        sending->done++;
-        if (a.kind == Kind::Ok) { sendPictures(); return; }
-        sending.reset();   // (no answer: drawn and sent again in a while, all of them)
-        if (!over(a, was.session) && a.kind == Kind::Refused) givenUp = was.key;
-    };
-    const size_t mons = sending->pictures.size() - 1;
-    const size_t at = sending->done;
-    const bool drop = at == mons + 1 && mons < 6;
-    if (at > mons && !drop)
-    {
-        account.remembered().setTeamSent(sending->key);
-        sending.reset();
-        return;
-    }
-    sending->asking = true;
-    if (drop) service.dropPictures(sending->session, int(mons) + 1, answered);
-    else
-    {
-        const size_t number = at < mons ? at + 1 : 0;
-        service.putPicture(sending->session, int(number), sending->pictures[number], answered);
-    }
 }

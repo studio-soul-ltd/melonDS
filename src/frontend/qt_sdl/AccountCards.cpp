@@ -36,7 +36,7 @@ AccountCardLook::Mon Shown(const AccountTeam& team, const DuoMon& mon, PokeSprit
 }
 }
 
-std::vector<QByteArray> AccountCards::Draw(const AccountTeam& team, const QString& player)
+AccountTeamPictures::Drawn AccountCards::Draw(const AccountTeam& team, const QString& player)
 {
     const RomArt* art = UiLook::For(UiLook::Screen::Account, TouchControls::PhoneLayout());
     if (!art) return {};
@@ -53,6 +53,6 @@ std::vector<QByteArray> AccountCards::Draw(const AccountTeam& team, const QStrin
     std::vector<QByteArray> all{AccountPng::Of(AccountCardLook::Team(*art, who, mons))};
     for (int i = 0; i < int(mons.size()); i++) all.push_back(AccountPng::Of(AccountCardLook::One(*art, who, mons, i)));
     for (const QByteArray& png : all)
-        if (png.isEmpty()) return {};
+        if (png.isEmpty()) return std::vector<QByteArray>();
     return all;
 }

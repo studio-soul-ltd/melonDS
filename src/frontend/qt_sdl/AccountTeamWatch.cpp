@@ -14,15 +14,16 @@ using namespace melonDS;
 namespace
 {
 // The save's player as the game holds it now (docs/EVENT_EDITOR.md: GameData +0x198, the block that is saved at 0x19400)
-QString TrainerName(NDS* nds, u32 playerState)
+void ReadPlayer(NDS* nds, u32 playerState, AccountTeam& team)
 {
-    constexpr u32 PlayerAt = 0x198, NameAt = 4;
+    constexpr u32 PlayerAt = 0x198, NameAt = 4, IdAt = 0x14;
     constexpr int Longest = 8;
     const u32 player = Rd32(nds, GameRam::GameDataOf(playerState) + PlayerAt);
-    if (player < 0x02000000 || player >= 0x02400000) return {};
+    if (player < 0x02000000 || player >= 0x02400000) return;
     u16 units[Longest];
     for (int i = 0; i < Longest; i++) units[i] = Rd16(nds, player + NameAt + 2 * i);
-    return GameData::Name(units, Longest);
+    team.trainer = GameData::Name(units, Longest);
+    team.save = Rd32(nds, player + IdAt);
 }
 }
 
@@ -41,7 +42,7 @@ void AccountTeamWatch::step(NDS* nds, const PartyInPlay& party, const GameFacts&
     team->badges = duo_reader_badges(&memory, save);
     team->affixes = !(facts.gameSettings & NewGameSetup::NoAffixes);
     team->rosa = facts.rosa;
-    team->trainer = TrainerName(nds, party.playerState);
+    ReadPlayer(nds, party.playerState, *team);
     team->game = game;
     page.playing(*team);
 }

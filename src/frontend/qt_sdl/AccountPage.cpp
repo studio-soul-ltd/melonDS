@@ -35,7 +35,7 @@ void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(Ac
     openPaper = std::move(paper);
     AccountErrands::Parts parts;
     parts.version = DUOTONE_APP_VERSION;
-    parts.draw = AccountCards::Draw;
+    parts.pictures.draw = AccountCards::Draw;
     parts.messages = [this, locked = std::move(locked)](std::vector<AccountMail::Message> waiting) {
         locked([&] {
             AccountMail now = mail;

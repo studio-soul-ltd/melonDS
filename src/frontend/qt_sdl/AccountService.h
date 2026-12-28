@@ -65,9 +65,12 @@ public:
         Kind kind = Kind::Later;
         Yes yes{};       // Ok
         QString error;   // Refused: the service's word for why
+        int status = 0;  // the answer's number. 0: none came
     };
     template <class Yes>
     using Done = std::function<void(const Answer<Yes>&)>;
+
+    static constexpr int SwitchedOff = 409, TooMany = 429;   // Answer::status, to the errands' requests
 
     static constexpr int LimitMs = 20000;
 

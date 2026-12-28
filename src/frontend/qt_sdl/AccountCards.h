@@ -5,18 +5,16 @@
 #ifndef ACCOUNTCARDS_H
 #define ACCOUNTCARDS_H
 
-#include <vector>
-
-#include <QByteArray>
 #include <QString>
 
-#include "AccountTeam.h"
+#include "AccountTeamPictures.h"
 
 namespace AccountCards
 {
 // The whole team's, then one of each Pokemon, as the service takes them (AccountPng.h). player: the name at Discord.
-// {}: not now (the new look isn't on, or the game's file can't be read). Any thread; it takes a while
-std::vector<QByteArray> Draw(const AccountTeam& team, const QString& player);
+// {}: not now (the new look isn't on, or the game's file can't be read). Empty: one of them is too large for the service.
+// Any thread; it takes a while
+AccountTeamPictures::Drawn Draw(const AccountTeam& team, const QString& player);
 }
 
 #endif

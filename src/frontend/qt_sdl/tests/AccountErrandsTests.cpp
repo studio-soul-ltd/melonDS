@@ -41,6 +41,7 @@ AccountTeam TeamOf(int mons, int badges = 2)
     }
     t.badges = badges;
     t.trainer = "Nate";
+    t.save = 1;
     return t;
 }
 
@@ -57,6 +58,8 @@ struct Errands
     Game game;
     std::vector<std::vector<AccountMail::Message>> shown;
     std::atomic<int> drawn{0};
+    enum class Draws { Pictures, NotNow, Never };
+    std::atomic<Draws> draws{Draws::Pictures};
     QDate today{2026, 12, 28};
     std::unique_ptr<AccountErrands> run;
 
@@ -67,10 +70,14 @@ struct Errands
         game.start();
         AccountErrands::Parts p;
         p.messages = [this](std::vector<AccountMail::Message> m) { shown.push_back(std::move(m)); };
-        p.draw = [this](const AccountTeam& team, const QString&) { drawn++; return std::vector<QByteArray>(team.mons.size() + 1, Png()); };
+        p.pictures.draw = [this](const AccountTeam& team, const QString&) -> AccountTeamPictures::Drawn {
+            drawn++;
+            if (draws == Draws::NotNow) return {};
+            return std::vector<QByteArray>(draws == Draws::Never ? 0 : team.mons.size() + 1, Png());
+        };
         p.today = [this] { return today; };
         p.version = "0.3.0";
-        p.reportAgainMs = p.teamStillMs = p.teamEveryMs = 50;
+        p.reportAgainMs = p.pictures.stillMs = p.pictures.everyMs = 50;
         p.limitMs = 500;
         run = std::make_unique<AccountErrands>(*game.account, AccountPieces::Of(pieces), std::move(p));
     }
@@ -192,6 +199,10 @@ void aReport()
     e.run->reportSent("../me");
     pass(100);
     check(b.heard.size() == 5, "a report's name: something that is no number isn't asked");
+    b.says[Mine] = {{429, "{\"error\": \"too many tries\"}"}};
+    e.run->reportSent(Report);
+    pass(400);
+    check(b.count(Mine) == 5, "a report's name: enough for today: left");
 }
 
 void messages()
@@ -245,7 +256,10 @@ void playData()
     check(b.count(to) == 2, "play data: a badge won: at once");
     e.play(TeamOf(3, 8));
     e.play(TeamOf(3, 0));
-    check(b.count(to) == 2, "play data: another save's badges aren't won ones");
+    AccountTeam other = TeamOf(3, 1);
+    other.save = 2;
+    e.play(other);
+    check(b.count(to) == 2, "play data: another save's badges aren't won ones, also just one more");
     e.today = e.today.addDays(1);
     e.play(TeamOf(3, 0));
     check(b.count(to) == 3, "play data: the next day");
@@ -275,6 +289,69 @@ void theTeam()
     check(pictures(b) == 14, "team: ... it isn't sent over and over");
     b.says["PUT /v1/team/2"] = {{503, {}}, {204}};
     check(e.playUntil(TeamOf(5), [&] { return b.count("DELETE /v1/team/6") == 1; }), "team: the service is away for a moment: later, all of it");
+}
+
+// SYNC MY TEAM is touched while a picture is on its way
+void theTeamSwitched()
+{
+    const auto set = [](Broken& b, Errands& e, bool on) {
+        b.says["PATCH /v1/me"] = {Switches(on)};
+        e.game->change(Account::SyncTeam, on);
+        check(until([&] { return e.game.view().on[Account::SyncTeam] == on && !e.game.view().changing; }), "(the switch)");
+    };
+    const auto all = [](Broken& b, Errands& e, int before, const std::string& what) {
+        check(e.playUntil(TeamOf(3), [&] { return pictures(b) == before + 5 && !e.game.marks->team.isEmpty(); }), what);
+        e.play(TeamOf(3), 200);
+        check(pictures(b) == before + 5, what + ", once");
+    };
+    for (const auto& [name, late] : std::vector<std::pair<std::string, Reply>>{{"taken", {204}}, {"refused", {409, "{\"error\": \"the team isn't synced\"}"}}})
+    {
+        Broken b;
+        allGood(b);
+        Reply held = late;
+        held.held = true;
+        b.says["PUT /v1/team/2"] = {held, {204}};
+        Errands e(b.url(), "sync_team");
+        e.connectedBefore();
+        check(e.playUntil(TeamOf(3), [&] { return pictures(b) == 2; }), "team: (the second picture is on its way)");
+        set(b, e, false);
+        set(b, e, true);
+        b.release();
+        all(b, e, 2, "team: off and on before a picture's answer (" + name + "): all of them again");
+    }
+    {
+        Broken b;
+        allGood(b);
+        b.says["PUT /v1/team/2"] = {{409, "{\"error\": \"the team isn't synced\"}"}, {204}};
+        b.says["GET /v1/me"] = {Switches(true), Switches(false)};
+        Errands e(b.url(), "sync_team");
+        e.connectedBefore();
+        check(e.playUntil(TeamOf(3), [&] { return b.count("GET /v1/me") == 2 && e.game.view().phase == Phase::Connected; }) && !e.game.view().on[Account::SyncTeam],
+              "team: switched off on another device: this one looks, and sees it");
+        e.play(TeamOf(3), 200);
+        check(pictures(b) == 2 && b.count("GET /v1/me") == 2, "team: ... and sends nothing more");
+        set(b, e, true);
+        all(b, e, 2, "team: ... on again: all of them");
+    }
+}
+
+void theTeamCannotBeDrawn()
+{
+    Broken b;
+    allGood(b);
+    Errands e(b.url(), "sync_team");
+    e.connectedBefore();
+    e.draws = Errands::Draws::NotNow;
+    check(e.playUntil(TeamOf(3), [&] { return e.drawn == 3; }), "team: it can't be drawn now: tried again");
+    e.draws = Errands::Draws::Never;
+    const int before = e.drawn;
+    e.playUntil(TeamOf(3), [&] { return e.drawn > before; });
+    e.play(TeamOf(3), 100);   // (one under way when it was switched may have been the old kind)
+    const int tried = e.drawn;
+    e.play(TeamOf(3));
+    check(e.drawn == tried && pictures(b) == 0, "team: it can't be drawn at all: left");
+    e.draws = Errands::Draws::Pictures;
+    check(e.playUntil(TeamOf(4), [&] { return b.count("DELETE /v1/team/5") == 1; }), "team: ... until it is another one");
 }
 
 void signedOutMeanwhile()
@@ -326,6 +403,8 @@ void errandsWithTrouble()
     messages();
     playData();
     theTeam();
+    theTeamSwitched();
+    theTeamCannotBeDrawn();
     signedOutMeanwhile();
     away();
 }

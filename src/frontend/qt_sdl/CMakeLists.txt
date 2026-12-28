@@ -338,6 +338,7 @@ set(SOURCES_QT_SDL
     AccountService.cpp
     AccountSign.cpp
     AccountTeam.cpp
+    AccountTeamPictures.cpp
     AccountTeamWatch.cpp
     AccountVault.cpp
     AccountKeysFile.cpp
@@ -635,7 +636,7 @@ endif()
 if (NOT ANDROID)
     add_executable(duotone-account-tests EXCLUDE_FROM_ALL
         tests/AccountTests.cpp tests/AccountErrandsTests.cpp Account.cpp AccountAddress.cpp AccountErrands.cpp AccountMail.cpp AccountPieces.cpp AccountService.cpp
-        AccountTeam.cpp AccountVault.cpp ${ACCOUNT_KEYS})
+        AccountTeam.cpp AccountTeamPictures.cpp AccountVault.cpp ${ACCOUNT_KEYS})
     target_include_directories(duotone-account-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_definitions(duotone-account-tests PRIVATE DUOTONE_APP_VERSION="${DUOTONE_VERSION_NAME}")
     target_link_libraries(duotone-account-tests PRIVATE ${QT_LINK_LIBS} ${ACCOUNT_KEYS_LIBS})
