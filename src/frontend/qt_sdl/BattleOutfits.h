@@ -2,8 +2,8 @@
     Duotone: what the player's dressed Pokemon wear, on their sprites in battle (GPL-3.0, same as
     melonDS; Duotone's docs/DRESS_UP.md "In battle"). When the game's picture is complete, each of
     its Pokemon sprites that is one of the player's party (BattleSprites.h) gets its outfit
-    (Wardrobe.h, OutfitDraw.h) as polygons in that same picture (OutfitPolygons.h). A foe's or a
-    partner's Pokemon isn't in our wardrobe: it is shown undressed.
+    (Wardrobe.h, OutfitDraw.h) as polygons in that same picture (OutfitPolygons.h), and so does one of
+    the co-op friend's party, beside us or against us (OutfitCoop.h). Any other foe's is undressed.
 
     One of the things a BattlePicture (BattlePicture.h) puts into the picture; there is one only while
     the ROM has outfits: a player build has none. Emulator thread.
@@ -24,6 +24,7 @@
 #include "OutfitDraw.h"
 #include "OutfitPolygons.h"
 #include "PokeSprite.h"
+#include "Wardrobe.h"
 
 namespace melonDS { class NDS; }
 
@@ -33,8 +34,15 @@ public:
     // Null: this ROM has no outfits.
     static std::unique_ptr<BattleOutfits> Of(const melonDS::u8* rom, melonDS::u32 length);
     BattleOutfits(const melonDS::u8* rom, melonDS::u32 length);
+    using SharedWardrobe = std::shared_ptr<const Wardrobe::Bytes>;
+    // Whose Pokemon are dressed, and what the friend's wear (null: nothing, or no friend here).
+    struct Whose { bool ours = true, friends = true; SharedWardrobe theirs; };
+    // The player's choice (Duotone.Outfits; Options, Game "Outfits"), in the order the page has them.
+    enum class Choice { Everyones, OnlyMine, None, Count };
+    static Whose Chosen(Choice choice, const SharedWardrobe& friends);
+
     // Every frame, before the game runs. playerState: RouteDex::playerState.
-    void frame(melonDS::NDS* nds, bool battleLoaded, melonDS::u32 playerState);
+    void frame(melonDS::NDS* nds, bool battleLoaded, melonDS::u32 playerState, const Whose& whose);
 
     // The outfits of these sprites, into `picture` (its Quads, texture slot 3, palettes and IDs).
     void collect(const melonDS::GPU3D& gpu3d, const std::vector<BattleSprites::Sprite>& onScreen,
@@ -54,11 +62,14 @@ private:
 
     // A party Pokemon's species and trainer (tid | sid << 16).
     struct Member { int species = 0; melonDS::u32 trainer = 0; };
+    // Our party's Pokemon with a PID: any at all, and the one that wears (null: it can't be read this frame).
+    struct Ours { bool any = false; const Member* wearer = nullptr; };
 
     void dress(const melonDS::GPU3D& gpu3d, const BattleSprites::Sprite& sprite, melonDS::AddedPolygons& to, OutfitPolygons::Ids& ids);
-    // What our party's Pokemon with this PID wears (none: nothing, or it isn't ours). Of several with it,
-    // the one of the sprite's species.
+    // What the Pokemon with this PID wears: ours or the friend's (none: nothing, or it is neither's).
     std::optional<DuoOutfit> outfitOf(melonDS::u32 pid, const PokeSprite::Which& which);
+    // Our party's Pokemon with this PID; of several, the one of the sprite's species.
+    Ours ourMember(melonDS::u32 pid, int species);
     int flipFrame(int slot);
     // The picture's place in texture memory (-1: too big, or no room).
     int keep(const QImage& picture, Slot& to);
@@ -66,6 +77,7 @@ private:
     melonDS::NDS* nds = nullptr;
     bool battle = false;
     melonDS::u32 playerState = 0, flipMailbox = 0;
+    Whose whose;
     int flipScanWait = 0;
     PokeSprite sprites;
     OutfitDraw outfits;

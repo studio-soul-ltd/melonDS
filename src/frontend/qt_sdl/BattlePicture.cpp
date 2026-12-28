@@ -8,7 +8,7 @@
 
 using namespace melonDS;
 
-void BattlePicture::frame(NDS* running, bool battleLoaded, u32 playerState)
+void BattlePicture::frame(NDS* running, bool battleLoaded, u32 playerState, const BattleOutfits::Whose& whose)
 {
     nds = running;
     if (nds->GPU.GPU3D.IronAddedNext.get() != this) nds->GPU.GPU3D.IronAddedNext = shared_from_this();
@@ -23,7 +23,7 @@ void BattlePicture::frame(NDS* running, bool battleLoaded, u32 playerState)
     }
     if (battle && !battleLoaded) affixes.clear();
     battle = battleLoaded;
-    if (outfits) outfits->frame(nds, battleLoaded, playerState);
+    if (outfits) outfits->frame(nds, battleLoaded, playerState, whose);
 }
 
 void BattlePicture::Collect(const GPU3D& gpu3d)

@@ -248,13 +248,14 @@ void words()
     if (!art().whole()) return;
     for (const char* help : {"How fast messages print. Slow is the speed Black 2 shipped with; Fast prints a whole box at once.",
                              "The first Pokémon of your party walks behind you. Face it and press A, or tap it, to see how it feels.",
+                             "Whose Pokémon wear their outfits in your battles. Your friend chooses for their own screen.",
                              "The \"Played VGC-style battles before?\" question and its tutorial come back before your next Pick four.",
                              "The sunbeams through a room's windows and the light on its floor. Same: as strong as World effects.",
                              "Soft ones on the floor, away from a room's windows. Same: as strong as World effects.",
                              "Rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects.",
                              "See-through buttons show the game behind them, solid ones are easier to find."})
         paint(view(GamePage, 0, QString::fromUtf8(help)));
-    paint(view({Game, {locked(onOff("pocket", "POCKET DIMENSION (WIP)")), onOff("follower", "FOLLOWER"), step("resolution", "INTERNAL RESOLUTION", {"8x (2048 x 1536)"}, 0), step("hp_boxes", "HP BOX SIZE", {"EXTRA LARGE"}, 0)}}));
+    paint(view({Game, {locked(onOff("pocket", "POCKET DIMENSION (WIP)")), onOff("follower", "FOLLOWER"), choice("outfits", "OUTFITS", {"EVERYONE'S", "ONLY MINE", "NONE"}, 0), step("resolution", "INTERNAL RESOLUTION", {"8x (2048 x 1536)"}, 0), step("hp_boxes", "HP BOX SIZE", {"EXTRA LARGE"}, 0)}}));
 }
 }
 

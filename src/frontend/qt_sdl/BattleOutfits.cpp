@@ -55,7 +55,12 @@ std::unique_ptr<BattleOutfits> BattleOutfits::Of(const u8* rom, u32 length)
     return outfits.props() ? std::make_unique<BattleOutfits>(rom, length) : nullptr;
 }
 
-void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
+BattleOutfits::Whose BattleOutfits::Chosen(Choice choice, const SharedWardrobe& friends)
+{
+    return {choice != Choice::None, choice == Choice::Everyones, friends};
+}
+
+void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps, const Whose& dressed)
 {
     nds = running;
     if (battleLoaded && !battle)
@@ -66,6 +71,7 @@ void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
     }
     battle = battleLoaded;
     playerState = ps;
+    whose = dressed;
 }
 
 void BattleOutfits::collect(const GPU3D& gpu3d, const std::vector<BattleSprites::Sprite>& onScreen, AddedPolygons& picture, OutfitPolygons::Ids& ids)
@@ -133,28 +139,39 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
 
 std::optional<DuoOutfit> BattleOutfits::outfitOf(u32 pid, const PokeSprite::Which& which)
 {
+    const auto theirs = whose.theirs ? Wardrobe::OfFriend(*whose.theirs, pid, which.species, which.form) : std::nullopt;
+    const Ours ours = ourMember(pid, which.species);
+    // Two copies of one save have the same PIDs: one seen from the front is the rival's own, before it is a
+    // foe that has turned into ours.
+    if (!ours.any || (!which.back && theirs)) return whose.friends ? theirs : std::nullopt;
+    if (!ours.wearer || !whose.ours) return std::nullopt;
+    return Wardrobe::Of(nds, {pid, ours.wearer->trainer, u16(which.species), u8(which.form)});
+}
+
+BattleOutfits::Ours BattleOutfits::ourMember(u32 pid, int species)
+{
     const u32 party = GameRam::Party(nds, playerState);
-    if (!party) return std::nullopt;
+    if (!party) return {};
     const u32 count = std::min<u32>(Rd32(nds, party + GameRam::PartyCount), 6);
-    const Member* wearer = nullptr;
+    Ours ours;
     for (u32 i = 0; i < count; i++)
     {
         const u32 record = party + GameRam::PartyRecords + GameRam::RecordBytes * i;
         if (Rd32(nds, record) != pid) continue;
+        ours.any = true;
         // The PID is never encrypted; the rest is, and can't be read while the game has the record
         // open (a frame may end just then): so it is read once.
         auto member = members.find({pid, i});
         if (member == members.end())
         {
             DuoMon mon;
-            if (!GameData::Record(nds, record, mon)) return std::nullopt;
+            if (!GameData::Record(nds, record, mon)) return {true, nullptr};
             member = members.emplace(std::pair{pid, i}, Member{mon.species, u32(mon.tid) | u32(mon.sid) << 16}).first;
         }
         // (none of the sprite's species: a Transform or an Illusion, the first one's)
-        if (!wearer || (wearer->species != which.species && member->second.species == which.species)) wearer = &member->second;
+        if (!ours.wearer || (ours.wearer->species != species && member->second.species == species)) ours.wearer = &member->second;
     }
-    if (!wearer) return std::nullopt;
-    return Wardrobe::Of(nds, DuoOutfitWho{pid, wearer->trainer, u16(which.species), u8(which.form)});
+    return ours;
 }
 
 int BattleOutfits::flipFrame(int slot)

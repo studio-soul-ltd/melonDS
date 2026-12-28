@@ -52,20 +52,10 @@ const u32 KeyA = 1u << 0, KeyB = 1u << 1, KeyRight = 1u << 4, KeyLeft = 1u << 5,
 // system text files (a/0/0/2) the summary's words come from: 380 the Trainer Memo (natures,
 // memo lines, characteristics from line 54: 5 per stat), the met places: 109 (0+), 112 (30000+:
 // link trades, other regions), 110 (40000+: events' places), 111 (60000+: people)
-const int MemoFile = 380, CharacteristicLine = 54, AbilityFile = 375;   // (abilities: what each does, a line each)
+const int MemoFile = 380, CharacteristicLine = 54;
 const int PlaceFiles[4] = {109, 112, 110, 111}, PlaceBase[4] = {0, 30000, 40000, 60000};
 const char* MarkNames[6] = {"circle", "triangle", "square", "heart", "star", "diamond"};
 const char* Months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-
-// One system text file's lines from the ROM (GameData::TextLines), trimmed
-std::vector<QString> SystemText(const PokeSprite& ps, int file)
-{
-    std::vector<QString> out;
-    u32 n = 0;
-    if (const u8* narc = ps.romFile("a/0/0/2", n))
-        for (const QString& s : GameData::TextLines(narc, n, file)) out.push_back(s.trimmed());
-    return out;
-}
 }
 
 // --- the ROM's words ----------------------------------------------------------------------------
@@ -76,9 +66,9 @@ void AffixScreens::loadRomText()
     const u8* r = sprites.romFile("a/0/0/2", n);   // (the text archive in place: a new ROM, a new pointer)
     if (r == textRom) return;
     textRom = r;
-    memoText = SystemText(sprites, MemoFile);
-    for (int k = 0; k < 4; k++) placeText[k] = SystemText(sprites, PlaceFiles[k]);
-    abilityText = SystemText(sprites, AbilityFile);
+    memoText = GameData::SystemText(sprites, MemoFile);
+    for (int k = 0; k < 4; k++) placeText[k] = GameData::SystemText(sprites, PlaceFiles[k]);
+    abilityText = GameData::AbilityWords(sprites);
 }
 
 QString AffixScreens::placeName(int id) const

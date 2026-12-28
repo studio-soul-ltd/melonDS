@@ -30,6 +30,17 @@ u32 Address(NDS* nds)
     const u32 head = at - HeadBytes;
     return Rd16(nds, head + HeadVersion) >= Save::WardrobeRecordVersion && Rd32(nds, head + HeadLength) >= Save::WardrobeRecord::Size ? at : 0;
 }
+
+const u8* Entry(const Wardrobe::Bytes& wardrobe, u32 i) { return wardrobe.data() + Save::WardrobeRecord::OffOutfits + i * Save::OutfitEntry::Size; }
+u32 Word(const u8* at) { return at[0] | at[1] << 8 | at[2] << 16 | u32(at[3]) << 24; }
+
+// Nothing is kept there: an everyday look with nothing on (IRONSAVE_reader.h, OffProps).
+bool Free(const u8* entry)
+{
+    const u8* props = entry + Save::OutfitEntry::OffProps;
+    const u32 look = entry[Save::OutfitEntry::OffLook] | entry[Save::OutfitEntry::OffLook + 1] << 8;
+    return look == Save::LookEveryday && std::all_of(props, props + Save::OutfitEntry::PropsCount, [](u8 prop) { return prop == 0; });
+}
 }  // namespace
 
 bool Wardrobe::Busy(NDS* nds)
@@ -70,6 +81,28 @@ std::optional<DuoOutfit> Wardrobe::Of(NDS* nds, const DuoOutfitWho& who)
     DuoOutfit out;
     if (!bytes || duo_outfit_find(bytes->data(), bytes->size(), &who, &out) != 1) return std::nullopt;
     return out;
+}
+
+std::vector<u8> Wardrobe::EntriesOf(const Bytes& wardrobe, const std::set<u32>& pids)
+{
+    std::vector<u8> out;
+    for (u32 i = 0; i < Save::WardrobeRecord::OutfitsCount; i++)
+        if (const u8* entry = Entry(wardrobe, i); !Free(entry) && pids.count(Word(entry + Save::OutfitEntry::OffPid)))
+            out.insert(out.end(), entry, entry + Save::OutfitEntry::Size);
+    return out;
+}
+
+std::optional<DuoOutfit> Wardrobe::OfFriend(const Bytes& wardrobe, u32 pid, int species, int form)
+{
+    for (u32 i = 0; i < Save::WardrobeRecord::OutfitsCount; i++)
+    {
+        const u8* entry = Entry(wardrobe, i);
+        if (Free(entry) || Word(entry + Save::OutfitEntry::OffPid) != pid) continue;
+        const DuoOutfitWho who{pid, Word(entry + Save::OutfitEntry::OffTrainer), u16(species), u8(form)};
+        DuoOutfit out;
+        if (duo_outfit_find(wardrobe.data(), wardrobe.size(), &who, &out) == 1) return out;
+    }
+    return std::nullopt;
 }
 
 Wardrobe::Dressed Wardrobe::Dress(NDS* nds, const DuoOutfitWho& who, const DuoOutfit& outfit)

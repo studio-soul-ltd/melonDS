@@ -738,8 +738,8 @@ int main(int argc, char** argv)
 #ifdef __ANDROID__
         win->showFullScreen();   // hides Android's status and navigation bars
 #endif
-        // the player's account, where this build has the service's addresses (AccountAddress.h). Its page asks for it
-        // first, so until then nothing is read and nothing is sent
+        // the player's account, where this build has the service's addresses (AccountAddress.h). A player who
+        // never connected: nothing is read and nothing is sent
         if (const auto address = AccountAddress::Find(emuDirectory))
         {
             QString entry = "Duotone account";
@@ -760,6 +760,7 @@ int main(int argc, char** argv)
         // freeze while it runs (IronDebug::Watch) comes over the game, the emulator paused until the
         // last page closes
         auto* offers = new ReportOffers(win, emuDirectory, fontDir);
+        QObject::connect(offers, &ReportOffers::reported, win, [win](const QString& id) { win->getEmuInstance()->appShell.accountReportSent(id); });
         CrashGuard::SetOfferHandler([offers](const std::string& folder, const std::string& kind) {
             // (its body catches everything; clang-tidy still flags the lambda Qt moves into the event)
             QMetaObject::invokeMethod(offers, [offers, folder, kind] {   // NOLINT(bugprone-exception-escape)
