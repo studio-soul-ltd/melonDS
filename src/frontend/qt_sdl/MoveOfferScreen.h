@@ -108,7 +108,7 @@ private:
     MoveOfferLink& link;
     std::function<bool()> battleShows;      // BattlePanel::showsSide
     melonDS::u32 seen = 0;                  // the link's serial() last taken
-    int sel = 0;                            // the selected slot (0-3)
+    int sel = 0;                            // the selected slot (0-3); -1 in the new look: none yet
     bool padUsed = false;                   // the controller moved last (its glow shows on the card it is on)
     qint64 openedAt = 0;   // (overlay clock ms)
     MenuPadRepeat pad;

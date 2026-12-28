@@ -44,6 +44,7 @@ int Chip(UiPainter& ui, const QString& words, const UiColours::Octagon& you)
 
 void Bar(UiPainter& ui, const View& v, bool rosa)
 {
+    constexpr int NameGap = 10;   // from the name to its levels
     const UiColours::Stripe you = UiColours::StripeOf(rosa, true);
     CardParts::Halves(ui, On(2, 2, Wide - 4, 22), Dot, LevelUpColours::BarHigh, LevelUpColours::BarLow);
     ui.fill(On(2, 2, Wide - 4, 1), you.light);
@@ -55,8 +56,8 @@ void Bar(UiPainter& ui, const View& v, bool rosa)
     const QString from = QString::fromUtf8("Lv. %1 → ").arg(v.from), to = QString::number(v.to);
     const int levels = ui.width(from, Words) + ui.width(to, Words);
     QRect at = On(30, 4, 1, 20);
-    at.setWidth(end - at.x() - levels - 4 * Dot);   // (a long name is cut, never its levels)
-    at.setX(at.x() + ui.text(at, UiLine{{v.name, UiInks::White, true}}, Words) + 2 * Dot);
+    at.setWidth(end - at.x() - levels - (NameGap + 2) * Dot);   // (a long name is cut, never its levels)
+    at.setX(at.x() + ui.text(at, UiLine{{v.name, UiInks::White, true}}, Words) + NameGap * Dot);
     at.setWidth(levels + Dot);
     ui.text(at, UiLine{{from, LevelUpColours::Before}, {to, {you.light, LevelUpColours::LevelShadow}}}, Words);
 }

@@ -33,7 +33,7 @@ void MoveOfferScreen::step(NDS* nds, u32 playerState)
     if (link.serial() != seen)
     {
         seen = link.serial();
-        sel = 0;
+        sel = look() ? -1 : 0;   // (the new look asks for a pick first)
         padUsed = false;
         openedAt = host.clock().nowMs();
         pad.swallow();
@@ -90,6 +90,7 @@ bool MoveOfferScreen::animating()
 
 void MoveOfferScreen::choose(int choice)
 {
+    if (choice < 0) return;   // (nothing picked yet)
     const int move = link.current().move;
     if (!link.answer(choice)) return;
     if (choice == Mb::ChoiceDontLearn && hintVar != 1)
@@ -106,6 +107,7 @@ void MoveOfferScreen::choose(int choice)
 
 void MoveOfferScreen::moveSel(int dx, int dy)
 {
+    if (sel < 0) { sel = 0; ver++; return; }
     int c = sel % 2, r = sel / 2;
     c = std::clamp(c + dx, 0, 1);
     r = std::clamp(r + dy, 0, 1);

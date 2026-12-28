@@ -22,8 +22,8 @@ namespace MoveOfferLook
 namespace
 {
 constexpr int Dot = 3, Gap = 4;   // Gap: between a line's parts, the game's pixels
-constexpr UiType Words = UiType::Body, Capitals = {2, 3};
-constexpr int Line = 15 * Dot, SignWide = 32 * Dot, SignHigh = 16 * Dot, TagHigh = 13 * Dot;
+constexpr UiType Words = UiType::Body;
+constexpr int Line = 15 * Dot, SignWide = 32 * Dot, SignHigh = 16 * Dot, Slant = 14 * Dot;   // Slant: a button's pointed end
 
 // (the game's pixels, from inside the card's edge and rim)
 constexpr QRect On(int x, int y, int w, int h) { return QRect((x + 2) * Dot, (y + 2) * Dot, w * Dot, h * Dot); }
@@ -45,13 +45,13 @@ void Leather(UiPainter& ui, const QRect& r)
     ui.picture(r.topLeft(), Dot, tile);
 }
 
-int TagWide(const UiPainter& ui, const QString& word) { return (ui.width(word, Capitals) + Dot - 1) / Dot * Dot + 6 * Dot; }
+int TagWide(const UiPainter& ui, const QString& word) { return (ui.width(word, Words) + Dot - 1) / Dot * Dot + 6 * Dot; }
 void Tag(UiPainter& ui, QPoint at, const QString& word, QRgb colour)
 {
-    const QRect r(at, QSize(TagWide(ui, word), TagHigh));
+    const QRect r(at, QSize(TagWide(ui, word), SignHigh));
     ui.fill(r, UiColours::Black);
     ui.fill(Inset(r, 1), colour);
-    ui.text(Inset(r, 1), word, UiInks::White, Capitals, UiPainter::Centre);
+    ui.text(Inset(r, 1), word, UiInks::White, Words, UiPainter::Centre);
 }
 
 // Learn and Skip
@@ -95,23 +95,22 @@ int Height(std::initializer_list<int> lines)
     return all;
 }
 
-// Words of any length for a box: as the rest when they take two lines, else in the smaller letters
+// Words of any length for the height `room`: as the rest when they fit, else in the smaller letters
 struct Text { UiType type; int gap, high; };
-Text TextFor(const UiPainter& ui, const QString& words, int wide)
+Text TextFor(const UiPainter& ui, const QString& words, int wide, int room)
 {
     const auto high = [&](UiType type, int gap) { const int n = int(ui.lines(words, wide, type).size()); return n * (UiText::High(type) + gap) - gap; };
-    const int two = 2 * Line + Dot, asRest = high(Words, Dot);
-    if (asRest <= two) return {Words, Dot, asRest};
+    if (const int asRest = high(Words, Dot); asRest <= room) return {Words, Dot, asRest};
     return {UiType::Note, 0, high(UiType::Note, 0)};
 }
 
 void Offered(UiPainter& ui, const QRect& box, const View& v)
 {
     CardParts::Paper(ui, box, Dot);
-    const Text about = TextFor(ui, v.about, box.width() - 10 * Dot);
+    const Text about = TextFor(ui, v.about, box.width() - 10 * Dot, box.height() - Height({SignHigh, Line, 0}));
     Lines at(box, Height({SignHigh, Line, about.high}));
     QRect first = at.next(SignHigh);
-    Tag(ui, first.topLeft() + QPoint(0, Dot), "NEW", OfferColours::NewTag);
+    Tag(ui, first.topLeft(), "NEW", OfferColours::NewTag);
     first.setX(first.x() + TagWide(ui, "NEW") + Gap * Dot);
     const int signs = first.x() + first.width() - 2 * SignWide - Gap * Dot;
     ui.text(QRect(first.x(), first.y(), signs - first.x(), first.height()), v.offered.name, UiInks::Ink, Words);
@@ -135,12 +134,13 @@ void Known(UiPainter& ui, const QRect& r, QSize size, const Move& m, bool picked
     if (free) { ui.text(r, "-", OfferColours::None, Words, UiPainter::Centre); return; }
 
     const int high = Line + SignHigh, gap = size.height() > 36 ? Dot : 0, top = r.y() + (r.height() - high - gap) / Dot / 2 * Dot;
-    ui.text(QRect(r.x() + 9 * Dot, top, r.width() - 18 * Dot, Line), m.name, UiInks::White, Words, UiPainter::Centre);
+    const QRect name(r.x() + Slant, top, r.width() - 2 * Slant, Line);
+    ui.text(name, m.name, UiInks::White, ui.width(m.name, Words) <= name.width() ? Words : UiType::Note, UiPainter::Centre);
     const int y = top + Line + gap;
     if (picked)
     {
         const int wide = TagWide(ui, "FORGET");
-        Tag(ui, QPoint(r.x() + (r.width() - wide) / Dot / 2 * Dot, y + Dot), "FORGET", OfferColours::ForgetTag);
+        Tag(ui, QPoint(r.x() + (r.width() - wide) / Dot / 2 * Dot, y), "FORGET", OfferColours::ForgetTag);
         return;
     }
     const QString power = m.category == "status" ? QString("Status") : Power(ui, m);
@@ -152,7 +152,7 @@ void Known(UiPainter& ui, const QRect& r, QSize size, const Move& m, bool picked
 void Below(UiPainter& ui, const QRect& box, const View& v, const Move* forgotten)
 {
     CardParts::Paper(ui, box, Dot);
-    const Text said = TextFor(ui, v.said, box.width() - 10 * Dot);
+    const Text said = TextFor(ui, v.said, box.width() - 10 * Dot, box.height() - (forgotten ? Height({SignHigh, Line, 0}) : 0));
     Lines at(box, forgotten ? Height({SignHigh, Line, said.high}) : said.high);
     if (forgotten)
     {
@@ -211,8 +211,8 @@ void Paint(UiPage& page, const View& v, bool rosa, QPoint at)
         const QRect head = on.head.translated(at), words = head.adjusted(4 * Dot, 0, -4 * Dot, 0);
         CardParts::Halves(ui, head, Dot, OfferColours::HeadHigh, OfferColours::HeadLow);
         ui.fill(QRect(head.x(), head.y() + head.height(), head.width(), Dot), OfferColours::HeadLine);
-        const int wide = ui.text(words, "Moves", OfferColours::Head, Capitals);
-        ui.text(words.adjusted(wide + 8 * Dot, 0, 0, 0), "New move", UiInks::White, Words);
+        const int wide = ui.text(words, "Moves", OfferColours::Head, Words);
+        ui.text(words.adjusted(wide + 16 * Dot, 0, 0, 0), "New move", UiInks::White, Words);
         ui.text(words, rosa ? "Rosa" : "Nate", OfferColours::Who, Words, UiPainter::Right);
     });
     const QRect paper = on.paper.translated(at);
@@ -249,7 +249,7 @@ void Paint(UiPage& page, const View& v, bool rosa, QPoint at)
         });
         page.touch(target, r);
     };
-    plate(on.learn, LearnTarget, "Learn", v.picked >= 0);
+    plate(on.learn, LearnTarget, "Learn", v.picked >= 0 || std::any_of(v.known.begin(), v.known.end(), [](const Move& m) { return m.name.isEmpty(); }));
     plate(on.skip, SkipTarget, "Skip", false);
 
     if (!v.cursor || v.picked < 0) return;

@@ -103,7 +103,7 @@ int Chip(UiPainter& ui, QPoint at, const QString& words, QRgb ground, QRgb lette
     return r.x() + r.width();
 }
 
-QRgb Deep(bool rosa) { return UiColours::StripeOf(rosa, true).dark; }
+QRgb Deep(bool rosa) { return UiColours::StripeOf(rosa, false).dark; }
 
 // The largest letters the name fits in, at most the pictures' 7
 UiType NameType(const UiPainter& ui, const QString& name, int wide)

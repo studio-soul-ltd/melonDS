@@ -155,6 +155,7 @@ QString MoveOfferScreen::sayLine() const
     const MoveOfferLink::Offer& offer = link.current();
     const int forget = sel >= 0 && sel < 4 ? mon.known[sel].move : 0;
     if (!offer.move) return {};
+    if (sel < 0) return QString("%1 wants to learn %2. Pick a move to forget.").arg(mon.name, GameData::MoveNamed(offer.move));
     if (!forget) return QString("%1 learns %2.").arg(mon.name, GameData::MoveNamed(offer.move));
     return QString("%1 forgets %2 and learns %3.").arg(mon.name, GameData::MoveNamed(forget), GameData::MoveNamed(offer.move));
 }

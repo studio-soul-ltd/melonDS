@@ -62,7 +62,7 @@ MoveOfferLook::View offer(int picked = -1)
     v.known = {move("Tackle", 0, 50, 35), move("Tail Whip", 0, 0, 30, "status"), move("Ember", 9, 40, 25, "special"), move("Odor Sleuth", 0, 0, 40, "status")};
     v.picked = picked;
     v.cursor = picked >= 0;
-    v.said = picked < 0 ? "Pick a move to forget." : "Tepig forgets " + v.known[picked].name + " and learns Flame Charge.";
+    v.said = picked < 0 ? "Tepig wants to learn Flame Charge. Pick a move to forget." : "Tepig forgets " + v.known[picked].name + " and learns Flame Charge.";
     return v;
 }
 
@@ -98,7 +98,7 @@ Drawn paint(const MoveOfferLook::View& v, const Glass& on = WindowGlass({1920, 1
 
 void taps()
 {
-    for (const Glass& glass : AllGlasses(UiPage::Low))
+    for (const Glass& glass : AllGlasses(PixelCanvas::High))
     {
         const UiTargets at = paint(offer(0), glass).targets;
         for (const char* name : {MoveOfferLook::MoveTarget(0), MoveOfferLook::MoveTarget(1), MoveOfferLook::MoveTarget(2), MoveOfferLook::MoveTarget(3),
@@ -130,7 +130,7 @@ void looks()
     check(paint(offer(0)).picture != paint(still).picture, "the controller's corners show");
     check(none != paint(withRoom()).picture, "a free place shows");
     check(none != paint(offer(), WindowGlass({1920, 1080}), true).picture, "in the player's colour");
-    for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(UiPage::Low).front()})
+    for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(PixelCanvas::High).front()})
     {
         MenuPictures::ClearThisThread();
         paint(offer(0), glass);
@@ -150,14 +150,14 @@ int main(int argc, char** argv)
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones
     {
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
-        const Glass phone = PhoneGlasses(UiPage::Low).front();
+        const Glass phone = PhoneGlasses(PixelCanvas::High).front();
         const QString about = qEnvironmentVariable("DUO_LONGEST_MOVE", offer().about);   // (the longest text of the game's data)
         check(paint(offer()).picture.save(dir + "/offer.png") && paint(offer(0)).picture.save(dir + "/offer-picked.png")
               && paint(offer(0), WindowGlass({1920, 1080}), true).picture.save(dir + "/offer-rosa.png") && paint(withRoom()).picture.save(dir + "/offer-free.png")
               && paint(longest(about)).picture.save(dir + "/offer-longest.png") && paint(longest(about), phone).picture.save(dir + "/offer-longest-phone.png")
               && paint(offer(0), phone).picture.save(dir + "/offer-phone.png") && paint(withRoom(), phone).picture.save(dir + "/offer-free-phone.png"), "the pictures are saved");
     }
-    check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be");
+    for (const QJsonValue& m : art().report()["mistakes"].toArray()) check(!art().whole(), "asked for as it can't be: " + m.toString().toStdString());
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
