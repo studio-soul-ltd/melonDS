@@ -1049,8 +1049,11 @@ BattlePanel::State BattlePanel::read(NDS* nds)
                 if (pm < 0x02000000 || pm >= 0x02400000 || !ValidRecord(nds, pm + RecStartFromSpecies, ram.engineMons)) continue;
                 State::Card& c = s.party[i];
                 c.valid = true;
-                c.egg = IsEgg(nds, pm);
+                DuoMon record;   // (the battle's own holds neither an Egg nor male / female)
+                const bool known = GameData::Record(nds, Rd32(nds, pm), record);
+                c.egg = known && record.egg;
                 if (!c.egg) readMon(nds, pm, c.m);
+                if (known && !c.egg) c.m.gender = record.gender;
                 c.out = pm == ram.ourActive[0] || pm == ram.ourActive[1] || pm == ram.ourActive[2];
                 s.partyKnown = true;
             }

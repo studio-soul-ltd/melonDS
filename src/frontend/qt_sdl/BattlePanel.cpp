@@ -197,7 +197,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             QJsonArray drawn;   // (the same parts as the window last drew them: tests check they match)
             for (const auto& [r, id] : sideHits()) hits.append(QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height()), id});
             for (const auto& [r, id] : sideDrawn) drawn.append(QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height()), id});
-            for (const auto& c : state.party) party.append(c.valid ? QJsonObject{{"species", c.m.species}, {"hp", c.m.hp}, {"out", c.out}, {"egg", c.egg}} : QJsonObject());
+            for (const auto& c : state.party) party.append(c.valid ? QJsonObject{{"species", c.m.species}, {"hp", c.m.hp}, {"out", c.out}, {"egg", c.egg}, {"gender", c.m.gender}} : QJsonObject());
             for (int c = 0; c < 4; c++)
             {
                 QJsonArray items;
