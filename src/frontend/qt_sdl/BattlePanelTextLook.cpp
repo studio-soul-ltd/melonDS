@@ -24,7 +24,7 @@ constexpr int LineHigh = 14;   // the game's pixels
 
 // ---- the dark box ---------------------------------------------------------------------------------
 constexpr int Side = 10, Above = 5, Under = 6;   // from its edge to its words
-constexpr int FirstHigh = 17;                    // the row with a name, and what stands beside it
+constexpr int FirstHigh = 17, LargeHigh = 22;     // the row with a name, and what stands beside it; with larger letters
 
 struct Box
 {
@@ -226,12 +226,36 @@ Sheet FoeSheet(const RomArt& art, const Details& d, int columns, int wide, int k
     return s;
 }
 
-// The player's own, in the dark box
-Sheet OwnSheet(const RomArt& art, const Details& d, int columns, int wide, int k)
+// The row with a Pokemon's name in `line`: the rarity's shape and word and the name, the level at the right.
+// `letters`: its scale, of the page's `k` or one more
+int ShapeWide(int letters, int k) { return 12 * letters + 6 * k; }
+UiLine NameWords(const Details& d, UiInk ink) { return {{TierWord(d), ink}, {d.name, ink, true}}; }
+void DrawName(UiPainter& ui, const QRect& line, const Details& d, UiInk ink, int letters, int k)
+{
+    const UiType type{UiType::Body.face, letters};
+    const QString level = QString::number(d.level), lv = QStringLiteral("Lv ");
+    const int figures = ui.width(level, type), word = ui.width(lv, type), shape = ShapeWide(letters, k);
+    ui.text(line, level, d.real > 0 ? BattleLook::Blue : ink, type, UiPainter::Right);
+    ui.text(line.adjusted(0, 0, -figures, 0), lv, BattleLook::Yellow, type, UiPainter::Right);
+    ui.at(letters).rarity(QRect(line.x(), line.y(), shape, line.height()), d.rarity, QString());
+    ui.text(line.adjusted(shape, 0, -figures - word - 4 * k, 0), NameWords(d, ink), type);
+}
+
+// Whether that row's words fit in `wide` of the page's pixels
+bool NameFits(const RomArt& art, const Details& d, int wide, int letters, int k)
+{
+    const UiType type{UiType::Body.face, letters};
+    int used = ShapeWide(letters, k) + 4 * k + UiText::Width(art, QStringLiteral("Lv ") + QString::number(d.level), type);
+    for (const UiRun& run : NameWords(d, BattleLook::White)) used += UiText::Width(art, run.words, type);
+    return used <= wide;
+}
+
+// The player's own, in the dark box, below a first row `first` high
+Sheet OwnSheet(const RomArt& art, const Details& d, int columns, int wide, int k, int first)
 {
     Sheet s;
     s.wide = wide;
-    Writer w{art, s, Side, wide - 2 * Side, k, Above + FirstHigh};
+    Writer w{art, s, Side, wide - 2 * Side, k, Above + first};
     if (d.real > 0) w.sync(d);
     w.affixes(d, columns);
     for (const QString& words : {d.help, d.foot})
@@ -256,7 +280,7 @@ DetailsPlaces PlacesOf(const QRect& r, const Sheet& s, int k)
 
 void DrawFrame(UiPainter& ui, const QRect& r, const Sheet& s, const Details& d, int k)
 {
-    const UiType type{UiType::Body.face, k}, large{UiType::Body.face, k + 1};
+    const UiType type{UiType::Body.face, k};
     int in = 0;
     const auto inside = [&] { return r.adjusted(in * k, in * k, -in * k, -in * k); };
     for (const QRgb colour : {TextColours::Bright, TextColours::Bright, TextColours::Dull, TextColours::Dull, TextColours::Dark}) ui.fill(inside(), colour), in++;
@@ -273,14 +297,7 @@ void DrawFrame(UiPainter& ui, const QRect& r, const Sheet& s, const Details& d, 
         for (int i = 0; i < s.footLines.size(); i++)
             ui.text(QRect(body.x() + Pad * k, top + (5 + i * LineHigh) * k, body.width() - 2 * Pad * k, LineHigh * k), s.footLines[i], TextColours::Quiet, type);
     }
-    // the bar: the rarity's shape and word and the name, the level at the right
-    const QRect line = bar.adjusted(6 * k, 0, -6 * k, 0);
-    const QString level = QString::number(d.level), lv = QStringLiteral("Lv ");
-    const int figures = ui.width(level, large), word = ui.width(lv, large), shape = 12 * (k + 1) + 6 * k;
-    ui.text(line, level, d.real > 0 ? BattleLook::Blue : TextColours::Title, large, UiPainter::Right);
-    ui.text(line.adjusted(0, 0, -figures, 0), lv, BattleLook::Yellow, large, UiPainter::Right);
-    ui.at(k + 1).rarity(QRect(line.x(), line.y(), shape, line.height()), d.rarity, QString());
-    ui.text(line.adjusted(shape, 0, -figures - word - 4 * k, 0), UiLine{{TierWord(d), TextColours::Title}, {d.name, TextColours::Title, true}}, large);
+    DrawName(ui, bar.adjusted(6 * k, 0, -6 * k, 0), d, TextColours::Title, k + 1, k);
 }
 
 void DrawRows(UiPainter& ui, const QRect& r, const Sheet& s, int k)
@@ -304,33 +321,29 @@ void DrawRows(UiPainter& ui, const QRect& r, const Sheet& s, int k)
 DetailsPlaces PaintOwnDetails(UiPage& page, const RomArt& art, const OwnWhere& where, const Details& d)
 {
     const int room = where.box.foot.y() - where.top, usual = where.box.wide * where.box.k;
-    int k = where.box.k;
+    int k = where.box.k, letters = k;   // the name's are one step larger, as a foe's, where there is room
     Sheet s;
     const auto fits = [&](int dot) {
         k = dot;
         for (const auto& [columns, wide] : {std::pair{1, usual}, {2, std::max(usual, where.widest)}, {3, std::max(usual, where.widest)}})
-        {
-            s = OwnSheet(art, d, columns, wide / k, k);
-            if (s.high * k <= room) return true;
-        }
+            for (const auto& [scale, first] : {std::pair{k + 1, LargeHigh}, {k, FirstHigh}})
+            {
+                letters = scale;
+                s = OwnSheet(art, d, columns, wide / k, k, first);
+                if (s.high * k <= room && (scale == k || NameFits(art, d, wide - 2 * Side * k, scale, k))) return true;
+            }
         return false;
     };
     if (!fits(k) && k > UiType::Note.scale) fits(UiType::Note.scale);
 
     const Box box({where.box.foot, s.wide, k, where.box.place}, s.high);
     PictureKey key("battle.own");
-    key << box.r.x() << box.r.y() << box.r.width() << box.r.height() << k;
+    key << box.r.x() << box.r.y() << box.r.width() << box.r.height() << k << letters;
     Add(key, d);
     page.piece(box.r, key, [&](UiPainter& ui)
     {
         box.ground(ui);
-        const QRect first = box.row(Above, FirstHigh);
-        const QString level = QString::number(d.level), lv = QStringLiteral("Lv ");
-        const int figures = ui.width(level, box.type), word = ui.width(lv, box.type), shape = (12 + 5) * k;
-        ui.text(first, level, d.real > 0 ? BattleLook::Blue : BattleLook::White, box.type, UiPainter::Right);
-        ui.text(first.adjusted(0, 0, -figures, 0), lv, BattleLook::Yellow, box.type, UiPainter::Right);
-        ui.at(k).rarity(QRect(first.x(), first.y(), shape, first.height()), d.rarity, QString());
-        ui.text(first.adjusted(shape, 0, -figures - word - 4 * k, 0), UiLine{{TierWord(d), BattleLook::White}, {d.name, BattleLook::White, true}}, box.type);
+        DrawName(ui, box.row(Above, letters > k ? LargeHigh : FirstHigh), d, BattleLook::White, letters, k);
         DrawRows(ui, box.r, s, k);
     }, where.box.place);
     return PlacesOf(box.r, s, k);
