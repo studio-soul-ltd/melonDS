@@ -555,6 +555,13 @@ void scrolls()
     painted(more, {20, 6, 3}, 350, false);
     check(painted(more, {20, 6, 0}).state["bobs"].toBool(), "a video's paint isn't the player's scroll");
 
+    // looked at and not scrolled it bobs six times, then the page is painted no more
+    constexpr qint64 Bobbed = UiScroll::Bobs * 1400;
+    check(painted(more, {20, 6, 0}, Bobbed - 1).state["bobs"].toBool(), "it moves for some seconds");
+    s = painted(more, {20, 6, 0}, Bobbed + 350);
+    check(!s.state["bobs"].toBool() && s.moving.isNull() && !drawnIn(s.picture, below).isNull(), "then the arrow is there and stands still");
+    check(s.picture == painted(more, {20, 6, 0}, Bobbed + 1050).picture, "... in one place");
+
     s = painted(more, {20, 6, 7});
     check(!drawnIn(s.picture, above).isNull() && !drawnIn(s.picture, below).isNull(), "in the middle: both arrows");
     check(!s.state["bobs"].toBool() && s.moving.isNull(), "scrolled once: the arrow stands still");

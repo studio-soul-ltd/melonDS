@@ -4,8 +4,9 @@
 
     A column at the right of what scrolls: a gold arrow at its top while there is more above, one at its foot while
     there is more below, and between them the route Pokedex's yellow bar, its handle as long as the part that
-    shows. The lower arrow bobs until the player scrolls the first time. All of it is here: a page has one UiScroll
-    for each thing on it that scrolls, and says how long that is.
+    shows. The lower arrow bobs for some seconds, or until the player scrolls: then a page that is only
+    looked at is painted no more. All of it is here: a page has one UiScroll for each thing on it that scrolls, and
+    says how long that is.
 
         void opened() override { more.opened(); }
         ...
@@ -34,9 +35,10 @@ public:
         bool over() const { return at > 0.01; }                     // there is more above
         bool under() const { return at + shown < all - 0.01; }      // ... and below
     };
+    static constexpr int Bobs = 6;    // of 1.4 s
     static constexpr int Wide = 56;   // the column's width, grid pixels
 
-    // The page comes up: the arrow bobs until it is scrolled
+    // The page comes up: the arrow bobs, Bobs times or until it is scrolled
     void opened() { *this = UiScroll(); }
 
     static bool shows(const UiPage& page, const Length& l) { return page.onPhone() && l.all > l.shown + 0.01; }
@@ -54,7 +56,8 @@ public:
 
 private:
     static constexpr int ArrowDot = 6, ArrowSide = 8 * ArrowDot, ArrowRoom = 60;
-    bool known = false, scrolled = false;
+    bool known = false, scrolled = false, rests = false;   // rests: it has bobbed enough
+    qint64 since = -1;                // the bob it began in
     Length first;                     // as the page came up
     bool drawn = false, bobs = false;
     Length last;
