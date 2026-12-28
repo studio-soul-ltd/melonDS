@@ -46,6 +46,7 @@ using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailb
 
 std::function<void(int, int, int)> MenuOptionsBridge::change;
 bool MenuOptionsBridge::followers = false;
+bool MenuOptionsBridge::megaScene = false;
 std::function<bool()> MenuOptionsBridge::fullScreen;
 std::function<QString()> MenuOptionsBridge::fullScreenKey;
 
@@ -205,6 +206,10 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
         onOff("targets_circle", "Targets next to the circle", "Duotone",
               "Targets next to the circle: pick targets as pills by the moves, instead of tapping the HP boxes.", OldGame, 1,
               cfg.GetBool("Duotone.TargetsByCircle"));
+        if (MenuOptionsBridge::megaScene)
+            onOff("mega_scene", "Mega Evolution scene", "Duotone · your trainer, then the change up close",
+                  "Mega Evolution scene: a short scene plays when a Pokémon Mega Evolves; B skips it. Off: the Pokémon just changes.",
+                  OldGame, SettingsPage::GameMegaSceneRow, cfg.GetBool("Duotone.MegaScene"));
         step("hp_boxes", "HP box size", "Duotone", "HP box size: the battle's HP boxes, bars and party balls (Auto: bigger on a phone).",
              OldGame, 3, {"Auto", "Small", "Normal", "Large", "Extra large"}, cfg.GetInt("Duotone.HpBoxSize"));
         locked("numbers", "Battle panel numbers", "Battle panel numbers: chosen when the game was started, kept for this save.", NewGameSetup::NoNumbers);

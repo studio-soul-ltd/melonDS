@@ -6,9 +6,15 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QFontMetricsF>
+#include <QJsonArray>
+
 #include "IRONMEGA_reader.h"
+#include "Config.h"
 #include "IronFx.h"
+#include "MenuScreens.h"
 #include "NDSCart.h"
+#include "PanelStyle.h"
 #include "PokeSprite.h"
 
 using melonDS::u8;
@@ -29,6 +35,12 @@ constexpr u32 TilesAt = 0x30, ColoursAt = 0x28;         // in an NCGR and an NCL
 
 const MegaCutIn::Trainer Nate {47, 72, {0xFFDB1A24, {40, 22}, {82, 14}, 10}};
 const MegaCutIn::Trainer Rosa {50, 74, {0xFFF24785, {47, 30}, {77, 16}, 8.5}};
+
+// The effect scripts that aren't moves': 115 of the game's, then the scene's (Duotone's src/battle_effects.json)
+const char* const EffectScripts = "a/0/6/6";
+constexpr int SceneScript = 115;
+
+constexpr int SkipAction = 1;   // B, as KeyBindings counts the DS's buttons
 
 constexpr double SignGone = 130;   // frames after the burst: the sign is out (the game's stone.cpp, SignGoes)
 
@@ -73,13 +85,26 @@ QImage VsPicture(melonDS::NDS* nds, const MegaCutIn::Trainer& who)
 
 }  // namespace
 
+// Whether this game was built with the scene: once a game, from its files (the mailbox is there in a battle only)
+void MegaCutIn::lookInRom(const AppFrame& f)
+{
+    auto* now = f.nds->NDSCartSlot.GetCart();
+    if (now == cart) return;
+    cart = now;
+    u32 size = 0, script = 0;
+    const u8* archive = now ? PokeSprite::RomFile(now->GetROM(), now->GetROMLength(), EffectScripts, size) : nullptr;
+    built = archive && PokeSprite::NarcMemberAt(archive, size, SceneScript, script);
+}
+
 void MegaCutIn::frame(const AppFrame& f)
 {
+    lookInRom(f);
     const bool was = visible();
     shown = scene = false;
-    if (!f.game.battleLoaded)   // the game's side comes with each battle
+    if (!built || !f.game.battleLoaded)   // the game's side comes with each battle
     {
         watch = {};
+        part = 0;
         endGlow();
         if (was) host.redraw();
         return;
@@ -98,10 +123,15 @@ void MegaCutIn::frame(const AppFrame& f)
             scenes++;
         }
     }
-    const int part = watch.box ? Rd8(f.nds, watch.box + Mega::OffPart) : 0;
+    if (watch.box) Wr8(f.nds, watch.box + Mega::OffOff, !Config::GetGlobalTable().GetBool("Duotone.MegaScene"));
+    part = watch.box ? Rd8(f.nds, watch.box + Mega::OffPart) : 0;
     now = watch.box ? int(Rd32(f.nds, watch.box + Mega::OffFrame)) : 0;
     shown = part == Mega::MegaCutIn && !picture.isNull();
     scene = part != 0 && (part != Mega::MegaCutIn || (shown && now >= BandOpen));
+    canSkip = scene && part < Mega::MegaReturn;
+    skipping = scene && (skipping || part == Mega::MegaSkip);
+    if (!scene) lasted = buttonUntil = 0;
+    else if (lasted++ == 0) showButton();
     if (part == 0) endGlow();
     else IronFx::SetMegaScene(float(glow = GlowClock(part, now, glow)));
     if (visible() || was) host.redraw();
@@ -113,13 +143,84 @@ void MegaCutIn::endGlow()
     IronFx::EndMegaScene();
 }
 
+bool MegaCutIn::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
+{
+    if (!skippable())
+    {
+        if (skipping && watch.box) Wr8(f.nds, watch.box + Mega::OffSkip, 1);   // (the button's tap, on the GUI thread)
+        return false;
+    }
+    mask |= DsButton::B;
+    if (!(b.pressed & DsButton::B)) return false;
+    skipping = true;
+    Wr8(f.nds, watch.box + Mega::OffSkip, 1);
+    return true;
+}
+
+bool MegaCutIn::press(QPoint at)
+{
+    if (!skippable() || !skipRect.contains(at)) return false;
+    skipping = true;   // (buttons() tells the game)
+    host.redraw();
+    return true;
+}
+
+bool MegaCutIn::hover(QPoint)
+{
+    if (skippable()) showButton();
+    return false;
+}
+
+bool MegaCutIn::tapAnywhere()
+{
+    if (!skippable()) return false;
+    showButton();
+    return true;
+}
+
+qreal MegaCutIn::buttonShows() const
+{
+    return skippable() ? std::clamp(qreal(buttonUntil - lasted) / ButtonFades, 0.0, 1.0) : 0;
+}
+
+// "Skip", with the button or key that does it before it, in the window's bottom right corner
+void MegaCutIn::paintSkip(QPainter& p, const AppView& v)
+{
+    namespace Duo = PanelStyle::Duo;
+    const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);
+    const KeyBindings::Hint hint = host.controlHint(SkipAction);
+    const QString word = "Skip";
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setOpacity(buttonShows());
+    MenuStyle::Font(p, c, 17);
+    const QFontMetricsF fm(p.font());
+    const qreal h = c.u(40), pad = c.u(16), gap = c.u(8), line = c.u(26);
+    const qreal picture = hint.pictures.empty() ? 0 : host.padPictures().width(line, hint.style, hint.pictures);
+    const QString name = picture > 0 || (v.phone && hint.device == KeyBindings::Keyboard) ? QString() : hint.name;   // (a phone has no keys)
+    const qreal before = picture > 0 ? picture + gap : name.isEmpty() ? 0 : fm.horizontalAdvance(name) + gap;
+    const qreal w = pad + before + fm.horizontalAdvance(word) + pad;
+    const QPointF corner = v.phone ? c.safe.bottomRight() : c.window.bottomRight();
+    const QRectF r(corner.x() - c.u(20) - w, corner.y() - c.u(20) - h, w, h);
+    PanelStyle::GameButton(p, r.toRect(), Duo::Violet, c.u(10));
+    const QRectF inside = r.adjusted(pad, 0, -pad, 0);
+    if (picture > 0) host.padPictures().paint(p, QRectF(inside.left(), r.center().y() - line / 2, picture, line), hint.style, hint.pictures);
+    else MenuStyle::Text(p, inside, Qt::AlignLeft | Qt::AlignVCenter, name, Duo::Dim);
+    MenuStyle::Text(p, inside, Qt::AlignRight | Qt::AlignVCenter, word, Duo::Text);
+    p.restore();
+    if (v.keeps()) skipRect = r.toRect();
+}
+
 void MegaCutIn::paint(QPainter& p, const AppView& v)
 {
     if (shown && v.topScreenShown)
         MegaCutInPaint::Draw(p, v.topScreen.mapRect(QRectF(0, 0, 256, 192)), trainer->look, picture, now / FramesPerSecond);
+    if (!v.forViewers() && buttonShows() > 0) paintSkip(p, v);
 }
 
 QJsonObject MegaCutIn::state() const
 {
-    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}, {"glow", glow}};
+    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}, {"glow", glow},
+            {"part", part}, {"in_game", built}, {"skippable", skippable()}, {"skipping", skipping},
+            {"skip_button", skipRect.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray{skipRect.x(), skipRect.y(), skipRect.width(), skipRect.height()})}};
 }

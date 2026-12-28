@@ -760,7 +760,7 @@ private:
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
         &placeBannerScreen,   // 11 the place banner, the season card
         &runCard,             // 11a a dungeon run's badge and card (in front of the battle panel and the text box)
-        &megaCutIn,           // 11b the trainer's cut-in of a Mega Evolution (draw only)
+        &megaCutIn,           // 11b the trainer's cut-in of a Mega Evolution, and its Skip
         &testQuick,           // 13 a test battle's quick bar
         &reportNote,          // 14 "Report saved" (draw only)
         &roundMenu,           // 15 the round button and its menu

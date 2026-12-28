@@ -642,6 +642,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
     followerCoop.step(nds, follower.gameSide(), coop);
     MenuOptionsBridge::followers = follower.known();
+    MenuOptionsBridge::megaScene = megaCutIn.inGame();
     noteAfterMessages();   // (what this frame brought up)
 }
 
@@ -901,6 +902,13 @@ void AppShell::applySetting(int tab, int row, int dir)
     if (tab == 2 && row == SettingsPage::GameLiveBoardsRow)   // new lines on the gates' boards (BoardsFeed.h, LiveBoards.h read it)
     {
         cfg.SetBool("Duotone.LiveBoards", !cfg.GetBool("Duotone.LiveBoards"));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
+    if (tab == 2 && row == SettingsPage::GameMegaSceneRow)   // Mega Evolution's scene (MegaCutIn.h tells the game each frame of a battle)
+    {
+        cfg.SetBool("Duotone.MegaScene", !cfg.GetBool("Duotone.MegaScene"));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;

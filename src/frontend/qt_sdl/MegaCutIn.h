@@ -15,13 +15,19 @@
     The ribbons, the stone and the sign after the cut-in are the game's own 3D; the glow round them
     (IronFx::SetMegaScene, shaders/mega_glow.glsl) runs on the same frame count.
 
-    An App screen (AppScreen.h), draw only, in front of the battle panel. Threads: frame() on the
-    emulator thread, paint() / state() on the GUI thread, all with the shell's mutex held.
+    The player may skip the scene: B, or a small Skip button in the window's corner. The button shows as the
+    scene begins and goes after a moment; a tap anywhere or the mouse brings it back. Only the button skips, as
+    a player taps through the messages before the scene. Its way back can't be skipped. Options, Battle has a
+    switch for the whole scene ("Duotone.MegaScene"); both only write their byte into the mailbox.
+
+    An App screen (AppScreen.h) in front of the battle panel. Threads: frame() / buttons() on the emulator
+    thread, the rest on the GUI thread, all with the shell's mutex held.
 */
 #ifndef MEGACUTIN_H
 #define MEGACUTIN_H
 
 #include <QImage>
+#include <QRect>
 
 #include "AppScreen.h"
 #include "DsRam.h"
@@ -33,11 +39,21 @@ public:
     explicit MegaCutIn(AppShellHost& host) : host(host) {}
     const char* name() const override { return "mega_cut_in"; }
     void frame(const AppFrame& f) override;
+    bool inGame() const { return built; }   // the running game has the scene
+    bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool visible() const override { return shown || scene; }
     bool covers() const override { return scene; }   // the Pokemon alone on the screen: no HP boxes, message or buttons
     bool hidesControls(const AppView&) const override { return visible(); }
+    void beginPaint(const AppView&) override { skipRect = {}; }
+    void saveHits() override { savedRect = skipRect; }
+    void restoreHits() override { skipRect = savedRect; }
     void paint(QPainter& p, const AppView& v) override;
-    // control port state.mega_cut_in: known (this battle has the scene), shown, scene, frame, scenes (how many were drawn), glow
+    bool wantsPoint(QPoint at) const override { return skipRect.contains(at); }
+    bool press(QPoint at) override;
+    bool hover(QPoint at) override;
+    bool tapAnywhere() override;
+    // control port state.mega_cut_in: known (this battle has the scene), shown, scene, frame, scenes (how many were drawn), glow,
+    // part (the game's), in_game, skippable, skipping, skip_button (window pixels, or null)
     QJsonObject state() const override;
 
     // A trainer with a VS picture: its tiles and its palette in that archive, and how it is shown
@@ -45,6 +61,12 @@ public:
 
 private:
     void endGlow();
+    void lookInRom(const AppFrame& f);
+    bool skippable() const { return scene && !skipping && canSkip; }
+    qreal buttonShows() const;   // 0..1
+    void showButton() { buttonUntil = lasted + ButtonFrames; }
+    void paintSkip(QPainter& p, const AppView& v);
+    static constexpr int ButtonFrames = 150, ButtonFades = 20;   // how long it shows, the last of them fading
     AppShellHost& host;
     MailboxWatch watch;
     const Trainer* trainer = nullptr;
@@ -52,6 +74,12 @@ private:
     bool shown = false;   // the band is drawn
     bool scene = false;   // the battle's boxes are away: from when the band has covered them until the camera is back
     int now = 0, scenes = 0;
+    const void* cart = nullptr;   // the game `built` is about
+    bool built = false;
+    int part = 0;                 // the game's MegaPart
+    bool canSkip = false, skipping = false;
+    int lasted = 0, buttonUntil = 0;   // frames since the scene covers the battle; the button shows until then
+    QRect skipRect, savedRect;    // the button as last painted (empty: none)
     double glow = -1;     // where the glow's clock stands (seconds); negative: none
 };
 
