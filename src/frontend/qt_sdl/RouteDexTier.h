@@ -9,7 +9,7 @@
       levels at the tier) and the level an ordinary card comes at (duo_wild_level: a dungeon's
       level rule). Nothing is counted or derived here: every number is the engine's.
     - DungeonLevels: the levels a dungeon's wild Pokemon come at for this party (duo_wild_levels),
-      in the words the dungeon's title card (PlaceBanner.cpp) shows.
+      in the words the dungeon's title card (PlaceBannerDungeon.cpp) shows.
     - Card / CardFace: a card of the page and what it shows, worked out once (FaceOf): a tier-only
       species the tier doesn't reach yet is a "?" card named by its tier ("Gifted party", Q7),
       never counted as a kind of the place, never NEW, no caught / seen mark.
