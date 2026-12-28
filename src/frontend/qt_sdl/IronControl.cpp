@@ -18,7 +18,10 @@
 #include <QSet>
 #include <QKeySequence>
 #include <QMenuBar>
+#include <QDropEvent>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QUrl>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
 
@@ -2295,6 +2298,16 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                     if (!found && a->isEnabled() && a->text().remove('&').startsWith(entry)) found = a;
                 req->reply.set_value(found ? answer({}) : failure("no such menu entry"));
                 if (found) found->trigger();   // (after the answer: it may wait for a question's)
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "window_drop")   // tests: {path}: the player drops that file on the window (a question may come up: "question")
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [req, win = inst->getMainWindow(), path = c["path"].toString()]() {
+                req->reply.set_value(answer({}));   // (before the drop: it may wait for a box's button)
+                QMimeData file;
+                file.setUrls({QUrl::fromLocalFile(path)});
+                QDropEvent e(QPointF(win->width() / 2.0, win->height() / 2.0), Qt::CopyAction, &file, Qt::LeftButton, Qt::NoModifier);
+                static_cast<QObject*>(win)->event(&e);   // (Qt keeps back a drop that no drag began)
             }, Qt::QueuedConnection);
         }
         else if (cmd == "question")   // tests: the message box that is up -> {text, buttons} ({} none); {press}: that button of it
