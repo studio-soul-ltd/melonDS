@@ -141,10 +141,8 @@ void MovesPage::answer(bool learn)
 QString MovesPage::askLine() const
 {
     if (!asking()) return {};
-    const int was = who.known[slotPick].move;
-    const QString learns = GameData::MoveNamed(rows[size_t(askRow)].move);
-    return was ? QString("%1 forgets %2 and learns %3.").arg(who.name, GameData::MoveNamed(was), learns)
-               : QString("%1 learns %2.").arg(who.name, learns);
+    return QString("%1 forgets %2 and learns %3.")
+        .arg(who.name, GameData::MoveNamed(who.known[slotPick].move), GameData::MoveNamed(rows[size_t(askRow)].move));
 }
 
 void MovesPage::swapIn(int row)
@@ -179,7 +177,8 @@ void MovesPage::onPad(const MenuPad& p)
     {
         padUsed = true;
         if (p.dx) askOnLearn = p.dx < 0;
-        else if (p.a && !tooSoon()) answer(askOnLearn);
+        else if (p.a && tooSoon()) askedAt = host.clock().nowMs();   // (A mashed: the pause starts again)
+        else if (p.a) answer(askOnLearn);
         else if (p.b) answer(false);
         ver++;
         return;
@@ -237,7 +236,7 @@ void MovesPage::release(QPoint at, bool lost)
     padUsed = false;
     if (id == HitClose) { close(); return; }
     if (id == HitLearn || id == HitBack) answer(id == HitLearn);
-    else if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; }
+    else if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; askRow = -1; }   // (another slot: its own question)
     else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; pickRow(rowCursor); }
     ver++;
     host.redraw();
@@ -306,7 +305,7 @@ QString MovesPage::act(const QJsonObject& a)
     }
     if (what == "pad") { padUsed = a["on"].toBool(true); ver++; return {}; }
     if (!isOpen) return "not open";
-    if (what == "pick") { slotPick = std::clamp(a["slot"].toInt(), 0, 3); zone = 0; ver++; return {}; }
+    if (what == "pick") { slotPick = std::clamp(a["slot"].toInt(), 0, 3); zone = 0; askRow = -1; ver++; return {}; }
     if (what == "swap")   // {"row": n} or {"move": id}, into the picked slot (or "slot"); never asks
     {
         if (a.contains("slot")) slotPick = std::clamp(a["slot"].toInt(), 0, 3);
