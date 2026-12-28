@@ -56,7 +56,6 @@ const int MemoFile = 380, CharacteristicLine = 54;
 const int PlaceFiles[4] = {109, 112, 110, 111}, PlaceBase[4] = {0, 30000, 40000, 60000};
 const char* MarkNames[6] = {"circle", "triangle", "square", "heart", "star", "diamond"};
 const char* Months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-
 }
 
 // --- the ROM's words ----------------------------------------------------------------------------

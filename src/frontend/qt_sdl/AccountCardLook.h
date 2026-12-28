@@ -2,9 +2,9 @@
     Duotone: the pictures /team shows on Discord, drawn (GPL-3.0, same as melonDS). Duotone docs/ACCOUNT_CLIENT.md "The
     team's pictures"; approved as build/mockups-b2/groupC/discordteam.html.
 
-    A picture of the whole team, and one of each Pokemon, that one drawn as its summary is (MonShapes, MonTables): in the
-    new look, with the parts and letters of the player's own game, on a picture of its own instead of the window. Nothing of the game is read here; AccountCards.h gathers what
-    they show. Any thread.
+    A picture of the whole team, and one of each Pokemon, that one drawn as its summary is (MonShapes, MonTables): in
+    the new look, with the parts and letters of the player's own game, on a picture of its own instead of the window.
+    Nothing of the game is read here; AccountCards.h gathers what they show. Any thread.
 */
 #ifndef ACCOUNTCARDLOOK_H
 #define ACCOUNTCARDLOOK_H

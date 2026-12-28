@@ -52,7 +52,6 @@ int AffixHigh(const RomArt& art, const MonAffix& a, const AffixRows& how, int wi
     const int most = std::max({1, lines(a.plain), lines(a.numbers) + lines(a.numbersSplit)});
     return how.words + (most - 1) * how.step + UiText::High(how.type) + how.under;
 }
-
 }
 
 void MonStrips::add(PictureKey& key) const { key << ability << abilityWords << item << itemWords << itemPicture.cacheKey(); }

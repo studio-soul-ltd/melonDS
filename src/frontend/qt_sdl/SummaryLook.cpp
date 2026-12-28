@@ -22,7 +22,6 @@ constexpr UiInk SignOff = {0xFF9AA2B0, 0xFFFFFFFF}, SignOn = {0xFFFFFFFF, 0xFF9C
 constexpr UiInk Pp = {0xFFC8C4E8, 0xFF101020};
 }
 using namespace SummaryColours;
-using namespace MonTableColours;
 using Tab = SummaryView::Tab;
 
 namespace
