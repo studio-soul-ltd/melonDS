@@ -222,7 +222,7 @@ public:
         Mon targets[6];
         bool allowed[6];                    // targets the chosen move can go to
         bool triple = false;                // a triple battle: three per side (Targets6 slots)
-        bool noTargets = false;             // one Pokemon a side (a single battle, or what is left of a double):
+        bool noTargets = false;             // one place a side in use (a fainted Pokemon still counts: a double stays one):
                                             // no target screen follows a move
         bool canShift = false;              // a triple's left / right Pokemon: the move list has Shift (to the centre)
         bool canMega = false;               // the move list has Mega: the engine runs the battle, the chooser holds its own
