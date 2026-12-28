@@ -31,7 +31,7 @@ namespace UiButton { enum { A, B, Select, Start, Right, Left, Up, Down, R, L, X,
 
 struct UiPrompt
 {
-    std::vector<int> actions;   // side by side: {Up, Down}
+    std::vector<int> actions;   // side by side: {Up, Down}; none: only the words ("TYPE THE NAME")
     QString words;              // what they do here, in capitals ("CHOOSE"); empty: only the button
 };
 

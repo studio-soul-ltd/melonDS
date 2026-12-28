@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QJsonArray>
+
 #include "TouchControls.h"
+#include "UiLook.h"
 #include "IronStickGame.h"
 
 #ifdef __ANDROID__
@@ -17,6 +20,7 @@ using namespace melonDS;
 
 namespace
 {
+QRectF Square(QPointF middle, qreal r) { return QRectF(middle.x() - r, middle.y() - r, 2 * r, 2 * r); }
 qreal Dist(QPointF a, QPointF b) { return std::hypot(a.x() - b.x(), a.y() - b.y()); }
 
 // only the GUI thread reads and writes these (painting, touches, ScreenPanel's timer)
@@ -51,6 +55,7 @@ bool TouchControls::PhoneLayout()
 }
 
 QRectF TouchControls::PageArea(int w, int h) { return PhoneLayout() ? ContentArea(w, h) : FullArea(w, h); }
+UiRoom TouchControls::PageRoom(int w, int h, int low) { return PhoneLayout() ? UiRoom::Phone(ContentArea(w, h), low) : UiRoom(FullArea(w, h)); }
 
 QRectF TouchControls::ContentArea(int w, int h, qreal margin)
 {
@@ -131,7 +136,9 @@ QRectF TouchControls::IntroArea(int w, int h)
     return QRectF(side, top, w - 2 * side, h - top - bottom);
 }
 
-TouchControls::Layout TouchControls::layout(int w, int h) const
+constexpr qreal Beside = 8;   // a plate is felt so far round it, in window units
+
+TouchControls::Layout TouchControls::layout(int w, int h, bool newLook) const
 {
     Layout L;
     if (h > w)
@@ -170,7 +177,7 @@ TouchControls::Layout TouchControls::layout(int w, int h) const
     L.dpad = QPointF(h * 0.19 + cl, h * 0.62);
     L.faceR = h * 0.068;
     L.faceOff = h * 0.115;
-    L.faceRB = h * 0.088;
+    L.faceRB = h * (newLook ? TouchControlsLook::RadiusB : 0.088);
     L.faceOffB = h * 0.125;
     L.face = QPointF(w - h * 0.19 - cr, h * 0.58);
     qreal sw = h * 0.26, sh = h * 0.1;
@@ -179,7 +186,15 @@ TouchControls::Layout TouchControls::layout(int w, int h) const
     L.r = QRectF(w - h * 0.03 - std::max(k, cr) - sw, shoulderY, sw, sh);
     L.ff = QRectF(w - h * 0.03 - cr - h * 0.17, shoulderY + h * 0.13, h * 0.17, h * 0.08);   // fast forward, under R
     L.touchScreen = QRectF(w / 2.0 - h * 0.16, std::max(h * 0.015, in.top), h * 0.32, h * 0.075);   // top centre
-    qreal bw = h * 0.17, bh = h * 0.07;
+    if (newLook)   // (fast forward ends where R does)
+    {
+        const QSizeF ff(h * TouchControlsLook::FastForward.wide, h * TouchControlsLook::FastForward.high), ts(h * TouchControlsLook::TouchScreen.wide, h * TouchControlsLook::TouchScreen.high);
+        L.ff = QRectF(QPointF(L.r.right() - ff.width(), L.ff.y()), ff);
+        // in the middle; in a window nearly as high as it is wide, a cutout moves L or R up to it: clear of what is felt as theirs
+        const qreal first = L.l.right() + Beside, last = L.r.left() - Beside - ts.width(), middle = w / 2.0 - ts.width() / 2;
+        L.touchScreen = QRectF(QPointF(first < last ? std::clamp(middle, first, last) : (first + last) / 2, L.touchScreen.y()), ts);
+    }
+    const qreal bw = h * (newLook ? TouchControlsLook::Small.wide : 0.17), bh = h * (newLook ? TouchControlsLook::Small.high : 0.07);
     const qreal bottomY = std::min(h * 0.84, h - std::max(k, in.bottom) - bh);
     L.select = QRectF(h * 0.1 + cl, bottomY, bw, bh);
     // Start sits left of the round menu button's place (RoundMenu: bottom-right corner; there while
@@ -196,7 +211,7 @@ TouchControls::Layout TouchControls::layout(int w, int h) const
 
 u32 TouchControls::hit(QPointF pt, int w, int h, bool faceButtons) const
 {
-    Layout L = layout(w, h);
+    Layout L = layout(w, h, LookArt(w, h) != nullptr);
     // D-pad: a direction (or a diagonal) from the angle to the centre; a little dead zone
     // (not with the on-screen stick: ScreenPanel gives that finger to stickStart)
     qreal d = Dist(pt, L.dpad);
@@ -221,17 +236,41 @@ u32 TouchControls::hit(QPointF pt, int w, int h, bool faceButtons) const
         }
         if (best >= 0) return FaceKey[best];
     }
-    if (L.l.adjusted(-8, -8, 8, 8).contains(pt)) return KeyL;
-    if (L.r.adjusted(-8, -8, 8, 8).contains(pt)) return KeyR;
-    if (L.ff.adjusted(-8, -8, 8, 8).contains(pt)) return KeyFastForward;
-    if (L.touchScreen.adjusted(-8, -8, 8, 8).contains(pt)) return KeyTouchScreen;
-    if (L.select.adjusted(-8, -8, 8, 8).contains(pt)) return KeySelect;
-    if (L.start.adjusted(-8, -8, 8, 8).contains(pt)) return KeyStart;
+    if (L.l.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyL;
+    if (L.r.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyR;
+    if (L.ff.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyFastForward;
+    if (L.touchScreen.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyTouchScreen;
+    if (L.select.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeySelect;
+    if (L.start.adjusted(-Beside, -Beside, Beside, Beside).contains(pt)) return KeyStart;
     return 0;
 }
 
-void TouchControls::paint(QPainter& p, int w, int h, u32 held, bool faceButtons, bool fastForward, bool menuX)
+bool TouchControls::NewLook() { return UiLook::For(UiLook::Screen::Touch, PhoneLayout()) != nullptr; }
+
+const RomArt* TouchControls::LookArt(int w, int h)
 {
+    return h > w ? nullptr : UiLook::For(UiLook::Screen::Touch, PhoneLayout());   // (upright has no approved picture; the touch screen is there instead)
+}
+
+void TouchControls::paint(QPainter& p, int w, int h, u32 held, bool faceButtons, bool fastForward, bool menuX, bool rosa)
+{
+    if (const RomArt* art = LookArt(w, h))
+    {
+        cache = QImage();
+        const Layout L = layout(w, h, true);
+        TouchControlsView v = ButtonsOf(L, held, faceButtons);
+        if (const int mode = StickMode())
+        {
+            const StickShown s = ShownStick(L);
+            v.stick = TouchControlsView::Stick{Square(L.dpad, L.dpadR), s.on, mode == 1, s.base - L.dpad, s.knob * L.dpadR, s.dir, s.run, s.runAt};
+        }
+        v.rosa = rosa;
+        v.solid = IronStick::Current().touchSolid;
+        v.fastForward = fastForward;
+        v.menuX = menuX;
+        TouchControlsLook::Paint(p, QRectF(0, 0, w, h), *art, v);
+        return;
+    }
     qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1;
     const int stickMode = StickMode();
     if (cache.isNull() || w != cacheW || h != cacheH || held != cacheHeld || faceButtons != cacheFace
@@ -252,6 +291,37 @@ void TouchControls::paint(QPainter& p, int w, int h, u32 held, bool faceButtons,
     if (stickMode) drawStick(p, w, h);
 }
 
+TouchControlsView TouchControls::ButtonsOf(const Layout& L, u32 held, bool faceButtons)
+{
+    using Key = TouchControlsView::Key;
+    TouchControlsView v;
+    auto button = [&](Key key, const QRectF& at, u32 bit) { v.buttons.push_back({key, at, (held & bit) != 0}); };
+    button(Key::L, L.l, KeyL);
+    button(Key::R, L.r, KeyR);
+    button(Key::FastForward, L.ff, KeyFastForward);
+    button(Key::TouchScreen, L.touchScreen, KeyTouchScreen);
+    button(Key::Select, L.select, KeySelect);
+    button(Key::Start, L.start, KeyStart);
+    static constexpr Key Faces[4] = {Key::X, Key::A, Key::B, Key::Y};   // as FaceKey
+    for (int i = 0; faceButtons && i < 4; i++) button(Faces[i], Square(L.face + FaceDir[i] * L.offsetOf(i), L.radiusOf(i)), FaceKey[i]);
+    if (StickMode() == 0)
+        v.pad = TouchControlsView::Pad{Square(L.dpad, L.dpadR), {(held & KeyUp) != 0, (held & KeyDown) != 0, (held & KeyLeft) != 0, (held & KeyRight) != 0}};
+    return v;
+}
+
+QJsonObject TouchControls::state(int w, int h, bool faceButtons) const
+{
+    static constexpr const char* Names[] = {"L", "R", "FAST FORWARD", "TOUCH SCREEN", "SELECT", "START", "X", "A", "B", "Y"};   // by TouchControlsView::Key
+    const bool newLook = LookArt(w, h) != nullptr;
+    const Layout L = layout(w, h, newLook);
+    QJsonObject buttons;
+    auto put = [&](const char* name, const QRectF& r) { buttons[name] = QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
+    const TouchControlsView v = ButtonsOf(L, 0, faceButtons);
+    for (const TouchControlsView::Button& b : v.buttons) put(Names[int(b.key)], b.at);
+    put(StickMode() ? "STICK" : "D-PAD", Square(L.dpad, L.dpadR));
+    return {{"look", newLook ? "new" : "today"}, {"buttons", buttons}};
+}
+
 // portrait: where the feature menu's round button goes (RoundMenu): right of fast
 // forward, on the Touch screen button's line
 QRectF TouchControls::PortraitMenuSpot(int w, int h)
@@ -270,6 +340,21 @@ int TouchControls::StickMode()
 }
 
 const IronStick::TouchStick& TouchControls::Stick() { return g_stick; }
+
+TouchControls::StickShown TouchControls::ShownStick(const Layout& L)
+{
+    const IronStick::Settings st = IronStick::Current();
+    // what the game gets, as IronStick works it out (same mapper, same dead zone)
+    static IronStick::Mapper m;
+    StickShown s;
+    s.on = g_stick.active;
+    s.base = s.on ? QPointF(g_stick.bx, g_stick.by) : L.dpad;
+    s.knob = QPointF(g_stick.x, g_stick.y);
+    s.dir = s.on ? m.update(g_stick.x, g_stick.y, st.deadzone) : (m.update(0, 0, st.deadzone), int(IronStick::None));
+    s.run = s.on && s.dir != IronStick::None && st.strength && m.band == IronStick::Run;
+    s.runAt = st.deadzone + (1 - st.deadzone) * IronStick::Mapper::RunAt;   // a full push from here on
+    return s;
+}
 
 bool TouchControls::stickZone(QPointF pt, int w, int h) const
 {

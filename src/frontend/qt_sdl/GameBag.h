@@ -18,6 +18,8 @@
 
 #include <vector>
 
+#include <QString>
+
 #include "types.h"
 
 namespace GameBag
@@ -80,6 +82,15 @@ inline bool CratesTake(int item)
     const int pocket = Items().fact(item).pocket;
     return pocket == PocketItems || pocket == PocketMedicine || pocket == PocketBerries;
 }
+
+// The game's table of the moves its machines teach (ARM9): u16 each for TM01-92, HM01-06, TM93-95. TmIndex: an
+// item's place in it; -1: no TM and no HM
+constexpr u32 TmTable = 0x2090C84;
+constexpr int TmCount = 101;
+int TmIndex(int item);
+
+// "Great Ball" -> "Great Balls" (the game's own plural names aren't in battle_data.tsv)
+QString Plural(const QString& name, int count);
 }  // namespace GameBag
 
 #endif

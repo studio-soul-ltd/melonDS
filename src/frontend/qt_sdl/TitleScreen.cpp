@@ -12,7 +12,10 @@
 
 #include "NDS.h"
 #include "PanelStyle.h"
+#include "TitleLook.h"
 #include "TouchControls.h"
+#include "UiLook.h"
+#include "UiPage.h"
 
 using namespace melonDS;
 
@@ -34,22 +37,40 @@ void TitleScreen::frame(const AppFrame& f)
                        && read(MenuReader(f.nds, nullptr));
     if (title && !isUp) { host.showGameScreen(+2); isUp = true; host.redraw(); }
     else if (!title && isUp) { host.showGameScreen(-1); isUp = false; host.redraw(); }
+    const RomArt* was = art;
+    art = isUp ? UiLook::For(UiLook::Screen::Title, TouchControls::PhoneLayout()) : nullptr;
+    if (art != was) kyurem.want(QString::fromStdString(host.dataDir() + "/kyurem/gltf"), art);
     if (isUp) host.redraw();   // "PRESS START" pulses
 }
 
+void TitleScreen::loadLogo()
+{
+    if (logoTried) return;
+    logoTried = true;
+    logo = PanelStyle::Logo(QString::fromStdString(host.dataDir() + "/../assets/logos")).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+int TitleScreen::pulse() const { return int(150 + 105 * (0.5 + 0.5 * std::sin(host.clock().nowMs() / 1000.0 * 3.2))); }
+
 void TitleScreen::paint(QPainter& p, const AppView& v)
 {
+    loadLogo();
+    alphaShown = pulse();
+    if (art) paintLook(p, v);
+    else paintToday(p, v);
+}
+
+void TitleScreen::paintLook(QPainter& p, const AppView& v)
+{
+    if (v.keeps()) kyurem.size((QSizeF(v.winW, v.winH) * PanelStyle::DeviceScale(p)).toSize());
+    const TitleView view{logo, kyurem.state() != KyuremStage::State::Cannot, kyurem.frame(), alphaShown / 255.0};
+    const UiPrompts start([this](int action) { return host.controlHint(action); }, {{{UiButton::Start}, ""}});
+    TitleLook::Paint(p, QRectF(0, 0, v.winW, v.winH), TouchControls::PageRoom(v.winW, v.winH, UiPage::Low), *art, view, start);
+}
+
+void TitleScreen::paintToday(QPainter& p, const AppView& v)
+{
     const int winW = v.winW, winH = v.winH;
-    if (!logoTried)
-    {
-        logoTried = true;
-        QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
-        for (const QString& f : PanelStyle::LogoFiles(dir))
-        {
-            logo = QImage(dir.filePath(f)).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            if (!logo.isNull()) break;
-        }
-    }
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
 #ifdef __ANDROID__
@@ -73,9 +94,7 @@ void TitleScreen::paint(QPainter& p, const AppView& v)
     QFont f = p.font();
     PanelStyle::SetGameFont(f, int(16 * unit));
     p.setFont(f);
-    const double t = host.clock().nowMs() / 1000.0;
-    const int alpha = int(150 + 105 * (0.5 + 0.5 * std::sin(t * 3.2)));
-    alphaShown = alpha;
+    const int alpha = alphaShown;
     const QString txt = "PRESS START";
     QFontMetricsF fm(f);
     const qreal tw = fm.horizontalAdvance(txt), m = safe.height() * 0.05;
@@ -93,7 +112,8 @@ void TitleScreen::paint(QPainter& p, const AppView& v)
 
 QJsonObject TitleScreen::state() const
 {
-    return QJsonObject{{"name", "title"}, {"up", isUp}, {"logo", !logo.isNull()}, {"press_start", alphaShown}};
+    constexpr const char* Kyurems[] = {"away", "coming", "here", "cannot"};
+    return QJsonObject{{"name", "title"}, {"up", isUp}, {"logo", !logo.isNull()}, {"press_start", alphaShown}, {"look", art ? "new" : "today"}, {"kyurem", Kyurems[int(kyurem.state())]}};
 }
 
 QString TitleScreen::act(const QJsonObject& args)

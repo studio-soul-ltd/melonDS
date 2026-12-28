@@ -90,6 +90,17 @@ int FindFiles(const std::string& romDir, QString& dir)
     return 0;
 }
 
+// What a block's row leaves out is what its card says; one without a name goes by its words. The line at the
+// page's foot isn't a row too
+void AsRow(Block& b)
+{
+    if (b.row.name.isEmpty()) b.row.name = b.title.isEmpty() ? b.text : b.title;
+    if (b.row.value.isEmpty()) b.row.value = b.sub.startsWith("by ") ? b.sub.mid(3) : b.sub;
+    if (b.row.licence.isEmpty()) b.row.licence = b.tag;
+    if (b.row.help.isEmpty()) b.row.help = b.text;
+    if (b.text == FanLine) b.row.shown = false;
+}
+
 // credits.json -> blocks (the Duotone tab)
 std::vector<Block> CreditBlocks(const QString& dir)
 {
@@ -121,6 +132,9 @@ std::vector<Block> CreditBlocks(const QString& dir)
             b.text.remove(placeholder);
             if (b.title.isEmpty()) { if (b.text.isEmpty()) continue; b.kind = Block::Note; }
             else if (!b.sub.isEmpty()) b.sub = "by " + b.sub;
+            const QJsonObject row = it.value("row").toObject();
+            b.row = {row.value("name").toString(), row.value("value").toString(), row.value("licence").toString(), row.value("help").toString(),
+                     it.value("row") != QJsonValue(false)};
             items.push_back(b);
         }
         if (items.empty()) continue;
@@ -142,6 +156,7 @@ std::vector<Block> CreditBlocks(const QString& dir)
         out.push_back({Block::Card, "Pixelbasel", "SIL Open Font License 1.1", "by GGBotNet", "The pixel font."});
         out.push_back({Block::Note, {}, {}, {}, "Pokémon and all related names are trademarks of Nintendo, Game Freak, Creatures and The Pokémon Company."});
     }
+    for (Block& b : out) AsRow(b);
     return out;
 }
 
@@ -289,6 +304,7 @@ void MenuCredits::opened()
     licSel = 0;
     keyAt = 0;
     for (Scroll* s : {&sDuotone, &sMons, &sMonPane, &sLics, &sLicPane}) s->reset();
+    signs.clear();
     loaded = false;   // (read the files again: a test may have changed them)
     wheelPane = true;
     grab = Drag();
@@ -362,6 +378,12 @@ void MenuCredits::ensure(MenuHost& h)
     artists.push_back(foot);
     filter();
     docKey = -1;
+    duoLines.clear();
+    for (const Block& b : duotone)
+        if (b.row.shown && (b.kind != Block::Heading || b.title != TabNames[TabDuotone])) duoLines.push_back({&b, b.kind == Block::Heading});
+    duoSel = -1;
+    choose(0);
+    spritesOf = columnOf.first = -1;
 }
 
 void MenuCredits::filter()
@@ -447,6 +469,13 @@ std::vector<Block> MenuCredits::monBlocks(const Mon& m) const
     return out;
 }
 
+void MenuCredits::allArtists()
+{
+    setQuery(QString());
+    keysOpen = false;
+    zone = ZField;
+}
+
 void MenuCredits::pressKey(int i)
 {
     if (i < 26) setQuery(query + (query.isEmpty() ? QChar('A' + i) : QChar('a' + i)));
@@ -463,7 +492,8 @@ void MenuCredits::pad(MenuHost& h, const MenuPad& p)
     if (tab == TabDuotone)
     {
         if (p.b) { h.close(); return; }
-        if (p.dy) sDuotone.by(p.dy * stepPx);
+        if (p.dy && duo) choose(duoSel + p.dy);
+        else if (p.dy) sDuotone.by(p.dy * stepPx);
         h.redraw();
         return;
     }
@@ -471,11 +501,12 @@ void MenuCredits::pad(MenuHost& h, const MenuPad& p)
     if (zone == ZKeys && tab == TabArtists)
     {
         if (p.b) { keysOpen = false; zone = ZField; }
+        else if (p.y) setQuery(QString());
+        else if (duo) { if (p.a) pressKey(27); }   // (a computer's keys type: no letters to move on; A is Done)
         else if (p.a) pressKey(keyAt);
         else if (p.dx) keyAt = std::clamp(keyAt + p.dx, keyAt / KeyCols * KeyCols, std::min(KeyCount - 1, keyAt / KeyCols * KeyCols + KeyCols - 1));
         else if (p.dy < 0 && keyAt < KeyCols) { zone = ZField; }
         else if (p.dy) keyAt = std::clamp(keyAt + p.dy * KeyCols, keyAt % KeyCols, KeyCount - KeyCols + keyAt % KeyCols);
-        else if (p.y) setQuery(QString());
         h.redraw();
         return;
     }
@@ -491,10 +522,11 @@ void MenuCredits::pad(MenuHost& h, const MenuPad& p)
     if (p.b) { h.close(); return; }
     if (tab == TabArtists)
     {
-        if (p.y) { setQuery(QString()); keysOpen = false; zone = ZField; h.redraw(); return; }   // all the artists again
+        if (p.y) { allArtists(); h.redraw(); return; }
         if (zone == ZField)
         {
-            if (p.a) { keysOpen = !keysOpen; keyAt = 0; if (keysOpen) zone = ZKeys; }
+            if (p.a && keysOpen) keysOpen = false;
+            else if (p.a) openSearch(h);
             else if (p.dy > 0) { if (keysOpen) zone = ZKeys; else if (!results.empty()) { zone = ZList; pickMon(monCursor); } }
             else if (p.dx > 0) zone = ZPane;
         }
@@ -552,6 +584,8 @@ void MenuCredits::buildDoc(int i)
 void MenuCredits::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     ensure(h);
+    if (const RomArt* art = look(h)) { paintLook(p, c, *art, h, keep); return; }
+    if (keep) targets = {};
     paintToday(p, c, h, keep);
 }
 
@@ -576,20 +610,24 @@ void MenuCredits::press(MenuHost& h, QPointF at)
     grab.s = scrollAt(at);
     if (grab.s)
     {
+        showCursor = false;   // (the hand has the last word: the picked row doesn't pull the list back)
         grab.s->vel = 0;
         grab.s->target = grab.s->pos;   // (a touch stops a rolling list)
         grab.start = grab.s->pos;
         wheelPane = hits.pane.contains(at);
     }
+    targets.press(at);
     h.redraw();
 }
 
 void MenuCredits::drag(MenuHost& h, QPointF from, QPointF to)
 {
+    targets.drag(to);
     if (!grab.on || !grab.s) return;
     const qreal dy = to.y() - from.y();
     if (!grab.moved && std::abs(dy) < std::max<qreal>(6, 8 * lastK)) return;
     grab.moved = true;
+    targets.lost();   // (the list follows the finger now: no tap)
     grab.s->jump(grab.start - dy);
     const qint64 now = NowMs();
     if (grab.count < 6) grab.samples[grab.count++] = {now, to.y()};
@@ -600,6 +638,7 @@ void MenuCredits::drag(MenuHost& h, QPointF from, QPointF to)
 void MenuCredits::wheel(MenuHost& h, int steps)
 {
     Scroll* s = tab == TabDuotone ? &sDuotone : tab == TabArtists ? (wheelPane ? &sMonPane : &sMons) : (wheelPane ? &sLicPane : &sLics);
+    showCursor = false;
     s->by(steps * 60 * lastK);
     h.redraw();
 }
@@ -627,28 +666,81 @@ void MenuCredits::lift(MenuHost& h, QPointF from, QPointF to)
             }
         return;
     }
-    const Hits& H = hits;
-    auto same = [&](const QRectF& r) { return !r.isEmpty() && r.contains(from) && r.contains(to); };
-    for (int i = 0; i < TabCount; i++)
-        if (same(H.tabs[i])) { setTab(i); return; }
-    if (same(H.close)) { h.close(); return; }
+    QString tapped;
+    bool beside;   // a tap outside the page
+    if (newPainted())
+    {
+        beside = targets.at(from).isEmpty() && targets.at(to).isEmpty();
+        tapped = targets.lift(to);
+    }
+    else
+    {
+        beside = !hits.panel.isEmpty() && !hits.panel.contains(from) && !hits.panel.contains(to);
+        for (const auto& [name, r] : todayPlaces())
+            if (r.contains(from) && r.contains(to)) { tapped = name; break; }
+    }
+    if (!tapped.isEmpty()) tap(h, tapped);
+    else if (beside) h.close();
+}
+
+QString MenuCredits::rowName(int i) const
+{
+    if (tab == TabArtists) return QString("credits.mon.%1").arg(results[i]);
+    return QString(tab == TabDuotone ? "credits.row.%1" : "credits.licence.%1").arg(i);
+}
+
+std::vector<std::pair<QString, QRectF>> MenuCredits::todayPlaces() const
+{
+    std::vector<std::pair<QString, QRectF>> out;
+    const auto add = [&](const QString& name, const QRectF& r) { if (!r.isEmpty()) out.emplace_back(name, r); };
+    for (int i = 0; i < TabCount; i++) add(QString("credits.tab.%1").arg(i), hits.tabs[i]);
+    add("credits.close", hits.close);
     if (tab == TabArtists)
     {
-        if (same(H.clear)) { setQuery(QString()); return; }
-        if (same(H.field)) { keysOpen = !keysOpen; keyAt = 0; zone = keysOpen ? ZKeys : ZField; return; }
-        if (keysOpen)
-            for (int i = 0; i < int(H.keys.size()); i++)
-                if (same(H.keys[i])) { keyAt = i; zone = ZKeys; pressKey(i); return; }
-        if (monSel >= 0 && same(H.all)) { monSel = -1; sMonPane.reset(); return; }
-        for (const auto& [i, r] : H.rows)
-            if (same(r)) { pickMon(i); showCursor = false; zone = ZList; return; }
+        add("credits.clear", hits.clear);
+        add("credits.field", hits.field);
+        for (int i = 0; keysOpen && i < int(hits.keys.size()); i++) add(QString("credits.key.%1").arg(i), hits.keys[i]);
+        if (monSel >= 0) add("credits.unpick", hits.all);
     }
-    else if (tab == TabLicences)
+    if (tab != TabDuotone)
+        for (const auto& [i, r] : hits.rows)
+            if (i < listCount()) add(rowName(i), r);
+    return out;
+}
+
+void MenuCredits::tap(MenuHost& h, const QString& name)
+{
+    const int n = name.section('.', -1).toInt();
+    const auto is = [&](const char* what) { return name.startsWith(QString("credits.%1.").arg(what)); };
+    if (name == "credits.close") h.close();
+    else if (name == "credits.back") { MenuPad b; b.b = true; pad(h, b); }
+    else if (name == "credits.clear") setQuery(QString());
+    else if (name == "credits.all") allArtists();
+    else if (name == "credits.unpick") { monSel = -1; sMonPane.reset(); }
+    else if (name == "credits.field")
     {
-        for (const auto& [i, r] : H.rows)
-            if (same(r)) { pickLicence(i); showCursor = false; zone = ZList; return; }
+        if (keysOpen) { keysOpen = false; zone = ZField; }
+        else openSearch(h);
     }
-    if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.close();   // a tap outside the page
+    else if (is("tab")) setTab(n);
+    else if (is("key")) { keyAt = n; zone = ZKeys; pressKey(n); }
+    else if (is("row")) { choose(n); showCursor = false; }
+    else if (is("licence")) { pickLicence(n); showCursor = false; zone = ZList; }
+    else if (is("mon"))
+    {
+        const auto at = std::find(results.begin(), results.end(), n);
+        if (at == results.end()) return;
+        pickMon(int(at - results.begin()));
+        showCursor = false;
+        zone = ZList;
+    }
+}
+
+void MenuCredits::lost(MenuHost& h)
+{
+    grab = Drag();
+    targets.lost();
+    h.redraw();
 }
 
 bool MenuCredits::key(MenuHost& h, int qtKey, const QString& text)
@@ -667,7 +759,7 @@ bool MenuCredits::key(MenuHost& h, int qtKey, const QString& text)
         return false;
     }
     if (qtKey == Qt::Key_Escape) { h.close(); return true; }
-    if (text == "/") { setTab(TabArtists); keysOpen = true; keyAt = 0; zone = ZKeys; h.redraw(); return true; }
+    if (text == "/") { setTab(TabArtists); openSearch(h); h.redraw(); return true; }
     return false;
 }
 
@@ -683,8 +775,11 @@ bool MenuCredits::numberKey(MenuHost& h, int digit)
 QJsonObject MenuCredits::state() const
 {
     QJsonArray tabs, rows, keys, res, lics, detail;
-    for (int i = 0; i < TabCount; i++) tabs.append(QJsonObject{{"key", TabKeys[i]}, {"name", TabNames[i]}, {"rect", RectJson(hits.tabs[i])}});
+    const auto at = [&](const QString& name, const QRectF& today) { return RectJson(newPainted() ? targets.rect(name) : today); };
+    for (int i = 0; i < TabCount; i++) tabs.append(QJsonObject{{"key", TabKeys[i]}, {"name", TabNames[i]}, {"rect", at(QString("credits.tab.%1").arg(i), hits.tabs[i])}});
     for (const auto& [i, r] : hits.rows) rows.append(QJsonObject{{"index", i}, {"rect", RectJson(r)}});
+    for (int i = 0; newPainted() && i < listCount(); i++)
+        if (const QRectF r = targets.rect(rowName(i)); !r.isEmpty()) rows.append(QJsonObject{{"index", i}, {"rect", RectJson(r)}});
     for (int i = 0; i < int(hits.keys.size()); i++) keys.append(QJsonObject{{"key", keyLabel(i)}, {"rect", RectJson(hits.keys[i])}});
     for (int i = 0; i < int(results.size()) && i < 40; i++)
     {
@@ -695,8 +790,8 @@ QJsonObject MenuCredits::state() const
     QJsonObject o{{"tab", TabKeys[tab]}, {"tabs", tabs}, {"zone", ZoneNames[zone]}, {"query", query}, {"keys_open", keysOpen}, {"keys", keys},
                   {"results", res}, {"result_count", int(results.size())}, {"pokemon", int(mons.size())}, {"rows", rows},
                   {"components", lics}, {"licence", licSel}, {"layout", layout == 1 ? "bundle" : layout == 2 ? "repo" : "none"}, {"dir", dir},
-                  {"field", RectJson(hits.field)}, {"clear", RectJson(hits.clear)}, {"list", RectJson(hits.list)}, {"pane", RectJson(hits.pane)},
-                  {"all", RectJson(hits.all)}, {"close", RectJson(hits.close)}, {"panel", RectJson(hits.panel)}, {"strip", tab == TabLicences ? EmuLine : FanLine}};
+                  {"field", at("credits.field", hits.field)}, {"clear", RectJson(hits.clear)}, {"list", RectJson(hits.list)}, {"pane", RectJson(hits.pane)},
+                  {"all", at("credits.all", hits.all)}, {"close", at("credits.close", hits.close)}, {"panel", at("credits.page", hits.panel)}, {"strip", tab == TabLicences ? EmuLine : FanLine}};
     if (monSel >= 0 && monSel < int(mons.size()))
     {
         const Mon& m = mons[monSel];
@@ -710,8 +805,18 @@ QJsonObject MenuCredits::state() const
     o["duotone"] = duo;
     const Scroll& pane = tab == TabDuotone ? sDuotone : tab == TabArtists ? sMonPane : sLicPane;
     const Scroll& list = tab == TabArtists ? sMons : sLics;
+    o["row"] = duoSel >= 0 ? duoLines[duoSel].block->row.name : QString();   // (the Duotone tab's picked row: the new look)
+    o["sprites"] = spritesOf == monSel && !spriteFront.isNull() && !spriteBack.isNull();   // the picked Pokemon's, from the ROM
+    o["pressed"] = targets.pressed();
+    o["back"] = RectJson(targets.rect("credits.back"));
     o["scroll"] = QJsonObject{{"pos", pane.pos}, {"max", pane.max}, {"moving", pane.moving()}};
     o["list_scroll"] = QJsonObject{{"pos", list.pos}, {"max", list.max}, {"moving", list.moving()}};
+    if (newPainted())
+    {
+        const auto sign = [&](const Scroll& s) { const auto it = signs.find(&s); return it == signs.end() ? QJsonObject{{"shown", false}} : it->second.state(); };
+        o["list_sign"] = sign(tab == TabDuotone ? sDuotone : list);
+        if (tab != TabDuotone) o["pane_sign"] = sign(pane);
+    }
     o["flick"] = flick;   // the last drag that was let go: its samples, how long the finger rested before lifting
     if (tab == TabLicences)
     {
@@ -736,7 +841,7 @@ QString MenuCredits::act(MenuHost& h, const QJsonObject& a)
         return "no such tab";
     }
     if (what == "search") { setTab(TabArtists); setQuery(a["text"].toString()); return {}; }
-    if (what == "keys") { setTab(TabArtists); keysOpen = a["on"].toBool(true); keyAt = 0; zone = keysOpen ? ZKeys : ZField; return {}; }
+    if (what == "keys") { setTab(TabArtists); if (a["on"].toBool(true)) openSearch(h); return {}; }
     if (what == "all") { setTab(TabArtists); setQuery(QString()); return {}; }
     if (what == "pick")
     {

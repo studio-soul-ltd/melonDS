@@ -32,7 +32,7 @@ constexpr UiInk OnPick = {0xFFD8E0F0, 0xFF203048};           // a second line on
 constexpr UiInk OnMap = {0xFFF8F8F8, 0xFF181818};            // straight on the map
 // on paper and in the message box
 constexpr UiInk Ink = {0xFF383838, 0xFFC8C8C8}, Soft = {0xFF595151, 0xFFA2A2AA}, Name = {0xFF0000D3, 0xFF7192FB}, Red = {0xFFE02010, 0xFFF8A8A0},
-                Green = {0xFF108020, 0xFFA0D8A0};
+                Green = {0xFF108020, 0xFFA0D8A0}, Speech = {0xFF484848, 0xFFD0D0D0};
 // on a control: its words, and a second line under them or beside them
 constexpr UiInk On(UiState s) { return IsLocked(s) ? Dim : White; }
 constexpr UiInk Second(UiState s) { return s == UiState::Picked ? OnPick : s == UiState::WarnPicked ? White : Dim; }
@@ -44,6 +44,16 @@ constexpr UiInk Row(UiState s) { return IsLocked(s) ? UiInk{0xFFA8B0B0, 0xFF4048
 constexpr UiInk RowOther(UiState s) { return IsLocked(s) ? UiInk{0xFF505656, 0xFF2C3030} : IsPicked(s) ? UiInk{0xFF799A9A, 0xFF416979} : UiInk{0xFF696961, 0xFF494949}; }
 // on UiPainter::itemRow
 constexpr UiInk Item(UiState s) { return IsLocked(s) ? Dim : UiInk{0xFFFBFBFB, IsPicked(s) ? 0xFFAAAAAA : 0xFF9A9A9A}; }
+// on the dotted page (the Bag, the Shop), in the item's box on it, on the black plate
+constexpr UiInk OnDots(bool rosa) { return {0xFFFFFFFF, rosa ? 0xFF5A0010 : 0xFF00318B}; }
+constexpr UiInk InBox(bool rosa) { return {0xFFFBFBFB, rosa ? 0xFFE37992 : 0xFF7992AA}; }
+constexpr UiInk Plate = {0xFFFBFBFB, 0xFFA2A2AA};
+// a Pokemon's rarity, 0 (none) to 4 (Legendary), on a dark ground: its shape's and its word's
+constexpr UiInk Rarity(int rarity)
+{
+    constexpr QRgb Letters[] = {0xFFB0AEC8, 0xFF40C060, 0xFF58A8FF, 0xFFFF7890, 0xFFF0A020};
+    return {Letters[std::clamp(rarity, 0, 4)], 0xFF101010};
+}
 constexpr UiInk Player(bool rosa) { return rosa ? UiInk{0xFFFF7890, 0xFF501020} : UiInk{0xFF58A8FF, 0xFF102850}; }
 }
 
@@ -55,9 +65,17 @@ struct UiGround
     std::vector<Lines> lines;
     double solid = 1;      // less: what is behind it shows through
     bool ofPage = false;   // its lines are counted from the page's corner, so all that lies on the page shares them
+    struct Strips { const char *top, *foot; } strips = {};   // parts of the game's along the top and the foot inside a window, at 4
 
     UiGround seeThrough(double solid) const { UiGround g = *this; g.solid = solid; return g; }   // 0.6: the pages over Kyurem
     static UiGround Flat(QRgb colour) { return {colour, {}}; }
+    // The game's Bag and shop: a flat colour, dots thinning out from the top and from the foot
+    static UiGround Dots(bool rosa)
+    {
+        UiGround g = Flat(rosa ? 0xFF9C0020 : 0xFF206AD5);
+        g.strips = rosa ? Strips{"bag.dots.top.rosa", "bag.dots.foot.rosa"} : Strips{"bag.dots.top.nate", "bag.dots.foot.nate"};
+        return g;
+    }
     static UiGround Charcoal() { return {0xFF343434, {{8, 4, 0xFF262626, false}, {8, 4, 0xFF262626, true}}}; }     // the X menu, darker than the game's
     static UiGround Paper() { return {0xFFD7DFE7, {{8, 1, 0xFFDFE7EF, false}, {16, 0, 0xFFDFE7EF, true}, {32, 24, 0xFFF7FFFF, false}}}; }
     // The dark page with the game's fine grid: the party, the stats, the summary; a table's labels on it
@@ -86,6 +104,12 @@ constexpr QRgb Black = 0xFF000000, Shade = 0x8C000000,       // the map behind a
                Rim = 0xFF717171, RimViolet = 0xFF6D6996,     // a window's rim; the one on the dark page with the grid
                Rule = 0xFF3A3650;
 
+constexpr QRgb DotsRim(bool rosa) { return rosa ? 0xFFE07088 : 0xFF7AA8E8; }   // a window's rim on the dotted page
+// The black plate: its edge, line and the line's soft steps; from its third row on, a colour each, then black
+constexpr QRgb PlateFace = 0xFF010203;   // where its face is, until each row has its own: a colour nothing else has
+constexpr QRgb PlateEdge = 0xFF202028, PlateLine = 0xFFF3F3F3, PlateSoft = 0xFF8A8A8A,
+               Plate[] = {0xFF515151, 0xFF494949, 0xFF414141, 0xFF383838, 0xFF303030, 0xFF282828, 0xFF202020, 0xFF181818, 0xFF101010, 0xFF101010, 0xFF080808};
+
 // A frame of the summary's: outside to inside
 constexpr QRgb Frame[3] = {0xFF242C41, 0xFF656D75, 0xFFAEB6BE}, PaperEdge = 0xFF6D757D, PaperLight = 0xFFF7FFFF;
 // The lines under a table's top: its row, over the labels and over the values
@@ -95,13 +119,16 @@ constexpr QRgb Divider = 0xFFBEC7CF;                         // between a table'
 constexpr QRgb Band = 0xFF828A92, BandLight = 0xFFAEB6BE, BandLines[2] = {0xFFA2AAB2, 0xFF8A929A};
 // The game's message box: its line is Duotone's ring here
 constexpr QRgb Box = 0xFFFBFBFB, BoxShadow = 0xFF515151;
+// The box somebody speaks in: its edge, and its face from light to dark downwards
+constexpr QRgb SpeechEdge = 0xFF202028, SpeechTop = 0xFFFAFAFA, SpeechFoot = 0xFFE5E3ED;
 // The scroll bar's groove and its handle
 constexpr QRgb Groove = 0xFF414141, GrooveIn = 0xFF202020, HandleEdge = 0xFF797979, HandleSoft = 0xFFBABABA, Handle = 0xFFE3E3E3;
 // The bar whose handle is as long as what is seen: its frame and groove; the handle, its first quarter lighter
-struct Scroll { QRgb frame, groove, light, handle; };
+// (bare: no frame, and the handle is twice as wide as the groove behind it)
+struct Scroll { QRgb frame, groove, light, handle; bool bare = false; };
 // ... and the route Pokedex's, the sign that a page scrolls on a phone (UiScroll)
 constexpr Scroll ScrollGold = {0xFF282828, 0xFFBABABA, 0xFFFBCB38, 0xFFFBCB38};
-constexpr Scroll ScrollBlue = {0xFF4A4580, 0xFF181530, 0xFFA8D8FF, 0xFF3A8CFF};
+constexpr Scroll ScrollBlue = {0xFF4A4580, 0xFF181530, 0xFFA8D8FF, 0xFF3A8CFF}, ScrollTeal = {0xFF495151, 0xFF495151, 0xFF61B2B2, 0xFF61B2B2, true};
 // The four stripes at a tabbed card's tab: a light and a dark part each
 struct Stripe { QRgb light, dark; };
 constexpr Stripe StripeOf(bool rosa, bool picked)
@@ -126,6 +153,16 @@ constexpr RowTones RowOf(UiState s)
     if (IsPicked(s)) return {0xFF415971, 0xFFD3FBFB, 0xFF69BAC3, 0xFF59718A, 0xFF415971, 0xFF304961};
     return {0xFF282838, 0xFF61B2B2, 0xFF417982, 0xFF495151, 0xFF384141, 0xFF283030};
 }
+// The mark before a value on it: its edge, its first and last row, its middle
+struct BulletTones { QRgb edge, soft, light; };
+constexpr BulletTones BulletOf(UiState s, bool lit)
+{
+    if (IsLocked(s)) return lit ? BulletTones{0xFF181818, 0xFF414141, 0xFF757575} : BulletTones{0xFF181818, 0xFF2B2B2B, 0xFF3D3D3D};
+    if (!lit) return {0xFF202028, 0xFF383841, 0xFF515159};
+    return IsPicked(s) ? BulletTones{0xFF105159, 0xFFAAD3D3, 0xFFFBFBFB} : BulletTones{0xFF202028, 0xFF386151, 0xFF51B29A};
+}
+constexpr QRgb Arrow = 0xFFFBE38A, ArrowEdge = 0xFFD3B259;    // beside a value that can be changed
+constexpr QRgb Cross = 0xFF183830, CrossSoft = 0xFF101818;    // the crosses under a short list
 constexpr QRgb ThinPicked = 0xFFCBFBFB, Well = 0xFF181818;    // a thin row's line when picked; the ground of what is read
 
 // An item's row, outside to inside; `step`: its line where the edge steps

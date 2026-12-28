@@ -9,7 +9,8 @@
     So a press belongs to the screen that had the buttons when it came. Once that screen no longer
     takes them, what is still down is nobody's: the shell hides it from every screen until it is let
     go. The game isn't a screen: it gets the buttons as they are (the player walks on with a direction
-    held as a menu closes), but for those a screen on the way keeps from it (AppScreen::keepsButtons).
+    held as a menu closes), but for those a screen on the way keeps from it (AppScreen::keepsButtons) and
+    those that stay with the screen that had them (AppScreen::eatsButtons: eaten() until they are let go).
 
     One frame: begin(); then, front to back, reach() before each screen is asked, which gets held()
     and pressed() and never leftOver(); then end() with the screen the walk ended at. A frame in which
@@ -41,8 +42,13 @@ public:
         passed = owner && screen == owner;
     }
 
-    // the walk ended: the screen that took the buttons or stopped them (null: none did)
-    void end(const void* by) { owner = by; }
+    // the walk ended: the screen that took the buttons or stopped them (null: none did); of those it
+    // had, the game doesn't get `eats` either, however long they are held after it has gone
+    void end(const void* by, melonDS::u32 eats = 0)
+    {
+        owner = by;
+        gone |= real & ~left & eats;
+    }
 
     // the emulator stands still: a button pressed meanwhile (the report page's) is no screen's
     void paused(melonDS::u32 buttons)
@@ -52,6 +58,7 @@ public:
     }
 
     melonDS::u32 leftOver() const { return down & left; }   // down, and nobody's
+    melonDS::u32 eaten() const { return down & gone; }      // down, and not the game's either
     melonDS::u32 held() const { return down & ~left; }
     melonDS::u32 pressed() const { return held() & ~wasDown; }
 
@@ -63,11 +70,13 @@ private:
         down = buttons;
         real = really;
         left &= real;
+        gone &= real;
     }
 
     melonDS::u32 down = 0, wasDown = 0;   // as they come, with the gaps
     melonDS::u32 real = 0, wasReal = 0;   // as the player holds them
     melonDS::u32 left = 0;                // ... and nobody's
+    melonDS::u32 gone = 0;                // ... and kept from the game until they are let go
     const void* owner = nullptr;
     bool passed = false;
 };

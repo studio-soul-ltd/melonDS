@@ -23,8 +23,9 @@
     info, +0xC the contact block, +0x14 u8 contacts[6] (0xFF unused), +0x1A u16 scene, +0x1C its
     second value. Commands: 90 Back, 92 Call (contact), 93 Game (the game's own list), 94 Answer.
 
-    Its files: MenuXtransceiver.cpp (reading, input, the control port) and MenuXtransceiverPaint.cpp (today's
-    layout and painting). This header is theirs alone.
+    Its files: MenuXtransceiver.cpp (reading, input, the control port), MenuXtransceiverPaint.cpp (today's
+    layout and painting) and MenuXtransceiverPage.cpp (the page in the new look: what it shows; its painting:
+    MenuXtransceiverLook.h). This header is theirs alone.
 */
 #ifndef MENUXTRANSCEIVER_H
 #define MENUXTRANSCEIVER_H
@@ -36,6 +37,8 @@
 #include <QImage>
 
 #include "MenuGadgets.h"
+#include "MenuScroll.h"
+#include "MenuXtransceiverLook.h"
 #include "PanelStyle.h"
 
 namespace XtransceiverScreen
@@ -52,11 +55,17 @@ class MenuXtransceiver : public Menu
 {
 public:
     bool read(const MenuReader& r) override;
-    void tick(MenuHost& host) override { if (changed || (part == 2 && ++ticks % 20 == 0)) { changed = false; host.redraw(); } }
-    void opened() override { padShown = false; if (focus >= int(contacts.size())) focus = 0; onCall = true; }
+    void tick(MenuHost& host) override;
+    void opened() override { padShown = false; sc.reset(); more.opened(); if (focus >= int(contacts.size())) focus = 0; onCall = true; }
     void pad(MenuHost& host, const MenuPad& pd) override;
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override;
+    void press(MenuHost& host, QPointF at) override;
+    void drag(MenuHost& host, QPointF from, QPointF to) override;
+    void lost(MenuHost& host) override;
     void lift(MenuHost& host, QPointF from, QPointF to) override;
+    void wheel(MenuHost& host, int steps) override { if (duo) { sc.wheel(steps); host.redraw(); } }
+    bool scrollStick(MenuHost& host, float y) override;   // the new look's
+    bool animating() override { return duo && sc.moving(); }
     bool key(MenuHost& host, int qtKey, const QString&) override;
     void refused(int why) override { message = why == 90 ? QString("They can't be called now.") : QString("The game didn't take that (reason %1).").arg(why); }
 
@@ -66,6 +75,24 @@ public:
 
 private:
     Who who(int contact) const;
+    // What can be tapped has a name, the same in both looks: the new one asks its targets, today's its rects.
+    // tap() alone knows what a name does ("xtr.video": the new look only)
+    bool newPainted() const { return !targets.rect("xtr.page").isEmpty(); }
+    QString todayAt(QPointF at) const;
+    void tap(MenuHost& host, const QString& name);
+
+    // the new look (MenuXtransceiverPage.cpp), or null: today's. Its cursor stays in the list: A calls, Y is the
+    // game's list
+    static const RomArt* look(MenuHost& host);
+    void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep);
+    XtransceiverLook::View view() const;
+    bool duo = false;                 // the new look is on, asked once a frame
+    UiTargets targets;                // as last painted; empty with today's look
+    MenuScroll sc;                    // the new look's list, on a page that doesn't show all of it
+    UiScroll more;
+    QRectF keptList;
+    void showPicked();
+
     // today's look (MenuXtransceiverPaint.cpp)
     void paintToday(QPainter& p, const Canvas& c, MenuHost& host, bool keep);
     void paintIncoming(QPainter& p, const Canvas& c, MenuHost& host, bool keep);

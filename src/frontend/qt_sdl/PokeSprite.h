@@ -115,6 +115,10 @@ public:
     // Null when it isn't one.
     static QImage BtxTexture(const melonDS::u8* btx, melonDS::u32 len);
 
+    // A character's map sprite: every picture of overworld model `model` (the table a/0/4/7 #0, its BTX0 in
+    // a/0/4/8), in the order of their numbers, 1 texel = 1 pixel. Empty when missing.
+    std::vector<QImage> mapSprite(int model) const;
+
     // A ROM file by its path ("a/0/0/4"): pointer + length, null when missing.
     const melonDS::u8* romFile(const std::string& path, melonDS::u32& len) const;
     // ... in any ROM image (`rom`, `romLen` bytes): no PokeSprite needed just for its file table

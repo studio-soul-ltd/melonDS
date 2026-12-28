@@ -204,6 +204,11 @@ int main(int argc, char** argv)
     check(within(all3, full - 1) == within(only2, full - 1) && within(all3, full) != within(only2, full) && used(within(all3, full)).width() == full, "a prompt that doesn't fit goes as a whole");
     check(used(within(all3, 20)).isNull(), "no room for any: nothing");
 
+    // words alone, what no button does
+    const std::vector<UiPrompt> says = {{{}, "TYPE THE NAME"}, {{UiButton::B}, "KEEP IT"}};
+    const UiPrompts typed = prompts(b, false, PadStyle::Xbox, says), back = prompts(b, false, PadStyle::Xbox, {says[1]});
+    check(!prompts(b, false, PadStyle::Xbox, {says[0]}).empty() && typed.width(m.ui) > back.width(m.ui) + m.ui.width("TYPE THE NAME", UiType::Note), "words without a button stand beside the prompts");
+
     // a controller pulled out, a button it hasn't got: the key
     facts = {};
     check(KeyBindings::HintFor(b, facts, true, UiButton::A).device == KeyBindings::Keyboard, "a controller that is gone: the keys");

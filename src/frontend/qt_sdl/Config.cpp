@@ -149,6 +149,7 @@ DefaultList<bool> DefaultBools =
     {"Duotone.StickStrength", true},     // Duotone: light push turns, full push runs
     {"Duotone.ExactFastForward", true},  // Duotone: fast forward: tile-exact steps, menus in real time
     {"Duotone.PadHidesTouch", true},
+    {"Duotone.TouchSolid", false},      // Duotone: the on-screen buttons in the new look: solid instead of see-through
     {"Duotone.TouchStick", 1},          // Duotone: the phone's on-screen left side (default 1 since 2026-12-03, the lead): 0 D-pad, 1 stick where the thumb lands, 2 a stick that stays put (docs/CONTROLLER.md)
     {"Duotone.TouchStickLook", 0},      // Duotone: the on-screen stick's look: 0 glass (like the other buttons), 1 Duo     // Duotone: a controller in use hides the on-screen buttons (Android)
     {"Duotone.EngineBattles", true},   // Duotone: battles on the engine (Settings page; on by default since 2026-11-30; off = the game's code)

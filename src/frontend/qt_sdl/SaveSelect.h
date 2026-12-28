@@ -10,7 +10,7 @@
 // when it was last saved, and Play / Delete (a deleted save is renamed to
 // <file>.deleted-<date>-<time>, not removed). Mouse / touch (tap a slot, tap it again to play),
 // keyboard (Up / Down, Enter, Delete, Esc) or the controller's DS buttons (D-pad, A / Start, X =
-// delete, B = back).
+// delete, B = back). In the new look a save is deleted by writing its name (SaveSelectDelete.cpp).
 //
 // What is read from a save file (Black 2 / White 2, the first of its two copies; checked against
 // the saves of 2026-11-22):
@@ -39,7 +39,16 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "MenuScroll.h"
+#include "SaveDeleteWord.h"
+#include "SlidingKeys.h"
+#include "UiPage.h"
+#include "UiScroll.h"
+
 class EmuInstance;
+class SaveSelectScript;
+class UiPrompts;
+struct SaveView;
 
 struct SaveInfo
 {
@@ -81,7 +90,9 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void keyPressEvent(QKeyEvent* e) override;
     void mousePressEvent(QMouseEvent* e) override;
+    void mouseMoveEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
+    void wheelEvent(QWheelEvent* e) override;
     bool eventFilter(QObject* o, QEvent* e) override;
 
 private:
@@ -90,13 +101,28 @@ private:
     void step(int d);
     void play();
     void finishPlay();   // (after the pick's flourish) the slot is played
+    // the question before a save goes (SaveSelectDelete.cpp)
     void askDelete();
+    void keepSave();
     void doDelete();
+    bool writesName() const { return art && confirming && !uiHidden; }   // the new look's: the name is being written
+    bool writesOnKeys() const;   // ... on the keys that slide up; else with a computer's own
+    void openKeys();
+    void wrote();
+    bool deleteButtons(const AppButtons& b);
+    bool deleteKey(const QKeyEvent& e);
     void gamepad();
     void loadData();
     void paintScreen(QPainter& p);   // SaveSelectPaint.cpp, as portrait and placeVolume: the cards over the backdrop
     const QImage& portrait(int gender, QSize size);
     QString place(int zone) const;
+    // the new look, and the taps of both by name (SaveSelectView.cpp; the drawing: SaveSelectLook.h)
+    void chooseLook();
+    SaveView view();
+    UiPrompts prompts() const;
+    void paintLook(QPainter& p, QSizeF size, qreal cards, bool keep);   // cards: how much of all but the volume shows
+    QString nameAt(QPointF at) const;
+    void act(const QString& name, int was);
 
     EmuInstance* inst;
     QString romPath;
@@ -105,12 +131,35 @@ private:
     int sel = 0;
     bool confirming = false;    // "Delete this save?"
     bool confirmDelete = false; // ...with Delete (not Keep) highlighted
+    // A tap counts only when the finger went down so long after the question came up, or was answered: what is under a double
+    // tap's second one is another button then (DELETE's answer, PLAY, NEW GAME)
+    static constexpr int AnswerAfterMs = 500;
+    QElapsedTimer turnedAt;
+    bool justTurned() const { return turnedAt.isValid() && !turnedAt.hasExpired(AnswerAfterMs); }
+    bool tooSoon(const QString& name) const;
+    DeleteWord word;            // what is to be written, and what is
+    bool onPad = false;         // the last press was a controller's, not a key or the mouse
+    QElapsedTimer sinceStart;   // (what the keys slide by)
+    SlidingKeys keys{{[this] { return sinceStart.elapsed(); }, [this] { return onPad; }, [this] { update(); }}};
+    bool onKeys = false;        // the finger went down on them
     QString notice;             // a line under the buttons (e.g. a failed delete)
 
     // layout of the last paint, for taps (window coordinates)
     QRectF rowRect[Slots], playRect, deleteRect, keepRect;
-    int pressedRow = -1;
-    bool pressedSelected = false;
+    QString pressed;              // what a finger went down on (today's look; the new one's: targets)
+    int selWas = -1;              // ... and the save that was picked then
+    const RomArt* art = nullptr;  // the screen is in the new look, with these parts; null: today's
+    UiTargets targets;            // the new look's places, and its touch
+    bool sliding = false;         // a finger is on its volume
+    // On a phone not all six show in it: the list scrolls (finger, wheel, the stick that doesn't walk, and with the
+    // save that is picked)
+    MenuScroll list;
+    UiScroll more;
+    QRectF listAt;                // where it was last painted
+    void pick(int save);
+    friend class SaveSelectScript;
+    SaveSelectScript* script = nullptr;   // a test operates the screen (SaveSelectScript.h)
+    QElapsedTimer volumeUsed;     // since a key or a button changed the volume
 
     QTimer timer;   // the controller, ~60 Hz
     unsigned lastMask = 0x1000;   // 0x1000: not read yet (buttons held at the start don't count)
@@ -135,6 +184,7 @@ private:
     void setMasterVolume(int v, bool done);
     void toggleMute();
     void nudgeVolume(int dir);
+    void volumeChanged();
     class IronSaveMusic* music = nullptr; // the title screen's music (IronSaveMusic.h; null: none / muted)
     QElapsedTimer pickedAt;               // since Play (the cards fade out over Kyurem's close-up)
 };

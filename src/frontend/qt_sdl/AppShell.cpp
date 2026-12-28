@@ -264,6 +264,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             roundMenu.openX = [this]() { openXMenu(); };
         }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
+        if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
                 QMetaObject::invokeMethod(qApp, [this]() {
@@ -385,7 +386,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
-    if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); tests.close(); }
+    if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); accountPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
     msgTaps.frame();
@@ -551,7 +552,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (!romDataDir.empty()) MenuGadgets::CoopFeed(coop, romDataDir + "/coop_partners" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
     {
         CoopSession::Status cs = coop.status();
-        if (!cs.peers.empty()) battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
+        if (!cs.peers.empty())
+        {
+            battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
+            coopWait.setPartner(QString::fromStdString(cs.peers[0].name), cs.peers[0].model);
+        }
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
         // the partner in a tutorial (coop protocol 21): their picks wait for it
@@ -562,9 +567,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // the partner's VS challenge: a card on the field until it's answered (or a minute passes)
         {
             CoopSession::VsAsk vs = coop.incomingVs();
-            bool show = vs.pending && onMap;
-            QString text = QString("%1 wants a VS battle%2!").arg(QString::fromStdString(vs.name)).arg(vs.level50 ? " (Lv. 50)" : "");
-            if (vsPrompt.set(show, text)) stateVersion++;
+            const bool free = walksFree() && !menus.busy() && !training.active() && !roundMenu.isOpen() && !coverUp();
+            if (vsPrompt.set(vs.pending && onMap, {QString::fromStdString(vs.name), vs.level50, vs.number}, free && !vs.quiet)) stateVersion++;
         }
         QString line;
         if (cs.phase == CoopSession::Connected)
@@ -766,10 +770,11 @@ void AppShell::toggleTestBattles()
 void AppShell::toggleMenu()
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    if (!facts.field || training.active()) return;
+    if (training.active()) return;
     // on the map the feature menu is folded into the X menu (2026-12-02, docs/MENUS.md "The
-    // fold"): M opens it (closes it when it's up); in battle the round button's menu as before
-    if (!facts.inBattle) { openXMenu(); return; }
+    // fold"): M opens it (closes it when it's up); in battle the round button's menu, whenever its button is there
+    if (!facts.inBattle) { if (facts.field) openXMenu(); return; }
+    if (!roundMenu.isOpen() && !roundMenu.buttonShown()) return;
     roundMenu.setOpen(!roundMenu.isOpen());
     stateVersion++;
 }
@@ -842,7 +847,10 @@ void AppShell::applySetting(int tab, int row, int dir)
         case 6: st.padHidesTouch = !st.padHidesTouch; break;
 #endif
         case SettingsPage::ControlsTouchRow: st.touchStick = (st.touchStick + (dir < 0 ? 2 : 1)) % 3; break;   // D-pad / stick / stick that stays put
-        case SettingsPage::ControlsTouchRow + 1: st.touchLook ^= 1; break;
+        case SettingsPage::ControlsTouchRow + 1:   // Button look (see-through / solid), or in today's look the stick's
+            if (TouchControls::NewLook()) st.touchSolid = !st.touchSolid;
+            else st.touchLook ^= 1;
+            break;
         default: return;
         }
         IronStick::Save(cfg, st);
@@ -1043,17 +1051,23 @@ AppShell::MoveCtx AppShell::moveContext(NDS* nds)
     std::lock_guard<ShellMutex> lock(mutex);
     MoveCtx m;
     if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
-    // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
-    // (a screen of ours that takes every tap: the Menus, our pages, Pick four, the new-game page)
-    const bool ours = everyTapUp() || (roundMenu.isOpen() && PhoneLayout())
-        || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
-    if (facts.field && !facts.fieldEvent && !ours)
+    if (walksFree() && !vsPrompt.takesButtons())
         if (u32 ps = routeDex.playerState(nds))
         {
             m.context = 0;
             m.playerState = ps;
         }
     return m;
+}
+
+// The player is on the map, and a direction makes them walk
+bool AppShell::walksFree()
+{
+    // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
+    // (a screen of ours that takes every tap: the Menus, our pages, Pick four, the new-game page)
+    const bool ours = everyTapUp() || (roundMenu.isOpen() && PhoneLayout())
+        || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
+    return facts.field && !facts.fieldEvent && !ours;
 }
 
 bool AppShell::takeStick(float x, float y)
@@ -1116,6 +1130,14 @@ AppShell::AppShell()
         return moves.rom.readBytes(record, len, m) ? moves.rom.newMoves(m, fromLevel) : std::vector<int>{};
     };
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
+    affixScreens.controlHint = [this](int action) { return controlHint(action); };
+    affixScreens.learnable = [this](int species, int form, int level) {
+        MovesMon m;
+        m.species = species;
+        m.form = form;
+        m.level = level;
+        return moves.rom.learnable(m, 0, MovesPage::HitRows);
+    };
 }
 
 QJsonObject AppShell::controlState(NDS* nds)
@@ -1192,8 +1214,11 @@ QJsonObject AppShell::controlState(NDS* nds)
     co["toasts"] = toasts;
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
+    o["coop_page"] = coopPage.state();   // (CoopPage.h; tools/debug/coop_gear_look.py)
+    o["account"] = accountPage.state();   // (AccountPage.h: never what is typed on its age page)
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
     o["key_sheet"] = keys.state();   // (UiKeySheet.h)
+    o["name_page"] = textBox.namingState();   // (NamingScreen.h)
     o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)
     QJsonObject hints;   // (what a screen would say to press now)
     for (int hotkey : {HK_SwapScreens, HK_AffixNumbers})
@@ -1338,6 +1363,7 @@ QString AppShell::controlCoop(const QJsonObject& c)
     else if (action == "wild_together")   // tests: a wild battle that becomes one together when the partner is near
         coop.requestTestWildTogether((u16)c["species"].toInt(504), (u16)c["level"].toInt(5));
     else if (action == "vs_ask") coop.askVs(!c.contains("level50") || c["level50"].toBool());   // Engine 5: as the page's VS battle
+    else if (action == "vs_quiet_over") coop.endVsQuiet();   // tests: the minute after a DECLINE is over (CoopVs)
     else if (action == "vs_answer")
     {
         if (!coop.incomingVs().pending) return "no VS challenge waiting";
@@ -1662,6 +1688,12 @@ bool AppShell::controlsShown()
     return buttonsOnScreen();
 }
 
+bool AppShell::playerIsRosa()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return placeBanner.playerIsRosa();
+}
+
 bool AppShell::menuKeyX()
 {
     std::lock_guard<ShellMutex> lock(mutex);
@@ -1979,7 +2011,9 @@ void AppShell::paintCoop(QPainter& p, const AppView& v)
     qreal y = r.bottom() + px * 0.4;
     // the line (room, host, ping, each partner's place) is the player's alone (AppAudience, card
     // a172xi85): a video leaves it out and its toasts move up into its place
-    if (v.forViewers()) y = r.top();
+    // (the partner's VS question in the new look is see-through and stands there: the line waits, the toasts go under it)
+    if (const qreal foot = vsPrompt.foot() * winH; foot > 0) y = foot + px * 0.4;
+    else if (v.forViewers()) y = r.top();
     else
     {
         QPainterPath bg;
@@ -2033,6 +2067,7 @@ void AppShell::menuActivate(int i)
     else if (i == RoundMenu::ReportItem) saveReport("the player picked Debug report");
     else if (i == RoundMenu::LogItem) saveBattleLog();
     else if (i == ShellPage::SendBug) sendBugReport();   // (the X menu's Debug corner)
+    else if (i == ShellPage::Account) accountPage.open(accountWanted.trainer, accountWanted.saves);
     else captureFrames();
     roundMenu.setOpen(false);
     stateVersion++;
@@ -2436,12 +2471,12 @@ void AppShell::buttonsScreens(NDS* nds, u32& mask)
         mask |= hold.leftOver();
         return s.buttons(f, mask, {hold.pressed(), hold.held()});
     }, true);
-    hold.end(w.by);
+    hold.end(w.by, w.end == WalkEnd::Taken ? w.by->eatsButtons() : 0);
     if (w.end == WalkEnd::Taken)
     {
         if (hold.held()) took.buttons = w.by->name();
         mask = DsButton::All;
     }
     // (no screen ended the walk: the game gets what is held as it is, but for what one on the way keeps)
-    else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept);
+    else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept & ~hold.eaten());
 }

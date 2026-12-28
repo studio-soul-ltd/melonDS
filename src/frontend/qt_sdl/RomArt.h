@@ -12,6 +12,10 @@
 
     A part is exactly the game's or missing (a cut-off, damaged or other ROM never gives a wrong
     picture): when anything is missing, whole() is false and no screen draws itself in the new look.
+
+    The pages that come before any ROM is known, or while it can't be read, have StandIn(): the same
+    pages with our font (Pixelbasel) for the letters and plates drawn in code for the parts. Nothing in it
+    comes from a ROM.
 */
 #ifndef ROMART_H
 #define ROMART_H
@@ -32,11 +36,13 @@ public:
     using Tones = std::vector<std::pair<const char*, QRgb>>;   // a part's role -> its colour here
 
     explicit RomArt(const QString& romFile);   // reads everything (a few ms)
-    ~RomArt() { duo_screen_art_free(art); }
+    ~RomArt() { if (art) duo_screen_art_free(art); }
+    static const RomArt& StandIn();
     RomArt(const RomArt&) = delete;
     RomArt& operator=(const RomArt&) = delete;
 
-    bool whole() const { return duo_screen_art_missing(art) == 0; }
+    bool ours() const { return !art; }   // StandIn()
+    bool whole() const { return ours() || duo_screen_art_missing(art) == 0; }
 
     // The part at its own size, or stretched to `size` (DS pixels; never smaller than its own). A name
     // or role that isn't there, a size it can't be made in: a flat plate, so a mistake shows without
@@ -47,7 +53,7 @@ public:
     // A letter of a font (0 the dialogue's, 1 the small one, 2 the outlined capitals). StandIn: the font
     // hasn't got it, `out` is its "?". None: there is no such font
     enum class Letter { None, Itself, StandIn };
-    Letter letter(int face, char32_t c, DuoGlyph& out) const { return Letter(duo_screen_art_glyph(art, face, c, &out)); }
+    Letter letter(int face, char32_t c, DuoGlyph& out) const;
 
     // A slip in a screen's code (a wrong name or size, words that don't fit): on the console once and in
     // report()'s "mistakes", in a developer's build. The player's build says nothing
@@ -56,7 +62,8 @@ public:
     QJsonObject report() const;   // {"parts", "bytes", "missing": {name: why}, "mistakes": [what]}
 
 private:
-    DuoScreenArt* art;
+    RomArt() : art(nullptr) {}
+    DuoScreenArt* art;   // null: StandIn()
 };
 
 #endif

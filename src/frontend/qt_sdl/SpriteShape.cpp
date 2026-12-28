@@ -22,7 +22,6 @@ struct OnScreen
 };
 
 const double HalfWide = 128, HalfHigh = 96;
-const int FootRows = 6;
 // Where the sprite's parts stand on the canvas: their middle, and their lowest edge.
 const int MiddleX = SpriteShape::Side / 2, LowestY = 160;
 }
@@ -132,22 +131,6 @@ void SpriteShape::measure()
     };
     sweep(dist, box.wider(Reach));
     sweep(deep, box.wider(0));
-    std::array<float, Side> below;
-    below.fill(Far);
-    for (int y = Side - 1; y >= 0; y--)
-        for (int x = 0; x < Side; x++)
-        {
-            below[size_t(x)] = in(At(x, y)) ? 0 : std::min(Far, below[size_t(x)] + 1);
-            up[size_t(At(x, y))] = below[size_t(x)];
-        }
-    edge.clear();
-    const Box near = box.wider(1);
-    for (int y = near.y0; y <= near.y1; y++) for (int x = near.x0; x <= near.x1; x++) if (dist[size_t(At(x, y))] == 1) edge.push_back(At(x, y));
-    int a = Side, b = 0;
-    for (int y = std::max(box.y0, box.y1 - FootRows); y <= box.y1; y++)
-        for (int x = box.x0; x <= box.x1; x++) if (in(At(x, y))) { a = std::min(a, x); b = std::max(b, x); }
-    footMid = (a + b) / 2.0;
-    footWide = b - a;
 }
 
 AddedQuad SpriteShape::quad(const Box& pixels) const

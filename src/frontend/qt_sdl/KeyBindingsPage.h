@@ -17,6 +17,9 @@
     On a computer only (Offered): a phone has no keyboard, and its controllers go another way
     (IronStick::PadToDS), so the setting isn't there.
 
+    In the new look (UiLook "keys"; KeyBindingsPageLook.h): the approved page. The same places in another order
+    (actionAt), the names in capitals, a cross and an arrow: both B's way back but for the list, where both close it.
+
     An App screen of its own in front of the Menus, as the Moves page is: Options stays up behind it
     and shows again when it closes.
 
@@ -39,6 +42,8 @@
 #include "MenuPad.h"
 #include "MenuScreens.h"
 #include "PadPictures.h"
+#include "UiPage.h"
+#include "UiPrompts.h"
 
 class KeyBindingsPage : public AppScreen
 {
@@ -73,7 +78,7 @@ public:
     bool rawKey(int code, bool repeat) override;
     void beginPaint(const AppView& v) override { if (v.keeps()) hits.clear(); }
     void paint(QPainter& p, const AppView& v) override;
-    void saveHits() override { savedHits = hits; }
+    void saveHits() override { savedHits = hits; }   // (the new look's stay the window's by themselves: UiPage's keep)
     void restoreHits() override { hits = savedHits; }
     bool press(QPoint at) override;
     void release(QPoint at, bool lost) override;
@@ -85,7 +90,7 @@ private:
     // a control: a place on the page (its slot), a tab (its device), Close, a question's Yes (0) / No (1)
     struct Spot
     {
-        enum What { Nothing, Slot, Tab, Close, Answer } what = Nothing;
+        enum What { Nothing, Slot, Tab, Close, Answer, Back } what = Nothing;
         int n = 0;
         bool operator==(const Spot& o) const { return what == o.what && n == o.n; }
     };
@@ -99,10 +104,14 @@ private:
 
     bool waiting() const { return mode == Mode::WaitKey || mode == Mode::WaitPad; }
     bool asking() const { return mode == Mode::AskTaken || mode == Mode::AskReset; }
-    static int actionAt(int slot);            // None: Reset to defaults
+    static constexpr int Reset = LeftRows - 1;
+    int actionAt(int slot) const;             // None: Reset to defaults
     int action() const { return actionAt(slot); }
-    QString codeName(int code) const { return KeyBindings::Name(device, code, pad.style); }
-    QString actionName(int a) const { return KeyBindings::Info(a).name; }
+    // (the new look has the names in capitals, as the game has its buttons')
+    QString inLook(const QString& name) const { return look ? name.toUpper() : name; }
+    QString codeName(int code) const { return inLook(KeyBindings::Name(device, code, pad.style)); }
+    QString actionName(int a) const { return inLook(KeyBindings::Info(a).name); }
+    QString padKind() const { return !pad.there ? QString("Not connected") : pad.known || pad.name.isEmpty() ? QString(KeyBindings::StyleName(pad.style)) : pad.name; }
     const char* thing() const { return device == KeyBindings::Keyboard ? "key" : "button"; }
     QStringList alsoOn(int a) const;          // the other actions on the same key / button
     bool highlighted(int s) const;            // the slot a question is about, besides the focused one
@@ -126,6 +135,13 @@ private:
     void paintTips(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& r) const;
     void paintSlot(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& r, int s) const;
     void changed() { ver++; host.redraw(); }
+    // the new look (KeyBindingsPageLookView.cpp)
+    void readLook();
+    void paintLook(QPainter& p, const AppView& v);
+    KeyBindings::Hint hintFor(int action) const;
+    std::vector<UiPrompt> prompts() const;
+    Spot spotOf(const QString& target) const;
+    static const std::vector<std::pair<const char*, Spot>>& fixedSpots();
 
     AppShellHost& host;
     Link link;
@@ -141,6 +157,8 @@ private:
     QElapsedTimer waited;
     int caughtKey = KeyBindings::None;        // the key a wait just took, until another goes down: its repeats do nothing
     MenuPadRepeat repeat;
+    const RomArt* look = nullptr;             // the new one, or today's
+    UiTargets targets;                        // ... and what can be tapped in it
     std::vector<Hit> hits, savedHits;
     Spot pressed;
     melonDS::u32 ver = 1;

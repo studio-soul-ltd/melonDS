@@ -75,6 +75,7 @@
 #include "SettingsPage.h"
 #include "KeyBindingsPage.h"
 #include "UiKeySheet.h"
+#include "AccountPage.h"
 #include "CoopPage.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
@@ -154,6 +155,7 @@ public:
     void setTouchControls(bool on) { std::lock_guard<ShellMutex> lock(mutex); if (on != touchControlsOn) stateVersion++; touchControlsOn = on; }
     bool controlsUp();      // the on-screen controls take fingers (shown, or hidden only for a controller: a touch brings them back)
     bool controlsShown();   // ... and are drawn now (no controller in use)
+    bool playerIsRosa();    // now, before the first save too
     bool menuKeyX();        // the on-screen X stands in for the round button (RoundMenu::xInstead): drawn like it
     // Duotone portrait: where the touch screen overlay is in the window (empty when it isn't up);
     // the panel draws a frame round it, and a tap on its top band closes it
@@ -418,7 +420,7 @@ private:
     bool playBitsKeptLogged = false;     // the flight recorder was told they couldn't be written yet
     void forgetGameLocked();             // (shell lock held) forgetGame's list, for a new boot too: a new part to forget goes here
     void forgetPlayBits();               // (shell lock held) another game: drop the play bits not yet written
-    NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
+    NewGameSetup newGame{*this, opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
@@ -490,6 +492,16 @@ public:
     // control port opening: play {file} / skip / pick {who} / stop (OpeningScreen::act)
     QString openingAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return opening.act(a); }
     QJsonObject menuState() { std::lock_guard<ShellMutex> lock(mutex); return menus.state(); }
+    // the player's account, for the first window alone (main.cpp; GUI thread, before the game runs)
+    void useAccount(std::unique_ptr<Account> account, std::function<void(AccountFlow::Paper)> openPaper)
+    {
+        std::lock_guard<ShellMutex> lock(mutex);
+        accountPage.use(std::move(account), std::move(openPaper));
+    }
+    // tests (control port vs_prompt): VsPrompt::act
+    QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
+    // tests (control port account): AccountPage::act
+    QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
@@ -546,6 +558,8 @@ private:
     bool coopAutoJoined = false;         // IRON_COOP_JOIN: joined once at start (make coop-play)
     // the co-op page (feature menu -> Co-op; CoopPage.h): host, games nearby, join by address, rooms
     CoopPage coopPage{*this, coop};   // (an App screen in the list: AppShell::screens)
+    AccountPage accountPage{*this};   // ACCOUNT SYNC (AccountPage.h; an App screen in the list)
+    struct { QString trainer; bool saves = false; } accountWanted;   // what the X menu said when its button was pressed
     void coopConfig(std::string& address, std::string& name);
     std::string coopFile;
     QString coopLine;
@@ -667,6 +681,7 @@ private:
     void buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask);   // (a screen that takes them all: the game gets none)
     // The order-free questions ask the whole list (std::any_of over `screens`, review B2):
     // turbo, hidesControls, the redraw tick, the picture's version, and these two:
+    bool walksFree();          // on the map, nothing going on, nothing of ours up: a direction makes the player walk
     bool everyTapUp() const;   // a visible screen takes every tap (our page, a Menu, a cover played by touch)
     bool pageOpen() const;     // an open page: a visible every-tap screen that doesn't cover (Settings, Test battles, co-op)
     MessageTaps msgTaps;
@@ -690,6 +705,8 @@ private:
     void activate(int item) override { menuActivate(item); }
     const std::string& dataDir() const override { return romDataDir; }
     const GameFacts& game() const override { return facts; }
+    AccountDoor accountDoor() const override { return accountPage.door(); }
+    void accountFor(const QString& trainer, bool saves) override { accountWanted = {trainer, saves}; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
     const OverlayClock& clock() const override { return animClock; }
     MessageTaps& messageTaps() override { return msgTaps; }
@@ -772,6 +789,7 @@ private:
         &tests,               // 17 Test battles' list
         &vsPrompt,            // 12 the VS prompt: in front of 16 and 17 (D8 b); the co-op page hides it
         &coopPage,            // 18 the co-op page
+        &accountPage,         // 18a the account pages
         &championFront,       // 19 Bianca's demo: the ribbon and her card (draw only)
         &titleScreen,         // 20 the title (a cover)
         &trainingScreen,      // 21 stat training (a cover)
@@ -798,7 +816,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&affixBanner, &loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &megaCutIn, &keys};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys};
 };
 
 #endif

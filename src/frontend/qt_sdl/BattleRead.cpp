@@ -809,6 +809,13 @@ void BattlePanel::readStage(NDS* nds, const State& s)
         stageNext = std::move(f);
         return;
     }
+    for (const AffixStage::Act& act : testActs)     // (the engine tells a foe's affix once it acted: so does a test's act)
+    {
+        const auto who = affixInfo.find(act.mon);
+        if (who == affixInfo.end()) continue;
+        std::vector<int>& auras = who->second.auras;
+        if (std::find(auras.begin(), auras.end(), act.affix) == auras.end()) auras.push_back(act.affix);
+    }
     for (const auto& [id, a] : affixInfo)
         if (a.rarity > 0) f.mons[id] = {std::min(a.rarity, 4), a.auras, a.nickname.isEmpty() ? displayName(a.species, nullptr) : a.nickname};
     Stand place[Stands];

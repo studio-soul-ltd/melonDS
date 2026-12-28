@@ -52,9 +52,18 @@ public:
         if (!held) pos = std::clamp(pos, 0.0, maxTop());
         if (target >= 0) target = std::clamp(target, 0.0, maxTop());
     }
-    // set by MenuScreens::paint: true while painting the window itself (keepRects), false for a
-    // recording's or screenshot's paint at another size
-    static inline bool PaintLive = true;
+    // For as long as it lives: is this the window's own paint (keepRects), or a recording's or a screenshot's at another
+    // size? Then it is again what it was. Each thread has its own (the recorder paints on the emulator's)
+    class Painting
+    {
+    public:
+        explicit Painting(bool window) : before(std::exchange(PaintLive, window)) {}
+        ~Painting() { PaintLive = before; }
+        Painting(const Painting&) = delete;
+        Painting& operator=(const Painting&) = delete;
+    private:
+        const bool before;
+    };
 
     qreal at() const { return pos; }                                            // where it is, in rows, whatever the paint's size (UiScroll::Length)
     qreal maxTop() const { return std::max(0, total - shown); }
@@ -220,6 +229,7 @@ public:
     void wheel(int steps)
     {
         vel = 0;
+        wanted = -1;   // (the hand has the last word: a row show() asked for before this doesn't pull the list back)
         const qreal base = target >= 0 ? target : std::round(pos);
         target = std::clamp<qreal>(base + steps, 0, maxTop());
     }
@@ -270,9 +280,10 @@ private:
         const qreal h = std::max<qreal>(1, barRect.height() * shown / std::max(1, total));
         const qreal f = std::clamp((p.y() - barRect.top() - h / 2) / std::max<qreal>(1, barRect.height() - h), 0.0, 1.0);
         pos = f * maxTop();
-        vel = 0; target = -1;
+        vel = 0; target = -1; wanted = -1;
     }
 
+    static inline thread_local bool PaintLive = true;   // Painting sets it
     qreal row = 1;       // the window's row height (finger pixels -> rows)
     qreal drawRow = 1;   // the row height of the paint being drawn (offsetPx)
     int shown = 1, total = 0;

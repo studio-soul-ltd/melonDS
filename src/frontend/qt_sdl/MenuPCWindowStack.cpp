@@ -17,6 +17,7 @@ void WindowStack::open(PcWindow& w, int focusOn, bool over)
     underFocus_ = over ? focus_ : 1;
     open_ = &w;
     focus_ = focusOn;
+    fresh_.opened();
     w.opened();
 }
 
@@ -66,23 +67,23 @@ void WindowStack::paint(QPainter& p, const Canvas& c, const Theme& t, const QRec
     open_->paint(wp);
 }
 
-bool WindowStack::pad(const MenuPad& pd, bool& padShown)
+bool WindowStack::pad(const MenuPad& pd, bool& padShown, const WinRects& places)
 {
     if (!open_) return false;
     if (pd.dx || pd.dy)
     {
         if (!padShown) padShown = true;
-        else if (!rects_.empty())
+        else if (!places.empty())
         {
             std::vector<QRectF> rs;
-            for (const auto& [id, r] : rects_) rs.push_back(r);
-            const auto at = std::find_if(rects_.begin(), rects_.end(), [this](const auto& h) { return h.first == focus_; });
-            const int from = at == rects_.end() ? 0 : int(at - rects_.begin());
-            focus_ = rects_[MenuGadgets::Navigate(rs, from, pd.dx, pd.dy)].first;
+            for (const auto& [id, r] : places) rs.push_back(r);
+            const auto at = std::find_if(places.begin(), places.end(), [this](const auto& h) { return h.first == focus_; });
+            const int from = at == places.end() ? 0 : int(at - places.begin());
+            focus_ = places[MenuGadgets::Navigate(rs, from, pd.dx, pd.dy)].first;
         }
         if (const ShownList l = list(); l.scroll && l.row >= 0) l.scroll->show(l.row);   // (a half-shown row comes into view)
     }
-    if (pd.a) { padShown = true; tap(focus_); }
+    if (pd.a) { padShown = true; tap(focus_, Hand::Button); }
     if (pd.b) close();
     return true;
 }

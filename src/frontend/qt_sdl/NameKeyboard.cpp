@@ -26,13 +26,9 @@ namespace
 const int NameinSettleFrames = 30;   // tapGame: frames a new name screen is up before taps
 const std::pair<int, int> TapDelete{147, 170}, TapOK{203, 170};
 const std::pair<int, int> TapPage[3] = {{35, 170}, {59, 170}, {83, 170}};   // UPPER, lower, Others
-// Our keys (11 units across): letters in QWERTY order like a phone's, the symbols page with the
-// game's punctuation and pictures; the bottom row is added by layout
-const char16_t* const KbLetterRows[4] = {u"1234567890-", u"qwertyuiop'", u"asdfghjkl,.", u"zxcvbnm⑭⑮"};
+// Our keys (11 units across: NameSigns::FullLetters and FullSigns); the bottom row is added by layout
 // (the 22 pictures: the full symbols page shows them 11 + 11, the flat pictures page 8 / 7 / 7)
 constexpr std::u16string_view KbPictures = NameSigns::Pictures;
-constexpr std::u16string_view KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
-                                                 KbPictures.substr(0, 11), KbPictures.substr(11)};
 constexpr qreal KbUnits = 11, KbFlatUnits = 10;
 // the flat keys (a phone's, every name screen; Playwright's mock-up
 // build/mockups/caught/PhoneName, 2026-12-08): ten across, three rows, then four function keys.
@@ -191,7 +187,7 @@ std::vector<NameKeyboard::Cell> NameKeyboard::layout(int pg) const
     if (!KbLettersPage(pg))
     {
         for (int r = 0; r < 4; r++)
-            for (int k = 0; k < (int)KbSymbolRows[r].size(); k++) v.push_back({r, qreal(k), qreal(k + 1), KbSymbolRows[r][k]});
+            for (int k = 0; k < (int)NameSigns::FullSigns[r].size(); k++) v.push_back({r, qreal(k), qreal(k + 1), NameSigns::FullSigns[r][k]});
     }
     else
     {
@@ -199,9 +195,9 @@ std::vector<NameKeyboard::Cell> NameKeyboard::layout(int pg) const
         {
             const qreal x0 = r == 3 ? 2 : 0;   // row 3: Shift first
             if (r == 3) v.push_back({3, 0, 2, Shift});
-            for (int k = 0; KbLetterRows[r][k]; k++)
+            for (int k = 0; k < (int)NameSigns::FullLetters[r].size(); k++)
             {
-                char16_t c = KbLetterRows[r][k];
+                char16_t c = NameSigns::FullLetters[r][k];
                 if (pg == 0 && c >= 'a' && c <= 'z') c = char16_t(c - 'a' + 'A');
                 v.push_back({r, x0 + k, x0 + k + 1, c});
             }

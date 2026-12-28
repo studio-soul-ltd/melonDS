@@ -26,6 +26,7 @@
 #include <QString>
 
 #include "AppScreen.h"
+#include "CoopGearLook.h"
 
 class CoopWait : public AppScreen
 {
@@ -43,12 +44,15 @@ public:
     // Emulator thread, the lock held, after step(): waitLine = "Waiting for <partner>..." while our
     // game waits for the other's in a shared battle, empty otherwise
     void update(const QString& waitLine);
+    // Emulator thread, the lock held, every frame of a room: who the other player is (their model on the map)
+    void setPartner(const QString& name, int model) { partner.see(name, model); }
 
     bool visible() const override { return isShown; }
     melonDS::u32 version() const override { return shownVersion; }
     bool animating() override { return isShown; }   // the spinner
     // the card in the middle of the game's top screen as the window shows it (desk, phone,
-    // upright), sized by its shorter side; the whole window while the top screen is hidden
+    // upright), sized by its shorter side; the whole window while the top screen is hidden.
+    // In the new look (UiLook "coop") it is a small C-Gear with both players (CoopGearLook.h)
     void paint(QPainter& p, const AppView& v) override;
     // control port state.coop_wait: shown, the line, ms since the opening began and since our
     // game started waiting in it
@@ -67,6 +71,7 @@ private:
     bool isShown = false;
     melonDS::u32 shownVersion = 0;   // +1 each time isShown changes (the window redraws)
     QString line;
+    CoopGearLook::Figure partner;    // (the new look shows both players)
     // (real time: how long we have really waited for the partner, not an animation)
     QElapsedTimer opened;   // since the opening began (invalid = none)
     QElapsedTimer waited;   // since our game started waiting in it (invalid = not waiting)

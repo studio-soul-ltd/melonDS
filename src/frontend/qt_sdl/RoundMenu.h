@@ -36,6 +36,7 @@
 
 #include "AppScreen.h"
 #include "TestBattles.h"
+#include "UiPage.h"
 #include "types.h"
 
 class BattlePanel;
@@ -83,7 +84,7 @@ public:
     void restoreHits() override { setHits(savedHits); }
     // Emulator thread: a phone's open menu takes every button (true: the game gets none)
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
-    bool wantsPoint(QPoint at) const override { return buttonRect.contains(at) || open; }
+    bool wantsPoint(QPoint at) const override { return open || nameAt(at) == "round.button"; }
     bool hidesControls(const AppView& v) const override { return open && v.phone; }   // the phone card's tiles reach over them
     // the button: in battle opens / closes its menu, on the map openX(); an open menu's touch: a
     // phone's is decided when lifted, a PC row acts now, elsewhere closes it. true = taken
@@ -116,6 +117,15 @@ private:
     bool open = false;
     int buttonD = 0;                     // the button's diameter (layout())
     Hits savedHits;
+    // What can be tapped has a name, the same in both looks: "round.button", "round.close", "round.card" (the open
+    // menu, beside its rows), "round.save" and the like. The new look asks its targets for it, today's its rects
+    QString nameAt(QPoint at) const;
+    void tap(const QString& name);       // what it does; none: a tap beside the menu closes it
+    // the new look (RoundMenuLook.h), sideways only: an upright window keeps today's
+    static const RomArt* look(const AppView& v);
+    void paintLook(QPainter& p, const AppView& v, const RomArt& art);
+    bool newPainted() const { return !targets.rect("round.button").isEmpty(); }
+    UiTargets targets;                   // as last painted; empty with today's look
     // today's look (RoundMenuPaint.cpp): the button itself (layout() placed it), the open menu
     void paintButton(QPainter& p);
     void paintOpen(QPainter& p, int winW, int winH);
@@ -130,7 +140,6 @@ private:
     // the phone page (paintPhone): its card, tiles and Close; the item the controller is on,
     // tiles across (the D-pad's grid), the scroll when the tiles don't fit
     void paintPhone(QPainter& p, int winW, int winH);
-    void tap(int x, int y);              // a phone page tap, lifted
     void stepFling();
     int cursor = 0;
     int cols = 3;

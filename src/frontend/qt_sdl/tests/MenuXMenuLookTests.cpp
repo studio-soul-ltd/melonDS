@@ -5,6 +5,7 @@
         too near another for a finger; the corner's rows only while it is open;
       - a move draws the picked row and nothing else; sliding in, the taps go with the list;
       - in a video (corner false) there is no "!" corner;
+      - the account's button stands before that corner, only where the account pages can be opened;
       - what the game refused is said over the list's foot, and covers nothing that can be tapped;
       - a save's age (SaveAge) and the clock, in words.
 
@@ -97,7 +98,7 @@ Drawn paint(const XMenuView& v, const Glass& on, qreal slide = 1, bool rosa = fa
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
     UiPage page(p, on.room, art(), rosa, d.targets, true);
-    XMenuLook::Paint(page, v, prompts({{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}}), prompts({{{UiButton::Select}, ""}}), slide);
+    XMenuLook::Paint(page, v, {prompts({{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}}), prompts({{{UiButton::Select}, ""}}), prompts({{{UiButton::L}, ""}})}, slide);
     return d;
 }
 
@@ -214,11 +215,61 @@ void onPhones()
     check(!said.isNull() && inPixels("xmenu.list").contains(said) && !inPixels("xmenu.options").intersects(said) && !inPixels("xmenu.coop").intersects(said), "low: the refusal lies between the rows and the buttons");
 }
 
+// The account's button: before the "!" corner, which moves over for it
+void account()
+{
+    const AccountDoor off{true, false, "Connect for free gifts (optional)", {}}, on{true, true, "Connected: ", "route19_runner"};
+    const XMenuView none = view();
+    std::vector<Phone> all = phones();
+    for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
+        all.push_back({"a window", {size, 1, QRectF(QPointF(), size)}, false});
+    for (const Phone& place : all)
+        for (int how = 0; how < 3; how++)   // not picked, picked, the "!" menu open
+        {
+            XMenuView v = none;
+            v.account = off;
+            v.accountPicked = how == 1;
+            v.cornerOpen = how == 2;
+            if (how) v.picked = -1;
+            const UiTargets at = paint(v, place.glass).targets, was = paint(none, place.glass).targets;
+            const std::string where = std::string(place.name) + " " + std::to_string(place.glass.pixels.width()) + (how == 1 ? ", picked: " : how ? ", corner open: " : ": ");
+            const QRectF door = at.rect("account.button"), bang = at.rect("corner.button"), list = at.rect("xmenu.list"), label = at.rect("account.label");
+            check(place.glass.room.at.contains(door) && at.at(door.center()) == "account.button", where + "the account's button is whole");
+            check(door.topLeft() == was.rect("corner.button").topLeft() && bang.left() > door.right() && bang.right() < list.left(), where + "it stands where the ! was, and the ! after it");
+            check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+            check(label.isEmpty() == (how != 1), where + "ACCOUNT SYNC is said while it is picked");
+            if (how == 1) check(place.glass.room.at.contains(label) && label.right() < list.left() && label.top() > door.bottom(), where + "... under it, whole");
+            if (how == 2) check(at.rect("corner.card").right() < list.left(), where + "the ! menu is beside the list");
+        }
+    XMenuView v = none;
+    check(paint(v).targets.rect("account.button").isEmpty(), "no account pages: no button");
+    v.account = off;
+    v.corner = false;
+    check(paint(v).targets.rect("account.button").isEmpty(), "none in a video");
+    v.corner = v.accountPicked = true;
+    v.picked = -1;
+    const Drawn before = paint(v);
+    v.account = on;
+    const Drawn after = paint(v);
+    const QRect r = changed(before.picture, after.picture);
+    check(!r.isNull() && before.targets.rect("account.button").united(before.targets.rect("account.label")).toAlignedRect().contains(r), "connected: its light and its words alone change");
+    v.accountPicked = false;
+    const Drawn light = paint(v);
+    v.account = off;
+    const QRect lit = changed(light.picture, paint(v).picture);
+    check(!lit.isNull() && lit.width() <= 12 && lit.height() <= 12, "not picked: the light alone");
+    v.account.name = "someone's name at Discord, longer than there is room for on a line of the label";
+    v.account.says = "Connected: ";
+    v.accountPicked = true;
+    check(!paint(v).targets.rect("account.label").isEmpty(), "a long name");
+}
+
 // What one paint keeps, with everything open: within what a screen may (PixelCanvas.h)
 void kept()
 {
     XMenuView v = view();
     v.cornerOpen = true;
+    v.account = {true, true, "Connected", {}};
     MenuPictures::ClearThisThread();
     paint(v);
     const MenuPictures::Counts c = MenuPictures::ThisThread();
@@ -332,6 +383,7 @@ int main(int argc, char** argv)
     if (!art().whole()) printf("without DUO_ROM: what only the game's own art shows is not checked\n");
     taps();
     onPhones();
+    account();
     kept();
     moves();
     facts();
@@ -346,6 +398,16 @@ int main(int argc, char** argv)
         v.message = "The game didn't take that (reason 12).";
         check(paint(v).picture.save(dir + "/xmenu-refused.png"), "the refusal's");
         v.message.clear();
+        v.account = {true, false, "Connect for free gifts (optional)", {}};
+        check(paint(v).picture.save(dir + "/xmenu-account.png"), "the account's button's");
+        check(paint(v, phones()[2].glass).picture.save(dir + "/xmenu-account-phone.png"), "... on a phone");
+        v.accountPicked = true;
+        v.picked = -1;
+        check(paint(v).picture.save(dir + "/xmenu-account-picked.png"), "... picked");
+        v.account = {true, true, "Connected: ", "route19_runner"};
+        check(paint(v).picture.save(dir + "/xmenu-account-connected.png"), "... connected");
+        check(paint(v, phones()[2].glass).picture.save(dir + "/xmenu-account-phone-picked.png"), "... picked, on a phone");
+        v.accountPicked = false;
         v.cornerOpen = true;
         v.picked = -1;
         v.cornerPicked = 0;

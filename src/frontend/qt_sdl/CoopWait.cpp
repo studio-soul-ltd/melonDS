@@ -8,6 +8,7 @@
 #include <QFontMetricsF>
 
 #include "PanelStyle.h"
+#include "UiLook.h"
 
 bool CoopWait::step(bool loaded, bool inBattle, bool white)
 {
@@ -50,6 +51,13 @@ void CoopWait::paint(QPainter& p, const AppView& v)
 {
     const QRectF window(0, 0, v.winW, v.winH);
     const QRectF area = v.topScreenShown ? v.topScreen.mapRect(QRectF(0, 0, 256, 192)) & window : window;
+    if (const RomArt* art = UiLook::For(UiLook::Screen::Coop, v.phone))
+    {
+        using namespace CoopGearLook;
+        UiPage page(p, area, *art, v.game.rosa);
+        PaintWait(page, *art, {{v.game.rosa ? Who::Rosa : Who::Nate, "YOU", QString()}, {partner.who, partner.whose.toUpper(), QString()}, line, StepAt(clock.nowMs())});
+        return;
+    }
     const qreal m = std::min(area.width(), area.height());
     QFont font = p.font();
     PanelStyle::SetGameFont(font, std::max(12, int(m / 20)));

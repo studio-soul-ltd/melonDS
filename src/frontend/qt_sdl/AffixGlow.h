@@ -4,8 +4,9 @@
     a Trained / Gifted / Champion / Legendary one. Playwright's picks from the mock-ups (Kanban ch49nyxu).
 
     Everything is drawn at the sprite's own pixels, from its shape (SpriteShape.h) and the time alone,
-    except Dialga's echo, which needs where the sprite was a moment ago (Trail). Two pictures come out:
-    the one round the Pokemon, which never covers it, and the one on it (its own pixels tinted).
+    except Dialga's echo, which needs where the sprite was a moment ago (SpriteTrail.h). Two pictures come out:
+    the one round the Pokemon, which never covers it, and the one on it (what of the aura passes before it,
+    and its own pixels tinted). The auras themselves: LegendAuras.h.
 
     Pure: no game, no window. Who shows what, and when: AffixStage.h; into the picture: BattleAffixes.h.
 */
@@ -13,10 +14,10 @@
 #define AFFIXGLOW_H
 
 #include <array>
-#include <deque>
 #include <vector>
 
 #include "SpriteShape.h"
+#include "SpriteTrail.h"
 
 namespace AffixGlow
 {
@@ -45,24 +46,8 @@ struct Picture
     SpriteShape::Box used;      // the pixels that aren't clear
 };
 
-// Where the sprite was a moment ago, for an aura that shows it.
-class Trail
-{
-public:
-    struct Shape { double at = 0; std::vector<int> echo; };     // the pixels an echo of it shows
-    void note(const SpriteShape& shape, double now);
-    const Shape* before(double now, double ago) const;          // null: not seen yet
-    void clear() { shapes.clear(); }
-
-private:
-    std::deque<Shape> shapes;
-};
-
-// The sprite's own colours by number (SpriteShape::colour), for what moves its pixels.
-using OwnColours = std::array<melonDS::u16, 16>;
-
 // Draws `m` round and on the sprite. (Both pictures are empty when it shows nothing now.)
-void Draw(const SpriteShape& shape, const Moment& m, Trail& trail, const OwnColours& own, Picture& around, Picture& on);
+void Draw(const SpriteShape& shape, const Moment& m, SpriteTrail& trail, const SpriteShape::OwnColours& own, Picture& around, Picture& on);
 }
 
 #endif
