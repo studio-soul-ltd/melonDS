@@ -241,7 +241,9 @@ void details()
 {
     const auto show = [](const BattleTextLook::Details& d, const Glass& on, BattleTextLook::DetailsPlaces& places) {
         return paint([&](QPainter&, UiPage& page) {
-            const BattleTextLook::DetailsWhere where{{116, 36}, 192, QRect(36, 36, 1848, 1008), on.room.phone ? 3 : 2, UiPage::Left};
+            // (a phone's stand under its menu button, one column or two)
+            const BattleTextLook::DetailsWhere where = on.room.phone ? BattleTextLook::DetailsWhere{{171, 194}, 194, QRect(165, 194, 2154, 865), 3, UiPage::Left}
+                                                                     : BattleTextLook::DetailsWhere{{116, 36}, 192, QRect(36, 36, 1848, 1008), 2, UiPage::Left};
             places = BattleTextLook::PaintDetails(page, art(), where, d);
             check(where.clear.contains(places.frame), "the details stand inside the page: " + d.name.toStdString() + ", " + on.name);
         }, on);

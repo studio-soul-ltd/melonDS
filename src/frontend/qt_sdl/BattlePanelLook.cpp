@@ -24,6 +24,7 @@
 #include <QMargins>
 #include <QPainter>
 #include <QPainterPath>
+#include <QtMath>
 #include "BattlePanel.h"
 #include "AffixLines.h"
 #include "BattlePanelBoxesLook.h"
@@ -32,6 +33,7 @@
 #include "BattlePanelTextLook.h"
 #include "GameData.h"
 #include "SpriteCredits.h"
+#include "TouchControls.h"
 #include "UiPage.h"
 #include "UiRoom.h"
 
@@ -43,19 +45,29 @@ namespace Command = BattleCommandLook;
 namespace
 {
 constexpr UiPlace TopLeft{UiPlace::Left, UiPlace::Top}, TopRight{UiPlace::Right, UiPlace::Top}, FootLeft{UiPlace::Left, UiPlace::Foot}, FootRight{UiPlace::Right, UiPlace::Foot};
+constexpr int Air = 14;   // between two parts of a phone's page
+
+// Where the menu button in a phone's top left corner ends (RoundMenu::layout: as large as a finger there)
+int MenuButtonEnd(const UiPage& page, const QRectF& window)
+{
+    constexpr int Finger = 40;
+    const int side = std::max(Finger, int(window.height() * 0.085 * 0.75)), edge = int(window.height() * 0.03);
+    return qCeil((edge + std::max(TouchControls::CornerMargin() * 0.5, TouchControls::Insets().top) + side) / page.unit());
+}
 
 // Where everything stands, in the design's pixels. A computer's window is all clear; a phone's parts are larger and
 // keep out of its cutout and its round corners (`in`: so far from each edge)
 struct Places
 {
-    Places(const UiPage& page, const QMargins& in, bool triple);
+    Places(const UiPage& page, const QRectF& window, const QMargins& in, bool triple);
 
     const QMargins in;
     const int foot, across, balls = 2, field = 2;
     int boxGap = 32, ourGap = 18, foeRight, foeTop, foeBalls, ourLeft, ourTop;
     Boxes::Size foes{Boxes::FoeWide, 3}, ours{Boxes::OurWide, 3};
     QPoint ourBalls, fieldAt, desk, moves, details;
-    int movesWide, movesDot, movesStep, detailsDot, detailsBelow;
+    int movesWide, movesDot, movesStep, detailsDot, detailsBelow, detailsTop;
+    int menuBelow = 139;   // clear of the menu button in the top left corner from here on
     Words::Where words, held;
     QPoint noteEnd;
     int noteDot;
@@ -64,7 +76,7 @@ struct Places
     QPoint our(int i) const { return {ourLeft + i * (ours.gridWide() + ourGap), ourTop}; }
 };
 
-Places::Places(const UiPage& page, const QMargins& in, bool triple) : in(in), foot(1080 - in.bottom()), across(page.all().width())
+Places::Places(const UiPage& page, const QRectF& window, const QMargins& in, bool triple) : in(in), foot(1080 - in.bottom()), across(page.all().width())
 {
     if (page.onPhone())
     {
@@ -83,11 +95,13 @@ Places::Places(const UiPage& page, const QMargins& in, bool triple) : in(in), fo
         desk = {std::min(0, 12 - in.right()), std::min(0, 6 - in.bottom())};
         movesWide = 150, movesDot = 3, movesStep = 112;
         moves = {1051 + desk.x(), foot - 444};
-        details = {116 + in.left(), std::max(36, foeTop)};
+        menuBelow = MenuButtonEnd(page, window) + Air;
+        constexpr int Frame = 6;   // the details' frame stands so far out
+        detailsBelow = detailsTop = std::max(foeBalls, menuBelow + Frame);
+        details = {ourLeft + Frame, detailsTop};
         detailsDot = 3;
         words = {{ourLeft, ourTop - 16}, 364, 3, FootLeft};
         held = words;
-        constexpr int Air = 14;
         held.wide = std::min(held.wide, (across - 1920 + moves.x() - Air - ourLeft) / held.k);
         noteEnd = {1766 + desk.x(), 992 + desk.y()};
         noteDot = 3;
@@ -105,13 +119,14 @@ Places::Places(const UiPage& page, const QMargins& in, bool triple) : in(in), fo
         movesWide = 188, movesDot = 2, movesStep = 80;
         moves = {1134, 709};
         details = {116, foeTop};
+        detailsBelow = foeTop + foes.gridHigh() + 9;
+        detailsTop = in.top();
         detailsDot = 2;
         words = {{36, ourTop - 48}, 344, 3, FootLeft};
         held = {words.foot, 400, 2, FootLeft};
         noteEnd = {1776, 998};
         noteDot = 2;
     }
-    detailsBelow = foeTop + foes.gridHigh() + 9;
 }
 
 Boxes::Ball BallOf(u8 state)   // State::balls
@@ -174,7 +189,7 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
     const bool rosa = this->rosa();
     UiPage page(p, lookRoom(window, onPhone), art, rosa);
     const QMargins in = lookMargins(page, window, QSizeF(d.W, d.H));
-    const Places at(page, in, state.triple);
+    const Places at(page, window, in, state.triple);
     // (a finger needs no cursor: a phone shows it to a controller)
     const bool cursor = !onPhone || host.affixKey().hint.device == KeyBindings::Controller;
     LookPen pen{p, d, window, page, art, rosa, cursor, host.clock().nowMs(), at, {p, page, art, rosa, at.desk, FootRight}, {}};
@@ -343,8 +358,8 @@ void BattlePanel::lookWords(LookPen& pen)
         // (as large as the whole message needs from its first letter on)
         const QString& words = msgWhole.startsWith(msgText) ? msgWhole : msgText;
         Words::Where where = pen.at.words;
-        constexpr int UnderMenuButton = 139;   // a thrown ball is watched: the box stands at the top meanwhile
-        const int top = UnderMenuButton + pen.at.in.top() + Words::WordsHigh(pen.art, where, words) - (pen.page.high() - 1080);
+        // (a thrown ball is watched: the box stands at the top meanwhile)
+        const int top = pen.at.menuBelow + Words::WordsHigh(pen.art, where, words) - (pen.page.high() - 1080);
         where.foot.ry() += qRound((top - where.foot.y()) * ease(msgTop));
         pen.p.save();
         pen.p.setOpacity(pen.p.opacity() * ease(msgAlpha));
@@ -589,7 +604,7 @@ void BattlePanel::lookDetails(LookPen& pen)
     d.foot = SpriteCredits::CardFor(m->species, m->form, ours, m->shiny, false).lines.join(QString::fromUtf8(" · "));
 
     const Places& at = pen.at;
-    const QRect clear(at.in.left(), at.in.top(), at.across - at.in.left() - at.in.right(), pen.page.high() - at.in.top() - at.in.bottom());
+    const QRect clear(at.in.left(), at.detailsTop, at.across - at.in.left() - at.in.right(), pen.page.high() - at.detailsTop - at.in.bottom());
     const Words::DetailsPlaces drawn = Words::PaintDetails(pen.page, pen.art, {at.details, at.detailsBelow, clear, at.detailsDot, TopLeft}, d);
     const QRectF frame = pen.page.toWindow(drawn.frame, TopLeft);
     drawnPart("details", frame);

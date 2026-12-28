@@ -157,13 +157,13 @@ struct SignShape
     int whole() const { return wide + 2 * Out; }
     QRect at() const { return QRect(middle.x() - (whole() * Dot + 1) / 2, middle.y() - high * Dot / 2, whole() * Dot, high * Dot); }
 };
-SignShape ShapeOf(Sign sign)
+SignShape ShapeOf(Sign sign, bool phone)
 {
     switch (sign)
     {
     case Sign::Run: return {39, 34, 9, 24, {1840, 760}, CommandColours::Blue};
     case Sign::Back: return {39, 34, 8, 25, {1840, 760}, CommandColours::Blue};
-    case Sign::Shift: return {45, 34, 9, 24, {1834, 650}, CommandColours::Amber};
+    case Sign::Shift: return {45, 34, 9, 24, {1834, phone ? 636 : 650}, CommandColours::Amber};
     case Sign::Fast: break;
     }
     return {37, 32, 8, 23, {1840, 1016}, CommandColours::Pink};
@@ -334,7 +334,7 @@ QRect PaintStrip(const Desk& desk, Strip strip, Use use)
 
 QRect PaintSign(const Desk& desk, Sign sign, Use use, const QString& speed)
 {
-    const SignShape shape = ShapeOf(sign);
+    const SignShape shape = ShapeOf(sign, desk.page.onPhone());
     const QRect r = shape.at().translated(desk.by);
     PictureKey key("battle.sign");
     key << sign << speed;
