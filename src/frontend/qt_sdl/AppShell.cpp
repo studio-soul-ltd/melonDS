@@ -465,6 +465,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         placeBanner.hide(nds);
         playerFree = bf.field && !facts.fieldEvent && !bf.choiceUp && !placeBanner.animating();
         textUI.popups().hideAppNote(!bf.field || bf.choiceUp);
+        // a new badge opened dungeons again: said once, when no other note is up
+        if (const u32 again = runs.takeReopened(nds, playerFree && !textUI.popups().showsCards()))
+            textUI.popups().appNote(QString(), QString::fromStdString(IronEngine::RunOpenAgain(again)));
     }
     {
         // the X menu beside the player (MenuScreens.h, docs/MENUS.md "The X menu beside the player"):
