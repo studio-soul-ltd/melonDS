@@ -32,7 +32,7 @@ using Tag = PartyCard::Tag;
 
 QImage pokemon(const QString& name) { return fromMockups("../a-pi-" + name, QSize(32, 32)); }
 
-PartyCard mon(const char* name, int gender, int level, int hp, int most, std::vector<int> types, int rarity, const char* held = "", const char* status = "")
+PartyCard mon(const char* name, int gender, int level, int hp, int most, const std::vector<int>& types, int rarity, const char* held = "", const char* status = "")
 {
     PartyCard c;
     c.there = true;

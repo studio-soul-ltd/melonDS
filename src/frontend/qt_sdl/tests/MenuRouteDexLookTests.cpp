@@ -224,13 +224,15 @@ void tapped(const UiTargets& at, QSize size, const QString& name, const std::str
 
 void taps()
 {
+    const auto world = onMap();
+    const auto grass = inGrass();
     for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
     {
         const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ": ";
         const UiTargets map = paint(onMap(), size).targets, place = paint(inGrass(), size).targets, box = paint(hidden(), size).targets, ranch = paint(stamped(Stamp::Seen), size).targets;
-        for (const Place& w : onMap().places) tapped(map, size, w.target, where);
+        for (const Place& w : world.places) tapped(map, size, w.target, where);
         for (const char* name : {"routedex.map", "routedex.open", "routedex.zoom", "routedex.close", "routedex.back"}) tapped(map, size, name, where);
-        for (const Cell& c : inGrass().cells) tapped(place, size, c.target, where);
+        for (const Cell& c : grass.cells) tapped(place, size, c.target, where);
         for (const char* name : {"routedex.tab.0", "routedex.tab.1", "routedex.tab.2", "routedex.tab.3", "routedex.close", "routedex.back"}) tapped(place, size, name, where);
         check(box.rect("routedex.card.0").isEmpty(), where + "nothing is picked in what is hidden");
         check(ranch.rect("routedex.tab.2").isEmpty() && !ranch.rect("routedex.tab.0").isEmpty(), where + "a tab with no Pokemon isn't felt");

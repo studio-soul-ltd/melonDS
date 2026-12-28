@@ -46,7 +46,7 @@ const char* const All = "all";
 struct Hand : AccountFlow
 {
     using AccountFlow::AccountFlow;
-    void tap(const QString& name) { pressed(); AccountFlow::tap(name); }
+    void touch(const QString& name) { pressed(); tap(name); }
 };
 
 // A player at the pages: the account answers when the test says so
@@ -114,7 +114,7 @@ struct Player
     {
         opens();
         age(years);
-        flow.tap("connect");
+        flow.touch("connect");
         now(Phase::Busy);
         now(Phase::Waiting);
         now(Phase::Connected, more);
@@ -127,13 +127,13 @@ void theAge()
         Player p;
         p.flow.open();
         check(p.page() == Page::Checking && p.count("visit") == 1, "it opens: the account is asked for first");
-        p.flow.tap("connect");
+        p.flow.touch("connect");
         check(p.count("connect") == 0, "nothing can be done before it answers");
         p.now(Phase::NotConnected);
         check(p.page() == Page::Age && p.lit().empty() && p.view().age == std::array<int, 2>{-1, -1}, "the age: two empty places, no button picked");
         p.flow.a();
         check(p.page() == Page::Age, "A without an age: nothing");
-        p.flow.tap("ok");
+        p.flow.touch("ok");
         check(p.page() == Page::Age, "a tap on OK without one: nothing");
         p.flow.digit(1);
         check(p.view().place == 1 && p.lit().empty(), "a digit: the next place");
@@ -151,16 +151,16 @@ void theAge()
         p.flow.move(1, 0);
         p.flow.move(0, 1);
         check(p.view().age == std::array<int, 2>{1, 9}, "down from an empty place: 9");
-        p.flow.tap("place.0");
-        p.flow.tap("down");
-        p.flow.tap("down");
+        p.flow.touch("place.0");
+        p.flow.touch("down");
+        p.flow.touch("down");
         check(p.view().age[0] == 9, "a tap on a place and its arrow; 0 goes round to 9");
-        p.flow.tap("up");
+        p.flow.touch("up");
         check(p.view().age[0] == 0, "... and back");
         Player hands;
         hands.opens();
-        hands.flow.tap("place.1");
-        hands.flow.tap("up");
+        hands.flow.touch("place.1");
+        hands.flow.touch("up");
         check(hands.view(true).age[1] == 0 && hands.view(true).lit.isEmpty(), "on a phone the arrows bring no cursor");
     }
     const auto after = [](int years) { Player p; p.opens(); p.age(years); return p.page(); };
@@ -171,7 +171,7 @@ void theAge()
         p.opens();
         p.age(12);
         check(p.view().buttons.size() == 1 && p.lit() == "close", "under 13: only back to the game");
-        p.flow.tap("connect");
+        p.flow.touch("connect");
         check(p.count("connect") == 0, "... and no way to connect");
         p.flow.a();
         check(!p.flow.isOpen(), "... A closes");
@@ -199,9 +199,9 @@ void theOffer()
     check(p.lit().empty() && p.view().promises.size() == 4, "the offer: neither is picked, everything it brings is said");
     p.flow.a();
     check(p.count("connect") == 0, "A with nothing picked: nothing");
-    p.flow.tap("privacy");
+    p.flow.touch("privacy");
     check(p.count("privacy") == 1 && !p.count("terms"), "PRIVACY opens the privacy page");
-    p.flow.tap("terms");
+    p.flow.touch("terms");
     check(p.count("privacy") == 1 && p.count("terms") == 1, "TERMS opens the terms");
     p.flow.y();
     check(p.count("privacy") == 2 && p.count("terms") == 2, "Y opens both");
@@ -216,24 +216,24 @@ void theOffer()
     check(p.page() == Page::Checking, "asked");
     p.now(Phase::Waiting);
     check(p.page() == Page::Browser && p.view().code == "KQTM" && p.lit().empty(), "the browser: the four letters, nothing picked");
-    p.flow.tap("again");
+    p.flow.touch("again");
     check(p.count("again") == 1 && p.page() == Page::Browser, "OPEN AGAIN");
     p.flow.b();
     check(p.count("cancel") == 1, "B: CANCEL");
     p.now(Phase::NotConnected);
     check(p.page() == Page::Offer, "... and the offer again, the age isn't asked twice");
-    p.flow.tap("connect");
+    p.flow.touch("connect");
     p.now(Phase::Waiting);
     p.now(Phase::NotConnected, [](auto& v) { v.ended = Account::Ended::RanOut; });
     check(p.page() == Page::Failed && p.lit() == "retry", "it ran out: said, and TRY AGAIN");
     p.flow.a();
     check(p.count("connect") == 3 && p.count("retry") == 0, "... is a new sign-in");
     p.now(Phase::Waiting);
-    p.flow.tap("cross");
+    p.flow.touch("cross");
     check(!p.flow.isOpen() && p.count("cancel") == 2, "closed while it waits: given up");
     p.opens(Phase::Failed);
     check(p.page() == Page::Failed, "no answer: said");
-    p.flow.tap("retry");
+    p.flow.touch("retry");
     check(p.count("retry") == 1, "TRY AGAIN");
     p.now(Phase::Failed);
     p.flow.b();
@@ -252,12 +252,12 @@ void thirteen()
     check(p.count("answered") == 1 && p.count("thanked") == 1, "... and both are marked");
     p.flow.a();
     check(p.page() == Page::Connected, "OK: the account");
-    p.flow.tap("play");
+    p.flow.touch("play");
     check(p.page() == Page::ShareOn && p.lit().empty(), "the switch looks the same: what it sends is said before, nothing picked");
     p.flow.b();
     check(p.page() == Page::Connected && p.count("change 1 on") == 0, "B: it stays off");
-    p.flow.tap("play");
-    p.flow.tap("yes");
+    p.flow.touch("play");
+    p.flow.touch("yes");
     p.now(Phase::Connected, [](auto& v) { v.on[Account::Telemetry] = true; });
     check(p.count("change 1 on") == 1 && p.count("thank") == 0 && p.page() == Page::Connected, "switched on: no second thank-you");
 }
@@ -283,11 +283,11 @@ void eighteen()
         p.flow.close();
         p.opens(Phase::Connected, on);
         check(p.page() == Page::Connected, "the next time: not asked again, no age");
-        p.flow.tap("play");
+        p.flow.touch("play");
         p.now(Phase::Connected);
-        p.flow.tap("play");
+        p.flow.touch("play");
         check(p.page() == Page::ShareOn, "off, and on again: said each time");
-        p.flow.tap("yes");
+        p.flow.touch("yes");
         p.now(Phase::Connected, on);
         check(p.count("thank") == 1, "... and no second thank-you");
     }
@@ -296,13 +296,13 @@ void eighteen()
         Player p;
         p.connects(40);
         if (std::string(no) == "b") p.flow.b();
-        else p.flow.tap(no);
+        else p.flow.touch(no);
         p.look();
         check(p.count("answered") == 1 && p.count("change 1 on") == 0 && p.count("thank") == 0, std::string(no) + ": the no, and it is marked");
         if (!p.flow.isOpen()) p.opens(Phase::Connected);
         check(p.page() == Page::Connected, std::string(no) + ": not asked again");
-        p.flow.tap("play");
-        p.flow.tap("yes");
+        p.flow.touch("play");
+        p.flow.touch("yes");
         p.now(Phase::Connected, on);
         check(p.count("thank") == 1, std::string(no) + ": switched on later: the thank-you after all");
     }
@@ -314,10 +314,10 @@ void eighteen()
         check(p.page() == Page::Age, "closed before an answer: the age again");
         p.age(18);
         check(p.page() == Page::Share, "... and the question");
-        p.flow.tap("yes");
+        p.flow.touch("yes");
         p.now(Phase::Connected, [](auto& v) { v.changeFailed = true; });
         check(p.page() == Page::Failed && p.count("answered") == 0, "YES, and no answer: said, not marked");
-        p.flow.tap("retry");
+        p.flow.touch("retry");
         p.now(Phase::Connected, on);
         check(p.count("change 1 on") == 2 && p.count("thank") == 1, "TRY AGAIN: the same switch");
         p.flow.thankedNow(AccountFlow::Thanked::NotNow);
@@ -385,14 +385,14 @@ void twice()
         p.opens();
         p.age(16);
         p.flow.standFor(Most - 1);
-        p.flow.tap("connect");
-        p.flow.tap("privacy");
+        p.flow.touch("connect");
+        p.flow.touch("privacy");
         check(p.page() == Page::Offer && p.count("connect") + p.count("privacy") == 0, "OK on the age tapped twice: CONNECT isn't pressed");
         p.flow.pressed();
         p.flow.standFor(Most);
         p.flow.AccountFlow::tap("connect");
         check(p.count("connect") == 0, "... nor by a finger that stays down from then");
-        p.flow.tap("connect");
+        p.flow.touch("connect");
         check(p.count("connect") == 1, "a tap that begins later does");
     }
     {
@@ -400,12 +400,12 @@ void twice()
         p.opens(Phase::Connected);
         p.age(18);
         p.flow.standFor(0);
-        p.flow.tap("yes");
+        p.flow.touch("yes");
         check(p.page() == Page::Share && p.count("change 1 on") == 0, "connected, OK on the age tapped twice: nobody has agreed to share how they play");
         p.flow.move(-1, 0);
         p.flow.a();
         check(p.lit() == "yes" && p.count("change 1 on") == 0, "... nor by A");
-        p.flow.tap("no");
+        p.flow.touch("no");
         check(p.count("answered") == 1, "NO counts at once");
     }
     {
@@ -418,7 +418,7 @@ void twice()
         p.flow.a();   // (nothing is picked)
         p.flow.AccountFlow::tap("yes");
         check(p.page() == Page::Share && p.count("change 1 on") == 0, "a finger that came too soon on YES and rests there, then A: lifting it agrees to nothing");
-        p.flow.tap("yes");
+        p.flow.touch("yes");
         check(p.count("change 1 on") == 1, "... and a new tap does");
     }
     for (const bool b : {false, true})
@@ -428,7 +428,7 @@ void twice()
         p.age(18);
         p.flow.standFor(0);
         if (b) p.flow.b();
-        else p.flow.tap("cross");
+        else p.flow.touch("cross");
         check(p.count("answered") == 1, b ? "B counts at once" : "the cross counts at once");
     }
     {
@@ -438,18 +438,18 @@ void twice()
         one.messages.push_back({"m0", "", 0, {}});
         for (int i = 0; i < 14; i++) one.messages[0].lines << QString("line %1").arg(i);   // (three parts)
         p.flow.mailIs(one);
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         const QString first = p.view().lines.value(0);
-        p.flow.tap("more");
+        p.flow.touch("more");
         const QString second = p.view().lines.value(0);
         p.flow.standFor(0);
-        p.flow.tap("more");
+        p.flow.touch("more");
         p.flow.a();
         check(second != first && p.view().lines.value(0) == second, "MORE twice: the part between isn't passed over");
         p.flow.standFor(Most);
-        p.flow.tap("more");
+        p.flow.touch("more");
         p.flow.standFor(0);
-        p.flow.tap("seen");
+        p.flow.touch("seen");
         p.flow.a();
         check(p.page() == Page::Message && p.count("seen m0") == 0, "MORE and at once CLOSE, by a tap or A: the last part stays to be read");
         p.flow.b();
@@ -459,12 +459,12 @@ void twice()
         Player p;
         settled(p);
         p.flow.standFor(0);
-        p.flow.tap("play");
+        p.flow.touch("play");
         check(p.page() == Page::Connected, "a switch on a page that has just come up: nothing");
         p.flow.mailIs(mail(6, 0));
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.page() == Page::Gifts, "what only leads on counts at once");
-        p.flow.tap("more");
+        p.flow.touch("more");
         check(p.lit() == "mail.4", "... and the list's MORE");
     }
     // by the clock: at once doesn't count, and it does when the page has stood
@@ -472,9 +472,9 @@ void twice()
     p.opens();
     p.age(16);
     p.flow.standFor(-1);
-    p.flow.tap("connect");
+    p.flow.touch("connect");
     check(p.count("connect") == 0, "real time: at once, nothing");
-    for (QElapsedTimer t = [] { QElapsedTimer c; c.start(); return c; }(); p.count("connect") == 0 && t.elapsed() < 20 * Most;) p.flow.tap("connect");
+    for (QElapsedTimer t = [] { QElapsedTimer c; c.start(); return c; }(); p.count("connect") == 0 && t.elapsed() < 20 * Most;) p.flow.touch("connect");
     check(p.count("connect") == 1, "real time: in a moment it counts");
 }
 
@@ -499,14 +499,14 @@ void aIsOk()
     check(shown(p), "the age: a number, A OK");
     p.flow.a();
     picks(p, Page::Offer, "the offer");
-    p.flow.tap("connect");
+    p.flow.touch("connect");
     p.now(Phase::Waiting);
     picks(p, Page::Browser, "the browser");
     p.now(Phase::Connected);
     picks(p, Page::Share, "the question");
-    p.flow.tap("no");
+    p.flow.touch("no");
     p.now(Phase::Connected);
-    p.flow.tap("play");
+    p.flow.touch("play");
     picks(p, Page::ShareOn, "what is sent");
 }
 
@@ -520,33 +520,33 @@ void theSwitches()
     p.flow.a();
     check(p.count("change 0 on") == 1 && p.view().rows[1].on, "A: on its way, shown as asked for");
     p.now(Phase::Connected, [](auto& v) { v.changing = true; });
-    p.flow.tap("team");
-    p.flow.tap("play");
-    p.flow.tap("leave");
+    p.flow.touch("team");
+    p.flow.touch("play");
+    p.flow.touch("leave");
     check(p.asked.back() == "change 0 on" && p.page() == Page::Connected, "one at a time");
     p.now(Phase::Connected, [](auto& v) { v.changeFailed = true; });
     check(p.page() == Page::Connected && p.view().unchanged && p.view().help.startsWith("Couldn't change that") && !p.view().rows[1].on, "no answer: said under the rows, the switch as it was");
     p.flow.move(0, 1);
     check(!p.view().unchanged && !p.view().help.isEmpty(), "... until the player goes on");
-    p.flow.tap("team");
+    p.flow.touch("team");
     p.now(Phase::Connected, [](auto& v) { v.on[Account::SyncTeam] = true; });
     check(p.count("change 0 on") == 2 && p.view().rows[1].on && !p.view().unchanged, "tapped again: on");
-    p.flow.tap("choices");
+    p.flow.touch("choices");
     check(p.page() == Page::Choices && p.view().rows.size() == 2 && p.lit() == "reports", "CHOICES: the two that work");
-    p.flow.tap("messages");
+    p.flow.touch("messages");
     check(p.count("change 3 on") == 1, "DUOTONE CAN MESSAGE ME");
     p.now(Phase::Connected, [](auto& v) { v.on[Account::MayMessage] = true; });
-    p.flow.tap("messages");
+    p.flow.touch("messages");
     check(p.count("change 3 off") == 1, "... and off");
     p.now(Phase::Connected);
-    p.flow.tap("reports");
+    p.flow.touch("reports");
     check(p.count("change 2 on") == 1, "NAME ON MY BUG REPORTS");
     p.now(Phase::Connected);
     p.flow.b();
     check(p.page() == Page::Connected, "B: back");
-    p.flow.tap("gifts");
+    p.flow.touch("gifts");
     check(p.page() == Page::Gifts && p.view().rows.empty() && p.lit() == "back", "GIFTS, and nothing there: said");
-    p.flow.tap("arrow");
+    p.flow.touch("arrow");
     check(p.page() == Page::Connected, "the arrow: back");
     p.flow.move(0, -1);
     check(p.lit() == "close", "up from the first row: the buttons");
@@ -558,7 +558,7 @@ void theSwitches()
     Player phone;
     settled(phone);
     check(phone.view(true).lit.isEmpty(), "a finger needs none");
-    phone.flow.tap("team");
+    phone.flow.touch("team");
     check(!phone.view(true).help.isEmpty(), "... and reads what the switch it tapped does");
 }
 
@@ -568,31 +568,31 @@ void leavingIt()
     {
         Player p;
         settled(p);
-        p.flow.tap("leave");
+        p.flow.touch("leave");
         check(p.page() == Page::Leaving && p.lit() == "back", "DISCONNECT asks first: KEEP is picked");
         p.flow.a();
         check(p.page() == Page::Connected && p.count("disconnect") == 0, "KEEP");
-        p.flow.tap("leave");
-        p.flow.tap("disconnect");
+        p.flow.touch("leave");
+        p.flow.touch("disconnect");
         check(p.count("disconnect") == 1, "DISCONNECT");
         p.now(Phase::Busy);
         p.now(Phase::Failed);
         check(p.page() == Page::Failed && p.flow.isOpen(), "no answer: said, still there");
-        p.flow.tap("retry");
+        p.flow.touch("retry");
         p.now(Phase::NotConnected, ended(Account::Ended::Deleted));
         check(!p.flow.isOpen(), "deleted: the pages close");
     }
     {
         Player p;
         settled(p);
-        p.flow.tap("leave");
-        p.flow.tap("disconnect");
+        p.flow.touch("leave");
+        p.flow.touch("disconnect");
         p.now(Phase::NotConnected, ended(Account::Ended::SignedOut));
         check(p.page() == Page::SignedOut && p.lit() == "close", "signed out instead: it says so, and doesn't close as if all were deleted");
-        p.flow.tap("connect");
+        p.flow.touch("connect");
         check(p.page() == Page::Age && p.count("connect") == 0, "... CONNECT: from the start, with the age");
         p.age(20);
-        p.flow.tap("connect");
+        p.flow.touch("connect");
         p.now(Phase::Waiting);
         p.now(Phase::NotConnected, ended(Account::Ended::Cancelled));
         check(p.count("connect") == 1 && p.page() == Page::Offer, "... and the offer as ever");
@@ -627,7 +627,7 @@ void notStored()
         check(p.page() == Page::Once && p.lit() == "ok", "nothing stores the sign-in: said first");
         p.flow.a();
         check(p.page() == Page::Share, "... OK: then the question");
-        p.flow.tap("no");
+        p.flow.touch("no");
         p.now(Phase::Connected, lost);
         check(p.page() == Page::Connected, "... NO: connected");
         p.flow.close();
@@ -636,10 +636,10 @@ void notStored()
         p.flow.close();
         p.opens();
         p.age(18);
-        p.flow.tap("connect");
+        p.flow.touch("connect");
         p.now(Phase::Connected, lost);
         check(p.page() == Page::Once, "a new sign-in: said again");
-        p.flow.tap("cross");
+        p.flow.touch("cross");
         check(!p.flow.isOpen(), "the cross closes it");
         p.opens(Phase::Connected, lost);
         check(p.page() != Page::Once, "... and it counts as read");
@@ -663,7 +663,7 @@ void theMail()
         check(p.view().rows[0].note == "Nothing here right now", "nothing waits: the row says so");
         p.flow.mailIs(mail(1, 0));
         check(p.view().rows[0].note == "1 gift is waiting for you", "one gift");
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.page() == Page::Gift && p.view().gift.id == "g0" && p.lit() == "receive", "one gift: it opens by itself, RECEIVE AND SAVE picked");
         check(p.view().buttons[0].words == "RECEIVE AND SAVE" && !p.view().buttons[0].locked, "... which says that it saves");
         p.flow.b();
@@ -672,15 +672,15 @@ void theMail()
         check(p.view().rows[0].note == "2 gifts are waiting for you", "two");
         p.flow.mailIs(mail(2, 1));
         check(p.view().rows[0].note == "2 gifts and 1 message for you", "two and a message");
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.page() == Page::Gifts && p.view().rows.size() == 3 && p.lit() == "mail.0" && p.view().help == "Small Candy x5, Master Ball x1", "several: the list, and what is in the first");
         check(p.view().rows[0].note == "until 31 January" && p.view().rows[2].message && p.view().rows[2].note == "from Playwright", "... until when, and from whom");
         p.flow.move(0, 1);
         p.flow.a();
         check(p.page() == Page::Gift && p.view().gift.id == "g1", "down, A: the second");
-        p.flow.tap("back");
+        p.flow.touch("back");
         check(p.page() == Page::Gifts, "BACK: the list");
-        p.flow.tap("mail.2");
+        p.flow.touch("mail.2");
         check(p.page() == Page::Message && p.lit() == "seen" && p.view().last && p.view().sent == "27 December", "the message, all on one page");
         p.flow.a();
         check(p.count("seen m0") == 1 && p.page() == Page::Gifts && p.view().rows.size() == 2, "CLOSE: it can be deleted, and it is gone from the list");
@@ -692,20 +692,20 @@ void theMail()
         p.flow.open(false);
         p.now(Phase::Connected);
         p.flow.mailIs(mail(1, 0));
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.view().buttons.size() == 2 && p.view().buttons[0].locked && !p.view().saves, "where the game can't be saved: RECEIVE AND SAVE is there, and locked");
         check(p.lit() == "back", "... BACK is picked");
         p.flow.move(-1, 0);
         check(p.lit() == "back", "... and the D-pad doesn't get to the other");
         const size_t before = p.asked.size();
-        p.flow.tap("receive");
+        p.flow.touch("receive");
         check(p.page() == Page::Gift && p.asked.size() == before, "... a tap on it does nothing");
         p.flow.a();
         check(p.page() == Page::Connected && p.view().rows[0].note == "1 gift is waiting for you", "... A: back, and the gift waits");
         p.flow.close();
         p.flow.open();
         p.now(Phase::Connected);
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(!p.view().buttons[0].locked && p.lit() == "receive", "opened again where it can: not locked");
     }
     {
@@ -714,7 +714,7 @@ void theMail()
         AccountMail m = mail(0, 1);
         m.messages[0].lines.clear();
         p.flow.mailIs(m);
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.page() == Page::Message && p.view().buttons[0].name == "back", "a message nothing of which can be shown: only BACK");
         p.flow.b();
         check(p.count("seen m0") == 0 && p.view().rows[0].note == "1 message is waiting for you", "... B: it isn't read, and stays");
@@ -726,7 +726,7 @@ void theMail()
         AccountMail m = mail(1, 0);
         m.gifts[0].can = std::string(no) == "room" ? AccountMail::Gift::Can::NoRoom : AccountMail::Gift::Can::NeedsUpdate;
         p.flow.mailIs(m);
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.view().buttons.size() == 1 && p.lit() == "back", std::string(no) + ": no RECEIVE");
     }
     {
@@ -735,36 +735,36 @@ void theMail()
         AccountMail m = mail(0, 1);
         for (int i = 0; i < 13; i++) m.messages[0].lines << QString::number(i);
         p.flow.mailIs(m);
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.page() == Page::Message && !p.view().last && p.view().lines.size() == 6 && p.lit() == "more", "a long message: its first part");
         p.flow.b();
         check(p.page() == Page::Connected && p.count("seen m0") == 0 && p.view().rows[0].note.startsWith("1 message"), "B before its end: it stays");
-        p.flow.tap("gifts");
-        p.flow.tap("cross");
+        p.flow.touch("gifts");
+        p.flow.touch("cross");
         check(p.count("seen m0") == 0, "the cross before its end: it stays too");
         p.opens(Phase::Connected);
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         p.flow.a();
         p.flow.a();
         check(p.view().last && p.view().lines == QStringList{"11", "12"} && p.lit() == "seen", "MORE, MORE: its end");
-        p.flow.tap("cross");
+        p.flow.touch("cross");
         check(p.count("seen m0") == 1 && !p.flow.isOpen(), "closed at its end, by the cross too: it can be deleted");
     }
     {
         Player p;
         settled(p);
         p.flow.mailIs(mail(6, 0));
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.view().rows.size() == 4 && p.view().buttons.size() == 2, "six: four, and MORE");
-        p.flow.tap("more");
+        p.flow.touch("more");
         check(p.view().rows.size() == 2 && p.lit() == "mail.4", "MORE: the other two");
-        p.flow.tap("mail.5");
+        p.flow.touch("mail.5");
         check(p.view().gift.id == "g5", "... the last one");
         p.flow.b();
-        p.flow.tap("more");
-        p.flow.tap("more");
+        p.flow.touch("more");
+        p.flow.touch("more");
         check(p.lit() == "mail.0", "MORE goes round");
-        p.flow.tap("more");
+        p.flow.touch("more");
         p.flow.mailIs(mail(2, 0));
         check(p.view().rows.size() == 2 && p.lit() == "mail.0", "fewer now: the list is there all the same");
     }
@@ -790,19 +790,19 @@ void missingPieces()
         p.opens();
         p.age(20);
         check(p.view().promises.empty(), "no piece: nothing is promised");
-        p.flow.tap("connect");
+        p.flow.touch("connect");
         p.now(Phase::Waiting);
         p.now(Phase::Connected);
         check(p.page() == Page::Connected && p.view().rows.empty() && p.count("answered") == 1 && p.count("thank") == 0, "... nothing asked, no row, nothing given");
         check(p.lit() == "close", "... and CLOSE is picked");
-        for (const char* row : {"team", "play", "reports", "messages"}) p.flow.tap(row);
+        for (const char* row : {"team", "play", "reports", "messages"}) p.flow.touch(row);
         check(p.page() == Page::Connected && p.asked.back() == "answered", "... a switch that isn't there can't be turned");
     }
     {
         Player p("play_data");
         p.connects(18);
         check(p.page() == Page::Share && !p.view().candies, "no thank-you yet: the question doesn't promise it");
-        p.flow.tap("yes");
+        p.flow.touch("yes");
         p.now(Phase::Connected, [](auto& v) { v.on[Account::Telemetry] = true; });
         check(p.count("thank") == 0 && p.count("answered") == 1 && p.page() == Page::Connected && p.view().rows.size() == 1, "... YES: on, marked, and its row alone");
     }
@@ -811,7 +811,7 @@ void missingPieces()
         settled(p);
         p.flow.mailIs(mail(1, 1));
         check(p.view().rows[0].note == "1 gift is waiting for you", "no messages yet: only the gift counts");
-        p.flow.tap("gifts");
+        p.flow.touch("gifts");
         check(p.page() == Page::Gift && p.view().buttons.size() == 1, "a gift that can't be taken yet has no RECEIVE");
     }
     {

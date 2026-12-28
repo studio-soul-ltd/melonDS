@@ -552,7 +552,7 @@ void UiPainter::valueArrow(QPoint at, bool right)
     UiShape s = UiShape::Stepped(QRect(at, QSize(8 * dot, 8 * dot)), dot, 0);
     for (int y = 0; y < 8; y++)
     {
-        const auto [from, to] = Rows[std::min(y, 7 - y)];
+        const auto [from, to] = Rows[y < 4 ? y : 7 - y];
         s.rows[y] = right ? UiShape::Row{from, to} : UiShape::Row{7 - to, 7 - from};
     }
     Fill(p, s.region(), UiColours::ArrowEdge);

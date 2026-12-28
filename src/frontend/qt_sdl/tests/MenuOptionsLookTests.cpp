@@ -49,7 +49,7 @@ const Page SoundPage = {Sound, {choice("sound", "SOUND", {"STEREO", "MONO"}, 0),
 // gl: OpenGL draws the 3D; without it what needs it can't be changed
 Page videoPage(bool gl = true, bool world = true)
 {
-    auto needs = [&](OptionRow row, bool on, const QString& why) { return on ? row : locked(row, why); };
+    auto needs = [&](const OptionRow& row, bool on, const QString& why) { return on ? row : locked(row, why); };
     const QStringList strengths = {"OFF", "SUBTLE", "STRONG"}, pieces = QStringList{"SAME"} + strengths;
     const QString no = gl ? "WORLD EFFECTS IS OFF" : "OPENGL ONLY";
     return {Video,

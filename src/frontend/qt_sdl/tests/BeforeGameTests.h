@@ -59,7 +59,11 @@ const Glass Full{{1920, 1080}};
 const Glass Phone{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)};
 
 inline bool g_ours = false;   // the pages are drawn without a ROM
-inline const RomArt& parts() { return g_ours ? RomArt::StandIn() : art(); }
+inline const RomArt& parts()
+{
+    if (g_ours) return RomArt::StandIn();
+    return art();
+}
 
 NewGameView setup(int preset, int start);
 NewGameView scrolled(int first, const QString& cursor);

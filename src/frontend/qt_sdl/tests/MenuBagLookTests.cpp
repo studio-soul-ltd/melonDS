@@ -418,7 +418,8 @@ void filters()
     f.clear();
     check(!f.any(), "all off");
 
-    for (const FilterToggle& t : pressed(moves, ToTypes).view(Names).types)
+    const auto shown = pressed(moves, ToTypes).view(Names);
+    for (const FilterToggle& t : shown.types)
         if (t.types == std::vector<int>{17}) check(t.words == "FAIRY", "Fairy has its name, though the game has none for it");
     const BagView asks = filtered(tms(), ToTypes);
     BagView other = asks;

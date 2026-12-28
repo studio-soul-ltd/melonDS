@@ -316,7 +316,8 @@ QJsonObject TouchControls::state(int w, int h, bool faceButtons) const
     const Layout L = layout(w, h, newLook);
     QJsonObject buttons;
     auto put = [&](const char* name, const QRectF& r) { buttons[name] = QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
-    for (const TouchControlsView::Button& b : ButtonsOf(L, 0, faceButtons).buttons) put(Names[int(b.key)], b.at);
+    const TouchControlsView v = ButtonsOf(L, 0, faceButtons);
+    for (const TouchControlsView::Button& b : v.buttons) put(Names[int(b.key)], b.at);
     put(StickMode() ? "STICK" : "D-PAD", Square(L.dpad, L.dpadR));
     return {{"look", newLook ? "new" : "today"}, {"buttons", buttons}};
 }
