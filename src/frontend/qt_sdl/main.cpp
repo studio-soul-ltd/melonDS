@@ -64,6 +64,7 @@
 #include "CrashGuard.h"
 #include "ReportPage.h"
 #include "ReportSender.h"
+#include "BoardsFeed.h"
 #include "IronEngine.h"
 #include "UiLook.h"
 #include <QFileInfo>
@@ -78,6 +79,8 @@
 #include "Config.h"
 
 #include "EmuInstance.h"
+#include "SaveFile.h"
+#include "SaveManager.h"
 #include "ArchiveUtil.h"
 #include "CameraManager.h"
 #include "MPInterface.h"
@@ -187,6 +190,14 @@ void deleteAllEmuInstances(int first)
 {
     for (int i = first; i < kMaxEmuInstances; i++)
         deleteEmuInstance(i);
+}
+
+std::vector<EmuInstance*> emuInstancesFrom(int first)
+{
+    std::vector<EmuInstance*> there;
+    for (int i = first; i < kMaxEmuInstances; i++)
+        if (emuInstances[i]) there.push_back(emuInstances[i]);
+    return there;
 }
 
 int numEmuInstances()
@@ -617,6 +628,8 @@ int main(int argc, char** argv)
         QMessageBox::critical(nullptr,
                               "melonDS",
                               "Unable to write to config.\nPlease check the write permissions of the folder you placed melonDS in.");
+    if (const int saves = SaveFile::FinishAll(SaveManager::RescueFolder()))   // (before anything reads a save; one another Duotone has is left alone)
+        printf("Duotone: %d save file(s) completed from their rescue\n", saves);
     CrashGuard::ReportDeadRuns();   // (after the config: device.txt names the renderer and JIT)
     ReportSender::NoteTls();        // (whether a report could go out: https)
 
@@ -645,6 +658,8 @@ int main(int argc, char** argv)
     setMPInterface(MPInterface_Local);
 
     NetInit();
+
+    std::optional<BoardsFeed> boards;   // the gates' live lines (here: it outlives every game)
 
     createEmuInstance();
 
@@ -679,6 +694,7 @@ int main(int argc, char** argv)
 #endif
         const QString ironBundle = dsfile.isEmpty() ? FirstStart::BundleDir() : QString();
         if (!ironBundle.isEmpty()) FirstStart::CopyBundle(emuDirectory, ironBundle);   // (before the engine loads its data)
+        boards.emplace(BoardsFeed::ForPlayers(emuDirectory));   // (after the bundle: its address comes with it)
         // battles on the engine (Settings → Game, default on; IRON_ENGINE_BATTLES=0 / 1 wins)
         IronEngine::UseSetting(IronEngineBattlesSetting());
         // where the pixel font is before a game runs: the bundle's copy, else beside a developer's ROM
@@ -716,7 +732,7 @@ int main(int argc, char** argv)
                 win2->move(win->x() + win->width() / 2 + 40, win->y() + 40);   // offset so both are visible
             }
 #endif
-            if (fullscreen) win->toggleFullscreen();
+            if (fullscreen) win->setFullScreen(true);
         };
 #ifdef __ANDROID__
         win->showFullScreen();   // hides Android's status and navigation bars

@@ -12,7 +12,7 @@
                  an App screen): what happened, what was kept and where, OK
       at a save  SaveNote: "Trying again…" (bit 2048, with duo_pocket_save_problem's reason) or
                  "Waiting for room in a box" (bit 8192), under our Save screen's progress
-                 (MenuSave.cpp, through MenuHost::pocketSave)
+                 (MenuSave.cpp, through MenuHost::saveNote)
       to a box   BoxWhy: a Pokemon went to the game's PC box instead of the store (bits 16 full,
                  512 refused, 1024 queue full, 4096 given back): the caught screen says so
                  (CaughtScreen.h, which also asks where a catch will go before it happens:

@@ -2,6 +2,7 @@
     Duotone: the level-up card (GPL-3.0, same as melonDS). LevelUpCard.h.
 */
 #include "LevelUpCard.h"
+#include "BattleLayers.h"
 
 #include <algorithm>
 #include <cstring>
@@ -30,8 +31,6 @@ using namespace BattleDraw;
 // SpA, SpD), read by the game data reader.
 namespace
 {
-// the game's stats box in tiles (top screen, a BG window; columns 20-31, rows 4-17)
-const int LvBoxX0 = 20, LvBoxX1 = 32, LvBoxY0 = 4, LvBoxY1 = 18;
 bool PartyStats(NDS* nds, u32 pk, bool affixesOn, int& level, int st[6])
 {
     DuoMon m;
@@ -45,7 +44,7 @@ bool PartyStats(NDS* nds, u32 pk, bool affixesOn, int& level, int st[6])
 }
 }
 
-bool LevelUpCard::frame(NDS* nds, bool battle, u32 party, bool affixesOn, int instance)
+bool LevelUpCard::frame(NDS* nds, bool battle, bool open, u32 party, bool affixesOn, int instance)
 {
     bool changed = false;
     if (!battle)
@@ -88,51 +87,10 @@ bool LevelUpCard::frame(NDS* nds, bool battle, u32 party, bool affixesOn, int in
             seen[pk] = now;
         }
     }
-    // the game's box: its tiles in a top-screen BG's map (the game's own DispCnt: our hiding isn't in it)
-    const bool aOnTop = nds->PowerControl9 & (1 << 15);
-    GPU2D::Unit& u = aOnTop ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
-    const bool engA = &u == &nds->GPU.GPU2D_A;
-    auto vram16 = [&](u32 a) { return engA ? nds->GPU.ReadVRAM_ABG<u16>(a) : nds->GPU.ReadVRAM_BBG<u16>(a); };
-    int best = -1, bestN = 0;
-    u32 hash = 2166136261u;
-    dbg[0] = u.DispCnt;
-    // a text BG's map entry under screen tile (tx, ty): its scroll and its size (256 / 512 square)
-    auto entry = [&](int bg, int tx, int ty) -> u16 {
-        const u16 cnt = u.BGCnt[bg];
-        const u32 sb = ((cnt >> 8) & 31) * 0x800 + (engA ? ((u.DispCnt >> 27) & 7) * 0x10000 : 0);
-        const int size = (cnt >> 14) & 3, wPx = (size & 1) ? 512 : 256, hPx = (size & 2) ? 512 : 256;
-        const int px = (tx * 8 + u.BGXPos[bg]) & (wPx - 1), py = (ty * 8 + u.BGYPos[bg]) & (hPx - 1);
-        const u32 blk = (px / 256) + (py / 256) * (wPx / 256);
-        return vram16(sb + blk * 0x800 + (((py / 8) % 32) * 32 + (px / 8) % 32) * 2);
-    };
-    for (int bg = 1; bg < 4; bg++)
-    {
-        bgTiles[bg] = 0;
-        if (!(u.DispCnt & (0x100 << bg)) || ((u.DispCnt & 7) > 0 && bg >= 2)) continue;   // (text BGs only: mode 0)
-        dbg[bg] = u.BGCnt[bg] | u32(u.BGXPos[bg]) << 16;
-        int nTiles = 0;
-        for (int ty = LvBoxY0; ty < LvBoxY1; ty++)
-            for (int tx = LvBoxX0; tx < LvBoxX1; tx++)
-                if (entry(bg, tx, ty) & 0x3FF) nTiles++;
-        bgTiles[bg] = nTiles;
-        if (nTiles > bestN) { bestN = nTiles; best = bg; }
-    }
-    const bool open = best >= 2 && bestN >= 100;   // (BG1 = the message layer, hidden in battle anyway)
-    if (open)
-    {
-        // the box's picture: its map entries and their tiles' pixels (4 bpp, 32 bytes each)
-        const u16 cnt = u.BGCnt[best];
-        const u32 cb = ((cnt >> 2) & 15) * 0x4000 + (engA ? ((u.DispCnt >> 24) & 7) * 0x10000 : 0);
-        const bool bpp8 = cnt & 0x80;
-        for (int ty = LvBoxY0; ty < LvBoxY1; ty++)
-            for (int tx = LvBoxX0; tx < LvBoxX1; tx++)
-            {
-                const u16 e = entry(best, tx, ty);
-                hash = (hash ^ e) * 16777619u;
-                const u32 t = cb + (e & 0x3FF) * (bpp8 ? 64 : 32);
-                for (u32 b = 0; b < (bpp8 ? 64u : 32u); b += 2) hash = (hash ^ vram16(t + b)) * 16777619u;
-            }
-    }
+    // the game's box, on the top screen's BG3 (the game's own DispCnt: our hiding isn't in it)
+    using namespace BattleLayers;
+    GPU2D::Unit& u = Top(nds);
+    const u32 hash = open ? Map(nds->GPU, u, 3).pictureHash(StatsLeft, StatsTop, StatsRight, StatsBottom) : 0;
     if (open && !boxOpen)
     {
         openFrames = 0;
@@ -146,12 +104,11 @@ bool LevelUpCard::frame(NDS* nds, bool battle, u32 party, bool affixesOn, int in
     }
     if (!open && boxOpen && pageNow) { pageNow = 0; changed = true; }
     boxOpen = open;
-    boxBg = open ? best : -1;
     if (open && pageNow && u.NumHideRects < GPU2D::Unit::MaxHideRects)   // the game's box goes (our card instead)
     {
         GPU2D::Unit::HideRect& r = u.HideRects[u.NumHideRects++];
-        r.bg = u8(best);
-        r.x0 = (LvBoxX0 - 1) * 8; r.y0 = (LvBoxY0 - 1) * 8; r.x1 = 256; r.y1 = std::min(192, (LvBoxY1 + 1) * 8);
+        r.bg = 3;
+        r.x0 = (StatsLeft - 1) * 8; r.y0 = (StatsTop - 1) * 8; r.x1 = 256; r.y1 = std::min(192, (StatsBottom + 1) * 8);
     }
     return changed;
 }
@@ -266,14 +223,11 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
 
 QJsonObject LevelUpCard::state() const
 {
-    QJsonArray tiles;
-    for (int b = 0; b < 4; b++) tiles.append(bgTiles[b]);
     QJsonArray before, after;
     for (int i = 0; i < 6; i++) { before.append(card.before[i]); after.append(card.after[i]); }
-    return QJsonObject{{"page", pageNow}, {"queued", int(queue.size())}, {"box_open", boxOpen}, {"bg", boxBg}, {"tiles", tiles},
+    return QJsonObject{{"page", pageNow}, {"queued", int(queue.size())}, {"box_open", boxOpen},
                        {"species", card.species}, {"from", card.from}, {"to", card.to}, {"before", before}, {"after", after},
-                       {"shown", shownT}, {"dispcnt", QString::number(dbg[0], 16)},
-                       {"bgcnt", QJsonArray{QString::number(dbg[1], 16), QString::number(dbg[2], 16), QString::number(dbg[3], 16)}}};
+                       {"shown", shownT}};
 }
 
 QString LevelUpCard::act(MenuHost&, const QJsonObject& args)

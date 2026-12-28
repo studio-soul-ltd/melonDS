@@ -21,6 +21,8 @@
 
 #include "glad/glad.h"
 
+#include <vector>
+
 #include <QApplication>
 #include <QEvent>
 #include <QElapsedTimer>
@@ -57,6 +59,7 @@ extern QElapsedTimer sysTimer;
 bool createEmuInstance();
 void deleteEmuInstance(int id);
 void deleteAllEmuInstances(int first = 0);
+std::vector<EmuInstance*> emuInstancesFrom(int first);   // Duotone: the ones that deletes
 int numEmuInstances();
 
 void broadcastInstanceCommand(int cmd, QVariant& param, int sourceinst);

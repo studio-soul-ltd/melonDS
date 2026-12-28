@@ -135,9 +135,11 @@ DefaultList<bool> DefaultBools =
     {"Duotone.KeyDefaultsDone", false},     // Duotone: this file has seen the keys' defaults (Config.cpp KeyDefaults)
     {"Duotone.TouchKeyMoved", false},       // Duotone: ... and the touch screen's key went from Shift to Ctrl once (the same)
     {"Duotone.VideoDefaultsDone", false},   // Duotone: the 2026-12-19 video defaults were applied once (Config.cpp VideoDefaultsOnce)
+    {"Duotone.FullScreen", false},          // Duotone: the first window fills the screen (Options, Video; MainWindow::changeEvent keeps it)
     {"Duotone.SelectionClassic", false},
     {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
     {"Duotone.SkipTitle", true},
+    {"Duotone.LiveBoards", true},   // Duotone: new lines for the gates' electric boards from our service (BoardsFeed.h; Settings page, Game)
     {"Duotone.SpriteCredits", true},   // Duotone: hold a Pokemon's sprite to see who made it (Settings page, Game)
     {"Duotone.FieldPopups", true},   // Duotone: the map's Yes / No, lists, item card, heal note in our look (Settings page, Game)
     {"Duotone.DirectBattle", true},   // Duotone: the battle panel's choices go straight into the battle (Settings page)

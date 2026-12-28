@@ -4,6 +4,9 @@
 // Open with T or Select + R. Pick a party Pokemon, pick a stat's mini-game, play; a good
 // score adds EVs to that Pokemon in the game's RAM (every copy of the party, through the game
 // data reader's record edits: GameData.h, duo_record_set_evs).
+//
+// The map goes on under it, and now and then a frame shows a Pokemon of the party half open
+// (PartyInPlay.h): the page opens, and the EVs are given, on a frame that shows the party whole.
 
 #include <array>
 #include <functional>
@@ -15,6 +18,7 @@
 #include <vector>
 #include <QImage>
 #include <QPainter>
+#include "PartyInPlay.h"
 #include "types.h"
 
 class QJsonObject;
@@ -28,9 +32,10 @@ public:
     // tests only: see StatTraining.cpp
     int boostParty(melonDS::NDS* nds, int level, int lead = 0);
     void requestToggle() { toggleReq = true; }
-    // Emulator thread, once per frame. Opens on request / Select+R (not in battle); while
-    // active it uses the DS buttons in `mask` and returns true (the game gets no input).
-    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle, bool affixesOn);
+    // Emulator thread, once per frame. Opens on request / Select+R (not in battle), on the next frame
+    // that shows the party whole; while active it uses the DS buttons in `mask` and returns true (the
+    // game gets no input).
+    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle, PartyInPlay inPlay, bool affixesOn);
     void paint(QPainter& p, int w, int h);
     // Touch / mouse (GUI thread): every finger that is down, (id, window position). Each
     // screen's targets turn them into DS buttons: tap a Pokemon or a stat to pick it, Start,
@@ -42,6 +47,8 @@ public:
     // overlay has read the buttons), for `frames` frames (0 = until changed); and what the game shows
     void testHold(melonDS::u32 buttons, int frames) { testHeld = buttons; testFrames = frames; }
     QJsonObject controlState() const;
+    void testWithoutStamp(bool on) { testNoStamp = on; }    // tests: as if the game had no stamp of the party
+    void testHalfOpen(int frames) { testOpen = frames; }   // tests: the next so many readings find the party half open
 
     // a party Pokemon as the mini-games use it (from the game data reader's DuoMon)
     struct Mon
@@ -54,13 +61,16 @@ public:
     };
 
 private:
-    enum Phase { Off, PickMon, PickStat, Intro, Play, Result };
+    enum Phase { Off, PickMon, PickStat, Intro, Play, Giving, Result };   // Giving: the EVs wait for a whole party
 
-    void open(melonDS::NDS* nds, bool affixesOn);
+    PartyInPlay::Read readParty(melonDS::NDS* nds, const PartyInPlay& inPlay, std::vector<melonDS::u8>& records);
+    void open(melonDS::NDS* nds, const PartyInPlay& inPlay, bool affixesOn);
     void startGame();
     void tune();                // difficulty from the Pokemon's stat and held item
     void tickGame(melonDS::u32 pressed, melonDS::u32 held);
-    void finishGame(melonDS::NDS* nds);
+    void finishGame();          // the score's EVs: how many this Pokemon can take
+    void give(melonDS::NDS* nds, const PartyInPlay& inPlay);
+    int addEvs(melonDS::NDS* nds, melonDS::u32 played);
     void paintGame(QPainter& p, const QRect& area);
     // The playing Pokemon's PC icon centred on `c`, about `size` pixels (whole-pixel scale),
     // animated like the game's icons. False if there is no icon (then draw something else).
@@ -81,6 +91,13 @@ private:
     std::vector<QRect> pickRects;
     melonDS::u32 touchButtons(QPointF pt, bool fresh, int* pick) const;
     bool toggleReq = false;
+    bool opening = false;       // asked for, waiting for a whole party
+    // Frames in a row: the party half open (opening, Giving); the app without the game's stamp, and without the
+    // field's player state (counted all the time)
+    int halfOpenFor = 0, noStampFor = 0, noStateFor = 0;
+    bool waitsFor(PartyInPlay::Read read, bool gives);
+    std::atomic<int> testOpen {0};
+    std::atomic<bool> testNoStamp {false};
     melonDS::u32 lastMask = 0xFFF;
     melonDS::u32 frameCount = 0;
     std::vector<Mon> party;
@@ -96,7 +113,7 @@ private:
     int seqShown = 0, seqInput = 0;
     bool showing = false, waiting = false;
     std::vector<int> beatJudged;
-    int pct = 0, gained = 0;
+    int pct = 0, toGive = 0, gained = 0;
     // difficulty: 0 (a low stat) .. 1 (a very high stat and a Power item / Macho Brace)
     float diff = 0;
     int statValue = 0, shownValue = 0;   // what sets the difficulty (an affix never makes it harder); what it says
@@ -108,7 +125,7 @@ private:
     int focusShow = 34, focusExtra = 0;                              // Focus (frames per step)
     int calmGap = 54;                                                // Calm Mind (frames per ring)
     float calmTol = 1;                                               // timing windows x this
-    std::string resultNote;
+    std::string listNote, resultNote;
 };
 
 #endif
