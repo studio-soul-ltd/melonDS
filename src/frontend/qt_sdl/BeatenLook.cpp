@@ -121,7 +121,7 @@ void Paint(UiPage& page, const View& v, bool rosa)
         const QRect box = on(16, row.box, 254, 47);
         CardParts::Paper(ui, box, Dot);
         const int lines = int(ui.lines(v.next, 240 * Dot, Words).size());
-        ui.paragraph(on(23, row.box + (47 - lines * TextLine) / 2, 240, lines * TextLine + 1), v.next, UiInks::Soft, Words, Closer);
+        ui.paragraph(on(23, row.box + (47 - lines * TextLine) / 2, 240, lines * TextLine + 1), v.next, UiInks::Ink, Words, Closer);
 
         const QStringList said = ui.lines(v.explore, RightWide * Dot, Words);
         for (int i = 0; i < said.size(); i++) ui.text(on(RightX, row.right + i * TextLine, RightWide, Line), said[i], BeatenColours::Line, Words, UiPainter::Centre);
