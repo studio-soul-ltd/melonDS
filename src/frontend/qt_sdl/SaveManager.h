@@ -79,6 +79,8 @@ public:
     // Duotone: what the file doesn't hold yet written now (this is about to go). Not on the emulator thread
     // while it runs. True: the file has everything
     bool FlushLast();
+    // Duotone: ... and what it still doesn't hold then: the newer save, for another manager's Resume (empty: nothing)
+    QByteArray Waiting();
 
 private:
     // Duotone: with SecondaryBufferLock held. `data` becomes the write waiting for its 2 s.
