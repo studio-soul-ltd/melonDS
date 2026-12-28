@@ -399,13 +399,45 @@ bool BattlePanel::pressHpBox(int x, int y)
     for (const auto& [r, id, ours] : hpBoxRects)
     {
         if (!r.contains(x, y) || !hasDetails(id)) continue;
-        openAffixPopup(affixPopup == id ? -1 : id);
+        openAffixPopup(affixPopup == id && !detailsHovered ? -1 : id);
         affixPopupOurs = ours;
         host.redraw();
         return true;
     }
     if (affixPopup >= 0) { openAffixPopup(-1); host.redraw(); }   // (a tap elsewhere closes it and goes on as usual)
     return false;
+}
+
+// Whose bars the mouse is on (-1 nobody's), while they show their details to a mouse
+int BattlePanel::barsAt(QPoint at) const
+{
+    if (!lookShown || battleUpright || !host.game().inBattle || sideUp() || gameScreenUp() || driveHidden) return -1;
+    for (const auto& [r, id, ours] : hpBoxRects)
+        if (r.contains(at)) return id;
+    return -1;
+}
+
+void BattlePanel::hoverBars(int id)
+{
+    if (id == barsHover.id) return;
+    barsHover.id = id;
+    barsHover.since = host.clock().nowMs();
+    barsHover.waiting = true;
+}
+
+void BattlePanel::hoverEnds() { hoverBars(-1); }
+
+void BattlePanel::hoverTick()
+{
+    if (barsHover.id >= 0 && barsAt(barsHover.at) != barsHover.id) hoverBars(-1);   // (they went from under it)
+    if (!barsHover.waiting || host.clock().nowMs() - barsHover.since < (barsHover.id >= 0 ? HoverOpenMs : HoverCloseMs)) return;
+    barsHover.waiting = false;
+    if (affixPopup >= 0 && !detailsHovered) return;   // (a tap's or L's stay)
+    if (affixPopup == barsHover.id) return;
+    openAffixPopup(barsHover.id);
+    detailsHovered = affixPopup >= 0;
+    for (const auto& [r, id, ours] : hpBoxRects) if (id == affixPopup) affixPopupOurs = ours;
+    host.redraw();
 }
 
 // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
@@ -518,11 +550,12 @@ void BattlePanel::padAffixWalk(u32& mask)
     {
         if (~mask & affixPadLast & L)
         {
+            const bool keep = detailsHovered;   // (the mouse opened these: L keeps them, the next L walks on)
             std::vector<int> ids;
             for (const Mon& m : state.targets)
                 if (m.valid && hasDetails(m.id)) ids.push_back(m.id);
             auto at = std::find(ids.begin(), ids.end(), affixPopup);
-            openAffixPopup(ids.empty() ? -1 : at == ids.end() ? ids.front() : (at + 1 == ids.end() ? -1 : *(at + 1)));
+            openAffixPopup(keep ? affixPopup : ids.empty() ? -1 : at == ids.end() ? ids.front() : (at + 1 == ids.end() ? -1 : *(at + 1)));
             affixPopupOurs = false;
             for (const auto& [r, id, ours] : hpBoxRects) if (id == affixPopup) affixPopupOurs = ours;
             host.redraw();

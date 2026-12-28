@@ -2360,15 +2360,24 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
             req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
         }
-        else if (cmd == "window_hover")   // {x, y} in window pixels: the mouse there, no button down, through the window's own mouse events
+        else if (cmd == "window_hover")   // {x, y} in window pixels: the mouse there, no button down, through the window's own mouse events. {then: [[x, y], ...]}: on to those at once; {touch: true}: as Qt sends a finger's touch; {leave: true}: out of the window
         {
             MainWindow* win = inst->getMainWindow();
-            const QPointF at(c["x"].toDouble(), c["y"].toDouble());
+            std::vector<QPointF> way;
+            if (c.contains("x")) way.emplace_back(c["x"].toDouble(), c["y"].toDouble());
+            for (const QJsonValue& to : c["then"].toArray()) way.emplace_back(to[0].toDouble(), to[1].toDouble());
+            const bool leave = c["leave"].toBool();
+            const auto source = c["touch"].toBool() ? Qt::MouseEventSynthesizedByQt : Qt::MouseEventNotSynthesized;
             if (!win) req->reply.set_value(failure("no window"));
-            else QMetaObject::invokeMethod(win, [win, at, req]() {
-                if (win->panel)
+            else QMetaObject::invokeMethod(win, [win, way, leave, source, req]() {
+                for (const QPointF& at : win->panel ? way : std::vector<QPointF>())
                 {
-                    QMouseEvent e(QEvent::MouseMove, at, win->panel->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                    QMouseEvent e(QEvent::MouseMove, at, at, win->panel->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier, source);
+                    QCoreApplication::sendEvent(win->panel, &e);
+                }
+                if (win->panel && leave)
+                {
+                    QEvent e(QEvent::Leave);
                     QCoreApplication::sendEvent(win->panel, &e);
                 }
                 req->reply.set_value(win->panel ? answer({}) : failure("no panel"));

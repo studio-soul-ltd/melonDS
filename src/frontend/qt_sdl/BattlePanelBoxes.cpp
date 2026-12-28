@@ -243,6 +243,7 @@ void BattlePanel::openAffixPopup(int id)
     if (id >= 0) { followWords(); wordsNewer = false; }   // (what was asked for until now is older)
     if (id != affixPopup || id < 0) { affixAsked.reset(); affixAsked.setPlaces({}); }
     affixPopup = id;
+    detailsHovered = false;
 }
 
 bool BattlePanel::affixNumbers(int affix) const { return host.affixKey().held || affixAsked.numbers(affix); }

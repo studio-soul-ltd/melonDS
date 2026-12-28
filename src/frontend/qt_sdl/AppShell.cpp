@@ -1774,6 +1774,7 @@ QRect AppShell::pictureChanges(int w, int h)
 {
     std::lock_guard<ShellMutex> lock(mutex);
     battle.holdTick();
+    battle.hoverTick();
     if (bannerClock.isValid())   // the editor's banner slides in / out
     {
         if (bannerClock.elapsed() > 6500) { bannerClock.invalidate(); bannerRect = QRect(); }
@@ -1846,7 +1847,19 @@ void AppShell::wheel(int steps)
 void AppShell::hover(int x, int y)
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    walk([&](AppScreen& s) { return s.hover(QPoint(x, y)); });
+    const Walked w = walk([&](AppScreen& s) { return s.hover(QPoint(x, y)); });
+    if (w.end == WalkEnd::Passed) return;
+    for (AppScreen* s : screens)   // (back to front: those behind it weren't asked)
+    {
+        if (s == w.by) break;
+        s->hoverEnds();
+    }
+}
+
+void AppShell::hoverEnds()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    for (AppScreen* s : screens) s->hoverEnds();
 }
 
 int AppShell::takeOverlayRequest()

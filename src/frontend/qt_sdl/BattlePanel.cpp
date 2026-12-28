@@ -290,6 +290,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
                 field.append(QJsonObject{{"id", m.id}, {"species", m.species}, {"level", m.level}, {"hp", m.hp},
                                          {"max_hp", m.maxHP}, {"synced", m.synced}});
         o["field_mons"] = field;
+        o["bars_hover"] = QJsonObject{{"id", barsHover.id}, {"waiting", barsHover.waiting}, {"opened", detailsHovered}};   // the mouse on a Pokemon's bars
         auto it = affixPopup >= 0 ? affixInfo.find(affixPopup) : affixInfo.end();
         if (it != affixInfo.end())
         {

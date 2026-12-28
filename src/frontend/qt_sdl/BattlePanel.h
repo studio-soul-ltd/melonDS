@@ -123,7 +123,8 @@ public:
     void release(QPoint at, bool lost) override;
     bool wantsPoint(QPoint at) const override;
     bool tapAnywhere() override;
-    bool hover(QPoint at) override;          // the mouse over a move: its details
+    bool hover(QPoint at) override;          // the mouse over a move, or (the new look) a Pokemon's bars: the details
+    void hoverEnds() override;
     bool numberKey(int digit) override;   // in battle: 1-9 / Backspace on the battle panel
     // in battle L walks the affix pop-ups, a tap's A press, the battle's own buttons (the Bag /
     // Pokemon panel's, the cursor, A / B); never takes all (asked while hidden: it forgets the
@@ -352,6 +353,7 @@ public:
     qreal panelTop(const AppView& v) const;
     bool actionMenuUp() const { return state.mode == Actions && state.sub == 4; }   // the first Pokemon's action menu
     bool foeFainted(int species) const;   // a foe on the field (left, right, centre) of this species has 0 HP
+    void hoverTick();                    // the mouse has rested on a Pokemon's bars, or been off them, long enough
     void holdTick();                     // a move pill held HoldMs: its details (version / paint / drag / release)
     void setMovesAtOnce(bool on) { movesAtOnce = on; }   // tests: AppShell::testKey
     void noteTap() { lastInputPad = false; }   // a tap: a Bag / Pokemon panel it opens shows no highlight until a press
@@ -445,7 +447,15 @@ private:
     std::vector<std::tuple<QRectF, int, bool>> hpBoxRects;   // window pixels, battle ID, ours
     int affixPopup = -1;                 // the battle ID whose pop-up shows (-1 none)
     bool affixPopupOurs = false;
-    void openAffixPopup(int id);         // -1: closes it
+    void openAffixPopup(int id);         // -1: closes it. What a tap or L opens stays; so does what the mouse opened, asked for again
+    // The new look: the mouse resting on a Pokemon's bars opens its details, and leaving them closes those.
+    // Only the bars count, never the details themselves, and what a tap or L opened is left alone.
+    static constexpr int HoverOpenMs = 300, HoverCloseMs = 200;
+    struct BarsHover { QPoint at; int id = -1; qint64 since = 0; bool waiting = false; };   // id: whose bars (-1 nobody's); waiting: too short yet
+    BarsHover barsHover;
+    bool detailsHovered = false;         // the mouse alone keeps the details open
+    void hoverBars(int id);
+    int barsAt(QPoint at) const;
     // the numbers of the affixes in it (AffixLines.h): only of a player's own (the engine gives no others)
     AffixLines::Asked affixAsked;        // (its places: window pixels; none for one with no numbers to see)
     bool affixNumbers(int affix) const;
