@@ -69,6 +69,8 @@ public:
     // ---- reading (emulator thread) -------------------------------------------------------------
     bool read(const MenuReader& r) override;
     void opened() override;
+    // (closed by something else than its own buttons while a result showed: the next opening is a new one)
+    void hidden() override { tookResult = false; }
 
     // ---- the buttons (emulator thread) ---------------------------------------------------------
     void pad(MenuHost& h, const MenuPad& p) override;
