@@ -34,6 +34,7 @@ struct Tag
     static constexpr int High = 16;   // the game's pixels
 };
 QRgb ColourOf(Tag::Kind kind);
+Tag StatusTag(int status);   // the battle's number for it, 1 to 5: "PAR", "SLP", "FRZ", "BRN", "PSN"
 // The arrow in a tag, and in a line of the details: the game's pixels
 constexpr int ArrowWide = 11;
 void Arrow(UiPainter& ui, QPoint at, int k, bool up, UiInk ink);

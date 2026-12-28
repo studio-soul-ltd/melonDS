@@ -3,7 +3,8 @@
     approved pictures: 07b (the battle's words), 01 (a move's details), 05 (the details panel).
 
     The dark box with the battle's words; the same box with a move's details, or with those of the player's own Pokemon
-    whose HP box was tapped: its rarity and name, its level sync, its affixes. A foe's are on a panel beside the foes' boxes. Pictures only: BattlePanelLook.cpp fills them and places them.
+    whose HP box was tapped: its rarity and name, its level sync, its affixes. A foe's are on a panel beside the
+    foes' boxes. Pictures only: BattlePanelLook.cpp fills them and places them.
 */
 #ifndef BATTLEPANELTEXTLOOK_H
 #define BATTLEPANELTEXTLOOK_H

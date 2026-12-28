@@ -2,7 +2,6 @@
 // docs/EMULATOR_BATTLE_UI.md). BattlePanelSideLook.h draws them; this fills them from the battle's state and says
 // where their parts are. What a tap means is today's (BattlePanelSide.cpp).
 #include <algorithm>
-#include <optional>
 #include <QImage>
 #include <QPainter>
 #include "BattlePanel.h"

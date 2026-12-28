@@ -1049,8 +1049,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
                 if (pm < 0x02000000 || pm >= 0x02400000 || !ValidRecord(nds, pm + RecStartFromSpecies, ram.engineMons)) continue;
                 State::Card& c = s.party[i];
                 c.valid = true;
-                DuoMon record;   // (its party Pokemon: the battle's own record doesn't say it is an Egg)
-                c.egg = GameData::Record(nds, Rd32(nds, pm), record) && record.egg;
+                c.egg = IsEgg(nds, pm);
                 if (!c.egg) readMon(nds, pm, c.m);
                 c.out = pm == ram.ourActive[0] || pm == ram.ourActive[1] || pm == ram.ourActive[2];
                 s.partyKnown = true;

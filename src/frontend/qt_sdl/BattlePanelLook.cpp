@@ -24,7 +24,6 @@
 #include <QMargins>
 #include <QPainter>
 #include <QPainterPath>
-#include <QtMath>
 #include "BattlePanel.h"
 #include "AffixLines.h"
 #include "BattlePanelBoxesLook.h"
@@ -283,9 +282,8 @@ BattleBoxesLook::Box BattlePanel::lookBox(int target, bool ours)
     }
 
     if (onPhone && state.triple && onBoxes()) return box;   // (three boxes in a row: no room for them beside what the move does)
-    static const char* const Conditions[] = {"PAR", "SLP", "FRZ", "BRN", "PSN"};
     if (m.hp == 0) box.tags.push_back({Tag::Fainted, "FNT"});
-    else if (m.status >= 1 && m.status <= 5) box.tags.push_back({Tag::Kind(m.status - 1), Conditions[m.status - 1]});
+    else if (m.status >= 1 && m.status <= 5) box.tags.push_back(BattleLook::StatusTag(m.status));
     static const char* const Stats[] = {"ATK", "DEF", "SPA", "SPD", "SPE", "ACC", "EVA"};
     for (int s = 0; s < 7 && m.hp; s++)
     {

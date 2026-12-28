@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <functional>
 
 #include "BattleShapes.h"
 
@@ -228,8 +227,7 @@ void DrawMember(UiPainter& ui, const Card& card, const QRect& r, const Member& m
     const int end = second.x() + second.width();
     if (m.status >= 1 && m.status <= 5)
     {
-        static const char* const Status[] = {"PAR", "SLP", "FRZ", "BRN", "PSN"};
-        const BattleLook::Tag tag{BattleLook::Tag::Kind(m.status - 1), Status[m.status - 1]};
+        const BattleLook::Tag tag = BattleLook::StatusTag(m.status);
         BattleLook::DrawTag(ui, QPoint(end - BattleLook::TagWidth(ui, tag, K), second.y() - K), tag, K);
     }
     else if (m.out)

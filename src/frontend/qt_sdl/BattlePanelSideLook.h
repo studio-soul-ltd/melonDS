@@ -3,7 +3,7 @@
     docs/UI_LOOK_BUILD.md; the approved pictures: 03.
 
     One card at the screen's right: the Bag's four pockets, a pocket's items, the party. Pictures only:
-    BattlePanelSide.cpp fills them and says what a tap means; both take the parts' places from Places.
+    BattlePanelLookSide.cpp fills them, BattlePanelSide.cpp says what a tap means; both take the parts' places from Places.
 */
 #ifndef BATTLEPANELSIDELOOK_H
 #define BATTLEPANELSIDELOOK_H

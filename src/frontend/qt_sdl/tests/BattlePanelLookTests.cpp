@@ -29,6 +29,8 @@ using BattleBoxesLook::Ball;
 using BattleBoxesLook::Box;
 using BattleLook::Tag;
 
+const Glass Phone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
+
 QImage canvas(const Glass& on)
 {
     QImage img(on.pixels, QImage::Format_ARGB32_Premultiplied);
@@ -285,9 +287,8 @@ void details()
         d.ours = true, d.help = "Hold an affix: its numbers";
         all.push_back({"ours-" + all[i].first, d});
     }
-    const Glass phone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
     for (const auto& [name, one] : all)
-        for (const Glass& on : {WindowGlass({1920, 1080}), phone})
+        for (const Glass& on : {WindowGlass({1920, 1080}), Phone})
         {
             BattleTextLook::DetailsPlaces at;
             save(show(one, on, at), "details-" + name + (on.room.phone ? "-phone" : ""));
@@ -319,7 +320,6 @@ void command()
             else PaintNoMove(d, row);
         }
     };
-    const Glass phone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
     const auto menu = [](Use fight, Use rest) {
         return [=](const Desk& d) {
             PaintStrip(d, Strip::Pokemon, rest), PaintStrip(d, Strip::Bag, rest), PaintBig(d, {}, fight);
@@ -329,7 +329,7 @@ void command()
     save(desk(menu(Use::Picked, Use::Ready)), "command");
     save(desk(menu(Use::Ready, Use::Greyed)), "command-greyed");
     save(desk(menu(Use::Ready, Use::Picked), true), "command-picked-rosa");
-    save(desk(menu(Use::Ready, Use::Ready), false, phone, {-37, -46}), "command-phone");
+    save(desk(menu(Use::Ready, Use::Ready), false, Phone, {-37, -46}), "command-phone");
     for (const bool rosa : {false, true})
         for (const bool on : {false, true})
             save(desk([&](const Desk& d) {
@@ -341,13 +341,13 @@ void command()
         list(d, 1, true);
         PaintBig(d, {Big::Who, Longest, swatch(0xFFC03028, {24, 24}), false}, Use::Ready);
         PaintSign(d, Sign::Back, Use::Ready), PaintSign(d, Sign::Fast, Use::Ready, "x3"), PaintSign(d, Sign::Shift, Use::Ready);
-    }, false, phone, {-37, -46}), "moves-phone");
+    }, false, Phone, {-37, -46}), "moves-phone");
     save(desk([&](const Desk& d) {   // the longest names there are, one held by a finger
         const char* const longest[] = {"Precipice Blades", "Parabolic Charge", "Electric Terrain", "Hyperspace Fury"};
         for (int i = 0; i < 4; i++) PaintChoice(d, {{1014, 584 + i * 112}, 150, 3, UiPage::Right}, {longest[i], 13, 10, 10}, i == 1 ? Use::Held : Use::Ready);
         PaintBig(d, {Big::What, longest[1], swatch(0xFFC03028, {32, 16}), false}, Use::Ready);
         PaintSign(d, Sign::Back, Use::Ready), PaintSign(d, Sign::Fast, Use::Ready, "MAX");
-    }, false, phone, {-37, -46}), "held-phone");
+    }, false, Phone, {-37, -46}), "held-phone");
     save(desk([&](const Desk& d) {
         PaintBig(d, {Big::What, "Never-Ending Fire", swatch(0xFFC03028, {32, 16}), false}, Use::Ready);
         PaintSign(d, Sign::Back, Use::Picked), PaintSign(d, Sign::Fast, Use::Greyed);
@@ -365,7 +365,7 @@ void command()
     // what a button is in shows, and a press lands on what was drawn
     const auto fight = [&](Use use) { return desk([&](const Desk& d) { PaintBig(d, {}, use); }); };
     check(fight(Use::Ready) != fight(Use::Picked) && fight(Use::Ready) != fight(Use::Greyed), "FIGHT! shows whether it is picked or greyed");
-    const auto move = [&](Use use) { return desk([&](const Desk& d) { PaintChoice(d, {{1014, 584}, 150, 3, UiPage::Right}, moves[0], use); }, false, phone); };
+    const auto move = [&](Use use) { return desk([&](const Desk& d) { PaintChoice(d, {{1014, 584}, 150, 3, UiPage::Right}, moves[0], use); }, false, Phone); };
     check(move(Use::Held) != move(Use::Ready) && move(Use::Held) != move(Use::Picked), "a move held by a finger is lit, without the cursor's brackets");
     const auto fast = [&](const QString& speed) { return desk([&](const Desk& d) { PaintSign(d, Sign::Fast, Use::Ready, speed); }); };
     check(fast({}) != fast("MAX") && fast("MAX") != fast("x3"), "fast forward shows whether it runs, and how fast");
@@ -381,7 +381,6 @@ void command()
 // ---- the Bag and the party over the battle --------------------------------------------------------
 namespace Side = BattleSideLook;
 
-const Glass SidePhone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
 constexpr UiPlace SideRight{UiPlace::Right, UiPlace::Centre};
 
 using OnCard = std::function<void(const Side::Card&)>;
@@ -462,8 +461,8 @@ void bagPictures()
         save(card(tiles, rosa, WindowGlass({1920, 1080}), [](const Places& at) { return at.cats[1]; }), "side-pockets" + who);
         save(card(items(itemsPage()), rosa), "side-items" + who);
     }
-    save(card(tiles, false, SidePhone), "side-pockets-phone");
-    save(card(items(itemsPage()), false, SidePhone), "side-items-phone");
+    save(card(tiles, false, Phone), "side-pockets-phone");
+    save(card(items(itemsPage()), false, Phone), "side-items-phone");
 
     // our own items at their longest, one that can't be used, none picked, none there, the second page
     Side::Items v = itemsPage();
@@ -489,8 +488,8 @@ void partyPictures()
     save(card(party(asked(0, false))), "side-party-cannot");
     save(card(party(forItem("Potion"))), "side-party-item");
     save(card(party(forItem("Fragment of Space"))), "side-party-item-longest");
-    save(card(party(asked(2, true)), false, SidePhone), "side-party-picked-phone");
-    save(card(party(team()), false, SidePhone, [](const Side::Places& at) { return at.mons[4]; }), "side-party-phone");
+    save(card(party(asked(2, true)), false, Phone), "side-party-picked-phone");
+    save(card(party(team()), false, Phone, [](const Side::Places& at) { return at.mons[4]; }), "side-party-phone");
     Side::Party two = team();
     for (int i = 2; i < 6; i++) two.members[i] = {};
     two.line = {{"Send in which Pokémon? (1 of 2)", Side::Words}};

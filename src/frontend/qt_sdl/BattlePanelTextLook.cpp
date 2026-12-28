@@ -2,7 +2,6 @@
 #include "BattlePanelTextLook.h"
 
 #include <algorithm>
-#include <functional>
 
 #include "GameData.h"
 
@@ -63,7 +62,11 @@ std::vector<UiLine> ReachLines(const RomArt& art, const Move& move, int wide, Ui
         int own = 0;
         for (const UiRun& run : one) own += UiText::Width(art, run.words, type);
         const int gap = UiText::Width(art, QStringLiteral("   "), type);
-        if (lines.empty() || used + gap + own > wide) lines.push_back(one), used = own;
+        if (lines.empty() || used + gap + own > wide)
+        {
+            lines.push_back(one);
+            used = own;
+        }
         else
         {
             lines.back().back().words += QStringLiteral("   ");
@@ -131,8 +134,16 @@ QRect PaintMove(UiPage& page, const RomArt& art, const Where& where, const Move&
         }
         ui.text(first, QStringLiteral("Pow %1   Acc %2   PP %3/%4").arg(move.power, move.accuracy).arg(move.pp).arg(move.most), TextColours::Soft, type, UiPainter::Right);
         int top = Above + FirstHigh;
-        for (const UiLine& line : reach) ui.text(box.row(top), line, type), top += LineHigh;
-        for (const QString& line : words) ui.text(box.row(top), line, TextColours::Soft, type), top += LineHigh;
+        for (const UiLine& line : reach)
+        {
+            ui.text(box.row(top), line, type);
+            top += LineHigh;
+        }
+        for (const QString& line : words)
+        {
+            ui.text(box.row(top), line, TextColours::Soft, type);
+            top += LineHigh;
+        }
     }, where.place);
     return box.r;
 }
@@ -176,7 +187,11 @@ struct Writer
     // words broken to a width; gives back where they end
     int say(int x, int from, int wide, const QString& words, UiInk ink)
     {
-        for (const QString& line : UiText::Wrap(art, words, wide * k, type())) s.rows.push_back({Sheet::Row::Text, x, from, wide, ink, line, {}}), from += LineHigh;
+        for (const QString& line : UiText::Wrap(art, words, wide * k, type()))
+        {
+            s.rows.push_back({Sheet::Row::Text, x, from, wide, ink, line, {}});
+            from += LineHigh;
+        }
         return from;
     }
     void say(const QString& words, UiInk ink) { y = say(left, y, whole, words, ink); }
@@ -283,7 +298,11 @@ void DrawFrame(UiPainter& ui, const QRect& r, const Sheet& s, const Details& d, 
     const UiType type{UiType::Body.face, k};
     int in = 0;
     const auto inside = [&] { return r.adjusted(in * k, in * k, -in * k, -in * k); };
-    for (const QRgb colour : {TextColours::Bright, TextColours::Bright, TextColours::Dull, TextColours::Dull, TextColours::Dark}) ui.fill(inside(), colour), in++;
+    for (const QRgb colour : {TextColours::Bright, TextColours::Bright, TextColours::Dull, TextColours::Dull, TextColours::Dark})
+    {
+        ui.fill(inside(), colour);
+        in++;
+    }
     const QRect body = inside(), bar(body.x(), body.y(), body.width(), Bar * k);
     ui.fill(body, TextColours::Ground);
     const TextColours::Bar& tone = TextColours::Bars[std::clamp(d.rarity, 0, 4)];

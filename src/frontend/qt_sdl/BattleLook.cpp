@@ -37,6 +37,12 @@ QStringList Pieces(const QString& words)
 
 QRgb ColourOf(Tag::Kind kind) { return BattleColours::Tags[kind]; }
 
+Tag StatusTag(int status)
+{
+    static const char* const Words[] = {"PAR", "SLP", "FRZ", "BRN", "PSN"};
+    return {Tag::Kind(status - 1), Words[status - 1]};
+}
+
 void Arrow(UiPainter& ui, QPoint at, int k, bool up, UiInk ink)
 {
     constexpr int Rows[] = {1, 3, 3, 5, 5, 7, 7}, Count = int(std::size(Rows));

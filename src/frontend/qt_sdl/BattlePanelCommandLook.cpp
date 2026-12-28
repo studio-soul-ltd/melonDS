@@ -2,12 +2,9 @@
 #include "BattlePanelCommandLook.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <iterator>
-#include <optional>
-#include <vector>
 
 #include "BattleShapes.h"
 #include "GameData.h"
