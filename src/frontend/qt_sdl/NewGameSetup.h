@@ -8,9 +8,8 @@
     and partner picked here, start on Route 19). The answer is
     written into the game's mailbox; the game stores it in story variable 0x4066 (bits =
     "off" switches, bit 15 = chosen), which the panel and the save screen read back.
-    Below the four, outside the presets, the Pocket Dimension's own switch (bit 7, an "on" switch):
-    unfinished (its WIP tag), so off unless turned on; there only when the game says it is built
-    with it (IRONNEWG v4 `offers`).
+    The Pocket Dimension (bit 7, an "on" switch) isn't on the page any more (0.3.0): a save that has it
+    keeps it, and only a developer build turns it on for a new game (IRON_NEW_GAME_POCKET=1).
     docs/SAVE_BLOCK.md "New-game settings", docs/DEBUGGING.md "New-game setup page".
 
     The prologue (2026-12-10, card 9692tdep; docs/EMULATOR_OPENING.md "The prologue in the new
@@ -144,8 +143,7 @@ public:
     // the page, or the picker after it (Picking: no prologue picked the character)
     bool shown() const { return watch.box != 0 && (phase == Showing || phase == Picking); }
     // Emulator thread: the DS buttons (active low) while shown. Up / Down pick a preset, Right goes
-    // into the rows in Custom (A flips one), then the Pocket Dimension's row (in every preset) and
-    // on to Start, Left back, START = Start.
+    // into the rows in Custom (A flips one) and on to Start, Left back, START = Start.
     void pad(melonDS::u32 mask);
     // keepRects false: a picture of another size (a screenshot, the recorder)
     void paint(QPainter& p, int winW, int winH, bool keepRects = true);
@@ -160,7 +158,7 @@ public:
     bool typeKey(const QString& text, int qtKey);
     bool numberKey(int digit);
     // control port: state.new_game, and new_game_pick {"preset": "duotone|black2|custom", "off": [...],
-    // "pocket": true, "mode": "story|house|veteran", "starter": "snivy|tepig|oshawott", "partner": "scraggy|mienfoo|cleffa", "start": true}
+    // "mode": "story|house|veteran", "starter": "snivy|tepig|oshawott", "partner": "scraggy|mienfoo|cleffa", "start": true}
     QJsonObject state() const;
     QString testPick(const QJsonObject& args);
     melonDS::u32 version() const { return ver + picker.version() + runnerStep(); }
@@ -174,7 +172,7 @@ private:
     // left (Duotone = everything on, the default; Closer to Black 2 = all four off; Custom), the
     // features on the right ("In this game", switches in Custom), an explanation, Start
     enum Preset { PresetDuotone = 0, PresetBlack2 = 1, PresetCustom = 2, Presets = 3 };
-    enum Area { AreaPresets = 0, AreaRows = 1, AreaStart = 2, AreaMode = 3, AreaPocket = 4 };
+    enum Area { AreaPresets = 0, AreaRows = 1, AreaStart = 2, AreaMode = 3 };
     // how the story starts (the "Start" rows under the presets; Veteran shows two more: starter, partner)
     enum Mode { ModeStory = 0, ModeHouse = 1, ModeVeteran = 2, Modes = 3 };
     melonDS::u16 modeBits() const { return mode == ModeHouse ? melonDS::u16(StartHouse) : mode == ModeVeteran ? melonDS::u16(StartVeteran) : 0; }
@@ -196,9 +194,7 @@ private:
     melonDS::u16 bits() const { return preset == PresetDuotone ? 0 : preset == PresetBlack2 ? melonDS::u16(Known) : customOff; }
     void choose(int preset);
     void toggle(int i);
-    void togglePocket();
-    melonDS::u16 pocketBits() const { return pocketOffered && pocket ? melonDS::u16(PocketOn) : 0; }
-    int belowRows() const { return pocketOffered ? AreaPocket : AreaStart; }   // the controller: under the list
+    melonDS::u16 pocketBits() const { return pocket ? melonDS::u16(PocketOn) : 0; }
     void start();
     void move(int dx, int dy);
     void activate();
@@ -210,7 +206,6 @@ private:
     void act(const QString& name);                       // it was tapped
     QString explanation() const;
     void paintScreen(QPainter& p, int winW, int winH);
-    void paintPocketRow(QPainter& p, const QRectF& r);
     // the new look (NewGameSetupView.cpp; Duotone docs/UI_LOOK_BUILD.md)
     const RomArt* look() const;                          // null: today's
     void readArt(melonDS::NDS* nds);                     // emulator thread: Nate and Rosa from this game, once
@@ -228,8 +223,7 @@ private:
     Phase phase = Looking;
     int preset = PresetDuotone;
     melonDS::u16 customOff = 0;     // Custom's switches (bits above)
-    bool pocketOffered = false;     // the game has the Pocket Dimension (IRONNEWG `offers`): its row shows
-    bool pocket = false;            // its switch (no preset touches it)
+    bool pocket = false;            // the Pocket Dimension is in the new game (developer builds: defaultsFromEnv)
     bool startPressed = false;      // Start: the answer goes to the game on the next frame
     int area = AreaPresets, row = 0;   // what the controller is on (row: a feature in Custom)
     bool padShown = false;          // the highlight shows after the first D-pad / A press
@@ -246,7 +240,7 @@ private:
 
     // the layout, window pixels (set by paint)
     qreal scale = 1;
-    QRectF presetRects[Presets], rowRects[Features], pocketRect, startRect, cardRect, modeRects[3][3];
+    QRectF presetRects[Presets], rowRects[Features], startRect, cardRect, modeRects[3][3];
     bool upright = false;
 
     UiTargets targets;              // the new look's places, and its touch

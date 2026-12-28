@@ -1752,7 +1752,8 @@ void SoftRenderer::RenderFrame(GPU& gpu)
     // Duotone: the pictures of the polygons we add (AddedPolygons.h), in memory the game has none in
     if (const AddedPolygons* added = gpu.GPU3D.IronAdded.get(); added && added->InPicture())
     {
-        memcpy(&gpu.VRAMFlat_Texture[AddedPolygons::TextureAt], added->Texture, added->TextureUsed);
+        for (const AddedPolygons::TextureSlot& slot : added->Textures)
+            if (AddedPolygons::Room(gpu, slot.Slot)) memcpy(&gpu.VRAMFlat_Texture[slot.At], slot.Texels, slot.Used);
         memcpy(&gpu.VRAMFlat_TexPal[AddedPolygons::PaletteAt], added->Palette, added->PaletteUsed);
     }
 

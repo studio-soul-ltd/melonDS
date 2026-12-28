@@ -52,7 +52,7 @@ u32 NewGameSetup::runnerStep() const
 QString NewGameSetup::cursorName() const
 {
     if (!padShown || startPressed) return QString();
-    const char* key = area == AreaPresets ? PresetText[preset].key : area == AreaRows ? ::Features[row].key : area == AreaPocket ? "pocket"
+    const char* key = area == AreaPresets ? PresetText[preset].key : area == AreaRows ? ::Features[row].key
                     : area == AreaStart ? "start" : modeRow == 0 ? ModeText[mode].key : modeRow == 1 ? Starters[starter].key : Partners[partner].key;
     return Named(key);
 }
@@ -87,8 +87,6 @@ NewGameView NewGameSetup::view() const
         const bool on = !(bits() & (1 << i));
         v.rules.push_back({Named(::Features[i].key), ::Features[i].name, curly(!on ? ::Features[i].off : i == 0 ? LookAffixesOn : ::Features[i].on), on, preset == PresetCustom});
     }
-    if (pocketOffered)
-        v.rules.push_back({Named("pocket"), PocketName, pocket ? QString("Unfinished. ") + PocketLine : curly(PocketNote), pocket, true, true});
     v.cursor = cursorName();
     v.starting = startPressed;
     return v;
@@ -179,8 +177,7 @@ void NewGameSetup::bringIntoView(const QString& name)
 bool NewGameSetup::stick(float y)
 {
     if (!art || phase != Showing || !(column.scrolls() || rules.maxTop() > 0)) return false;
-    const bool right = area == AreaRows || area == AreaPocket;
     const qint64 now = host.clock().nowMs();
-    if (right ? rules.stick(y, now) : column.stick(y, now)) ver++;
+    if (area == AreaRows ? rules.stick(y, now) : column.stick(y, now)) ver++;
     return true;
 }

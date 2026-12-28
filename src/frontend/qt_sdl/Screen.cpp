@@ -1601,8 +1601,7 @@ void ScreenPanelGL::drawScreenGL()
                 glUniform4f(glGetUniformLocation(fxProgram, "duo_color"), fx.color[0], fx.color[1], fx.color[2], fx.color[3]);
                 glUniform1f(glGetUniformLocation(fxProgram, "duo_strength"), fx.strength);
                 glUniform1i(glGetUniformLocation(fxProgram, "duo_effect"), fx.effect);
-                glUniform4fv(glGetUniformLocation(fxProgram, "duo_spots"), IronFx::MaxSpots, &fx.spots[0][0]);
-                glUniform4fv(glGetUniformLocation(fxProgram, "duo_spot_info"), IronFx::MaxSpots, &fx.spotInfo[0][0]);
+                glUniform4fv(glGetUniformLocation(fxProgram, "duo_leave"), 1, fx.leave);
                 // IRON_FX_TIMING=1: the effect's GPU time per frame on stderr (averaged)
                 static const bool timing = getenv("IRON_FX_TIMING") != nullptr;
                 static GLuint query = 0;

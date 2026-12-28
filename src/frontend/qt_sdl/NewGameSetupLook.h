@@ -25,7 +25,6 @@ struct NewGameView
     {
         QString name, words, line;
         bool on = true, canSwitch = false;
-        bool unfinished = false;                                              // the WIP tag
     };
 
     std::vector<Choice> presets;

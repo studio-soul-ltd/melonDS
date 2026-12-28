@@ -6,10 +6,10 @@
 #include "UiScroll.h"
 
 // What only this page has: a rule's row, plain and with the controller on it; its ON where it can't be
-// switched; the tag of what isn't finished
+// switched
 namespace NewGameColours
 {
-constexpr QRgb Row = 0xFF2F2A5C, RowRim = 0xFF4A4580, Picked = 0xFF215A9C, PickedLow = 0xFF103A6B, PickedRim = 0xFFA8D8FF, Unfinished = 0xFF9A5C08;
+constexpr QRgb Row = 0xFF2F2A5C, RowRim = 0xFF4A4580, Picked = 0xFF215A9C, PickedLow = 0xFF103A6B, PickedRim = 0xFFA8D8FF;
 constexpr UiInk On = {0xFF9AD0FF, 0xFF101020};
 }
 
@@ -69,15 +69,7 @@ void DrawRule(UiPainter& ui, const NewGameView::Rule& rule, const QRect& r, bool
     const int rows = r.height() / 2;
     for (int row = rows / 2; picked && row < rows; row++) ground.lines.push_back({rows, row, NewGameColours::PickedLow, true});   // (its lower half)
     ui.panel(r, ground, picked ? NewGameColours::PickedRim : NewGameColours::RowRim);
-    const QRect name(r.x() + 28, r.y() + 16, 600, Body);
-    const int wide = ui.text(name, rule.words, rule.on || picked ? UiInks::White : UiInks::Violet);
-    if (rule.unfinished)
-    {
-        const QString wip = "WIP";
-        const QRect tag(name.x() + wide + 16, r.y() + 20, ui.width(wip, UiType::Note) + 20, 34);
-        ui.fill(tag, NewGameColours::Unfinished);
-        ui.text(tag, wip, UiInks::White, UiType::Note, UiPainter::Centre);
-    }
+    ui.text(QRect(r.x() + 28, r.y() + 16, 600, Body), rule.words, rule.on || picked ? UiInks::White : UiInks::Violet);
     ui.text(QRect(r.x() + 28, r.y() + 72, r.width() - 48, Note), rule.line, Second(picked), UiType::Note);
     const QString says = rule.on ? "ON" : "OFF";
     if (rule.canSwitch)
@@ -123,7 +115,7 @@ void DrawCard(UiPainter& ui, const Places& at, const NewGameView& v)
     ui.scrollBar(Bar, first, at.rules.shown, at.rules.all, UiColours::ScrollBlue);
 }
 
-void AddRule(PictureKey& key, const NewGameView::Rule& r) { key << r.words << r.line << r.on << r.canSwitch << r.unfinished; }
+void AddRule(PictureKey& key, const NewGameView::Rule& r) { key << r.words << r.line << r.on << r.canSwitch; }
 
 void AddColumn(PictureKey& key, const NewGameView& v)
 {

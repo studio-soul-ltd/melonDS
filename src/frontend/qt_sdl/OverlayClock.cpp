@@ -23,7 +23,7 @@ qint64 OverlayClock::nowMs() const
 qint64 OverlayClock::value() const
 {
     // a game frame is 1/60 s: the recorder's video is 60 frames per game second
-    return frames ? anchorMs + framesSince * 1000 / 60 : anchorMs + (steadyMs() - anchorSteadyMs);
+    return frames ? anchorMs + qint64(framesSince * 1000 / 60) : anchorMs + (steadyMs() - anchorSteadyMs);
 }
 
 void OverlayClock::reanchor()
@@ -50,10 +50,10 @@ void OverlayClock::setRunning(bool on)
     reanchor();
 }
 
-void OverlayClock::frameEmulated()
+void OverlayClock::frameEmulated(double speed)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (frames) framesSince++;
+    if (frames) framesSince += 1 / speed;
 }
 
 bool OverlayClock::followsFrames() const

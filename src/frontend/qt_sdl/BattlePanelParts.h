@@ -59,6 +59,8 @@ const u32 RecordsSearchFrom = 0x6000, RecordsSearchTo = 0x1000;
 const u32 RecordStride = 0x224;
 const u32 RecMoves = 0xF8, MoveSlotSize = 14;
 const u32 RecStartFromSpecies = 0xC;    // records begin 12 bytes before the species
+const u32 RecId = 0x19;                 // from the record's start: its ID in this battle
+const int SideIds = 12;                 // the IDs of one side: client 0's from 0, client 1's (the other side) from 12
 // From the species field: +0x0A ability, +0x0C level, +0x14 status condition
 // (0 none, 1 paralysis, 2 sleep, 3 freeze, 4 burn, 5 poison). Seen with a paralysed Litwick.
 const u32 RecLevel = 0x0C, RecStatus = 0x14;
@@ -68,6 +70,8 @@ const u32 RecLevel = 0x0C, RecStatus = 0x14;
 const u32 RecTypes = 0xEC, RecStages = 0xF0;
 const u32 FoeFrontOffset = 0x30;        // foe's active-Pokemon pointers after ours
 const u32 PartyFromIdTable = 0x80, PartySize = 0x1C;
+// The engine keeps no Pokemon of Bianca's demo catch: its Purrloin's ID here, and its place (BattleSprites)
+const int DemoMon = 0xFE, WildPosition = 1;
 const int SpritesShown = 3;             // this many more bottom-screen sprites = a touch screen is up   // PokeCon: BattleParty party[4] before it
 
 // Touch-screen positions (DS pixels), measured from the game's battle screens.

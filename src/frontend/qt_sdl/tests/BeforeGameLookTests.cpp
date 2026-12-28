@@ -118,7 +118,7 @@ template <typename Draw> void readable(const Draw& draw, const std::string& wher
 
 void taps()
 {
-    const QStringList always = {"newgame.duotone", "newgame.black2", "newgame.custom", "newgame.story", "newgame.house", "newgame.veteran", "newgame.pocket", "newgame.start"},
+    const QStringList always = {"newgame.duotone", "newgame.black2", "newgame.custom", "newgame.story", "newgame.house", "newgame.veteran", "newgame.start"},
                       rules = {"newgame.affixes", "newgame.level_cap", "newgame.numbers", "newgame.pick_four"},
                       mons = {"newgame.snivy", "newgame.tepig", "newgame.oshawott", "newgame.scraggy", "newgame.mienfoo", "newgame.cleffa"};
     for (const auto& [name, on] : Sizes)
@@ -143,7 +143,7 @@ void cursor()
 {
     NewGameView v = setup(2, 2);
     const Drawn none = paint(v);
-    for (const char* name : {"newgame.custom", "newgame.veteran", "newgame.tepig", "newgame.mienfoo", "newgame.level_cap", "newgame.pocket", "newgame.start"})
+    for (const char* name : {"newgame.custom", "newgame.veteran", "newgame.tepig", "newgame.mienfoo", "newgame.level_cap", "newgame.start"})
     {
         v.cursor = name;
         const QRect r = changed(none.picture, paint(v).picture);
@@ -156,7 +156,7 @@ void cursor()
     low.columnAt = ends.leftEnd;
     low.rulesAt = ends.rightEnd;
     const Drawn bare = paint(low, Phone);
-    for (const char* name : {"newgame.veteran", "newgame.mienfoo", "newgame.custom", "newgame.pocket"})
+    for (const char* name : {"newgame.veteran", "newgame.mienfoo", "newgame.custom", "newgame.pick_four"})
     {
         low.cursor = name;
         const QRect r = changed(bare.picture, paint(low, Phone).picture);
@@ -184,8 +184,8 @@ void runner()
 void scroll()
 {
     const Drawn top = paint(scrolled(0, "")), end = paint(scrolled(3, ""));
-    check(!top.targets.rect("newgame.pick_four").isEmpty() && top.targets.rect("newgame.pocket").isEmpty(), "more than five rules: the last wait below");
-    check(!end.targets.rect("newgame.pocket").isEmpty() && end.targets.rect("newgame.affixes").isEmpty(), "... and come up");
+    check(!top.targets.rect("newgame.pick_four").isEmpty() && top.targets.rect("newgame.later3").isEmpty(), "more than five rules: the last wait below");
+    check(!end.targets.rect("newgame.later3").isEmpty() && end.targets.rect("newgame.affixes").isEmpty(), "... and come up");
 }
 
 void kept()

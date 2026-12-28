@@ -633,6 +633,18 @@ std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS* nds)
     return out;
 }
 
+std::vector<AffixAct> TakeAffixActs(melonDS::NDS* nds)
+{
+    std::shared_ptr<Game> g = game(nds, false);
+    if (!g) return {};
+    DuoAffixAct got[32];   // (the link keeps at most 32)
+    std::vector<AffixAct> out;
+    std::lock_guard<std::mutex> lock(g->lock);
+    const size_t n = duo_link_take_affix_acts(g->link, got, std::size(got));
+    for (size_t i = 0; i < n; i++) out.push_back({got[i].pokemon, got[i].affix, got[i].changed, got[i].spent != 0});
+    return out;
+}
+
 // --- dungeon runs (RunLink.h) --------------------------------------------------------------------
 unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short* codes, int count)
 {

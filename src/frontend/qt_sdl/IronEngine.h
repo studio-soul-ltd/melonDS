@@ -101,6 +101,10 @@ std::string PanelJson(melonDS::NDS* nds);
 // The Pokemon IDs of the ability pop-ups (server command 0x57) in the queues handed to the game
 // since the last call, in order (BattlePanel's ability tabs: which Pokemon a pop-up is for).
 std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS* nds);
+// The legendaries' affixes that acted on the screen since the last call, in order (duo_link_take_affix_acts):
+// a Pokemon's ID in the battle, the affix's id
+struct AffixAct { int pokemon = 0, affix = 0; uint32_t changed = 0; bool spent = false; };   // (DuoAffixAct)
+std::vector<AffixAct> TakeAffixActs(melonDS::NDS* nds);
 // Engine 11 (docs/BATTLE_ENGINE.md): every engine battle's record (setup + seed, every choice, the
 // engine's log, the host's notes, the game's view each turn); the last 3 finished and the running
 // ones are kept. SaveBattleLogs writes battle-1.json … into a folder (debug reports do; returns the

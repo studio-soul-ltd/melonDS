@@ -23,6 +23,8 @@
 #include "IRONFIND_reader.h"
 #include "types.h"
 
+class RunLink;
+
 class FollowerLink
 {
 public:
@@ -32,12 +34,14 @@ public:
         melonDS::u16 item;
         melonDS::u8 count;
         melonDS::u8 outcome;    // FindOutcome (IRONFIND.json): OutcomeHeld = run loot now, as RunLink::Loot
-        QString note() const;   // what to say of one that isn't run loot
+        QString note(melonDS::NDS* nds) const;   // what to say of one that isn't run loot
         // Whether the note stands under the Pokemon's name. Not a full Bag's: it would read as the Pokemon's own words.
         bool named() const { return outcome != IronMailbox::Find::OutcomeFull; }
     };
-    // `today`: days since 1970-01-01, 0 = not known.
-    std::optional<Find> step(melonDS::NDS* nds, melonDS::u32 today);
+    // `today`: days since 1970-01-01, 0 = not known. `runs`: the run's own props are drawn first, so that its finds are others.
+    std::optional<Find> step(melonDS::NDS* nds, melonDS::u32 today, const RunLink& runs);
+    // The save's record 8 as it was in the last frame (null: none), DUO_FOLLOWER_RECORD bytes.
+    const melonDS::u8* record() const { return found ? kept.data() : nullptr; }
     // Developer builds (control port follower_find): it runs off now, to a find if there is one, and the player is there
     // at once. `only` = it only runs off: the rest is for the game's own movement.
     void comeNow(bool only) { now = only ? Now::RunsOff : Now::Collected; }

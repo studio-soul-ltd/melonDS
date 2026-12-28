@@ -191,8 +191,8 @@ QString CurrencyPick::says(int slot) const
     QString words = QString(w->does).replace("%n", QString::number(mon.affixes.size()));
     // (which one goes is the engine's to say: DUO_CURRENCY_WAY_*)
     const int way = duo_currency_makes_way(job, &askedFor[size_t(slot) * GameRam::RecordBytes]);
-    if (way == DUO_CURRENCY_WAY_FULL) words = "Its affixes are full. One of them, by luck, makes way.";
-    if (way == DUO_CURRENCY_WAY_SIDE_FULL) words = "Four of its affixes come from legendaries, the most it can have. One of those, by luck, makes way.";
+    if (way == DUO_CURRENCY_WAY_FULL) words = "Its affixes are full. One is replaced at random.";
+    if (way == DUO_CURRENCY_WAY_SIDE_FULL) words = "Four legendary affixes is the most. One of them is replaced at random.";
     if ((job == DUO_CURRENCY_PUT_TIME || job == DUO_CURRENCY_PUT_SPACE) && mon.rarity == 0) words += " It becomes Trained.";
     if ((w->takes || way != DUO_CURRENCY_WAY_NONE) && mon.knows) words += QString(" Without Taught by Mew it forgets %1.").arg(mon.taught);
     // (Mew teaches a move of the affix's grade: a stronger one teaches another, also in place of one that waits)

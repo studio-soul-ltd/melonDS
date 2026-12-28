@@ -34,7 +34,6 @@ const int Purrloin = 509;
 const qreal DimIn = 0.3, DimHold = 4.3, DimOut = 5.0;
 const qreal RibbonIn = 0.35, RibbonSwept = 0.75, RibbonLeave = 3.4, RibbonGone = 3.8;
 const qreal BubbleIn = 0.9, BubbleOut = 4.6;
-const int BurstFrame = 8;           // the IronFx Champion burst (its own 1.2 s)
 const int LengthFrames = int(DimOut * 60);
 // Bianca's line (the lead's own example, 2026-12-03: LEAD may change it)
 const char* const BiancaLine = "Oh my gosh, it's a Champion! This little guy must be really good!";
@@ -80,7 +79,7 @@ void ChampionDemo::frame(NDS* nds, bool loaded, bool onNow, bool showMessage, co
 {
     if (!loaded)
     {
-        isDemo = running = burstDue = done = false;
+        isDemo = running = done = false;
         setup = 0;
         scan = frames = 0;
         return;
@@ -118,23 +117,7 @@ void ChampionDemo::frame(NDS* nds, bool loaded, bool onNow, bool showMessage, co
         if (score < best) { best = score; spot = r; }
     }
     frames++;
-    if (frames == BurstFrame)
-    {
-        burstDue = true;
-        const QPointF c = spot.isEmpty() ? QPointF(190, 74) : spot.center();   // (its usual place: a wild single's foe)
-        burstX = float(c.x());
-        burstY = float(c.y());
-    }
     if (frames >= LengthFrames) { running = false; done = true; }
-}
-
-bool ChampionDemo::takeBurst(float& x, float& y)
-{
-    if (!burstDue) return false;
-    burstDue = false;
-    x = burstX;
-    y = burstY;
-    return true;
 }
 
 // the dim with its spotlight, the rays and twinkles: under the battle UI

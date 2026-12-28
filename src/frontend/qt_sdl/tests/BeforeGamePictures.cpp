@@ -26,7 +26,7 @@ void BeforeGameTests::pictures(const QString& dir)
     save(paint(setup(0, 0), Phone), "setup-duotone-phone");
     const std::vector<UiPrompt> more = {flip, {{Up, Down}, "SCROLL"}, back, begin};
     save(paint(scrolled(0, "newgame.level_cap"), Full, more), "setup-more");
-    save(paint(scrolled(3, "newgame.pocket"), Full, more), "setup-more-down");
+    save(paint(scrolled(3, "newgame.later3"), Full, more), "setup-more-down");
     NewGameView on = setup(0, 2);
     for (const char* name : {"newgame.duotone", "newgame.veteran", "newgame.tepig", "newgame.start"})
     {

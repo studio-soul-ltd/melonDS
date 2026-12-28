@@ -312,14 +312,14 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine, the run
         // loot carried (finds in, the store's part out through the Pocket's store), and what a run
         // shared with the co-op partner means for ours
-        runs.step(nds, inst ? &inst->pocket : nullptr, coop);
+        runs.step(nds, inst ? &inst->pocket : nullptr, coop, followerFinds.record());
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
         if (inst) liveBoards.step(nds, QString::fromStdString(inst->romFile()));   // the gates' live lines (LiveBoards.h)
-        if (const auto find = followerFinds.step(nds, rift.day()))
+        if (const auto find = followerFinds.step(nds, rift.day(), runs))
         {
             if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
             else if (const u32 ps = routeDex.playerState(nds))
-                textUI.popups().boxNote(find->named() ? follower.called(nds, Rd32(nds, GameRam::GameDataOf(ps) + GameRam::PartyAt)) : QString(), find->note());
+                textUI.popups().boxNote(find->named() ? follower.called(nds, Rd32(nds, GameRam::GameDataOf(ps) + GameRam::PartyAt)) : QString(), find->note(nds));
         }
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
@@ -334,8 +334,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the battle itself, all read WITHOUT the lock (BattlePanel::read)
     battle.readMailboxes(nds);
     writeViewMailbox(nds);
-    battleOutfits.frame(nds);
-    if (BattleOutfits* outfits = battleOutfits.get()) outfits->frame(nds, facts.battleLoaded, routeDex.playerState(nds));
+    battlePicture->frame(nds, facts.battleLoaded, routeDex.playerState(nds));
     evolvedOutfits.frame(nds, facts.battleLoaded, routeDex.playerState(nds));
     BattlePanel::State s = battle.read(nds);
     // on a map outside battle (GameFacts::field, stored with the battle's snapshot below)
@@ -1195,7 +1194,12 @@ QJsonObject AppShell::controlState(NDS* nds)
     // no App screen took it); the tap tests of the list's order (tools/debug/app_order.py)
     o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)},
                                   {"buttons", QString::fromStdString(took.buttons)}};
-    o["battle_outfits"] = battleOutfits.get() ? battleOutfits.get()->state() : QJsonArray();   // (BattleOutfits.h)
+    o["battle_outfits"] = battlePicture->outfitsState();   // (BattleOutfits.h)
+    {
+        QJsonObject effects = affixBanner.state();         // a legendary's affix acts, entrances (AffixBanner.h) ...
+        effects["sprites"] = battlePicture->affixesState();   // ... and what the last picture has of them (BattleAffixes.h)
+        o["affix_fx"] = effects;
+    }
     o["tests"] = tests.state();   // Test battles (TestBattles.h)
     QJsonArray toasts;
     for (const CoopSession::Toast& t : cs.toasts) toasts.append(QString::fromStdString(t.text));
