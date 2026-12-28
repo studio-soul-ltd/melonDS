@@ -528,7 +528,7 @@ private:
     void lookTargets(LookPen& pen);
     void lookBack(LookPen& pen);         // Back's sign, in Run's place
     void lookFast(LookPen& pen);         // fast forward, and why it can't be used
-    void lookSidePanel(QPainter& p, UiPage& page, const RomArt& art, const QMargins& in);   // the Bag, the party (BattlePanelLookSide.cpp)
+    void lookSidePanel(QPainter& p, UiPage& page, const RomArt& art, const QMargins& in);   // the Bag, the party (BattlePanelLookPanels.cpp)
     void lookItems(const BattleSideLook::Card& card);
     void lookParty(const BattleSideLook::Card& card);
     std::vector<std::pair<QRectF, int>> lookSideParts(const UiPage& page, const QMargins& in) const;   // sideParts, in the design's pixels
