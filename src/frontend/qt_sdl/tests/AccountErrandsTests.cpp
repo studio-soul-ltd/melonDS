@@ -291,6 +291,21 @@ void theTeam()
     check(e.playUntil(TeamOf(5), [&] { return b.count("DELETE /v1/team/6") == 1; }), "team: the service is away for a moment: later, all of it");
 }
 
+// Raise a grade changes neither the affixes' ids nor the stats in the record, but the card's words
+void theTeamsKey()
+{
+    const AccountTeam before = TeamOf(2);
+    AccountTeam raised = before, typed = before;
+    raised.mons[1].prefix_grades[0] = 2;
+    typed.mons[1].veteran_type = 4;
+    check(before.pictureKey("Nate") == TeamOf(2).pictureKey("Nate"), "team: the same team has the same key");
+    check(raised.pictureKey("Nate") != before.pictureKey("Nate"), "team: an affix's grade raised: drawn again");
+    check(typed.pictureKey("Nate") != before.pictureKey("Nate"), "team: another type of the Veteran's: drawn again");
+    AccountTeam plain = before;
+    plain.affixes = raised.affixes = false;
+    check(raised.pictureKey("Nate") == plain.pictureKey("Nate"), "team: a save without affixes: their grades aren't on the card");
+}
+
 // SYNC MY TEAM is touched while a picture is on its way
 void theTeamSwitched()
 {
@@ -403,6 +418,7 @@ void errandsWithTrouble()
     messages();
     playData();
     theTeam();
+    theTeamsKey();
     theTeamSwitched();
     theTeamCannotBeDrawn();
     signedOutMeanwhile();

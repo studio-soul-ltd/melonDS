@@ -67,12 +67,19 @@ QJsonObject AccountTeam::playData(const QString& version) const
     return {{"version", plain}, {"badges", badges}, {"team", all}};
 }
 
+// What else an affix's words on the card come from: each one's grade, and the type of the Veteran's
+QJsonArray AccountTeam::gradesOf(const DuoMon& mon) const
+{
+    if (!affixes) return {};
+    return {ListOf(mon.prefix_grades, true), ListOf(mon.suffix_grades, true), mon.veteran_type};
+}
+
 QByteArray AccountTeam::pictureKey(const QString& player) const
 {
     QJsonArray all{player, trainer, rosa};
     for (const DuoMon& mon : mons)
         all.append(QJsonArray{mon.species, mon.form, mon.gender, mon.level, mon.shiny, affixes ? mon.rarity : 0, OwnName(mon),
-                              ListOf(affixesOf(mon), false), mon.ball, mon.ability, mon.nature, mon.item, ListOf(mon.moves, false), ListOf(mon.evs, true),
+                              ListOf(affixesOf(mon), false), gradesOf(mon), mon.ball, mon.ability, mon.nature, mon.item, ListOf(mon.moves, false), ListOf(mon.evs, true),
                               ListOf(mon.stats, true)});
     return QCryptographicHash::hash(QJsonDocument(all).toJson(QJsonDocument::Compact), QCryptographicHash::Sha1).toHex();
 }

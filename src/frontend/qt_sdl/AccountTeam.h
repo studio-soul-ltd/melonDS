@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -33,6 +34,9 @@ struct AccountTeam
     QByteArray pictureKey(const QString& player) const;
     // A Pokemon's affixes as this save has them, prefixes first
     std::vector<int> affixesOf(const DuoMon& mon) const;
+
+private:
+    QJsonArray gradesOf(const DuoMon& mon) const;
 };
 
 #endif
