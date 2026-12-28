@@ -84,7 +84,7 @@ struct Pen
 };
 
 // ---- a greyed button: the same picture, without its colours and darker ----------------------------------
-void Greyed(UiPainter& ui, const RomArt& art, const QRect& r, const std::function<void(UiPainter&)>& draw)
+void Greyed(UiPainter& ui, const RomArt& art, const QRect& r, const std::function<void(UiPainter&)>& draw, qreal light = 0.55)
 {
     QImage img(r.size(), QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
@@ -96,7 +96,7 @@ void Greyed(UiPainter& ui, const RomArt& art, const QRect& r, const std::functio
     for (int y = 0; y < img.height(); y++)
         for (QRgb *c = reinterpret_cast<QRgb*>(img.scanLine(y)), *end = c + img.width(); c != end; c++)
         {
-            const int grey = int(std::lround((0.2126 * qRed(*c) + 0.7152 * qGreen(*c) + 0.0722 * qBlue(*c)) * 0.55));
+            const int grey = int(std::lround((0.2126 * qRed(*c) + 0.7152 * qGreen(*c) + 0.0722 * qBlue(*c)) * light));
             *c = qRgba(grey, grey, grey, qAlpha(*c));
         }
     ui.picture(r.topLeft(), 1, img);
@@ -294,8 +294,7 @@ void ChoiceWords(const Pen& pen, int wide, const Choice& choice)
     const auto row = [&](int y, int high) { return QRect(pen.at.x(), pen.at.y() + y * k, wide * k, high * k); };
     if (!choice.most && choice.does.isEmpty())
     {
-        const bool none = choice.words.isEmpty();
-        pen.ui.text(row(0, Row::High), none ? QStringLiteral("-") : choice.words, none ? CommandColours::NoMove : BattleLook::White, type, UiPainter::Centre);
+        pen.ui.text(row(0, Row::High), choice.words, BattleLook::White, type, UiPainter::Centre);
         return;
     }
     constexpr int Gap = 7, IconWide = 32, IconTop = 18, IconHigh = 16;
@@ -407,12 +406,29 @@ QRect PaintChoice(const Desk& desk, const Row& row, const Choice& choice, Use us
     const QRect r(row.at, QSize(row.wide, Row::High) * row.k);
     PictureKey key("battle.choice");
     key << row.k << choice.words << choice.type << choice.pp << choice.most << choice.does;
-    return Button(desk, r, row.k, row.place, key, choice.words.isEmpty() ? Use::Greyed : use, [&](UiPainter& ui)
+    return Button(desk, r, row.k, row.place, key, use, [&](UiPainter& ui)
     {
         const Pen pen{ui, r.topLeft(), row.k};
         Plate(pen, row.wide, choice.type, use != Use::Picked && use != Use::Held ? CommandColours::Plain : desk.rosa ? CommandColours::Rosas : CommandColours::Nates);
         ChoiceWords(pen, row.wide, choice);
     });
+}
+
+QRect PaintNoMove(const Desk& desk, const Row& row)
+{
+    constexpr qreal Light = 0.5, Solid = 0.6;   // (as drawn: the ground shows through an empty place)
+    const QRect r(row.at, QSize(row.wide, Row::High) * row.k);
+    PictureKey key("battle.no-move");
+    key << r.x() << r.y() << r.width() << row.k;
+    const qreal before = desk.p.opacity();
+    desk.p.setOpacity(before * Solid);
+    desk.page.piece(r, key, [&](UiPainter& ui)
+    {
+        Greyed(ui, desk.art, r, [&](UiPainter& own) { Plate({own, r.topLeft(), row.k}, row.wide, 0, CommandColours::Plain); }, Light);
+        ui.text(r, QStringLiteral("-"), CommandColours::NoMove, {UiType::Body.face, row.k}, UiPainter::Centre);
+    }, row.place);
+    desk.p.setOpacity(before);
+    return r;
 }
 
 QRect PaintNote(const Desk& desk, QPoint end, int k, const QString& words, UiPlace place)

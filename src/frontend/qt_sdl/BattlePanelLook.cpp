@@ -178,7 +178,7 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
     const Places at(page, in, state.triple);
     // (a finger needs no cursor: a phone shows it to a controller)
     const bool cursor = !onPhone || host.affixKey().hint.device == KeyBindings::Controller;
-    LookPen pen{p, d, window, page, art, rosa, cursor, host.clock().nowMs(), at, {page, art, rosa, at.desk, FootRight}, {}};
+    LookPen pen{p, d, window, page, art, rosa, cursor, host.clock().nowMs(), at, {p, page, art, rosa, at.desk, FootRight}, {}};
     if (picture == AppPicture::Window) lookShown = true;
 
     lookSide(pen, false);
@@ -317,7 +317,6 @@ void BattlePanel::lookWords(LookPen& pen)
     }
     else if (state.mode == Targets)
     {
-        if (onPhone) return;   // (the boxes say it, and a finger's room is dear)
         const std::optional<MoveInfo> move = moveOf(chosenMove);
         const QString name = ballPicked() ? GameData::ItemName(state.dbag[directBallItem].item) : move ? QString::fromStdString(move->name) : QString();
         ask("hint_box", name.isEmpty() ? QString::fromUtf8("Use it on which Pokémon?") : QString::fromUtf8("Use %1 on which Pokémon?").arg(name));
@@ -427,12 +426,11 @@ void BattlePanel::lookMoves(LookPen& pen)
     {
         const Move& m = state.moves[i];
         const std::optional<MoveInfo> info = moveOf(m.id);
-        Choice choice;
-        if (m.id) choice = {info ? QString::fromStdString(info->name) : QString("Move %1").arg(m.id), info ? int(info->type) : 0, m.pp, m.maxPP, {}};
+        const Choice choice{info ? QString::fromStdString(info->name) : QString("Move %1").arg(m.id), info ? int(info->type) : 0, m.pp, m.maxPP, {}};
         const Row row{pen.at.moves + QPoint(0, i * pen.at.movesStep), pen.at.movesWide, pen.at.movesDot, FootRight};
         const bool usable = m.pp > 0 && !m.locked;
         const Use use = held != i ? pen.use(usable, state.cursor == i) : pen.cursor ? UseOf(usable, true) : usable ? Use::Held : Use::Greyed;
-        const QRectF r = pen.page.toWindow(PaintChoice(pen.desk, row, choice, use), FootRight);
+        const QRectF r = pen.page.toWindow(m.id ? PaintChoice(pen.desk, row, choice, use) : PaintNoMove(pen.desk, row), FootRight);
         drawnPart("move", r);
         if (m.id) Feel(buttonShapes[i], buttonRects[i], Outline(r));
     }

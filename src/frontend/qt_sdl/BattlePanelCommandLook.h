@@ -20,7 +20,7 @@ enum class Use { Ready, Held, Picked, Greyed, GreyedPicked };   // (held by a fi
 inline Use UseOf(bool can, bool picked) { return can ? (picked ? Use::Picked : Use::Ready) : picked ? Use::GreyedPicked : Use::Greyed; }
 
 // The page these are drawn on, and how far they stand from their place on a computer's (a phone's lie in its clear corner)
-struct Desk { UiPage& page; const RomArt& art; bool rosa; QPoint by; UiPlace place; };
+struct Desk { QPainter& p; UiPage& page; const RomArt& art; bool rosa; QPoint by; UiPlace place; };
 
 // The large octagon
 struct Big
@@ -44,13 +44,14 @@ QRect PaintSign(const Desk& desk, Sign sign, Use use, const QString& speed = QSt
 // A move's button, an answer's or a target's (the setting "Targets next to the circle")
 struct Choice
 {
-    QString words;         // empty: no move there
+    QString words;
     int type = 0;
     int pp = 0, most = 0;  // 0: an answer
     QString does;          // a target's: what the move does to it ("×2  38–46%"), in the PP's place
 };
 struct Row { QPoint at; int wide, k; UiPlace place; static constexpr int High = 36; };
 QRect PaintChoice(const Desk& desk, const Row& row, const Choice& choice, Use use);
+QRect PaintNoMove(const Desk& desk, const Row& row);   // a place without a move
 
 // A few words beside a sign that can't be used, up to `end` (their right edge)
 QRect PaintNote(const Desk& desk, QPoint end, int k, const QString& words, UiPlace place);

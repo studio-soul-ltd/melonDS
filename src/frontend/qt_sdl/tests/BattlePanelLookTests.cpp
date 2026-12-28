@@ -236,16 +236,20 @@ QImage swatch(QRgb colour, QSize size) { QImage img(size, QImage::Format_ARGB32_
 using OnDesk = std::function<void(const Desk&)>;
 QImage desk(const OnDesk& draw, bool rosa = false, const Glass& on = WindowGlass({1920, 1080}), QPoint by = {})
 {
-    return paint([&](QPainter&, UiPage& page) { draw({page, art(), rosa, by, UiPage::Right}); }, on, rosa);
+    return paint([&](QPainter& p, UiPage& page) { draw({p, page, art(), rosa, by, UiPage::Right}); }, on, rosa);
 }
 
 // The four choices of the battle's own menu, a move's and a target's page, each as `use` says
 void command()
 {
-    const Choice moves[] = {{"Ember", 9, 2, 25}, {"Never-Ending Fire", 9, 12, 25}, {"Thunder Fang", 12, 15, 15}, {}};
+    const Choice moves[] = {{"Ember", 9, 2, 25}, {"Never-Ending Fire", 9, 12, 25}, {"Thunder Fang", 12, 15, 15}};
     const auto list = [&](const Desk& d, int picked, bool phone) {
         for (int i = 0; i < 4; i++)
-            PaintChoice(d, {QPoint(phone ? 1014 : 1134, phone ? 584 + i * 112 : 709 + i * 80), phone ? 150 : 188, phone ? 3 : 2, UiPage::Right}, moves[i], i == picked ? Use::Picked : Use::Ready);
+        {
+            const Row row{QPoint(phone ? 1014 : 1134, phone ? 584 + i * 112 : 709 + i * 80), phone ? 150 : 188, phone ? 3 : 2, UiPage::Right};
+            if (i < int(std::size(moves))) PaintChoice(d, row, moves[i], i == picked ? Use::Picked : Use::Ready);
+            else PaintNoMove(d, row);
+        }
     };
     const Glass phone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
     const auto menu = [](Use fight, Use rest) {
