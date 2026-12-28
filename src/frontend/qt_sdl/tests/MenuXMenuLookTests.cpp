@@ -319,6 +319,16 @@ void facts()
     if (!art().whole()) return;
     const QRect low = differs([](XMenuView& now) { now.batteryLow = true; }), none = differs([](XMenuView& now) { now.battery = false; });
     check(!low.isNull() && none.contains(low), "a low battery shows in the battery's place");
+    // the camera bar says the rest: only the money stays, where it was
+    XMenuView alone = v, poorer = v;
+    alone.moneyAlone = true;
+    poorer.money.clear();
+    const QImage bare = paint(alone).picture;
+    const QRect gone = changed(before.picture, bare), money = changed(before.picture, paint(poorer).picture);
+    check(!gone.isNull() && gone.contains(none) && !gone.intersects(money), "beside the camera bar the clock, CO-OP and the battery go, and the money stays where it was");
+    alone.clock = "0:00";
+    alone.coop = !v.coop;
+    check(paint(alone).picture == bare, "... and none of them draws it again");
     check(!differs([](XMenuView& now) { now.party[3].icon = 5; now.party[3].egg = false; }).isNull(), "an egg has no HP bar");
 }
 
@@ -396,6 +406,9 @@ int main(int argc, char** argv)
         check(paint(v).picture.save(dir + "/xmenu.png"), "the picture is saved");
         for (const Phone& phone : phones()) check(paint(v, phone.glass).picture.save(dir + "/xmenu-phone-" + QString(phone.name).remove(' ') + ".png"), "a phone's");
         v.message = "The game didn't take that (reason 12).";
+        XMenuView alone = v;
+        alone.moneyAlone = true;
+        check(paint(alone, phones()[0].glass).picture.save(dir + "/xmenu-phone-money.png"), "beside the camera bar");
         check(paint(v).picture.save(dir + "/xmenu-refused.png"), "the refusal's");
         v.message.clear();
         v.account = {true, false, "Connect for free gifts (optional)", {}};

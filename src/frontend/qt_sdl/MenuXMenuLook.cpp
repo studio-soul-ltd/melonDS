@@ -123,7 +123,9 @@ void DrawHead(UiPainter& ui, const XMenuView& v, const QRect& list)
     const QRect bar(list.x() + 8, list.y() + 8, list.width() - 16, 60), line(Left, list.y() + 16, 464, 45);
     ui.part(bar, "bar");
     ui.fill(QRect(bar.x(), bar.y() + bar.height(), bar.width(), 4), XMenuColours::UnderBar);
-    const int clock = ui.text(line, v.clock, UiInks::White), money = ui.text(line, v.money, UiInks::White, UiType::Body, UiPainter::Right);
+    const int money = ui.text(line, v.money, UiInks::White, UiType::Body, UiPainter::Right);
+    if (v.moneyAlone) return;
+    const int clock = ui.text(line, v.clock, UiInks::White);
     // CO-OP as the DS shows its own signals: a light and a word, in the middle of the room left
     const QPoint coop(line.x() + (clock + line.width() - money - 33 * Big) / 2, line.y() + 15);
     ui.part(coop + QPoint(0, Big), Big, "bar.light", {{"ink", v.coop ? XMenuColours::LightOn : XMenuColours::LightOff}});
@@ -226,7 +228,8 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const Prompts& prompts, 
     // the list slides in from the right edge; its picked row lies over it, so a move draws one row
     const QPointF out((1 - slide) * (PixelCanvas::Wide - at.list.x() + 20), 0);
     PictureKey key("xmenu.list");
-    key << v.clock << v.money << v.battery << v.batteryLow << v.coop;
+    key << v.money << v.moneyAlone;
+    if (!v.moneyAlone) key << v.clock << v.battery << v.batteryLow << v.coop;
     for (const XMenuView::Row& row : v.rows) AddRow(key, row);
     for (const XMenuView::Button& b : v.buttons) key << b.label;
     for (const XMenuView::Mon& m : v.party) key << m.icon << GameData::MonIconSheet(m.icon).isNull() << m.hp << m.most << m.egg;
