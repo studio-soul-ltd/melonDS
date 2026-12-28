@@ -21,7 +21,6 @@
 namespace AccountCardLook
 {
 constexpr QSize Size{1202, 926};
-constexpr int MostAffixes = 6;       // of one Pokemon, with their texts
 
 struct Affix { bool prefix = true; QString name, text; };
 struct Mon

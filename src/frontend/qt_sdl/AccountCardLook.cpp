@@ -4,6 +4,7 @@
 #include "AccountCardLook.h"
 
 #include <algorithm>
+#include <numeric>
 
 #include <QPainter>
 
@@ -86,31 +87,29 @@ void Plate(UiPainter& ui, const QRect& r, const Mon& mon)
         ui.text(in(328, 178, 200, 30), QString("+%1 more").arg(more), UiInks::White, Small, UiPainter::Right);
 }
 
-// The affixes' boxes, one under another: two lines of text each, and more for a longer one, for which the others (and what
-// is between them) give up the room they don't need
+// The affixes' boxes, one under another: two lines of text each. Where that is too high (a longer text, or a Legendary's
+// eight), each is only as high as its text and they stand closer; those that still find no room are left out at the end
 struct Boxes
 {
-    static constexpr int Head = 48, Usual = 112, Gap = 12, All = 732, Line = 28;
-    std::vector<int> high;
+    static constexpr int Head = 48, Usual = 112, Gap = 12, LeastGap = 4, All = 732, Line = 28;
+    std::vector<int> high;           // of those shown
     int gap = Gap;
 };
 
 Boxes BoxesFor(const UiPainter& ui, const std::vector<Affix>& affixes, int wide)
 {
-    Boxes b;
-    int needed = 0, usual = 0;
-    std::vector<int> least;
+    std::vector<int> least, usual;
     for (const Affix& a : affixes)
     {
         least.push_back(Boxes::Head + UiText::High(Small) + Boxes::Line * std::max(0, int(ui.lines(a.text, wide, Small).size()) - 1));
-        b.high.push_back(std::max(Boxes::Usual, least.back()));
-        needed += least.back();
-        usual += b.high.back() + Boxes::Gap;
+        usual.push_back(std::max(Boxes::Usual, least.back()));
     }
-    if (affixes.size() < 2 || usual - Boxes::Gap <= Boxes::All) return b;
-    b.high = least;
-    b.gap = std::clamp((Boxes::All - needed) / int(affixes.size() - 1), 0, Boxes::Gap);
-    return b;
+    const auto room = [](const std::vector<int>& high) { return Boxes::All - std::accumulate(high.begin(), high.end(), 0); };
+    const auto gaps = [](const std::vector<int>& high) { return std::max(0, int(high.size()) - 1); };
+    if (room(usual) >= gaps(usual) * Boxes::Gap) return {usual};
+    while (room(least) < gaps(least) * Boxes::LeastGap) least.pop_back();
+    const int gap = least.size() > 1 ? std::min(room(least) / gaps(least), Boxes::Gap) : Boxes::Gap;
+    return {least, gap};
 }
 
 template <class Draw>
@@ -156,12 +155,11 @@ QImage AccountCardLook::One(const RomArt& art, const Who& who, const std::vector
         if (!mon.affixesOn) return;
         const int x = 504, wide = 664;
         if (mon.affixes.empty()) ui.text(QRect(x, 124, wide, 40), "No affixes", CardColours::None, Middle);
-        const std::vector<Affix> affixes(mon.affixes.begin(), mon.affixes.begin() + std::min(MostAffixes, int(mon.affixes.size())));
-        const Boxes boxes = BoxesFor(ui, affixes, wide - 32);
+        const Boxes boxes = BoxesFor(ui, mon.affixes, wide - 32);
         int y = 124;
-        for (size_t i = 0; i < affixes.size(); i++)
+        for (size_t i = 0; i < boxes.high.size(); i++)
         {
-            const Affix& a = affixes[i];
+            const Affix& a = mon.affixes[i];
             const QRect box(x, y, wide, boxes.high[i]);
             ui.fill(box, CardColours::Box);
             ui.fill(QRect(box.x(), box.y(), 6, box.height()), CardColours::Of(a.prefix).letter);
@@ -169,5 +167,7 @@ QImage AccountCardLook::One(const RomArt& art, const Who& who, const std::vector
             ui.paragraph(QRect(box.x() + 24, box.y() + Boxes::Head, wide - 32, box.height() - Boxes::Head), a.text, UiInks::White, Small, Boxes::Line - UiText::High(Small));
             y += box.height() + boxes.gap;
         }
+        if (const size_t more = mon.affixes.size() - boxes.high.size())
+            ui.text(QRect(x, High - 48, 300, 30), QString("+%1 more").arg(more), UiInks::White, Small);
     });
 }

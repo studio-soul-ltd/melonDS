@@ -289,7 +289,7 @@ std::vector<AccountCardLook::Mon> team()
 {
     const QImage type = blot(32, 0xFF8888AA).scaled(32, 14);
     const AccountCardLook::Affix swift{true, "the Swift", "Its Speed is higher while it has more than half of its HP."}, veteran{true, "the Veteran", "Hits Fire-type Pokémon harder and takes less from them."},
-        fox{false, "of the Fox", "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn."};   // (the longest text there is)
+        brief{true, "the Bodyguard", "Its partner's attacks are stronger."}, fox{false, "of the Fox", "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn."};   // (the longest text there is)
     AccountCardLook::Mon one;
     one.icon = blot(32, 0xFF66AA66);
     one.front = blot(80, 0xFF66AA66);
@@ -298,7 +298,7 @@ std::vector<AccountCardLook::Mon> team()
     all[0].name = "Lillipup"; all[0].gender = 0; all[0].level = 14; all[0].rarity = 2; all[0].affixes = {swift, fox};
     all[1].name = "Crabominable"; all[1].gender = 1; all[1].level = 100; all[1].rarity = 4; all[1].types[1] = type;
     all[1].affixes = {swift, veteran, swift, veteran, fox, fox, fox, fox};
-    all[2].name = "Klink"; all[2].rarity = 0;
+    all[2].name = "Klink"; all[2].rarity = 4; all[2].affixes = {swift, brief, swift, brief, brief, brief, swift, brief};
     all[3].name = "WWWWWWWWWW"; all[3].gender = 1; all[3].rarity = 3; all[3].affixes = {fox};
     all[4].name = QString(QChar(0x6F22)) + "Nidoran"; all[4].gender = 0; all[4].rarity = 1; all[4].affixes = {veteran};
     all[5].name = "Pidove"; all[5].rarity = -1; all[5].affixesOn = false;
@@ -311,6 +311,7 @@ void cards(const QString& folder)
     const auto drawn = [&](const std::string& name, const std::function<QImage()>& draw, bool ours) {
         QJsonArray texts, targets;
         QImage picture;
+        QStringList words;
         {
             TextAudit audit(texts, targets);
             picture = draw();
@@ -318,17 +319,31 @@ void cards(const QString& folder)
         check(!texts.isEmpty(), name + ": it says something");
         if (ours)
             for (const QJsonValue& t : texts) check(!t["t"].toString().contains(QChar(0x2026)), name + ": every word fits: " + t["t"].toString().toStdString());
+        for (const QJsonValue& t : texts) words << t["t"].toString();
         check(picture.size() == AccountCardLook::Size, name + ": its size");
         const QByteArray png = AccountPng::Of(picture);
         check(!png.isEmpty(), name + ": as a PNG it is small enough");
         check(QImage::fromData(png, "PNG").convertToFormat(QImage::Format_RGB888) == picture.convertToFormat(QImage::Format_RGB888), name + ": the PNG is the same picture");
         for (const char* part : {"pHYs", "tEXt", "iTXt", "tIME", "eXIf"}) check(!png.contains(part), name + ": nothing beside the picture (" + part + ")");
         if (!folder.isEmpty()) picture.save(folder + "/card-" + QString::fromStdString(name) + ".png");
+        return words;
     };
     drawn("team", [&] { return AccountCardLook::Team(art(), {"route19_runner", "Nate", false}, six); }, true);
     drawn("two", [&] { return AccountCardLook::Team(art(), {"route19_runner", "Rosa", true}, two); }, true);
     drawn("no-trainer", [&] { return AccountCardLook::Team(art(), {"a_very_long_name_of_32_characters", {}, false}, two); }, false);
-    for (int i = 0; i < 6; i++) drawn("one-" + std::to_string(i + 1), [&] { return AccountCardLook::One(art(), {"route19_runner", "Nate", false}, six, i); }, i != 3);
+    for (int i = 0; i < 6; i++)
+    {
+        const std::string name = "one-" + std::to_string(i + 1);
+        const QStringList words = drawn(name, [&] { return AccountCardLook::One(art(), {"route19_runner", "Nate", false}, six, i); }, i != 3);
+        int shown = 0, more = 0;
+        for (const QString& w : words)
+        {
+            shown += std::any_of(six[i].affixes.begin(), six[i].affixes.end(), [&](const auto& a) { return a.name == w; });
+            if (w.startsWith("+")) more = w.mid(1).section(' ', 0, 0).toInt();
+        }
+        check(shown + more == (six[i].affixesOn ? int(six[i].affixes.size()) : 0), name + ": every affix is there or counted (" + std::to_string(shown) + " + " + std::to_string(more) + ")");
+        check((more > 0) == (i == 1), name + ": only what finds no room is left out");
+    }
     check(AccountPng::Bare("nothing").isEmpty() && AccountPng::Bare(QByteArray::fromHex("89504e470d0a1a0a")).isEmpty(), "no PNG: none");
 }
 }
