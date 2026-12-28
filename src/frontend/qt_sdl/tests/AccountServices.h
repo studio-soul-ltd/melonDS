@@ -152,11 +152,12 @@ struct Browser
     QString signin(const QUrl& url, const char* choice)
     {
         const QString page = QString::fromUtf8(get(url));
-        const QString nonce = QRegularExpression("name=\"nonce\" value=\"([0-9a-f]+)\"").match(page).captured(1);
-        const QByteArray form = "nonce=" + nonce.toLatin1();
+        QByteArray form;
+        for (const auto& hidden : QRegularExpression("type=\"hidden\" name=\"(\\w+)\" value=\"(\\w+)\"").globalMatch(page))
+            form += (form.isEmpty() ? "" : "&") + hidden.captured(1).toLatin1() + "=" + hidden.captured(2).toLatin1();
         const QString discord = QString::fromUtf8(get(url, &form));
         const QString href = QRegularExpression(QString("href=\"([^\"]+)\">%1<").arg(choice)).match(discord).captured(1).replace("&amp;", "&");
-        check(!nonce.isEmpty() && !href.isEmpty(), std::string("(the browser's way to ") + choice + ")");
+        check(!form.isEmpty() && !href.isEmpty(), std::string("(the browser's way to ") + choice + ")");
         get(QUrl(href));
         return page;
     }
