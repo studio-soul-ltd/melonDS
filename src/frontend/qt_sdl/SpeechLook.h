@@ -42,6 +42,7 @@ struct Placed
     std::vector<UiLine> lines;       // as they were broken
 };
 Placed Paint(UiPage& page, const RomArt& art, const View& v);
+QRect Box(bool atTop, int rows = 2);     // where it is with so many lines in it
 
 // A game's text colour (TextUI's Run::color) as the letters' ink
 constexpr UiInk Ink(int colour) { return colour ? UiInks::Name : UiInks::Speech; }

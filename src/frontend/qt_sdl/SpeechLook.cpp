@@ -37,6 +37,12 @@ void MoreArrow(UiPainter& ui, QPoint at, QRgb colour)
     for (int row = 0; row < 4; row++) ui.fill(QRect(at.x() + 6 * row, at.y() + 6 * row, 42 - 12 * row, 6), colour);
 }
 
+QRect Box(bool atTop, int rows)
+{
+    const int high = TwoLines + Pitch * std::max(0, rows - 2);
+    return QRect(Left, atTop ? Margin : 1080 - Margin - high, Wide, high);
+}
+
 Placed Paint(UiPage& page, const RomArt& art, const View& v)
 {
     Placed at;
@@ -48,8 +54,8 @@ Placed Paint(UiPage& page, const RomArt& art, const View& v)
         at.lines.insert(at.lines.end(), broken.begin(), broken.end());
     }
     const int rows = std::max<int>(1, at.lines.size() - (v.scrolled > 0));
-    const int high = TwoLines + Pitch * std::max(0, rows - 2);
-    at.box = QRect(Left, v.atTop ? Margin : 1080 - Margin - high, Wide, high);
+    at.box = Box(v.atTop, rows);
+    const int high = at.box.height();
 
     UiPainter::Tail tail;
     QRect whole = at.box;

@@ -20,6 +20,7 @@ using namespace TextUIShared;
 
 void TextUI::paintIntro(QPainter& p, int winW, int winH)
 {
+    dream.standAbove(talkBoxTop(p));
     paintGender(p, winW, winH);   // the boy / girl screen, and the screens with one character, in the game's style
     return;
     syncRomPictures();
@@ -578,10 +579,10 @@ void TextUI::paintRival(QPainter& p, int winW, int winH)
     rivalScale = 0;
     if (!img) return;
     const TrainerAnim& a = trainerAnim[2];
-    // standing whole as Juniper and the player do (IntroDream::Place: whole device pixels, at most
+    // standing whole as Juniper and the player do (IntroDream::place: whole device pixels, at most
     // 55 % of the height, feet on DS row 133 above the message box, where his shadow shows),
     // rising into place and fading in over 0.45 s
-    const IntroDream::Placement at = IntroDream::Place(p, winH, img->height(), ms, IntroDream::Slide::Up);
+    const IntroDream::Placement at = dream.place(p, winH, img->height(), ms, IntroDream::Slide::Up);
     const qreal dpr = at.dpr, feetY = at.feetY;
     const int k = at.k;
     const double e = at.opacity;
@@ -599,7 +600,7 @@ void TextUI::paintRival(QPainter& p, int winW, int winH)
         glow.setColorAt(1, QColor(255, 140, 160, 0));
         p.fillRect(QRectF(mid.x() - h, mid.y() - h, 2 * h, 2 * h), glow);
         const double breathe = 1 + 0.04 * std::sin(now / 700.0);
-        const qreal sw = std::max(w, h * 0.55) * 0.62 * breathe, sh = h * 0.07;
+        const qreal sw = std::max(w, h * 0.55) * 0.62 * breathe, sh = h * IntroDream::ShadowBelow;
         QRadialGradient sh_(QPointF(footX, feetY), sw);
         sh_.setColorAt(0, QColor(20, 0, 6, 150));
         sh_.setColorAt(0.6, QColor(20, 0, 6, 70));
