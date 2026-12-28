@@ -320,6 +320,7 @@ QJsonObject FieldPopups::state() const
     QJsonObject o;
     o["on"] = enabled.load();
     o["menu"] = lastKind;
+    o["look"] = lastInLook;
     o["sideways"] = yesNoSideways.load();
     QJsonArray rs;
     for (const QRectF& r : lastRects) rs.append(QJsonArray{r.x(), r.y(), r.width(), r.height()});

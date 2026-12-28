@@ -328,6 +328,7 @@ void FieldPopups::menuDrawn(const std::vector<QRectF>& rects, const char* kind, 
     lastCursor = cursor;
     lastPaintMs = RealMs();
     rectsFresh = !inWindow;
+    lastInLook = inWindow;   // (only the new look draws in the window's own coordinates)
     lastKind = kind;
 }
 

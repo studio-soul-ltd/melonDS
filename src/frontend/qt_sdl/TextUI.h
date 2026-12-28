@@ -171,8 +171,8 @@ public:
     // (the control port's state "text_boxes"; tools/debug/text_boxes.py): each message box as
     // last painted: the box (window px), the game's window it stands for (window px), the font's
     // pixel size, the line height, each line's width, the style (0 speech, 1 sign), the text
-    // more: the red arrow was drawn (waiting for A)
-    struct PaintedMessage { QRectF box, game; int fontPx = 0; qreal lineH = 0; std::vector<qreal> lineW; int style = 0; QString text; bool more = false; };
+    // more: the red arrow was drawn (waiting for A); look: drawn in the new look (SpeechLook)
+    struct PaintedMessage { QRectF box, game; int fontPx = 0; qreal lineH = 0; std::vector<qreal> lineW; int style = 0; QString text; bool more = false, look = false; };
     std::vector<PaintedMessage> paintedMessages();
     // draws a 1x sprite frame `k` device pixels per DS pixel (sharp, whole pixels), its top left
     // snapped to the device pixel grid

@@ -44,6 +44,7 @@ SpeechLook::Placed TextUI::paintSpeech(UiPage& page, const RomArt& art, const Me
 TextUI::PaintedMessage TextUI::paintedAs(const UiPage& page, const RomArt& art, const Message& m, const SpeechLook::Placed& at) const
 {
     PaintedMessage pm;
+    pm.look = true;
     pm.box = page.toWindow(at.box, at.place).translated(-safeOff);
     pm.game = frameRect(m.box, paintW, paintH).translated(-safeOff);
     pm.fontPx = qRound(UiText::High(UiType::Speech) * page.unit());

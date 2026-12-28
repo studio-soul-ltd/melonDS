@@ -203,6 +203,7 @@ private:
     QString lastKind;
     std::vector<QRectF> lastRects;
     int lastCursor = -1;
+    bool lastInLook = false;            // it was the new look's paint
     bool rectsFresh = false;            // drawn this paint, not yet moved to window coordinates
     qint64 lastPaintMs = 0;             // when paintMenu last drew (state: menu_ms; real time, a test's wait)
 
