@@ -77,7 +77,7 @@ bool TeamPreview::update(NDS* n, bool taught)
         if (UiLook::For(UiLook::Screen::Preview, PhoneLayoutTP()))
         {
             const int visitor = info.title.isEmpty() ? -1 : partnerModel ? partnerModel : OtherPlayer;   // (VS only)
-            stage.open(stageCart, nds, stagePlayer, info.trainer, visitor, stageShaders);
+            stage.open(stageCart, nds, stagePlayer, info.trainer, visitor, stageShaders, stageWorld);
         }
         ver++;
         return true;

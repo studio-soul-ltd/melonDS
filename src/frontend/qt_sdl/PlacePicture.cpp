@@ -12,6 +12,7 @@
 #include "LaterPicture.h"
 #include "OffscreenView.h"
 #include "PlaceSize.h"
+#include "PlaceWorld.h"
 #include "Platform.h"
 #include "duo_engine.h"
 
@@ -19,6 +20,8 @@ namespace
 {
 using melonDS::Platform::Log;
 using melonDS::Platform::LogLevel;
+
+constexpr float Tile = 16;      // world units
 
 class PlaceGlView : public OffscreenView
 {
@@ -29,15 +32,16 @@ public:
 private:
     void tick() override;
     bool holds() const override { return place != nullptr; }
-    void freeGpu() override { late.free(gl.context()); duo_place_gl_free(place); }
-    void loseGpu() override { late.lose(); drawn = {}; duo_place_gl_lost(place); }
+    void freeGpu() override { late.free(gl.context()); world.free(gl.context()); duo_place_gl_free(place); }
+    void loseGpu() override { late.lose(); world.lose(); drawn = {}; duo_place_gl_lost(place); }
     void freeHandles() override { duo_place_free(place); place = nullptr; }
     void load();
     void fail(const QString& why);
     void publish();
-    // the context current, all three
+    // the context current, all four
     bool takeLate(QSize wanted);
     void draw(const PlacePicture::Ask& ask);
+    void addEffects(const PlacePicture::Ask& ask, QSize pixels);
     void show(const QImage& image);
 
     std::shared_ptr<PlacePicture::Link> link;
@@ -46,6 +50,7 @@ private:
     PlacePicture::Ask drawn;     // what the last picture drawn shows (it may still be on its way)
     std::optional<PlaceSize> size;   // from the first picture on
     LaterPicture late;
+    PlaceWorld world;
 };
 
 void PlaceGlView::publish()
@@ -101,6 +106,18 @@ bool PlaceGlView::takeLate(QSize wanted)
     return true;
 }
 
+// Over the picture just drawn. One that can't have them is shown without
+void PlaceGlView::addEffects(const PlacePicture::Ask& ask, QSize pixels)
+{
+    if (!answer.effectsError.isEmpty()) return;
+    DuoPlaceView seen;
+    const PlaceWorld::Moment moment{ask.seconds, {ask.about[0] * Tile, ask.about[1] * Tile, ask.about[2] * Tile}};
+    answer.effects = duo_place_view(place, &seen) == 0 && world.draw(gl.context(), *link->where.world, seen, moment, pixels);
+    if (answer.effects) return;
+    answer.effectsError = world.error().isEmpty() ? DuoLastError() : world.error();
+    Log(LogLevel::Warn, "Place: no world effects: %s\n", qPrintable(answer.effectsError));
+}
+
 void PlaceGlView::draw(const PlacePicture::Ask& ask)
 {
     // (a camera that rests while nothing has been shown yet: the size is found first, and nobody sees it change)
@@ -114,6 +131,7 @@ void PlaceGlView::draw(const PlacePicture::Ask& ask)
     const auto now = [&clock] { return double(clock.nsecsElapsed()) / 1.0e6; };
     gl.bind(pixels);
     if (duo_place_draw(place, &camera, ask.seconds, pixels.width(), pixels.height()) != 0) { fail("drawing: " + DuoLastError()); return; }
+    if (link->where.world) addEffects(ask, pixels);
     answer.callsMs = now();
     answer.drawn = pixels;
     answer.finer = size->finer(ask.pixels);

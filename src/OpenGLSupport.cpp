@@ -322,7 +322,7 @@ error:
 // Duotone Android build: the shaders are written for desktop GLSL 1.40. OpenGL ES 3.0
 // GLSL is close: swap the version line for "#version 300 es" with default precisions, and give
 // each fragment output its location in the shader (ES has no glBindFragDataLocation).
-static std::string ToGLES(const std::string& src, const std::initializer_list<AttributeTarget>& outs)
+std::string ToGLES(const std::string& src, const std::initializer_list<AttributeTarget>& outs)
 {
     std::string s = src;
     size_t v = s.find("#version");

@@ -12,6 +12,7 @@ set(SOURCES_QT_SDL
     TeamPreviewLook.cpp
     LeaderStage.cpp
     PlacePicture.cpp
+    PlaceWorld.cpp
     PickLesson.cpp
     AffixLines.cpp
     AffixRead.cpp

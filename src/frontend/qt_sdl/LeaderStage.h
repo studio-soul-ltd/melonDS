@@ -23,6 +23,7 @@
 
 class CartLease;
 namespace melonDS { class NDS; }
+class IronWorld;
 namespace PlacePicture { struct Link; struct Answer; struct Camera; struct Subject; struct Where; }
 
 class LeaderStage
@@ -55,7 +56,8 @@ public:
     // Emulator thread, when the preview comes up: starts the film, and reading the place. A Leader has their Gym;
     // for anyone else it is where the player stands (`playerState`: RouteDex::playerState; 0: no place).
     // `visitor`: another player's overworld model, who is met in the trainer's stead; -1 none
-    void open(CartLease* cart, melonDS::NDS* nds, melonDS::u32 playerState, unsigned trainer, int visitor, const QString& shaderDir);
+    // `world`: the player's world effects, which the place has too; null: none
+    void open(CartLease* cart, melonDS::NDS* nds, melonDS::u32 playerState, unsigned trainer, int visitor, const QString& shaderDir, IronWorld* world);
     void close();
 
     bool moving() const { return opened; }   // (the sway never ends)

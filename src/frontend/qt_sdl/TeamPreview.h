@@ -37,6 +37,7 @@
 
 namespace melonDS { class NDS; }
 class CartLease;
+class IronWorld;
 class RomArt;
 
 class TeamPreview
@@ -46,8 +47,8 @@ public:
     // Once: the game data reader's tables (GameData::Open: names, types, items, trainers, icons).
     void load(const std::string& romDir);
     // Emulator thread, before update(): what the new look reads the Leader's Gym with (LeaderStage.h)
-    // (`playerState`: RouteDex::playerState)
-    void setStage(CartLease* cart, const QString& shaderDir, melonDS::u32 playerState) { stageCart = cart; stageShaders = shaderDir; stagePlayer = playerState; }
+    // (`playerState`: RouteDex::playerState; `world`: the player's world effects)
+    void setStage(CartLease* cart, const QString& shaderDir, melonDS::u32 playerState, IronWorld* world) { stageCart = cart; stageShaders = shaderDir; stagePlayer = playerState; stageWorld = world; }
     // The co-op partner's overworld model: who stands there in a VS battle
     void setPartnerModel(int model) { partnerModel = model; }
     // Emulator thread, every frame: reads the engine's preview. true = what shows changed.
@@ -140,6 +141,7 @@ private:
 
     // ---- the new look's: the Leader in their Gym behind the window ----
     CartLease* stageCart = nullptr;
+    IronWorld* stageWorld = nullptr;
     QString stageShaders;
     melonDS::u32 stagePlayer = 0;
     int partnerModel = 0;

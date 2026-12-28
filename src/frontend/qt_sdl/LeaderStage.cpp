@@ -7,6 +7,7 @@
 
 #include "CartLease.h"
 #include "DsRam.h"
+#include "IronWorld.h"
 #include "NDS.h"
 #include "PlacePicture.h"
 #include "RouteDex.h"
@@ -97,7 +98,7 @@ const LeaderStage::Look& LeaderStage::LookOf(unsigned trainer)
     return s ? s->look : plain;
 }
 
-void LeaderStage::open(CartLease* cart, melonDS::NDS* nds, melonDS::u32 playerState, unsigned trainer, int visitor, const QString& shaderDir)
+void LeaderStage::open(CartLease* cart, melonDS::NDS* nds, melonDS::u32 playerState, unsigned trainer, int visitor, const QString& shaderDir, IronWorld* world)
 {
     close();
     opened = true;
@@ -108,7 +109,9 @@ void LeaderStage::open(CartLease* cart, melonDS::NDS* nds, melonDS::u32 playerSt
     shot = s ? s->shot : Shot();
     DuoRomLease* rom = (s || playerState) && cart ? cart->share(nds) : nullptr;
     if (!rom) return;
-    link = std::make_shared<PlacePicture::Link>(rom, shaderDir, s ? PlacePicture::Where{s->zone, 0, {}, s->flags} : Here(nds, playerState, trainer, visitor));
+    PlacePicture::Where where = s ? PlacePicture::Where{s->zone, 0, {}, s->flags} : Here(nds, playerState, trainer, visitor);
+    if (world) where.world = world->lookAt(nds, shaderDir.toStdString(), playerState, where.zone);
+    link = std::make_shared<PlacePicture::Link>(rom, shaderDir, std::move(where));
     PlacePicture::Start(link);
 }
 
@@ -187,6 +190,7 @@ QImage LeaderStage::picture(QSize pixels, bool phone, bool ask)
         link->ask.finest = phone ? 1 : Finest;
         link->ask.seconds = float(at);
         link->ask.camera = camera(phone, at);
+        link->ask.about = {shot.x, shot.floor, shot.z};
         link->ask.rested = at >= Rest;
     }
     return link->answer.image;
@@ -196,7 +200,7 @@ QJsonObject LeaderStage::state() const
 {
     const PlacePicture::Answer a = answer();
     return {{"place", link ? PlacePicture::Name(a.status) : "none"}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures},
-            {"draw_ms", a.drawMs}, {"calls_ms", a.callsMs}, {"chip_ms", a.chipMs}, {"read_ms", a.readMs}, {"judged_ms", a.judgedMs}, {"later", a.later}, {"finer", a.finer},
+            {"draw_ms", a.drawMs}, {"calls_ms", a.callsMs}, {"chip_ms", a.chipMs}, {"read_ms", a.readMs}, {"judged_ms", a.judgedMs}, {"later", a.later}, {"effects", a.effects}, {"effects_error", a.effectsError}, {"finer", a.finer},
             {"met", a.subject ? QJsonValue(QJsonObject{{"x", a.subject->x}, {"z", a.subject->z}, {"floor", a.subject->floor}, {"away", a.subject->away}, {"up", a.subject->up}, {"somebody", a.subject->somebody}}) : QJsonValue()},
             {"drawn", QString("%1x%2").arg(a.drawn.width()).arg(a.drawn.height())}, {"settled", settled()}, {"rested", rested()}};
 }

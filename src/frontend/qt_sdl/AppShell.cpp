@@ -215,7 +215,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
         teamPreview.load(romDir);
-        teamPreview.setStage(inst ? &inst->cartLease : nullptr, QString::fromStdString(IronFx::ShaderDir()), routeDex.playerState(nds));
+        teamPreview.setStage(inst ? &inst->cartLease : nullptr, QString::fromStdString(IronFx::ShaderDir()), routeDex.playerState(nds), &world);
         if (teamPreview.update(nds, playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) stateVersion++;
         if (teamPreview.takeLessonAnswered()) playBits.ask(NewGameSetup::PickFourTaught, true);
         // the play bits asked for, into the settings' story variable (the save keeps them at its next

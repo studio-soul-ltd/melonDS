@@ -22,6 +22,7 @@
 
 struct DuoRomLease;
 struct DuoPlace;
+struct PlaceLook;
 
 namespace PlacePicture
 {
@@ -50,6 +51,7 @@ struct Where
     QByteArray light;                    // outside: the sky; empty in a room
     std::vector<quint16> flags;          // the story flags that are set
     std::optional<Meeting> meeting = {}; // the map round the player instead of the zone alone (its hour is the light)
+    std::shared_ptr<const PlaceLook> world = {};  // the player's world effects (PlaceWorld.h); none: as it is drawn
 };
 
 // In tiles: east, up, south; the view across the height in degrees
@@ -65,6 +67,7 @@ struct Ask
 {
     QSize pixels;           // device pixels; empty = nothing painted yet, or no camera yet
     Camera camera;
+    std::array<float, 3> about{};   // whom it is on: their feet, in tiles
     double finest = 1;      // how much finer than that it may be drawn at first (PlaceSize.h)
     float seconds = 0;      // since the place appeared: its people and signs move by it
     bool rested = false;    // the camera is there: from now on the picture's size stays (PlaceSize.h)
@@ -76,6 +79,8 @@ struct Answer
 {
     Status status = Status::Loading;
     QString error, gl;
+    bool effects = false;   // the last picture has the player's world effects
+    QString effectsError;   // why it hasn't, though it was asked for
     std::optional<Subject> subject;   // a meeting's, once it is read (before the first picture: the camera needs it)
     QImage image;           // empty until the first one
     int pictures = 0;       // drawn so far
