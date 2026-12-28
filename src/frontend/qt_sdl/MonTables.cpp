@@ -49,7 +49,7 @@ constexpr int AffixTop = 24, RarityHigh = 80;
 int AffixHigh(const RomArt& art, const MonAffix& a, const AffixRows& how, int wide)
 {
     const auto lines = [&](const QString& words) { return int(UiText::Wrap(art, words, wide, how.type).size()); };
-    const int most = std::max({1, lines(a.plain), lines(a.numbers) + lines(a.numbersSplit)});
+    const int most = lines(a.subtitle) + std::max({1, lines(a.plain), lines(a.numbers) + lines(a.numbersSplit)});
     return how.words + (most - 1) * how.step + UiText::High(how.type) + how.under;
 }
 }
@@ -175,10 +175,10 @@ void MonTables::Affixes(UiPainter& ui, const RomArt& art, const std::vector<MonA
         const QRect at(row.x() + table.column + 20, row.y() + how.name, row.width() - table.column - 44, Line);
         const int often = a.often.isEmpty() ? 0 : ui.text(phone ? at : at.adjusted(0, 4, 0, -8), a.often, Often, FineOn(phone), UiPainter::Right) + 12;
         ui.text(at.adjusted(0, 0, -often, 0), a.name, a.prefix ? UiInks::Name : UiInks::Red, UiType::Note);
-        const QStringList text = ui.lines(a.text, at.width(), how.type), split = ui.lines(a.split, at.width(), how.type);
+        const QStringList subtitle = ui.lines(a.subtitle, at.width(), how.type), text = ui.lines(a.text, at.width(), how.type), split = ui.lines(a.split, at.width(), how.type);
         int y = row.y() + how.words;
         const int foot = std::min(row.y() + row.height(), table.at.y() + table.at.height() - 8);
-        for (const auto& [lines, ink] : {std::pair<const QStringList&, UiInk>{text, UiInks::Soft}, {split, Aside}})
+        for (const auto& [lines, ink] : {std::pair<const QStringList&, UiInk>{subtitle, Aside}, {text, UiInks::Soft}, {split, Aside}})
         {
             if (lines.isEmpty() || y + UiText::High(how.type) > foot) continue;
             Lines(ui, QRect(at.x(), y, at.width(), foot - y), lines, ink, how.step, how.type);

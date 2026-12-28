@@ -3,6 +3,7 @@
 */
 #include "MenuPCLook.h"
 
+#include "MonShapes.h"
 #include "UiCentred.h"
 #include "UiWindows.h"
 
@@ -389,7 +390,7 @@ bool close(const View& v, const Places& in) { return in.low || v.affixes.size() 
 UiLine affixName(const View::Affix& a) { return {{a.name, Ink, true}}; }
 
 // (as many lines as there is room for: a text of ours that is longer ends in "...")
-void words(Pen& ui, const QRect& r, const QString& text, UiType type)
+void words(Pen& ui, const QRect& r, const QString& text, UiType type, UiInk ink = Ink)
 {
     QStringList lines = UiText::Wrap(ui.rom, text, r.width(), type);
     const int high = UiText::High(type), most = std::max(1, r.height() / high);
@@ -398,7 +399,32 @@ void words(Pen& ui, const QRect& r, const QString& text, UiType type)
         lines = lines.mid(0, most);
         lines.last() += "...";
     }
-    for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(r.x(), r.y() + i * high, r.width(), high), UiLine{{lines[i], Ink, true}}, type);
+    for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(r.x(), r.y() + i * high, r.width(), high), UiLine{{lines[i], ink, true}}, type);
+}
+
+// The lines an affix's words need, plain or in numbers
+int affixLines(const RomArt& art, const View::Affix& a, int wide, UiType type = UiType::Body)
+{
+    const auto lines = [&](const QString& words) { return int(UiText::Wrap(art, words, wide, type).size()); };
+    return lines(a.subtitle) + std::max(lines(a.plain), lines(a.numbers));
+}
+
+// An affix's words. Line breaks or a subtitle that make them too long for their room: in the small letters, else (a
+// phone has none) without the breaks, then without the subtitle, so that no word of what it does is lost for them
+void affixWords(Pen& ui, const QRect& room, View::Affix a, UiType type)
+{
+    const auto fits = [&](UiType size) { return affixLines(ui.rom, a, room.width(), size) * UiText::High(size) <= room.height(); };
+    if ((a.plain + a.numbers).contains('\n') || !a.subtitle.isEmpty())
+    {
+        const UiType small = MonShapes::FineOn(ui.in.low);
+        if (!fits(type) && fits(small)) type = small;
+        if (!fits(type))
+            for (QString* s : {&a.text, &a.plain, &a.numbers}) s->replace('\n', ' ');
+        if (!fits(type)) a.subtitle.clear();
+    }
+    const int under = int(UiText::Wrap(ui.rom, a.subtitle, room.width(), type).size()) * UiText::High(type);
+    if (under) words(ui, room, a.subtitle, type, Pale);
+    words(ui, room.adjusted(0, under, 0, 0), a.text, type);
 }
 
 std::vector<QRect> affixPlaces(const RomArt& art, const View& v, const Places& in)
@@ -408,7 +434,7 @@ std::vector<QRect> affixPlaces(const RomArt& art, const View& v, const Places& i
     if (!close(v, in))
     {
         bool longer = false;   // than the one line the picture has for it, plain or in numbers: the same places for both
-        for (const View::Affix& a : v.affixes) longer = longer || UiText::Wrap(art, a.longest, 220 * Dot, UiType::Body).size() > 1;
+        for (const View::Affix& a : v.affixes) longer = longer || affixLines(art, a, 220 * Dot) > 1;
         for (int i = 0; i < count; i++) at.push_back(At(130, 150 + (longer ? 34 : 28) * i, i ? 230 : 316, longer ? 34 : 28));
         return at;
     }
@@ -436,14 +462,14 @@ void drawAffixes(Pen& ui, const View& v)
             ui.text(QRect(r.x(), r.y(), r.width(), high), affixName(a), name);
             const QRect room = r.adjusted(3 * Dot, high, 0, 0);
             // (a phone's few have the room for larger letters)
-            const bool large = ui.in.low && places.size() <= 4 && UiText::Wrap(ui.rom, a.longest, room.width(), UiType::Body).size() * UiText::High(UiType::Body) <= room.height();
-            words(ui, room, a.text, large ? UiType::Body : UiType::Note);
+            const bool large = ui.in.low && places.size() <= 4 && affixLines(ui.rom, a, room.width()) * UiText::High(UiType::Body) <= room.height();
+            affixWords(ui, room, a, large ? UiType::Body : UiType::Note);
             continue;
         }
         ui.text(QRect(r.x(), r.y(), r.width(), UiText::High(UiType::Large)), affixName(a), UiType::Large);
         const QRect room = r.adjusted(10 * Dot, 14 * Dot, 0, 0);
-        const bool one = UiText::Wrap(ui.rom, a.longest, room.width(), UiType::Body).size() == 1;
-        words(ui, room, a.text, one ? UiType::Body : UiType::Note);
+        const bool one = affixLines(ui.rom, a, room.width()) == 1;
+        affixWords(ui, room, a, one ? UiType::Body : UiType::Note);
     }
 }
 
@@ -738,7 +764,7 @@ void addOpen(PictureKey& key, const View& v)
 {
     key << v.over << v.heading << v.help << v.typed << v.room << v.marks << v.markFocus << v.wanted << v.wantedFocus << v.found << v.tierFocus << v.items.empty();
     for (const Button& b : v.buttons) add(key, b);
-    for (const View::Affix& a : v.affixes) key << a.name << a.text << a.longest;
+    for (const View::Affix& a : v.affixes) key << a.name << a.text << a.plain << a.numbers << a.subtitle;
     for (const View::Box& b : v.all)
     {
         key << b.name << b.count << b.found << b.wall << b.now << b.focus << b.empty;

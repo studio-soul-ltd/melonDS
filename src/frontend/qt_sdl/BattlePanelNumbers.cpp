@@ -155,7 +155,7 @@ void BattlePanel::applyAffixes(NDS* nds, State& s)
                 a.affixes = AffixLines::ReadView(o["affixes"].toArray(), o["numbers"].toArray(), [](const QString& shown) -> std::optional<AffixLines::Words> {
                     const auto def = AffixScreens::affixByName(shown);
                     if (!def) return std::nullopt;
-                    return AffixLines::Words{def->prefix, def->weight, def->name, def->text};
+                    return AffixLines::Words{def->prefix, def->weight, def->name, def->text, def->subtitle};
                 });
                 affixInfo[o["id"].toInt()] = a;
             }

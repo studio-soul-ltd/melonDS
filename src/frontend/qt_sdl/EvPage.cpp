@@ -119,7 +119,7 @@ EvPageView EvPage::view(const QString& who, const u8* rom, u32 romLen)
         QString& named = line.prefix ? v.plate.before : v.plate.behind;
         if (named.isEmpty()) named = line.plain.name;
         const AffixLines::Shown& numbers = line.shown(true);
-        v.affixes.push_back({line.prefix, line.plain.name, numbers.text, line.now, line.most, numbers.split, !line.now.isEmpty() && line.fedBy(Shown[focus])});
+        v.affixes.push_back({line.prefix, line.plain.name, numbers.text, line.now, line.most, numbers.split, !line.now.isEmpty() && line.fedBy(Shown[focus]), numbers.subtitle});
     }
     v.hp = mon.hp;
     v.maxHp = mon.stats[0];

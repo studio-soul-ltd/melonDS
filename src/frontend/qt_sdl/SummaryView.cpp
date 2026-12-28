@@ -220,7 +220,7 @@ void AffixScreens::viewAffixes(SummaryView& v) const
     for (size_t i = 0; i < lines.size(); i++)
     {
         const AffixLines::Shown& now = lines[i].shown(asked.numbers(int(i)));
-        v.affixes.push_back({lines[i].prefix, now.name, lines[i].weight, now.text, now.split, lines[i].plain.text, lines[i].numbered.text, lines[i].numbered.split});
+        v.affixes.push_back({lines[i].prefix, now.name, lines[i].weight, now.text, now.split, lines[i].plain.text, lines[i].numbered.text, lines[i].numbered.split, now.subtitle});
     }
 }
 

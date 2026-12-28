@@ -339,7 +339,7 @@ MonPaper CurrencyPick::outcome(bool every) const
         part.affix = int(i);
         if (change == Change::None) part.behind = "stays.";
         if (change == Change::Grade) part.behind = gradeOf(result.before.affixes, l.plain.name) < l.grade ? "is stronger." : "is weaker.";
-        if (change != Change::None || shown.numbers) { part.text = shown.text; part.split = shown.split; }
+        if (change != Change::None || shown.numbers) { part.subtitle = shown.subtitle; part.text = shown.text; part.split = shown.split; }
         parts[change == Change::Whole ? 0 : change == Change::Grade ? 1 : 2].push_back(part);
     }
     for (const MonPaper& some : parts) paper.insert(paper.end(), some.begin(), some.end());
@@ -425,7 +425,8 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
             }
             if (!now) continue;
             const QRectF room(cell.left(), name.bottom(), cell.width(), cell.bottom() - name.bottom());
-            auto wordsOf = [](const AffixLines::Shown& a) { return a.split.isEmpty() ? a.text : QString("%1 (%2)").arg(a.text, a.split); };
+            auto textOf = [](const AffixLines::Shown& a) { return a.split.isEmpty() ? a.text : QString("%1 (%2)").arg(a.text, a.split); };
+            auto wordsOf = [&](const AffixLines::Shown& a) { return a.subtitle.isEmpty() ? textOf(a) : a.subtitle + '\n' + textOf(a); };
             // the font for `words`, smaller until they fit; false: they don't, even so
             auto fit = [&](const QString& words) {
                 auto high = [&] { return p.fontMetrics().boundingRect(room.toRect(), Qt::TextWordWrap, words).height() > room.height(); };
@@ -436,7 +437,10 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
             if (keep) tooLong.push_back(!fit(wordsOf(mon.affixes[i].shown(false))) || !fit(wordsOf(mon.affixes[i].shown(true))));
             if (!texts) continue;
             fit(wordsOf(affix));
-            Text(p, room, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, wordsOf(affix), t.textDim);
+            const auto high = [&](const QString& words) { return p.fontMetrics().boundingRect(room.toRect(), Qt::TextWordWrap, words).height(); };
+            AffixLines::PaintWords(room, {affix.name, textOf(affix), {}, affix.numbers, affix.subtitle}, high, [&](const QRectF& at, const QString& words, bool quiet) {
+                Text(p, at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, quiet || affix.subtitle.isEmpty() ? t.textDim : t.text);
+            });
         }
     };
     if (!result.after.affixes.empty())

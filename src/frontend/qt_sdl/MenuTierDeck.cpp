@@ -29,6 +29,7 @@
     battle panel's mutex (MenuScreens.h).
 */
 #include "MenuScreens.h"
+#include "AffixScreens.h"
 
 #include <algorithm>
 #include <cmath>
@@ -188,7 +189,7 @@ public:
         QJsonArray cards;
         for (int i = 0; i < 4; i++)
             cards.append(QJsonObject{{"tier", Tiers[i].name}, {"rect", RectJson(hits.card[i])}, {"sprite", anim[i].ok && !anim[i].frames.empty()},
-                                     {"affixes", QJsonArray{words(Tiers[i].ex[0]).first, words(Tiers[i].ex[1]).first}}});
+                                     {"affixes", QJsonArray{words(Tiers[i].ex[0]).name, words(Tiers[i].ex[1]).name}}});
         return QJsonObject{{"step", step}, {"steps", Steps}, {"title", title()}, {"ready", ready()}, {"cards", cards},
                            {"next", RectJson(hits.next)}, {"back", RectJson(hits.back)}, {"skip", RectJson(hits.skip)},
                            {"words_from_tsv", int(duo_data_count(DUO_LIST_AFFIXES, 0))}, {"lifts", lifts}};
@@ -316,8 +317,8 @@ private:
         return QString("%1 · %2").arg(Tiers[step - 1].odds, Tiers[step - 1].count);
     }
 
-    // an example affix's name and words, as the data has them now
-    static std::pair<QString, QString> words(int id) { return {GameData::Text(DUO_TEXT_AFFIX_NAME, id), GameData::Text(DUO_TEXT_AFFIX_TEXT, id)}; }
+    // an example affix's words, as the data has them now
+    static AffixScreens::Affix words(int id) { return AffixScreens::affixOf(id).value_or(AffixScreens::Affix()); }
 
     void paintSprite(QPainter& p, const QRectF& box, int i, qreal T)
     {
@@ -426,20 +427,21 @@ private:
         // caught screen's chips), wrapped over two lines when it's long
         Font(p, c, 17);
         const QString mon = tier.species ? QString(tier.mon) : QString("???");
-        const QString line1 = pre.first + " " + mon, line2 = suf.first;
+        const QString line1 = pre.name + " " + mon, line2 = suf.name;
         const QFontMetricsF fm(p.font());
         qreal x = L;
-        Text(p, QRectF(x, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, pre.first, Duo::Blue);
-        x += fm.horizontalAdvance(pre.first + " ");
+        Text(p, QRectF(x, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, pre.name, Duo::Blue);
+        x += fm.horizontalAdvance(pre.name + " ");
         Text(p, QRectF(x, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, mon, t.text);
         y += c.u(24);
         Text(p, QRectF(L, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, line2, Duo::Pink);
         (void)line1;
         y += c.u(34);
-        const std::pair<QString, QString> ex[2] = {pre, suf};
+        const AffixScreens::Affix ex[2] = {pre, suf};
         for (int k = 0; k < 2; k++)
         {
-            const QRectF card(L, y, W, c.u(80));
+            const qreal under = ex[k].subtitle.isEmpty() ? 0 : c.u(18);   // (a subtitle makes its card higher)
+            const QRectF card(L, y, W, c.u(80) + under);
             QPainterPath cp;
             cp.addRoundedRect(card, c.u(12), c.u(12));
             p.fillPath(cp, t.surfaceRaised);
@@ -451,11 +453,12 @@ private:
                  k == 0 ? "BEFORE ITS NAME" : "AFTER ITS NAME", t.textDim);
             Font(p, c, 15);
             Text(p, QRectF(card.left() + c.u(14), card.top() + c.u(24), card.width() - c.u(28), c.u(20)), Qt::AlignLeft | Qt::AlignVCenter,
-                 ex[k].first, k == 0 ? Duo::Blue : Duo::Pink);
+                 ex[k].name, k == 0 ? Duo::Blue : Duo::Pink);
             Font(p, c, 13);
-            Text(p, QRectF(card.left() + c.u(14), card.top() + c.u(46), card.width() - c.u(28), c.u(32)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                 ex[k].second, t.text);
-            y += c.u(90);
+            const QRectF room(card.left() + c.u(14), card.top() + c.u(46), card.width() - c.u(28), c.u(32));
+            if (under > 0) Text(p, room, Qt::AlignLeft | Qt::AlignTop, ex[k].subtitle, t.textDim);
+            Text(p, room.translated(0, under), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, ex[k].text, t.text);
+            y += c.u(90) + under;
         }
         Font(p, c, 13);
         Text(p, QRectF(L, y - c.u(4), W, box.bottom() - y), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, tier.note, tier.colour);

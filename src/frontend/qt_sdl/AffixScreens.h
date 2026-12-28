@@ -76,7 +76,7 @@ class AffixScreens
 public:
     explicit AffixScreens(const OverlayClock& c) : clock(c) {}
     // One affix as battle_data.tsv's A lines give it (src/affixes.json).
-    struct Affix { int id = 0; bool prefix = true; QString weight, name, text; };
+    struct Affix { int id = 0; bool prefix = true; QString weight, name, text, subtitle; };
 
     // Once: the game data reader's tables (GameData::Open: names, moves, level caps, icons) and
     // the forms' battle sprite entries.

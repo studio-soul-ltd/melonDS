@@ -17,8 +17,9 @@ struct PaperPart
     enum class Tone { Plain, Prefix, Suffix, Gone, Alarm, Now } tone = Tone::Plain;
     QString words;        // Who: a Pokemon's name; Section: its heading; Affix: its name; Number: what is counted
     QString behind;       // Affix: after its name, "stays."
-    QString text, split;  // Affix: what it does, and where that comes from
+    QString subtitle, text, split;   // Affix: the line under its name, what it does, and where that comes from
     QString now, then;    // Who: its rarity; Number: how many. then: what becomes of it (empty: nothing does)
+    bool beside = false;  // Affix: its subtitle stands after its name (MenuPartyLook.cpp, where a line of its own has no room)
     int affix = -1;       // Affix: which of those whose numbers can be asked for; -1: none
 
     static PaperPart Who(const QString& name, const QString& rarity = {}, const QString& then = {}) { return Of(Kind::Who, name, Tone::Plain, rarity, then); }

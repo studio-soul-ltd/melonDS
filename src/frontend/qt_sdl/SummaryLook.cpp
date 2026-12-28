@@ -262,7 +262,7 @@ AffixPlace Place(bool phone) { return {QPoint(634, 154), 1216, 16, 616, FootTop 
 void AddAffixes(PictureKey& key, const SummaryView& v)
 {
     key << v.phone << v.plate.rarity;
-    for (const SummaryView::Affix& a : v.affixes) key << a.prefix << a.name << a.often << a.text << a.split << a.plain << a.numbers << a.numbersSplit;
+    for (const SummaryView::Affix& a : v.affixes) key << a.prefix << a.name << a.often << a.text << a.split << a.plain << a.numbers << a.numbersSplit << a.subtitle;
 }
 
 // ---- the head and the foot -------------------------------------------------------------------------

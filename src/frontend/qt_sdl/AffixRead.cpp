@@ -15,7 +15,7 @@ std::optional<AffixLines::Words> Tables(int id)
 {
     const auto a = AffixScreens::affixOf(id);
     if (!a) return std::nullopt;
-    return AffixLines::Words{a->prefix, a->weight, a->name, a->text};
+    return AffixLines::Words{a->prefix, a->weight, a->name, a->text, a->subtitle};
 }
 }
 

@@ -121,8 +121,10 @@ constexpr int PaperIn = 24, PaperGap = 28, PaperEnd = 48;
 
 bool OnlyName(const PaperPart& p) { return p.kind == PaperPart::Kind::Affix && p.text.isEmpty() && p.split.isEmpty(); }
 
+int NameGap(bool tight) { return tight ? 6 : 18; }   // between an affix's name and its words
+
 // finger: what it needs between two affixes it can hold; 0: a mouse does
-int Between(const PaperPart& above, const PaperPart& below, int finger)
+int Between(const PaperPart& above, const PaperPart& below, int finger, bool tight = false)
 {
     using Kind = PaperPart::Kind;
     if (finger && above.affix >= 0 && below.affix >= 0 && (OnlyName(above) || OnlyName(below))) return finger - Line;
@@ -130,25 +132,35 @@ int Between(const PaperPart& above, const PaperPart& below, int finger)
     if (below.kind == Kind::Section) return above.kind == Kind::Who ? 24 : 38;
     if (above.kind == Kind::Number && below.kind == Kind::Number) return LineStep - Line;
     if (OnlyName(above) && OnlyName(below)) return LineStep - Line;
-    return below.kind == Kind::Affix ? 34 : 18;
+    return below.kind == Kind::Affix ? (tight ? 16 : 34) : 18;
+}
+
+constexpr int NameSpace = 8;   // after a name, before what stands beside it
+
+// How far an affix's name goes, with "stays." after it
+int AfterName(const RomArt& art, const PaperPart& p)
+{
+    const auto wide = [&](const QString& words) { return words.isEmpty() ? 0 : UiText::Width(art, words, UiType::Note) + NameSpace; };
+    return wide(p.words) + wide(p.behind);
 }
 
 QStringList WordsOf(const RomArt& art, const PaperPart& p, int wide)
 {
     if (p.kind == PaperPart::Kind::Words) return UiText::Wrap(art, p.words, wide, UiType::Note);
     if (p.kind != PaperPart::Kind::Affix) return {};
-    return UiText::Wrap(art, p.text, wide, UiType::Note) + UiText::Wrap(art, p.split, wide, UiType::Note);
+    return UiText::Wrap(art, p.beside ? QString() : p.subtitle, wide, UiType::Note) + UiText::Wrap(art, p.text, wide, UiType::Note) + UiText::Wrap(art, p.split, wide, UiType::Note);
 }
 
-int HighOf(const RomArt& art, const PaperPart& p, int wide)
+int HighOf(const RomArt& art, const PaperPart& p, int wide, bool tight = false)
 {
     if (p.kind == PaperPart::Kind::Section) return 26;
     const int lines = int(WordsOf(art, p, wide).size()), words = std::max(0, lines * LineStep - (LineStep - Line));
-    return p.kind == PaperPart::Kind::Words ? words : p.kind == PaperPart::Kind::Affix && words ? Line + 18 + words : Line;
+    return p.kind == PaperPart::Kind::Words ? words : p.kind == PaperPart::Kind::Affix && words ? Line + NameGap(tight) + words : Line;
 }
 
 // all: a phone's paper that is longer than the page, how long; then `view` is what shows of it, its sign's column too
-struct Laid { QRect paper; std::vector<QRect> parts; bool fits = true; QRect view; int all = 0; };
+// tight: with less air between its lines
+struct Laid { QRect paper; std::vector<QRect> parts; bool fits = true; QRect view; int all = 0; bool tight = false; };
 
 constexpr int PaperEdge = 4;                   // its line
 
@@ -176,38 +188,55 @@ Laid LayLong(const RomArt& art, const PartyPlaces& on, const MonPaper& paper, in
     return laid;
 }
 
-// Its parts from the top down, on a paper as wide as the right side; `whole`: over a column of the cards or two when
-// that isn't enough. A phone's that is longer even so scrolls
-Laid Lay(const RomArt& art, const PartyPlaces& on, const MonPaper& paper, int top, bool whole, bool byFinger)
+// Its parts from the top down in so many columns: a paper as wide as the right side, over a column of the cards, or two
+Laid LayColumns(const RomArt& art, const PartyPlaces& on, const MonPaper& paper, int top, bool whole, int finger, int columns, bool tight)
 {
-    const int finger = byFinger ? on.finger : 0;
     constexpr int Lefts[] = {1242, 656, 78};
+    const int left = Lefts[columns - 1], all = SideX + SideWide - left, wide = (all - 2 * PaperIn - (columns - 1) * PaperGap) / columns, foot = on.foot - PaperIn;
     Laid laid;
-    for (int columns = 1; columns <= (whole ? 3 : 1); columns++)
+    laid.tight = tight;
+    int column = 0, y = top + PaperIn, lowest = y;
+    for (size_t i = 0; i < paper.size(); i++)
     {
-        const int left = Lefts[columns - 1], all = SideX + SideWide - left, wide = (all - 2 * PaperIn - (columns - 1) * PaperGap) / columns, foot = on.foot - PaperIn;
-        laid = {};
-        int column = 0, y = top + PaperIn, lowest = y;
-        for (size_t i = 0; i < paper.size(); i++)
-        {
-            const bool first = y == top + PaperIn;
-            const int high = HighOf(art, paper[i], wide), from = first ? y : y + Between(paper[i - 1], paper[i], finger);
-            // (a heading stays with what follows it)
-            const int with = paper[i].kind == PaperPart::Kind::Section && i + 1 < paper.size() ? high + 10 + HighOf(art, paper[i + 1], wide) : high;
-            y = from;
-            if (from + with > foot && !first && column + 1 < columns) { column++; y = top + PaperIn; }
-            else if (from + with > foot) laid.fits = false;
-            laid.parts.emplace_back(left + PaperIn + column * (wide + PaperGap), y, wide, high);
-            // (what has no room even so stops at the foot: `fits` says it)
-            laid.parts.back().setHeight(std::clamp(foot - y, 0, high));
-            y += high;
-            lowest = std::max(lowest, y);
-        }
-        const int end = std::min(on.foot, lowest + (whole ? PaperEnd : PaperIn));
-        laid.paper = QRect(left, top, all, (end - top) / 2 * 2);
-        if (laid.fits) return laid;
+        const bool first = y == top + PaperIn;
+        const int high = HighOf(art, paper[i], wide, tight), from = first ? y : y + Between(paper[i - 1], paper[i], finger, tight);
+        // (a heading stays with what follows it)
+        const int with = paper[i].kind == PaperPart::Kind::Section && i + 1 < paper.size() ? high + 10 + HighOf(art, paper[i + 1], wide, tight) : high;
+        y = from;
+        if (from + with > foot && !first && column + 1 < columns) { column++; y = top + PaperIn; }
+        else if (from + with > foot) laid.fits = false;
+        laid.parts.emplace_back(left + PaperIn + column * (wide + PaperGap), y, wide, high);
+        // (what has no room even so stops at the foot: `fits` says it)
+        laid.parts.back().setHeight(std::clamp(foot - y, 0, high));
+        y += high;
+        lowest = std::max(lowest, y);
     }
-    return whole && on.phone ? LayLong(art, on, paper, top, finger) : laid;
+    const int end = std::min(on.foot, lowest + (whole ? PaperEnd : PaperIn));
+    laid.paper = QRect(left, top, all, (end - top) / 2 * 2);
+    return laid;
+}
+
+// `whole`: in as many columns as it needs. A phone's that is longer even so scrolls. Elsewhere, line breaks or subtitles
+// that make `paper` too long bring its lines closer together, then the subtitles go up beside the names (one that is too
+// long for that goes), then the breaks go: no word of what an affix does is lost for them
+Laid Lay(const RomArt& art, const PartyPlaces& on, MonPaper& paper, int top, bool whole, bool byFinger)
+{
+    const int finger = byFinger ? on.finger : 0, most = whole ? 3 : 1;
+    const auto lay = [&](int columns, bool tight) { return LayColumns(art, on, paper, top, whole, finger, columns, tight); };
+    Laid laid;
+    for (int columns = 1; columns <= most; columns++)
+        if (laid = lay(columns, false); laid.fits) return laid;
+    if (whole && on.phone) return LayLong(art, on, paper, top, finger);
+    if (std::none_of(paper.begin(), paper.end(), [](const PaperPart& p) { return !p.subtitle.isEmpty() || p.text.contains('\n'); })) return laid;
+    if (laid = lay(most, true); laid.fits) return laid;
+    for (PaperPart& p : paper)
+    {
+        p.beside = !p.subtitle.isEmpty();
+        if (p.beside && AfterName(art, p) + UiText::Width(art, p.subtitle, UiType::Note) > laid.parts.front().width()) p.subtitle.clear();
+    }
+    if (laid = lay(most, true); laid.fits) return laid;
+    for (PaperPart& p : paper) p.text.replace('\n', ' ');
+    return lay(most, true);
 }
 
 void DrawSheet(UiPainter& ui, const QRect& r)
@@ -232,7 +261,7 @@ void DrawChange(UiPainter& ui, const QRect& r, const QString& now, UiInk nowInk,
     ui.text(QRect(x, r.y(), r.x() + r.width() - x, r.height()), then, thenInk, UiType::Note);
 }
 
-void DrawPart(UiPainter& ui, const RomArt& art, const QRect& r, const PaperPart& p)
+void DrawPart(UiPainter& ui, const RomArt& art, const QRect& r, const PaperPart& p, bool tight = false)
 {
     using Kind = PaperPart::Kind;
     using Tone = PaperPart::Tone;
@@ -254,17 +283,20 @@ void DrawPart(UiPainter& ui, const RomArt& art, const QRect& r, const PaperPart&
     int y = r.y();
     if (p.kind == Kind::Affix)
     {
-        const int wide = ui.text(line, p.words, ink, UiType::Note) + 8;
+        const int wide = ui.text(line, p.words, ink, UiType::Note) + NameSpace;
         if (!p.behind.isEmpty()) ui.text(line.adjusted(wide, 0, 0, 0), p.behind, UiInks::Soft, UiType::Note);
-        y += Line + 18;
+        if (p.beside) ui.text(line.adjusted(AfterName(art, p), 0, 0, 0), p.subtitle, Gone, UiType::Note);
+        y += Line + NameGap(tight);
     }
-    const int plain = p.kind == Kind::Affix ? int(UiText::Wrap(art, p.text, r.width(), UiType::Note).size()) : 0;
+    // (an affix's text is darker than its subtitle over it and its split under it)
+    const auto lines = [&](const QString& of) { return p.kind == Kind::Affix ? int(UiText::Wrap(art, of, r.width(), UiType::Note).size()) : 0; };
+    const int from = p.beside ? 0 : lines(p.subtitle), to = from + lines(p.text);
     const QStringList words = WordsOf(art, p, r.width());
     for (int i = 0; i < words.size() && y + Line <= r.y() + r.height(); i++, y += LineStep)
-        ui.text(QRect(r.x(), y, r.width(), Line), words[i], p.kind == Kind::Words ? ink : i < plain ? UiInks::Soft : Gone, UiType::Note);
+        ui.text(QRect(r.x(), y, r.width(), Line), words[i], p.kind == Kind::Words ? ink : i >= from && i < to ? UiInks::Soft : Gone, UiType::Note);
 }
 
-void AddPart(PictureKey& key, const PaperPart& p) { key << p.kind << p.tone << p.words << p.behind << p.text << p.split << p.now << p.then; }
+void AddPart(PictureKey& key, const PaperPart& p) { key << p.kind << p.tone << p.words << p.behind << p.subtitle << p.beside << p.text << p.split << p.now << p.then; }
 
 void AddPaper(PictureKey& key, const MonPaper& paper)
 {
@@ -549,14 +581,16 @@ PartyLook::GivePlaces::GivePlaces(const UiPage& page, int all)
 bool PartyLook::Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger)
 {
     const PartyPlaces at(page);
-    return Lay(art, at, paper, at.cards, true, finger).fits;
+    MonPaper shown = paper;
+    return Lay(art, at, shown, at.cards, true, finger).fits;
 }
 
 PartyLook::LongPaper PartyLook::LongPaperOf(const UiPage& page, const RomArt& art, const PartyView& v)
 {
     if (!v.whole || v.paper.empty() || !page.onPhone()) return {};
     const PartyPlaces at(page);
-    const Laid laid = Lay(art, at, v.paper, at.cards, true, v.finger);
+    MonPaper shown = v.paper;
+    const Laid laid = Lay(art, at, shown, at.cards, true, v.finger);
     return {laid.view, laid.all};
 }
 
@@ -565,16 +599,17 @@ void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, c
     const PartyPlaces at(page);
     const bool asks = v.give.open || v.ask;
     Laid paper;
-    if (!v.paper.empty())
+    MonPaper shown = v.paper;
+    if (!shown.empty())
     {
         const int top = v.whole ? at.cards : ButtonsFrom(art, at, v) + at.buttonHigh + at.gap + 4;
-        paper = Lay(art, at, v.paper, top, v.whole, v.finger);
+        paper = Lay(art, at, shown, top, v.whole, v.finger);
     }
     const bool wide = !v.paper.empty() && paper.paper.x() < SideX;
     const auto side = [&](UiPainter& ui) { if (!v.whole) DrawSide(ui, art, rosa, v, at); };
     const auto sheet = [&](UiPainter& ui) {
         DrawSheet(ui, paper.paper);
-        for (size_t i = 0; i < paper.parts.size(); i++) DrawPart(ui, art, paper.parts[i], v.paper[i]);
+        for (size_t i = 0; i < paper.parts.size(); i++) DrawPart(ui, art, paper.parts[i], shown[i], paper.tight);
     };
 
     // the window with the cards as they are when none is picked. While the page asks, everything is on it: what is
@@ -645,8 +680,8 @@ void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, c
             const QRect seen = paper.parts[i].translated(0, -by) & paper.view;
             if (seen.isEmpty()) continue;
             PictureKey key("party.paper.part");
-            AddPart(key, v.paper[i]);
-            page.piece(paper.parts[i], key << paper.parts[i].y(), [&](UiPainter& ui) { DrawPart(ui, art, paper.parts[i], v.paper[i]); }, UiPage::Middle, QPointF(0, -by));
+            AddPart(key, shown[i]);
+            page.piece(paper.parts[i], key << paper.parts[i].y(), [&](UiPainter& ui) { DrawPart(ui, art, paper.parts[i], shown[i], paper.tight); }, UiPage::Middle, QPointF(0, -by));
             // (what of it shows, once a finger has room on that)
             if (v.paper[i].affix >= 0 && seen.height() >= std::min(paper.parts[i].height(), page.finger())) page.touch(QString("party.affix.%1").arg(v.paper[i].affix), seen);
         }
@@ -655,8 +690,8 @@ void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, c
     else if (!v.paper.empty())
     {
         PictureKey key("party.paper");
-        AddPaper(key, v.paper);
-        page.piece(paper.paper.adjusted(0, 0, 0, 4), key << paper.paper.y(), sheet);
+        AddPaper(key, shown);
+        page.piece(paper.paper.adjusted(0, 0, 0, 4), key << paper.paper.y() << paper.tight, sheet);
         page.touch("party.paper", paper.paper);
         for (size_t i = 0; i < paper.parts.size(); i++)
             if (v.paper[i].affix >= 0) page.touch(QString("party.affix.%1").arg(v.paper[i].affix), paper.parts[i]);

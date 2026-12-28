@@ -188,6 +188,14 @@ PartyView numbers(int count)
     return v;
 }
 
+// ... every one with a subtitle too
+PartyView titled(PartyView v)
+{
+    for (PaperPart& p : v.paper)
+        if (p.affix >= 0) p.subtitle = "Dialga's Champion";
+    return v;
+}
+
 PartyView giving(int count, int picked = 2)
 {
     PartyView v = heldItem();
@@ -238,6 +246,7 @@ std::map<std::string, PartyView> all()
     std::map<std::string, PartyView> pages = {{"party", party()}, {"party-field", flying(1, 5)}, {"party-field-four", flying(4)}, {"party-item", heldItem()}, {"party-switch", moving()}, {"party-teach", teaching()}, {"party-currency", currency()},
                                               {"party-candy", candy()}, {"party-currency-done", done()}, {"party-numbers", numbers(2)}, {"party-numbers-eight", numbers(8)},
                                               {"party-rerolled-forgot", rerolled("It forgot Dazzling Gleam and learned Water Shuriken.")}, {"party-rerolled-waits", rerolled("It knows four moves, so Dazzling Gleam waits on its Moves page.")},
+                                              {"party-numbers-titled", titled(numbers(8))}, {"party-rerolled-titled", titled(rerolled("It forgot Dazzling Gleam and learned Water Shuriken."))},
                                               {"party-give", giving(6)}, {"party-give-many", giving(40)},
                                               {"party-give-none", giving(0)}, {"party-swap", swapping()}};
     PartyView ill = party(2);
@@ -252,7 +261,7 @@ std::map<std::string, PartyView> all()
 }
 
 // Its paper is so wide that it lies over the cards
-bool wide(const std::string& page) { return page == "party-numbers-eight" || page.find("rerolled") != std::string::npos; }
+bool wide(const std::string& page) { return page == "party-numbers-eight" || page == "party-numbers-titled" || page.find("rerolled") != std::string::npos; }
 
 // cards: a wide paper lies over them
 QStringList names(const PartyView& v, bool cards)
@@ -331,7 +340,7 @@ void onPhones()
             onThePhone(phone, d, where);
             readable(phone, paints, where);
             check(fits, where + "the paper has room for all of it");
-            check(!paper.all || (paper.view.height() < paper.all && one.first.find("rerolled") != std::string::npos), where + "only the longest result scrolls");
+            check(!paper.all || (paper.view.height() < paper.all && (one.first.find("rerolled") != std::string::npos || one.first.find("titled") != std::string::npos)), where + "only the longest results scroll");
             check(signs == (paper.all || (v.give.open && v.give.all > PartyLook::GiveRows)), where + "the sign is there when there is more, and only then");
             if (paper.all)
             {
@@ -426,6 +435,10 @@ void facts()
     differ(done(), {{"a rarity that rose", [](PartyView& v) { v.paper[0].then = "Champion"; }, true}, {"a heading", [](PartyView& v) { v.paper[1].words = "THEN"; }, true}, {"an affix", [](PartyView& v) { v.paper[4].words = "Struck by Thundurus"; }, true}, {"what it does", [](PartyView& v) { v.paper[4].text = "Other words."; }, true},
                     {"where that comes from", [](PartyView& v) { v.paper[4].split = "6% + 1%"; }, true}, {"what became of one", [](PartyView& v) { v.paper[5].behind = "is stronger."; }, true}}, "the result: ");
     check(!changed(paint(party()).picture, paint(party(), {1920, 1080}, true).picture).isNull(), "Rosa's card is hers");
+    // (the longest result has no line for a subtitle: beside the name, none left out)
+    differ(all()["party-rerolled-titled"], {
+        {"the first subtitle", [](PartyView& v) { std::find_if(v.paper.begin(), v.paper.end(), [](const PaperPart& p) { return p.affix >= 0; })->subtitle = "Virizion's Champion"; }},
+        {"the last one", [](PartyView& v) { v.paper.back().subtitle = "The old hand"; }}}, "the longest result, ");
 }
 
 void moves()

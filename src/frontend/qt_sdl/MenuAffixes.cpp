@@ -70,10 +70,10 @@ std::vector<QRectF> Paint(QPainter& p, const Canvas& c, const Theme& t, const QR
              p.fontMetrics().elidedText(a.name, Qt::ElideRight, int(at.width())),
              lines[i].prefix ? PanelStyle::Duo::Blue : PanelStyle::Duo::Pink);
         Font(p, c, f.text);
-        AffixLines::PaintWords(at.adjusted(0, NameHeight(c, f), 0, 0), a, Lines(p, at.width()), [&](const QRectF& to, const QString& words, bool split) {
+        AffixLines::PaintWords(at.adjusted(0, NameHeight(c, f), 0, 0), a, Lines(p, at.width()), [&](const QRectF& to, const QString& words, bool quiet) {
             // (not clipped: Qt cuts at `to` once the words are a fraction too big, and an "I" at its left edge
             // was gone. LayOut made the room)
-            Text(p, to, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextDontClip, words, a.numbers && !split ? t.text : t.textDim);
+            Text(p, to, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextDontClip, words, a.bright() && !quiet ? t.text : t.textDim);
         }, c.u(SplitGap));
     }
     return laid.places;
