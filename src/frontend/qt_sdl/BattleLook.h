@@ -1,0 +1,41 @@
+/*
+    Duotone: what the battle's parts in the new look share (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md;
+    the approved pictures: the mock-ups' groupB.
+
+    A label on its colour ("PAR", "ATK▲2", "×2"), the brackets round what is picked, and where the page's edges are.
+    The HP boxes are in BattlePanelBoxesLook.h, the words in BattlePanelTextLook.h, the controls in
+    BattlePanelCommandLook.h; BattlePanelLook.cpp puts them on the page.
+*/
+#ifndef BATTLELOOK_H
+#define BATTLELOOK_H
+
+#include <QPoint>
+#include <QRect>
+#include <QString>
+
+#include "UiPainter.h"
+
+namespace BattleLook
+{
+constexpr UiInk White{0xFFF8F8F8, 0xFF303030}, OnTag{0xFFF8F8F8, 0xFF181818}, Grey{0xFFC8C8D0, 0xFF101018}, Yellow{0xFFF8C838, 0xFF302000}, Blue{0xFF58A8F8, 0xFF102030};
+
+// A word on its colour, its ends straight, in the battle's plain letters
+struct Tag
+{
+    enum Kind { Paralysed, Asleep, Frozen, Burned, Poisoned, Fainted, Raised, Lowered, Times4, Times2, Half, Quarter, None, Kinds } kind;
+    QString words;   // ▲ and ▼ are drawn as the battle's own arrows
+    static constexpr int High = 16;   // the game's pixels
+};
+QRgb ColourOf(Tag::Kind kind);
+// The arrow in a tag, and in a line of the details: the game's pixels
+constexpr int ArrowWide = 11;
+void Arrow(UiPainter& ui, QPoint at, int k, bool up, UiInk ink);
+int TagWidth(const UiPainter& ui, const Tag& tag, int k);         // grid pixels, k to one of the game's
+int DrawTag(UiPainter& ui, QPoint at, const Tag& tag, int k);     // gives back its width
+
+// The four corners round what the controller (or a finger that asked) is on
+void Brackets(UiPainter& ui, const QRect& round, int k);
+constexpr int BracketsOver(int k) { return 4 * k; }               // how far they reach out of it
+}
+
+#endif
