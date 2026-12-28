@@ -18,7 +18,7 @@
 #include "UiPage.h"
 #include "UiPrompts.h"
 
-struct SaveView
+struct MenuSaveView
 {
     QString title, aside;              // aside: after the title, paler
     bool warns = false;                // the title is a warning: in gold, over two lines when it is long
@@ -37,7 +37,7 @@ struct SaveView
 // Where the player stands on the window; none: the map isn't shown
 struct SaveSpot { bool known = false; QPointF head; qreal dot = 0; };   // dot: window units a DS pixel
 
-namespace SaveLook
+namespace MenuSaveLook
 {
 // The card as large as approved, over the head with its tail on it; closer together where there is less room over the
 // head, and where that isn't enough either, under the feet
@@ -52,7 +52,7 @@ struct Places
 };
 
 // from 0 to 1: how far the card is there
-void Paint(QPainter& p, UiPage& page, const SaveView& v, const SaveSpot& player, const UiPrompts& tips, qreal shown = 1);
+void Paint(QPainter& p, UiPage& page, const MenuSaveView& v, const SaveSpot& player, const UiPrompts& tips, qreal shown = 1);
 }
 
 #endif

@@ -282,9 +282,9 @@ public:
         const qreal in = std::clamp<qreal>((now - openedAt) / 160.0, 0, 1), out = saved ? std::clamp<qreal>((now - savedAtMs - 750) / 260.0, 0, 1) : 0;
         UiPage page(p, c.room(), *look, data.rosa, targets, keep);
         using namespace UiButton;
-        const SaveView view = viewNow();
+        const MenuSaveView view = viewNow();
         noteDrawn = view.warns || !view.note.isEmpty();
-        SaveLook::Paint(p, page, view, player, UiPrompts([&](int a) { return h.controlHint(a); }, {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}}), in * (1 - out));
+        MenuSaveLook::Paint(p, page, view, player, UiPrompts([&](int a) { return h.controlHint(a); }, {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}}), in * (1 - out));
         if (in < 1 || saved || data.phase == PhaseSaving) h.redraw();
         if (!keep) return;
         saveRect = targets.rect("save.yes");
@@ -646,10 +646,10 @@ public:
     }
 
 private:
-    SaveView viewNow() const
+    MenuSaveView viewNow() const
     {
         const bool asks = data.phase == PhaseConfirm && !running, saved = data.phase == PhaseSaved || data.phase == PhaseEnded;
-        SaveView v;
+        MenuSaveView v;
         v.title = asks ? "Save here?" : saved ? "Saved!" : "Saving…";
         if (!asks && !saved)
         {

@@ -35,10 +35,10 @@ constexpr int FaceMiddle = 30, Words = 58, Marks = 58, Facts = 65, Clock = 142, 
 constexpr int FootMark = 9, Badges = 16, Dex = 116, Time = 204;
 constexpr int LettersHigh = 15, LettersIn = 2;   // the font's height, and where its capitals begin in it
 
-const Rows& RowsOf(const SaveLook::Places& at) { return at.close ? Closer : Approved; }
+const Rows& RowsOf(const MenuSaveLook::Places& at) { return at.close ? Closer : Approved; }
 
 // The card with its tail, a picture pixel for each of the game's: a black edge, Duotone's ring, the game's line
-QImage Card(const SaveLook::Places& at, bool band)
+QImage Card(const MenuSaveLook::Places& at, bool band)
 {
     constexpr int In[] = {5, 3, 2, 1, 1};      // the corners' steps
     const Rows& rows = RowsOf(at);
@@ -102,7 +102,7 @@ QImage Portrait(const QImage& player, bool whole, int wide)
 
 // The rows of a warning and its reason: gold, then why. The first ones stand beside NO where the parts are closer
 struct NoteRow { QString words; bool gold = true; };
-std::vector<NoteRow> NoteRows(const UiPainter& ui, const SaveView& v, int wide)
+std::vector<NoteRow> NoteRows(const UiPainter& ui, const MenuSaveView& v, int wide)
 {
     constexpr size_t Most = 3;
     std::vector<NoteRow> rows;
@@ -112,7 +112,7 @@ std::vector<NoteRow> NoteRows(const UiPainter& ui, const SaveView& v, int wide)
     return rows;
 }
 
-void Draw(UiPainter& page, const SaveView& v, const SaveLook::Places& at)
+void Draw(UiPainter& page, const MenuSaveView& v, const MenuSaveLook::Places& at)
 {
     UiPainter ui = page.at(Dot);
     const Rows& rows = RowsOf(at);
@@ -163,14 +163,14 @@ void Draw(UiPainter& page, const SaveView& v, const SaveLook::Places& at)
     }
 }
 
-QRect AnswerAt(const SaveLook::Places& at, int i)
+QRect AnswerAt(const MenuSaveLook::Places& at, int i)
 {
     const Rows& rows = RowsOf(at);
     return QRect(at.card.topLeft() + QPoint(Answers, i ? rows.no : rows.yes) * Dot, QSize(AnswerWide, AnswerHigh) * Dot);
 }
 }
 
-SaveLook::Places::Places(const UiPage& page, const SaveSpot& player)
+MenuSaveLook::Places::Places(const UiPage& page, const SaveSpot& player)
 {
     constexpr int Side = 8, Feet = 38;   // Feet: so many DS pixels under the head's place, the ring of lights included
     const QRect window = page.all();
@@ -197,9 +197,9 @@ SaveLook::Places::Places(const UiPage& page, const SaveSpot& player)
     tailAt = std::clamp((x - card.x()) / Dot, 16, Wide - 17);
 }
 
-QRect SaveLook::Places::all() const { return card.adjusted(0, under ? -tail * Dot : 0, 0, under ? 0 : tail * Dot); }
+QRect MenuSaveLook::Places::all() const { return card.adjusted(0, under ? -tail * Dot : 0, 0, under ? 0 : tail * Dot); }
 
-void SaveLook::Paint(QPainter& p, UiPage& page, const SaveView& v, const SaveSpot& player, const UiPrompts& tips, qreal shown)
+void MenuSaveLook::Paint(QPainter& p, UiPage& page, const MenuSaveView& v, const SaveSpot& player, const UiPrompts& tips, qreal shown)
 {
     const Places at(page, player);
     constexpr int Rise = 24;

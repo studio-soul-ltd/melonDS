@@ -30,9 +30,9 @@ QImage mockup(const QString& name, QSize size)
     return img.isNull() ? fromMockups(name, size) : img;
 }
 
-SaveView asks(bool rosa = false)
+MenuSaveView asks(bool rosa = false)
 {
-    SaveView v;
+    MenuSaveView v;
     v.title = "Save here?";
     v.date = "12/25/2026";
     v.clock = "7:42";
@@ -46,18 +46,18 @@ SaveView asks(bool rosa = false)
     return v;
 }
 
-SaveView saving()
+MenuSaveView saving()
 {
-    SaveView v = asks();
+    MenuSaveView v = asks();
     v.asks = false;
     v.title = "Saving…";
     v.aside = "Don’t turn off the power.";
     return v;
 }
 
-SaveView waits(const char* line = "Waiting for room in a PC box…")
+MenuSaveView waits(const char* line = "Waiting for room in a PC box…")
 {
-    SaveView v = saving();
+    MenuSaveView v = saving();
     v.title = line;
     v.aside.clear();
     v.warns = true;
@@ -65,25 +65,25 @@ SaveView waits(const char* line = "Waiting for room in a PC box…")
 }
 
 // the last save isn't in the file yet (SaveNews.cpp's words, the longer reason)
-SaveView stuck()
+MenuSaveView stuck()
 {
-    SaveView v = asks();
+    MenuSaveView v = asks();
     v.note = "Your last save isn't in the file yet.";
     v.why = "Your save file can't be written. Is its folder read-only, or is another program using it?";
     return v;
 }
 
-SaveView saved()
+MenuSaveView saved()
 {
-    SaveView v = saving();
+    MenuSaveView v = saving();
     v.title = "Saved!";
     v.aside.clear();
     return v;
 }
 
-const std::map<std::string, SaveView>& all()
+const std::map<std::string, MenuSaveView>& all()
 {
-    static const std::map<std::string, SaveView> v = {{"ask", asks()}, {"rosa", asks(true)}, {"saving", saving()}, {"pocket", waits()}, {"saved", saved()}, {"stuck", stuck()}};
+    static const std::map<std::string, MenuSaveView> v = {{"ask", asks()}, {"rosa", asks(true)}, {"saving", saving()}, {"pocket", waits()}, {"saved", saved()}, {"stuck", stuck()}};
     return v;
 }
 
@@ -97,20 +97,20 @@ UiPrompts tips()
     return prompts({{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}});
 }
 
-struct Drawn { QImage picture; UiTargets targets; SaveLook::Places at; };
-Drawn paint(const SaveView& v, const SaveSpot& player, QSize size = {1920, 1080}, bool rosa = false)
+struct Drawn { QImage picture; UiTargets targets; MenuSaveLook::Places at; };
+Drawn paint(const MenuSaveView& v, const SaveSpot& player, QSize size = {1920, 1080}, bool rosa = false)
 {
     QImage img(size, QImage::Format_ARGB32_Premultiplied);
     img.fill(0xFF4A8A4A);
     QPainter p(&img);
     UiTargets targets;
     UiPage page(p, QRectF(QPointF(), size), art(), rosa, targets, true);
-    SaveLook::Paint(p, page, v, player, tips());
-    const SaveLook::Places at(page, player);
+    MenuSaveLook::Paint(p, page, v, player, tips());
+    const MenuSaveLook::Places at(page, player);
     p.end();
     return {img, targets, at};
 }
-Drawn paint(const SaveView& v) { return paint(v, outside(QSizeF(1920, 1080), 72)); }
+Drawn paint(const MenuSaveView& v) { return paint(v, outside(QSizeF(1920, 1080), 72)); }
 
 void places()
 {
@@ -148,7 +148,7 @@ void onPhones()
         {
             const std::string where = std::string(phone.name) + ", " + what + ": ";
             const SaveSpot player = outside(QSizeF(phone.pixels) / phone.density);
-            const auto draw = [&, &v = v](QPainter& p, UiPage& page) { SaveLook::Paint(p, page, v, player, UiPrompts({}, {})); };
+            const auto draw = [&, &v = v](QPainter& p, UiPage& page) { MenuSaveLook::Paint(p, page, v, player, UiPrompts({}, {})); };
             const OnPhone d = onPhone(phone, false, true, draw);
             const QRectF card = d.targets.rect("save.card");
             check(phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(card) && !card.intersects(faceOf(player)), where + "in the clear area, and the face is seen");
@@ -161,8 +161,8 @@ void onPhones()
                     check(r.width() >= wide * unit && r.height() >= 48 * unit, where + name + ": a finger has at least today's room, " + std::to_string(r.width()) + " x " + std::to_string(r.height()) + " to " + std::to_string(wide * unit) + " x " + std::to_string(48 * unit));
             const OnPhone lower = onPhone(phone, false, true, [&, &v = v](QPainter& p, UiPage& page) {
                 const SaveSpot down = outside(QSizeF(phone.pixels) / phone.density, 79.2);
-                check(!SaveLook::Places(page, down).close, where + "with the map lower (a phone's 44 units): as large as approved");
-                SaveLook::Paint(p, page, v, down, UiPrompts({}, {}));
+                check(!MenuSaveLook::Places(page, down).close, where + "with the map lower (a phone's 44 units): as large as approved");
+                MenuSaveLook::Paint(p, page, v, down, UiPrompts({}, {}));
             });
             check(phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(lower.targets.rect("save.card")), where + "... and in the clear area");
             check(d.kept <= PixelCanvas::MostCovered, where + std::to_string(d.kept) + " of its clear area is kept");
@@ -173,16 +173,16 @@ void onPhones()
 
 void facts()
 {
-    using Fact = FactOf<SaveView>;
-    const auto differ = [](const SaveView& v, const std::vector<Fact>& facts, const std::string& where) { eachShows(v, facts, where, [](const SaveView& v) { return paint(v).picture; }); };
-    differ(asks(), {{"what it asks", [](SaveView& v) { v.title = "Save?"; }, true}, {"the date", [](SaveView& v) { v.date = "1/1/2027"; }, true}, {"the clock", [](SaveView& v) { v.clock = "7:43"; }, true},
-                    {"the place", [](SaveView& v) { v.place = "Virbank City"; }, true}, {"the badges", [](SaveView& v) { v.badges = "4"; }, true}, {"the Pokedex", [](SaveView& v) { v.dex = "22"; }, true},
-                    {"the time", [](SaveView& v) { v.time = "4:13"; }, true}, {"one of the party", [](SaveView& v) { v.party[1] = v.party[0]; }}, {"one less in the party", [](SaveView& v) { v.party.pop_back(); }},
-                    {"who plays", [](SaveView& v) { v.player = asks(true).player; }}, {"a small picture of who plays", [](SaveView& v) { v.whole = false; }}, {"NO picked", [](SaveView& v) { v.picked = 1; }, true}, {"none picked", [](SaveView& v) { v.picked = -1; }, true},
-                    {"the game's no", [](SaveView& v) { v.refused = "The game didn't take that (reason 3)."; }, true}}, "asking: ");
-    differ(saving(), {{"what goes with it", [](SaveView& v) { v.aside = "Wait."; }, true}, {"a warning", [](SaveView& v) { v.warns = true; }, true}, {"its reason", [](SaveView& v) { v.reason = "Is a directory"; }, true}}, "saving: ");
-    differ(stuck(), {{"what waits", [](SaveView& v) { v.note = "Your save waits."; }, true}, {"why", [](SaveView& v) { v.why = "Your disk is full. Make some room and your game gets saved."; }, true}, {"NO picked", [](SaveView& v) { v.picked = 1; }, true}}, "the last save waits: ");
-    differ(waits("Couldn't save the Pocket Dimension. Trying again…"), {{"its second line", [](SaveView& v) { v.title = "Couldn't save the Pocket Dimension. Trying more…"; }, true}}, "a long warning: ");
+    using Fact = FactOf<MenuSaveView>;
+    const auto differ = [](const MenuSaveView& v, const std::vector<Fact>& facts, const std::string& where) { eachShows(v, facts, where, [](const MenuSaveView& v) { return paint(v).picture; }); };
+    differ(asks(), {{"what it asks", [](MenuSaveView& v) { v.title = "Save?"; }, true}, {"the date", [](MenuSaveView& v) { v.date = "1/1/2027"; }, true}, {"the clock", [](MenuSaveView& v) { v.clock = "7:43"; }, true},
+                    {"the place", [](MenuSaveView& v) { v.place = "Virbank City"; }, true}, {"the badges", [](MenuSaveView& v) { v.badges = "4"; }, true}, {"the Pokedex", [](MenuSaveView& v) { v.dex = "22"; }, true},
+                    {"the time", [](MenuSaveView& v) { v.time = "4:13"; }, true}, {"one of the party", [](MenuSaveView& v) { v.party[1] = v.party[0]; }}, {"one less in the party", [](MenuSaveView& v) { v.party.pop_back(); }},
+                    {"who plays", [](MenuSaveView& v) { v.player = asks(true).player; }}, {"a small picture of who plays", [](MenuSaveView& v) { v.whole = false; }}, {"NO picked", [](MenuSaveView& v) { v.picked = 1; }, true}, {"none picked", [](MenuSaveView& v) { v.picked = -1; }, true},
+                    {"the game's no", [](MenuSaveView& v) { v.refused = "The game didn't take that (reason 3)."; }, true}}, "asking: ");
+    differ(saving(), {{"what goes with it", [](MenuSaveView& v) { v.aside = "Wait."; }, true}, {"a warning", [](MenuSaveView& v) { v.warns = true; }, true}, {"its reason", [](MenuSaveView& v) { v.reason = "Is a directory"; }, true}}, "saving: ");
+    differ(stuck(), {{"what waits", [](MenuSaveView& v) { v.note = "Your save waits."; }, true}, {"why", [](MenuSaveView& v) { v.why = "Your disk is full. Make some room and your game gets saved."; }, true}, {"NO picked", [](MenuSaveView& v) { v.picked = 1; }, true}}, "the last save waits: ");
+    differ(waits("Couldn't save the Pocket Dimension. Trying again…"), {{"its second line", [](MenuSaveView& v) { v.title = "Couldn't save the Pocket Dimension. Trying more…"; }, true}}, "a long warning: ");
 }
 
 void kept()
@@ -195,7 +195,7 @@ void words()
     if (!art().whole()) return;
     for (qreal lower : {0.0, 72.0})
     {
-        SaveView v = asks();
+        MenuSaveView v = asks();
         v.place = "Driftveil Drawbridge";
         v.date = "12/28/2028";
         v.clock = "20:48";
@@ -209,7 +209,7 @@ void words()
         paint(v, outside(QSizeF(1920, 1080), lower));
         paint(stuck(), outside(QSizeF(1920, 1080), lower));   // (its words whole: a cut one is a mistake)
         paint(waits("Couldn't save the Pocket Dimension. Trying again…"), outside(QSizeF(1920, 1080), lower));
-        SaveView why = waits("Couldn't save the Pocket Dimension. Trying again…");
+        MenuSaveView why = waits("Couldn't save the Pocket Dimension. Trying again…");
         why.reason = "No space left on device (os error 28)";
         paint(why, outside(QSizeF(1920, 1080), lower));
     }
