@@ -158,8 +158,9 @@ bool TextUI::readPartner(State& s)
     bool giftMenu = s.menu.valid && s.menu.items.size() == 3;
     for (int i = 0; giftMenu && i < 3; i++) giftMenu = s.menu.items[i].startsWith(QString(Partners[i].name) + " - ");
     const bool yesNo = s.menu.valid && s.menu.items.size() == 2 && s.menu.items[0].compare("Yes", Qt::CaseInsensitive) == 0 && s.menu.items[1].compare("No", Qt::CaseInsensitive) == 0;
-    // (a menu that has just opened doesn't take a press yet)
-    const int MenuSettles = 8;
+    // (a menu that has just opened doesn't take a press yet: the game first listens 20 to 21 frames after
+    // the menu is in its memory, measured 2026-12-28)
+    const int MenuSettles = 24;
     partnerMenuFor = giftMenu ? std::min(partnerMenuFor + 1, MenuSettles) : 0;
     if (giftMenu) { partnerPhase = 1; partnerSel = std::clamp(s.menu.cursor, 0, 2); }
     else if (partnerPhase)
@@ -199,7 +200,9 @@ bool TextUI::readPartner(State& s)
     st.sel = partnerSel;
     st.step = partnerPhase == 1 ? (int)PselChoose : partnerPhase == 3 ? (int)PselAsk : (int)PselAsk - 1;
     st.chosen = partnerPhase >= 4;
-    st.waits = partnerPhase == 1 && partnerMenuFor < MenuSettles && (giftMenu || !(msg && msg->more));
+    // (from her words after No on, all of them: printed to their end they wait for no key, and the menu
+    // is only there 8 frames later)
+    st.waits = partnerPhase == 1 && partnerMenuFor < MenuSettles;
     if (partnerPhase == 3) st.yesNo = std::clamp(s.menu.cursor, 0, 1);
     return true;
 }
