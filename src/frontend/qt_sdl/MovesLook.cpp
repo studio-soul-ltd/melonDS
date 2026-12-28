@@ -34,6 +34,7 @@ struct Places
 {
     QRect window, head, left, knows, right, foot;   // the window and its pieces
     QRect slot, table, words, plate, list;          // slot: the first one
+    QRect bar;                                      // where a longer list stands; a phone has UiScroll's sign
     int rowHigh = 0;
     QRect said, button;                             // the white box when it is as wide as it goes; Learn's size
 };
@@ -69,6 +70,7 @@ Places PlacesOf(const UiPage& page)
         at.table = QRect(634, 560, 592, TableHigh);
         at.words = QRect(78, 612, 524, 298);
         at.list = QRect(1258, Top, 592, 814);
+        at.bar = QRect(1860, Top, 12, 814);
         at.rowHigh = 56;
         at.said = QRect(78, 926, 1148, 80);
         at.button = QRect(0, 926, 152, 80);
@@ -223,6 +225,7 @@ void DrawRows(UiPainter& ui, const Places& at, const View& v, bool rosa)
     const int column = list.x() + Signs, wide = list.width() - Signs - 8;
     DrawHeading(ui, list, "CAN LEARN", v.phone);
     ui.table(list, Signs, {32, 0});
+    if (const int rows = (list.height() - ListTop) / at.rowHigh; !v.phone && v.all > rows) ui.scrollBar(at.bar, v.first, rows, v.all);
     if (!v.all)
     {
         Lines(ui, QRect(column + 28, list.y() + 60, wide - 40, 120), {"Nothing to learn from its", "level-up moves."}, UiInks::Soft, WordStep);
@@ -274,7 +277,7 @@ void DrawFoot(UiPainter& ui, const Places& at, const View& v, bool rosa)
 MovesLook::List MovesLook::ListOf(const UiPage& page)
 {
     const Places at = PlacesOf(page);
-    return {at.list, at.rowHigh, (at.list.height() - ListTop) / at.rowHigh};
+    return {at.list, at.rowHigh, (at.list.height() - ListTop) / at.rowHigh, at.bar};
 }
 
 void MovesLook::Paint(UiPage& page, bool rosa, const View& v, const UiPrompts& tips, UiScroll& more, qint64 nowMs, bool keep)

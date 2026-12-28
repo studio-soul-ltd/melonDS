@@ -66,8 +66,9 @@ struct View
     Answers answers = Answers::None;
 };
 
-// Where the list stands, and how many whole rows it shows
-struct List { QRect at; int rowHigh = 0, rows = 0; };
+// Where the list stands, how many whole rows it shows, and a computer's bar beside a longer one (the Bag's; a phone has
+// UiScroll's sign)
+struct List { QRect at; int rowHigh = 0, rows = 0; QRect bar; };
 List ListOf(const UiPage& page);
 
 // more, nowMs, keep: a phone's sign that the list goes on

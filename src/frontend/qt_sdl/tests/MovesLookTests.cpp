@@ -185,6 +185,27 @@ void taps()
     }
 }
 
+// A computer's bar: only beside a longer list, its handle at the top as it begins and at the foot as it ends
+void bar()
+{
+    const auto handleAt = [](int rows, int first) {
+        MovesLook::View v = places(rows);
+        v.first = first;
+        const Drawn d = paint(v);
+        for (int y = 0; y < d.list.bar.height(); y++)
+            if (d.picture.pixel(d.list.bar.center().x(), d.list.bar.y() + y) == UiColours::Handle) return y;
+        return -1;
+    };
+    const Drawn d = paint(places());
+    check(!d.list.bar.isEmpty() && d.list.bar.x() > d.list.at.x() + d.list.at.width(), "the bar stands beside the list");
+    check(handleAt(d.list.rows, 0) < 0, "a list that fits has no bar");
+    const int start = handleAt(30, 0), later = handleAt(30, 5), end = handleAt(30, 99);
+    check(start >= 0 && start < 10, "the list begins: the handle is at the top");
+    check(later > start && end > later, "further on, it is lower");
+    check(end > d.list.bar.height() - 40, "the list ends: it is at the foot");
+    check(paint(places(), PhoneGlasses(UiPage::Low).front()).list.bar.isEmpty(), "a phone has none");
+}
+
 void looks()
 {
     for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(UiPage::Low).front()})
@@ -229,6 +250,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    bar();
     looks();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));   // to look at beside the approved ones
     for (const QJsonValue& m : art().report()["mistakes"].toArray()) check(!art().whole(), "asked for as it can't be: " + m.toString().toStdString());
