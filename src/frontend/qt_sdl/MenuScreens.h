@@ -581,6 +581,11 @@ public:
 
     // MenuHost
     void answer(melonDS::u16 cmd, melonDS::u32 a0, melonDS::u32 a1, melonDS::u32 a2) override;
+    // Something for the game to do while the X menu waits that isn't the X menu page's own answer (the gifts: Gifts.h).
+    // False: it isn't waiting, or an answer is on its way; nothing was sent. Else `heard` comes once, from update() or from
+    // whatever ended the question: true = the game did it, false = it refused, or the question went away unanswered.
+    // The X menu stays up unless what the game did leads it on (a save)
+    bool errand(melonDS::u16 cmd, melonDS::u32 a0, std::function<void(bool done)> heard);
     void close() override { answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
     void showGameScreen() override { gameScreenNext = true; }
     void openDuotonePage(int page) override { pendingPage = page; }
@@ -729,7 +734,13 @@ private:
     // update()'s frame, before the screens no longer drawn are told
     bool updateScreens(melonDS::NDS* nds, bool field, melonDS::u32 playerState);
     melonDS::NDS* ndsNow = nullptr;      // update()'s NDS while it runs (null otherwise): storeHead / storeView
-    struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; } pending;
+    // The answer on its way to the game. `heard`: an errand's (errand()), else empty
+    struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; std::function<void(bool)> heard; } pending;
+    // The verdict has been seen and the game still waits: the same question may be answered again. The answer AND the
+    // verdict go, or the next answer to it would read as heard at once. (Every screen's game side leaves an answer alone
+    // while done == ~answer)
+    void askAgain(melonDS::NDS* nds);
+    void endPending(bool done = false);   // no answer is on its way any more; an errand is told `done`
     bool gameScreenNext = false;         // the answer opens the game's own screen
     bool gameScreenUp = false;           // we showed the touch screen for it
     int touchWant = 0;

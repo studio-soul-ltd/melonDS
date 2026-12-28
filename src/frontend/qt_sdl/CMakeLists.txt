@@ -41,6 +41,8 @@ set(SOURCES_QT_SDL
     FollowerLink.cpp
     BoardsFeed.cpp
     LiveBoards.cpp
+    Gifts.cpp
+    GiftMailbox.cpp
     ServiceAddress.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
@@ -280,6 +282,7 @@ set(SOURCES_QT_SDL
     AccountAddress.cpp
     AccountMarks.cpp
     AccountService.cpp
+    GiftAccount.cpp
     AccountVault.cpp
     MenuBagPaint.cpp
     MenuShopPaint.cpp
@@ -661,6 +664,11 @@ if (NOT ANDROID)
     target_compile_definitions(duotone-boardsfeed-tests PRIVATE $<TARGET_PROPERTY:melonDS,COMPILE_DEFINITIONS>)
     # (the engine by name, with what Rust needs of Windows, as the app takes it: DUOTONE_ENGINE_LIBS above)
     target_link_libraries(duotone-boardsfeed-tests PRIVATE ${QT_LINK_LIBS} ${DUOTONE_ENGINE_LIBS})
+    # the account's gifts into the save (tests/GiftsTests.cpp: Gifts.cpp with a game and a service of the test's, the
+    # engine library's own rules; Duotone: make emulator-gifts-test)
+    add_executable(duotone-gifts-tests EXCLUDE_FROM_ALL tests/GiftsTests.cpp Gifts.cpp)
+    target_include_directories(duotone-gifts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-gifts-tests PRIVATE ${QT_LINK_LIBS} ${DUOTONE_ENGINE_LIBS})
     # the new look's pieces, each alone (Duotone docs/UI_LOOK_BUILD.md; Duotone: make emulator-look-test):
     # the game's screen parts as QImages (tests/RomArtTests.cpp: RomArt.cpp and the engine library)
     add_executable(duotone-romart-tests EXCLUDE_FROM_ALL tests/RomArtTests.cpp RomArt.cpp)

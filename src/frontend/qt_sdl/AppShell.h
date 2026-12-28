@@ -59,6 +59,8 @@
 #include "FollowerCoop.h"
 #include "FollowerLink.h"
 #include "LiveBoards.h"
+#include "GiftMailbox.h"
+#include "Gifts.h"
 #include "RiftLink.h"
 #include "RunLink.h"
 #include "CoopWait.h"
@@ -284,6 +286,8 @@ private:
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
     LiveBoards liveBoards;  // the gates' live lines (LiveBoards.h): the IRONBORD mailbox
+    Gifts gifts;   // from the account service into the save (Gifts.h)
+    GiftMailbox giftMailbox;   // the game's side of them (GiftMailbox.h): the IRONGIFT mailbox
     FollowerCoop followerCoop;   // the players' followers between their games (FollowerCoop.h)
     FollowerLink followerFinds;  // what the follower Pokemon finds (FollowerLink.h): the IRONFIND mailbox, the rules
     RunLink runs;   // a dungeon run (RunLink.h): the IRONRUNS mailbox, the roll's draw, the run handed to the engine
@@ -491,6 +495,10 @@ public:
     QJsonObject menuState() { std::lock_guard<ShellMutex> lock(mutex); return menus.state(); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
+    // the account's gifts (Gifts.h), for the first window alone (GiftAccount.h; GUI thread, before the game runs)
+    void useGifts(Gifts::Service service) { std::lock_guard<ShellMutex> lock(mutex); gifts.use(std::move(service)); }
+    // tests (control port gifts, developer builds): Gifts::act
+    QString giftsAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return gifts.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
     void riftDay(std::optional<melonDS::u32> day) { std::lock_guard<ShellMutex> lock(mutex); rift.setTestDay(day); }
     // tests (control port follower_find, developer builds): the follower runs off now (FollowerLink::comeNow)
