@@ -2006,7 +2006,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             TouchControls::ScreenInsets in;
             in.left = c["left"].toDouble(); in.top = c["top"].toDouble(); in.right = c["right"].toDouble();
             in.bottom = c["bottom"].toDouble(); in.corner = c["corner"].toDouble();
-            QMetaObject::invokeMethod(inst->getMainWindow(), [this, in]() { TouchControls::SetInsets(in); inst->appShell.repaint(); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, in]() { TouchControls::SetInsets(in); inst->appShell.repaint(); }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
         else if (cmd == "naming_pad")   // tests: controller buttons for the name keyboard (pressed in turn, 3 frames each)

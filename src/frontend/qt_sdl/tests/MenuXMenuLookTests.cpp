@@ -320,12 +320,13 @@ void facts()
     const QRect low = differs([](XMenuView& now) { now.batteryLow = true; }), none = differs([](XMenuView& now) { now.battery = false; });
     check(!low.isNull() && none.contains(low), "a low battery shows in the battery's place");
     // the camera bar says the rest: only the money stays, where it was
-    XMenuView alone = v, poorer = v;
+    XMenuView alone = v;
     alone.moneyAlone = true;
+    XMenuView poorer = alone;
     poorer.money.clear();
     const QImage bare = paint(alone).picture;
-    const QRect gone = changed(before.picture, bare), money = changed(before.picture, paint(poorer).picture);
-    check(!gone.isNull() && gone.contains(none) && !gone.intersects(money), "beside the camera bar the clock, CO-OP and the battery go, and the money stays where it was");
+    const QRect gone = changed(before.picture, bare), money = changed(bare, paint(poorer).picture);
+    check(!gone.isNull() && gone.contains(none) && !money.isNull() && before.picture.copy(money) == bare.copy(money), "beside the camera bar the clock, CO-OP and the battery go, and the money stays where it was");
     alone.clock = "0:00";
     alone.coop = !v.coop;
     check(paint(alone).picture == bare, "... and none of them draws it again");
