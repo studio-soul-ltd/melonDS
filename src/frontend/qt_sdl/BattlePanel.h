@@ -654,6 +654,7 @@ private:
     int ffSpeed = 0;                     // x the normal speed (0 = Max)
     qint64 ffHintUntil = 0;              // "The room's host decides" shown until (overlay clock ms)
     bool hitFF(int x, int y) const;
+    bool onFast(int x, int y) const;    // a tap means fast forward (the new look: unless another button is nearer)
     void paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha);
     // --- the level-up card (LevelUpCard.h): painted in the battle screen above `above` (its bottom
     // left and width) at the battle screen's scale k
@@ -668,7 +669,8 @@ private:
     qint64 hsAt = 0;
     int hpBoxSize = 0;                   // Settings, Game "HP box size" (Duotone.HpBoxSize): 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large
     qreal touchSlop() const;
-    int nearBattleButton(int x, int y) const;   // the battle button a tap means: 0-5 grid / targets, 10 Back, 11 Shift, 12 Mega, -1 none
+    int nearBattleButton(int x, int y) const;   // the battle button a tap means: 0-5 grid / targets, 10 Back, 11 Shift, 12 Mega, FastButton (the new look), -1 none
+    static constexpr int FastButton = 13;
     bool hitButton(int i, int x, int y) const            // a button's tap area: its shape (wide) or its rect
     { return buttonShapes[i].isEmpty() ? buttonRects[i].contains(x, y) : buttonShapes[i].contains(QPointF(x, y)); }
     bool hitBack(int x, int y) const { return backShape.isEmpty() ? backRect.contains(x, y) : backShape.contains(QPointF(x, y)); }

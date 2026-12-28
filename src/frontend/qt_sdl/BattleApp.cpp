@@ -211,7 +211,7 @@ bool BattlePanel::wantsPoint(QPoint at) const
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle) return false;
     if (sideUp() || driveHidden) return true;   // the Bag / Pokemon panel takes every touch
-    if (hitFF(x, y)) return true;   // >> (also while a message is up)
+    if (onFast(x, y)) return true;   // >> (also while a message is up)
     if (affixAsked.at(at) >= 0) return true;
     for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
         if (r.contains(x, y) && hasDetails(id)) return true;

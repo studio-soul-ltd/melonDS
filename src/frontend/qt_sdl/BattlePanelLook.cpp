@@ -565,7 +565,7 @@ void BattlePanel::lookFast(LookPen& pen)
     const QRect r = Command::PaintSign(pen.desk, Command::Sign::Fast, pen.use(!ffLocked, false), !on ? QString() : ffSpeed > 0 ? QString("x%1").arg(ffSpeed) : QString("MAX"));
     pen.p.restore();
     drawnPart("ff", pen.page.toWindow(r, FootRight));
-    if (picture == AppPicture::Window)   // (felt as a circle: hitFF)
+    if (picture == AppPicture::Window)   // (felt as a circle: nearBattleButton)
     {
         const QRectF felt = pen.signPlace(r);
         const qreal side = std::max(felt.width(), felt.height());

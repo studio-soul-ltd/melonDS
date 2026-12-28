@@ -313,6 +313,11 @@ bool BattlePanel::hitFF(int x, int y) const
     return std::hypot(x - c.x(), y - c.y()) <= r;
 }
 
+bool BattlePanel::onFast(int x, int y) const
+{
+    return lookShown && !battleUpright ? nearBattleButton(x, y) == FastButton : hitFF(x, y);
+}
+
 // How far off a battle button a tap may land and still count (window pixels): a fingertip is
 // ~9 mm (~44 units on a phone), and the phone's buttons are drawn smaller than that (Run's disc
 // 38 units, the Bag / Pokemon bars 36); a mouse gets a few pixels.
@@ -323,7 +328,8 @@ qreal BattlePanel::touchSlop() const
 
 // The battle button a tap at (x, y) means (sideways screen): the one under it, else the nearest
 // within touchSlop() (by its outline's bounding box; ties to the nearer centre). 0-5 = the grid /
-// moves / targets, 10 Back, 11 Shift, 12 Mega; -1 none.
+// moves / targets, 10 Back, 11 Shift, 12 Mega, FastButton in the new look (it stands on
+// FIGHT!'s corner there, and its slop would take FIGHT!'s taps; today's look asks hitFF first); -1 none.
 int BattlePanel::nearBattleButton(int x, int y) const
 {
     const QPointF pt(x, y);
@@ -364,6 +370,12 @@ int BattlePanel::nearBattleButton(int x, int y) const
     if (m == Moves || m == Targets || (m == Actions && state.canBack)) consider(10, backShape, backRect);
     if (m == Moves && state.canShift) consider(11, shiftShape, shiftRect);
     if (m == Moves && state.canMega) consider(12, megaShape, megaRect);
+    if (lookShown && !battleUpright && !ffRect.isEmpty())
+    {
+        QPainterPath circle;
+        circle.addEllipse(ffRect);
+        consider(FastButton, circle, ffRect.toAlignedRect());
+    }
     return bestD <= (battleUpright ? 0 : touchSlop()) ? best : -1;
 }
 
@@ -502,7 +514,7 @@ bool BattlePanel::pressSprite(int x, int y)
 // Moved out of AppShell::click.
 bool BattlePanel::pressBattle(int x, int y)
 {
-    if (!sideUp() && !driveHidden && hitFF(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
+    if (!sideUp() && !driveHidden && onFast(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
     {
         if (ffLocked) ffHintUntil = host.clock().nowMs() + 2200;   // a co-op guest: the room's host decides
         else if (inst) inst->ironFFToggleReq = true;
