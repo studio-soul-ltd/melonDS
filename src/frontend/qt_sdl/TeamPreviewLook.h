@@ -1,0 +1,71 @@
+/*
+    Duotone: Pick four's team preview in the new look (GPL-3.0, same as melonDS). Duotone's
+    docs/EMULATOR_BATTLE_UI.md "The team preview in the new look".
+
+    A framed window along the bottom, over the Leader in their Gym (LeaderStage.h): their name and badge on a band,
+    their six in a row, ours under it, the Leader's portrait standing on the band. On a phone the buttons stand
+    beside the cards, on a computer under them. Only how it looks: what is picked is TeamPreview's.
+*/
+#ifndef TEAMPREVIEWLOOK_H
+#define TEAMPREVIEWLOOK_H
+
+#include <array>
+#include <vector>
+
+#include <QImage>
+#include <QString>
+
+#include "LeaderStage.h"
+#include "UiPage.h"
+
+namespace TeamPreviewLook
+{
+struct Mon
+{
+    int species = 0, level = 0, gender = 2;   // 0 ♂, 1 ♀, else neither
+    QString name;
+    bool nicknamed = false;                   // the player's word, not ours
+    QImage icon;                              // two frames, one over the other
+    std::array<QImage, 2> types;              // the second empty: one type
+    // ours only
+    QString item;
+    int hp = 0, most = 0;
+    int order = 0;                            // 1-4 as picked, 0 not
+    bool lead = false, faded = false;
+};
+
+enum class Button { Counting, Battle, Sent };
+
+struct View
+{
+    const LeaderStage::Look* look = nullptr;
+    QString title, headline;
+    bool theirTitle = false;                  // the other player's name
+    std::vector<Mon> theirs, ours;
+    Button button = Button::Counting;
+    QString buttonText;
+    bool rosa = false;                        // the player: their picks and the cursor
+    int cursor = -1;                          // a place in Layout::controls; -1 none shows
+    int types = -1;                           // which of theirs shows its types
+    qreal away = 0;                           // LeaderStage::away
+};
+
+// Where everything is, on the page's grid (at its foot, in the middle)
+struct Layout
+{
+    QRect window, portrait, theirHeading, ourHeading;
+    std::array<QRect, 6> theirs, ours;
+    QRect autoPick, battle;
+    int badgeMiddle = 0;
+    bool side = false;                        // the buttons beside the cards
+    QRect control(int n) const { return n < 6 ? theirs[n] : n < 12 ? ours[n - 6] : n == 12 ? autoPick : battle; }
+};
+constexpr int Ours = 6, AutoPick = 12, Battle = 13;   // Layout::control's places
+Layout LayoutOf(bool phone);
+
+// The drawn ground, where the Gym can't be shown (yet)
+void Ground(UiPage& page, const View& v);
+void Paint(UiPage& page, const RomArt& art, const View& v, bool phone);
+}
+
+#endif

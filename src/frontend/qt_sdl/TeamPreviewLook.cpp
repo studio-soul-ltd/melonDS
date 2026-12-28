@@ -1,0 +1,255 @@
+#include "TeamPreviewLook.h"
+
+#include <algorithm>
+
+#include "UiColours.h"
+#include "UiShape.h"
+#include "UiText.h"
+
+// What only this page has; the rest are the Leader's (LeaderStage::Look)
+namespace PreviewColours
+{
+constexpr QRgb Black = 0xFF000000, LineLight = 0xFF70A8FF, LineDark = 0xFFFF7098, Shade = 0x80000000;
+constexpr UiInk Yours = {0xFFC0DCFF, 0xFF101830}, White = {0xFFF8F8F8, 0xFF202020}, Item = {0xFFD0D0D8, 0xFF202020}, Fainted = {0xFFFF98B8, 0xFF401020},
+                Male = {0xFF70B8FF, 0xFF102040}, Female = {0xFFFF90B0, 0xFF401020}, Waiting = {0xFFA0A0A8, 0xFF181818}, Go = {0xFFF8F8F8, 0xFF103000};
+// a plate: its rim, its upper half, its lower half
+struct Plate { QRgb rim, upper, lower; };
+constexpr Plate Gold = {0xFFF8E090, 0xFFC08810, 0xFF8A5C08}, Off = {0xFF8A8A98, 0xFF34343E, 0xFF24242C}, Grey = {0xFFA8A8B0, 0xFF585860, 0xFF404048},
+                Counting = {0xFF50505A, 0xFF24242A, 0xFF1C1C22}, Green = {0xFFC0F8A0, 0xFF48B020, 0xFF287808};
+constexpr QRgb LeadTag = 0xFF7A5000;
+constexpr Plate Picked(bool rosa)
+{
+    const UiColours::Octagon o = UiColours::OctagonOf(UiState::Picked, rosa);
+    return {o.layers[1], o.layers[2], o.layers[3]};
+}
+}
+
+namespace TeamPreviewLook
+{
+namespace
+{
+using namespace PreviewColours;
+constexpr int Dot = 3, Icon = 32, Portrait = 128;
+
+constexpr QRect Dots(int x, int y, int w, int h) { return QRect(x * Dot, y * Dot, w * Dot, h * Dot); }
+
+QRgb Dark(QRgb c, double by) { return qRgb(int(qRed(c) * by), int(qGreen(c) * by), int(qBlue(c) * by)); }
+
+void Draw(UiPainter& ui, const UiShape& s, QRgb upper, QRgb lower)
+{
+    for (int y = 0; y < s.high(); y++)
+        if (s.rows[y].from <= s.rows[y].to) ui.fill(s.dots(s.rows[y].from, y, s.rows[y].to - s.rows[y].from + 1), y * 2 < s.high() ? upper : lower);
+}
+
+void Draw(UiPainter& ui, const UiShape& s, const Plate& plate)
+{
+    Draw(ui, s, Black, Black);
+    Draw(ui, s.smaller(), plate.rim, plate.rim);
+    Draw(ui, s.smaller().smaller(), plate.upper, plate.lower);
+}
+
+UiShape Card(const QRect& r) { return UiShape::Stepped(r, Dot, 6); }
+
+void Window(UiPainter& ui, const QRect& r, const LeaderStage::Look& look)
+{
+    ui.fill(r, Black);
+    const QRect line = r.adjusted(Dot, Dot, -Dot, -Dot);
+    ui.fill(line, LineDark);
+    ui.fill(QRect(line.x(), line.y(), line.width() - Dot, line.height() - Dot), LineLight);
+    ui.fill(line.adjusted(Dot, Dot, -Dot, -Dot), Black);
+    const QRect in = line.adjusted(2 * Dot, 2 * Dot, -2 * Dot, -2 * Dot), band(in.x(), in.y(), in.width(), 18 * Dot);
+    const QRgb thread = Dark(look.lower, 0.47);
+    ui.fill(in, UiGround{Dark(look.lower, 0.34), {{8, 2, thread, false}, {8, 2, thread, true}}});
+    ui.fill(QRect(band.x(), band.y(), band.width(), 9 * Dot), look.lower);
+    ui.fill(QRect(band.x(), band.y() + 9 * Dot, band.width(), 9 * Dot), Dark(look.lower, 0.72));
+    ui.fill(QRect(band.x(), band.y() + band.height(), band.width(), Dot), Black);
+}
+
+// "Lv50♀", its middle at `middle`
+void Level(UiPainter& ui, const QRect& r, const Mon& m, UiInk ink)
+{
+    UiLine line = {{QString("Lv%1").arg(m.level), ink}};
+    if (m.gender < 2) line.push_back({m.gender ? QString::fromUtf8("♀") : QString::fromUtf8("♂"), m.gender ? Female : Male});
+    ui.text(r, line, UiType::Body, UiPainter::Centre);
+}
+
+QRect Row(const QRect& card, int y) { return QRect(card.x() + 3 * Dot, card.y() + y * Dot, card.width() - 6 * Dot, UiText::High(UiType::Body)); }
+
+// A small sign with a black edge
+void Tag(UiPainter& ui, const QRect& r, const QString& word, QRgb colour)
+{
+    ui.fill(r, Black);
+    ui.fill(r.adjusted(Dot, Dot, -Dot, -Dot), colour);
+    ui.text(r, word, White, UiType::Small, UiPainter::Centre);
+}
+
+void Theirs(UiPainter& ui, const QRect& r, const Mon& m, const LeaderStage::Look& look)
+{
+    Draw(ui, Card(r), Plate{look.rim, look.upper, look.lower});
+    ui.text(Row(r, 2), m.name, White, UiType::Body, UiPainter::Centre);
+    const int middle = r.x() + r.width() / 2;
+    ui.picture(QPoint(middle - 36 * Dot, r.y() + r.height() - (Icon + 1) * Dot), Dot, m.icon, QRect(0, 0, Icon, Icon));
+    Level(ui, QRect(middle - 6 * Dot, r.y() + r.height() - 22 * Dot, r.width() / 2, UiText::High(UiType::Body)), m, {look.level, 0xFF202020});
+}
+
+void OurCard(UiPainter& ui, const QRect& r, const Mon& m, bool rosa)
+{
+    const Plate plate = m.lead ? Gold : m.order ? Picked(rosa) : Off;
+    Draw(ui, Card(r), plate);
+    ui.picture(QPoint(r.x() + r.width() / 2 - 16 * Dot, r.y() - 2 * Dot), Dot, m.icon, QRect(0, 0, Icon, Icon));
+    if (m.order)
+    {
+        const QString number = QString::number(m.order);
+        Tag(ui, QRect(r.x() + r.width() - 17 * Dot, r.y() + 4 * Dot, 13 * Dot, 13 * Dot), number, m.lead ? LeadTag : plate.lower);
+    }
+    if (m.lead) Tag(ui, QRect(r.x() + 4 * Dot, r.y() + 4 * Dot, 25 * Dot, 13 * Dot), "LEAD", LeadTag);
+    ui.text(Row(r, 28), UiLine{{m.name, White, m.nicknamed}}, UiType::Body, UiPainter::Centre);
+    Level(ui, Row(r, 41), m, White);
+    ui.text(Row(r, 54), m.item, Item, UiType::Body, UiPainter::Centre);
+    ui.bar(QRect(r.x() + 7 * Dot, r.y() + 69 * Dot, r.width() - 14 * Dot, 6 * Dot), m.hp, m.most, UiColours::Edged(UiColours::Hp(m.hp, m.most)));
+    if (m.hp > 0) ui.text(Row(r, 75), QString("%1/%2").arg(m.hp).arg(m.most), White, UiType::Body, UiPainter::Centre);
+    else ui.text(Row(r, 75), "Fainted", Fainted, UiType::Body, UiPainter::Centre);
+    const int signs = m.types[1].isNull() ? 1 : 2, wide = (signs * 32 + (signs - 1) * 4) * Dot;
+    for (int n = 0; n < signs; n++)
+        ui.picture(QPoint(r.x() + (r.width() - wide) / 2 / Dot * Dot + n * 36 * Dot, r.y() + r.height() - 18 * Dot), Dot, m.types[n], QRect(0, 0, 32, 16));
+    if (m.faded) Draw(ui, Card(r), Shade, Shade);
+}
+
+void Press(UiPainter& ui, const QRect& r, const QString& words, const Plate& plate, UiInk ink, int point)
+{
+    Draw(ui, UiShape::Pointed(r, Dot, point, point), plate);
+    ui.text(r, words, ink, UiType::Body, UiPainter::Centre);
+}
+
+// Four corners round a control, in the player's colour, edged black
+void Corners(UiPainter& ui, const QRect& control, QRgb colour)
+{
+    auto corners = [&](const QRect& r, int arm, int thick, QRgb c) {
+        for (int right = 0; right < 2; right++)
+            for (int foot = 0; foot < 2; foot++)
+            {
+                const auto at = [&](int w, int h) {
+                    return QRect(right ? r.x() + r.width() - w * Dot : r.x(), foot ? r.y() + r.height() - h * Dot : r.y(), w * Dot, h * Dot);
+                };
+                ui.fill(at(arm, thick), c);
+                ui.fill(at(thick, arm), c);
+            }
+    };
+    corners(control.adjusted(-4 * Dot, -4 * Dot, 4 * Dot, 4 * Dot), 9, 4, Black);
+    corners(control.adjusted(-3 * Dot, -3 * Dot, 3 * Dot, 3 * Dot), 7, 2, colour);
+}
+
+// The part of a picture with something on it
+QRect Drawn(const QImage& img)
+{
+    QRect r;
+    for (int y = 0; y < img.height(); y++)
+        for (int x = 0; x < img.width(); x++)
+            if (qAlpha(img.pixel(x, y))) r |= QRect(x, y, 1, 1);
+    return r;
+}
+}
+
+Layout LayoutOf(bool phone)
+{
+    // (in the game's pixels, from the window's corner)
+    const int wide = phone ? 620 : 592, high = phone ? 215 : 243, card = phone ? 84 : 92, theirHigh = phone ? 46 : 42, ourHigh = 107;
+    const int left = phone ? 10 : 24, top = PixelCanvas::High / Dot - 9 - high, first = 38, second = first + theirHigh + 15;
+    const auto at = [&](int x, int y, int w, int h) { return Dots(left + x, top + y, w, h); };
+    Layout l;
+    l.window = at(0, 0, wide, high);
+    for (int i = 0; i < 6; i++)
+    {
+        const int x = 9 + (phone ? i * (card + 3) : (i * (wide - 18 - card) + 2) / 5);
+        l.theirs[i] = at(x, first, card, theirHigh);
+        l.ours[i] = at(x, second, card, ourHigh);
+    }
+    l.theirHeading = at(10, first - 14, 200, 15);
+    l.ourHeading = at(10, second - 14, 200, 15);
+    l.badgeMiddle = 12;
+    l.side = phone;
+    if (phone)
+    {
+        const int x = 9 + 6 * (card + 3) + 3, w = wide - x - 9;
+        l.autoPick = at(x, second, w, 49);
+        l.battle = at(x, second + ourHigh - 49, w, 49);
+        l.portrait = at(x - 6, first + theirHigh - 61, w + 12, 64);
+    }
+    else
+    {
+        l.autoPick = at(9, second + ourHigh + 6, 92, 26);
+        l.battle = at(wide - 9 - 162, second + ourHigh + 6, 162, 26);
+        l.portrait = at(wide - 127, 21 - 64, 124, 64);
+    }
+    return l;
+}
+
+void Ground(UiPage& page, const View& v)
+{
+    page.back(Dark(v.look->lower, 0.2));
+    for (int y = 0; y < PixelCanvas::High; y += 72) page.band(y, 36, Dark(v.look->lower, 0.26), UiPage::Foot);
+}
+
+void Paint(UiPage& page, const RomArt& art, const View& v, bool phone)
+{
+    const Layout l = LayoutOf(phone);
+    const LeaderStage::Look& look = *v.look;
+    const QPointF shift(0, v.away * (l.window.height() + 64 * Dot + 60));
+    const auto piece = [&](const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw) {
+        page.piece(r, key, [&](UiPainter& ui) { UiPainter dots = ui.at(Dot); draw(dots); }, UiPage::Foot, shift);
+    };
+
+    piece(l.window, PictureKey("preview.window") << look.lower << look.badge << phone << v.title << v.headline, [&](UiPainter& ui) {
+        Window(ui, l.window, look);
+        const QRect band(l.window.x() + 10 * Dot, l.window.y() + 5 * Dot, 128 * Dot, UiText::High(UiType::Body));
+        const int wide = ui.text(band, UiLine{{v.title, look.name, v.theirTitle}});
+        if (look.badge >= 0)
+        {
+            const QImage badge = art.part(qPrintable(QString("badge.%1").arg(look.badge)));
+            const QRect on = Drawn(badge);
+            ui.picture(QPoint(band.x() + wide + 5 * Dot, l.window.y() + l.badgeMiddle * Dot - on.height()), 2, badge, on);
+        }
+        ui.text(QRect(band.x() + 132 * Dot, band.y(), 200 * Dot, band.height()), v.headline, UiInk{White.letter, look.name.shadow});
+        ui.text(l.theirHeading, "THEIR TEAM", look.heading);
+        ui.text(l.ourHeading, "YOUR TEAM", Yours);
+    });
+    for (size_t i = 0; i < v.theirs.size() && i < 6; i++)
+    {
+        const Mon& m = v.theirs[i];
+        piece(l.theirs[i], PictureKey("preview.their") << look.lower << m.species << m.name << m.level << m.gender, [&](UiPainter& ui) { Theirs(ui, l.theirs[i], m, look); });
+    }
+    for (size_t i = 0; i < v.ours.size() && i < 6; i++)
+    {
+        const Mon& m = v.ours[i];
+        // (the icon stands two rows over its card)
+        piece(l.ours[i].adjusted(0, -2 * Dot, 0, 0), PictureKey("preview.our") << m.species << m.name << m.level << m.gender << m.item << m.hp << m.most << m.order << m.lead << m.faded,
+              [&](UiPainter& ui) { OurCard(ui, l.ours[i], m, v.rosa); });
+    }
+    if (look.portrait)
+        piece(l.portrait, PictureKey("preview.portrait") << look.badge << phone, [&](UiPainter& ui) {
+            const int wide = l.portrait.width() / Dot;
+            ui.picture(l.portrait.topLeft(), Dot, art.part(look.portrait), QRect((Portrait - wide) / 2, 0, wide, 64));
+        });
+    const bool sent = v.button == Button::Sent;
+    piece(l.autoPick, PictureKey("preview.auto") << sent, [&](UiPainter& ui) { Press(ui, l.autoPick, "Auto-pick", sent ? Counting : Grey, sent ? Waiting : White, 6); });
+    piece(l.battle, PictureKey("preview.battle") << v.button << v.buttonText, [&](UiPainter& ui) {
+        const bool go = v.button == Button::Battle;
+        Press(ui, l.battle, v.buttonText, go ? Green : Counting, go ? Go : Waiting, 8);
+    });
+    if (v.types >= 0 && v.types < int(v.theirs.size()))
+    {
+        const Mon& m = v.theirs[size_t(v.types)];
+        const QRect card = l.theirs[size_t(v.types)], box(card.x() + (card.width() - 78 * Dot) / 2 / Dot * Dot, card.y() + card.height() - 5 * Dot, 78 * Dot, 26 * Dot);
+        piece(box, PictureKey("preview.types") << m.species, [&](UiPainter& ui) {
+            Draw(ui, UiShape::Stepped(box, Dot, 4), Off);
+            const int signs = m.types[1].isNull() ? 1 : 2;
+            for (int n = 0; n < signs; n++) ui.picture(QPoint(box.x() + (signs == 1 ? 23 : 5 + 36 * n) * Dot, box.y() + 5 * Dot), Dot, m.types[size_t(n)], QRect(0, 0, 32, 16));
+        });
+    }
+    if (v.cursor >= 0)
+    {
+        const QRect on = l.control(v.cursor);
+        piece(on.adjusted(-4 * Dot, -4 * Dot, 4 * Dot, 4 * Dot), PictureKey("preview.cursor") << v.cursor, [&](UiPainter& ui) { Corners(ui, on, Picked(v.rosa).upper); });
+    }
+}
+}

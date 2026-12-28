@@ -31,16 +31,21 @@
 #include <vector>
 
 #include "IronEngine.h"
+#include "LeaderStage.h"
 #include "PickLesson.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
+class CartLease;
+class RomArt;
 
 class TeamPreview
 {
 public:
     // Once: the game data reader's tables (GameData::Open: names, types, items, trainers, icons).
     void load(const std::string& romDir);
+    // Emulator thread, before update(): what the new look reads the Leader's Gym with (LeaderStage.h)
+    void setStage(CartLease* cart, const QString& shaderDir) { stageCart = cart; stageShaders = shaderDir; }
     // Emulator thread, every frame: reads the engine's preview. true = what shows changed.
     // `taught` = this save has answered Pick four's question (NewGameSetup::PickFourTaught): a
     // new screen with more than four to choose from asks it otherwise.
@@ -52,7 +57,9 @@ public:
     void pad(melonDS::u32 mask);
     // keepRects false: a picture of another size (a screenshot, the recorder): the tap areas stay
     // the window's
-    void paint(QPainter& p, int winW, int winH, bool keepRects = true);
+    void paint(QPainter& p, int winW, int winH, bool keepRects = true, bool rosa = false);
+    // The new look's stage moves for as long as the page is up
+    bool moving() const { return shown() && stage.moving(); }
     // A touch / click (window coordinates): decided when lifted on the same thing it went down on.
     void press(int x, int y);
     void lift(int x, int y);
@@ -106,7 +113,8 @@ private:
     void paintTheirCard(QPainter& p, int i, const QRectF& r);
     void paintOurCard(QPainter& p, int i, const QRectF& r, const std::vector<int>& shown);
     void paintTypesPopup(QPainter& p);
-    void paintScreen(QPainter& p, int winW, int winH);
+    void paintScreen(QPainter& p, int winW, int winH, bool keepRects, bool rosa);
+    void paintLook(QPainter& p, int winW, int winH, const RomArt& art, bool keepRects, bool rosa);
 
     bool loaded = false;
 
@@ -123,6 +131,11 @@ private:
     int repeatDir = 0, repeatFrames = 0;
     int pressTarget = HitNone;
     melonDS::u32 ver = 1;
+
+    // ---- the new look's: the Leader in their Gym behind the window ----
+    CartLease* stageCart = nullptr;
+    QString stageShaders;
+    LeaderStage stage;
 
     // ---- the layout, in window pixels (set by paint) ----
     qreal scale = 1;

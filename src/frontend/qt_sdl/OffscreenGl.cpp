@@ -67,11 +67,27 @@ QImage OffscreenGl::readBack()
     return img;
 }
 
+QImage OffscreenGl::readBack(QSize size)
+{
+    if (!fbo || fbo->size() == size) return readBack();
+    if (!smaller || smaller->size() != size)
+    {
+        delete smaller;
+        smaller = new QOpenGLFramebufferObject(size);
+    }
+    QOpenGLFramebufferObject::blitFramebuffer(smaller, QRect(QPoint(), size), fbo, QRect(QPoint(), fbo->size()), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    QImage img = smaller->toImage(true);
+    smaller->release();
+    return img;
+}
+
 void OffscreenGl::drop()
 {
     // the framebuffer freed with its context current (a lost context: its GL objects went with it,
     // Qt frees only its own record)
     if (fbo && ctx && ctx->isValid()) ctx->makeCurrent(surface);
+    delete smaller;
+    smaller = nullptr;
     delete fbo;
     fbo = nullptr;
     if (ctx && ctx->isValid()) ctx->doneCurrent();
