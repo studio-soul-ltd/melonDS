@@ -175,7 +175,8 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
                   "New lines on the gate signs: we write them now and then. The game asks our server for them and sends nothing about you or your save.",
                   OldGame, SettingsPage::GameLiveBoardsRow, cfg.GetBool("Duotone.LiveBoards"));
         onOff("sprite_credits", "Hold a sprite to see its artists", "Duotone",
-              "Hold a Pokémon's sprite (summary, battle) for a card with the people who made it.", OldGame, 4, cfg.GetBool("Duotone.SpriteCredits"));
+              battleNew ? "Hold a Pokémon's sprite in its summary for a card with the people who made it."
+                        : "Hold a Pokémon's sprite (summary, battle) for a card with the people who made it.", OldGame, 4, cfg.GetBool("Duotone.SpriteCredits"));
         {
             // Pick four's question and tutorial (PickLesson.h, card 2el81a6e): asked once a save;
             // the shell clears the save's play bit (applySetting), so the question comes back
