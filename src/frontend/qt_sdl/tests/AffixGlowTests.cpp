@@ -14,6 +14,7 @@
 
 #include "AffixGlow.h"
 #include "AffixLooks.h"
+#include "AuraSpace.h"
 #include "PictureSheet.h"
 
 using namespace melonDS;
@@ -110,6 +111,48 @@ void Save(const AffixGlow::Picture& around, const AffixGlow::Picture& on, const 
         for (double c : rgb) std::fputc(int(c), f);
     }
     std::fclose(f);
+}
+
+// The room round the Pokemon (AuraSpace.h): what is where in the picture.
+void Room()
+{
+    using namespace GlowPaint;
+    static SpriteShape shape;
+    shape.make(Sent(-40, -30, 1).list, Body);
+    const Rgb red {248, 0, 0}, blue {0, 0, 248};
+    Colours colours;
+    AuraSpace room(shape, Hex(0));
+    const auto before = room.at(AuraSpace::Round(0, 30, 20)), behind = room.at(AuraSpace::Round(Turn / 2, 30, 20));
+    Check(before.size > 1 && behind.size < 1 && before.away < 0 && behind.away > 0, "what is nearer is larger");
+    {
+        Layer back(colours), front(colours), over(colours);
+        room.dot({0, 20, 30}, red);
+        room.dot({0, 20, -30}, blue);
+        room.paint(back, front, over);
+        Check(!back.used.empty() && !front.used.empty() && front.used.y0 == over.used.y0 && back.used.y0 < front.used.y0,
+              "behind it: under it and higher in the picture; before it: round it and on it");
+        Check(back.number[size_t(SpriteShape::At(back.used.x0, back.used.y0))] == colours.of(Mix(blue, Hex(0), .55 / 2, 4)), "... and darker");
+    }
+    Layer back(colours), front(colours), over(colours);
+    room.at({0, 40, 10}).put(0, 0, red);
+    room.at({0, 40, 10}).put(0, 0, red);
+    room.paint(back, front, over);
+    const int x = front.used.x0, y = front.used.y0;
+    for (int first = 0; first < 2; first++)
+    {
+        Layer b(colours), f(colours), o(colours);
+        const auto put = [&](double toward, Rgb c) {      // on the same pixel of the picture, from its own depth
+            auto piece = room.at({0, 40, toward});
+            for (int up = -40; up <= 40; up++) piece.put(0, up, c);
+        };
+        put(first ? 10 : 25, first ? red : blue);
+        put(first ? 25 : 10, first ? blue : red);
+        room.paint(b, f, o);
+        Check(f.number[size_t(SpriteShape::At(x, y))] == colours.of(blue), "the nearer one covers the further one, whichever was made first");
+    }
+    Layer b(colours), f(colours), o(colours);
+    room.paint(b, f, o);
+    Check(b.used.empty() && f.used.empty(), "once painted, the room is empty");
 }
 
 struct Tally { long pixels = 0; int covers = 0, off = 0, colours = 0, empty = 0, clipped = 0; double slowest = 0; };
@@ -216,6 +259,7 @@ int main(int argc, char** argv)
     // (on a thread of its own, whose stack is as small as the emulator thread's)
     std::thread([&] {
         Shapes();
+        Room();
         Sheet();
         Effects(argc > 1 ? argv[1] : "");
     }).join();

@@ -5,7 +5,8 @@
 
     Everything is drawn at the sprite's own pixels, from its shape (SpriteShape.h) and the time alone,
     except Dialga's echo, which needs where the sprite was a moment ago (Trail). Two pictures come out:
-    the one round the Pokemon, which never covers it, and the one on it (its own pixels tinted).
+    the one round the Pokemon, which never covers it, and the one on it (what of the aura passes before it,
+    and its own pixels tinted). The auras themselves: LegendAuras.h.
 
     Pure: no game, no window. Who shows what, and when: AffixStage.h; into the picture: BattleAffixes.h.
 */
@@ -61,9 +62,8 @@ private:
 // The sprite's own colours by number (SpriteShape::colour), for what moves its pixels.
 using OwnColours = std::array<melonDS::u16, 16>;
 
-// Draws `m` round and on the sprite. `depth`: a trial of auras that go round the Pokemon, behind it and
-// before it (Tornadus, Regigigas, Suicune). (Both pictures are empty when it shows nothing now.)
-void Draw(const SpriteShape& shape, const Moment& m, Trail& trail, const OwnColours& own, Picture& around, Picture& on, bool depth = false);
+// Draws `m` round and on the sprite. (Both pictures are empty when it shows nothing now.)
+void Draw(const SpriteShape& shape, const Moment& m, Trail& trail, const OwnColours& own, Picture& around, Picture& on);
 }
 
 #endif

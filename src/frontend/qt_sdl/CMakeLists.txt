@@ -22,6 +22,9 @@ set(SOURCES_QT_SDL
     SpriteShape.cpp
     AffixLooks.cpp
     AffixGlow.cpp
+    AuraSpace.cpp
+    GlowPaint.cpp
+    LegendAuras.cpp
     AffixStage.cpp
     AffixBanner.cpp
     BattleAffixes.cpp
@@ -723,7 +726,7 @@ if (NOT ANDROID)
     target_link_libraries(duotone-addedpolygons-tests PRIVATE core)
     # the affixes' effects in battle: which shows when (tests/AffixStageTests.cpp) and how it looks
     # (tests/AffixGlowTests.cpp); no game (Duotone: make emulator-affixfx-test)
-    set(DUOTONE_AFFIXFX_SOURCES AffixStage.cpp AffixGlow.cpp AffixLooks.cpp SpriteShape.cpp SpritePolygons.cpp)
+    set(DUOTONE_AFFIXFX_SOURCES AffixStage.cpp AffixGlow.cpp AffixLooks.cpp AuraSpace.cpp GlowPaint.cpp LegendAuras.cpp SpriteShape.cpp SpritePolygons.cpp)
     add_executable(duotone-affixstage-tests EXCLUDE_FROM_ALL tests/AffixStageTests.cpp ${DUOTONE_AFFIXFX_SOURCES})
     add_executable(duotone-affixglow-tests EXCLUDE_FROM_ALL tests/AffixGlowTests.cpp ${DUOTONE_AFFIXFX_SOURCES})
     foreach (test duotone-affixstage-tests duotone-affixglow-tests)
