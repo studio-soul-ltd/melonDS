@@ -113,8 +113,11 @@ void OurCard(UiPainter& ui, const QRect& r, const Mon& m, bool rosa, bool side)
         const QString number = QString::number(m.order);
         Tag(ui, QRect(r.x() + r.width() - 19 * Dot, r.y() + 4 * Dot, 15 * Dot, 16 * Dot), number, m.lead ? LeadTag : plate.lower, UiType::Body);
     }
-    if (m.lead) Tag(ui, side ? QRect(r.x() + 4 * Dot, r.y() + 4 * Dot, 35 * Dot, 16 * Dot) : QRect(r.x() + 4 * Dot, r.y() + 4 * Dot, 24 * Dot, 11 * Dot), "LEAD", LeadTag,
-                    side ? UiType::Body : UiType::Note);
+    if (m.lead)
+    {
+        const QSize size = side ? QSize(35 * Dot, 16 * Dot) : QSize(24 * Dot, 11 * Dot);
+        Tag(ui, QRect(QPoint(r.x() + 4 * Dot, r.y() + 4 * Dot), size), "LEAD", LeadTag, side ? UiType::Body : UiType::Note);
+    }
     ui.text(Row(r, 28), UiLine{{m.name, White, m.nicknamed}}, UiType::Body, UiPainter::Centre);
     Level(ui, Row(r, 41), m, White, UiPainter::Centre);
     ui.text(Row(r, 54), m.item, m.held ? White : NoItem, UiType::Body, UiPainter::Centre);

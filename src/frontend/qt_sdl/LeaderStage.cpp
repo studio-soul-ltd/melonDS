@@ -224,8 +224,15 @@ static QJsonArray MeanColour(const QImage& image)
 QJsonObject LeaderStage::state() const
 {
     const PlacePicture::Answer a = answer();
-    return {{"place", link ? PlacePicture::Name(a.status) : "none"}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures},
-            {"draw_ms", a.drawMs}, {"calls_ms", a.callsMs}, {"chip_ms", a.chipMs}, {"read_ms", a.readMs}, {"judged_ms", a.judgedMs}, {"later", a.later}, {"effects", a.effects}, {"effects_error", a.effectsError}, {"finer", a.finer},
-            {"met", a.subject ? QJsonValue(QJsonObject{{"x", a.subject->x}, {"z", a.subject->z}, {"floor", a.subject->floor}, {"away", a.subject->away}, {"up", a.subject->up}, {"somebody", a.subject->somebody}}) : QJsonValue()},
-            {"drawn", QString("%1x%2").arg(a.drawn.width()).arg(a.drawn.height())}, {"hour", link ? link->where.hour : -1}, {"mean", MeanColour(a.image)}, {"settled", settled()}, {"rested", rested()}};
+    const auto met = [&a]() -> QJsonValue {
+        if (!a.subject) return {};
+        const auto& s = *a.subject;
+        return QJsonObject{{"x", s.x}, {"z", s.z}, {"floor", s.floor}, {"away", s.away}, {"up", s.up}, {"somebody", s.somebody}};
+    };
+    return {{"place", link ? PlacePicture::Name(a.status) : "none"}, {"error", a.error}, {"gl", a.gl},
+            {"pictures", a.pictures}, {"draw_ms", a.drawMs}, {"calls_ms", a.callsMs}, {"chip_ms", a.chipMs},
+            {"read_ms", a.readMs}, {"judged_ms", a.judgedMs}, {"later", a.later}, {"effects", a.effects},
+            {"effects_error", a.effectsError}, {"finer", a.finer}, {"met", met()},
+            {"drawn", QString("%1x%2").arg(a.drawn.width()).arg(a.drawn.height())},
+            {"hour", link ? link->where.hour : -1}, {"mean", MeanColour(a.image)}, {"settled", settled()}, {"rested", rested()}};
 }

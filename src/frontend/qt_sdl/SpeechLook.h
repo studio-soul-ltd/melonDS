@@ -45,6 +45,11 @@ Placed Paint(UiPage& page, const RomArt& art, const View& v);
 
 // A game's text colour (TextUI's Run::color) as the letters' ink
 constexpr UiInk Ink(int colour) { return colour ? UiInks::Name : UiInks::Speech; }
+
+// For every box with the game's lines in it (FieldPopupsLook's too): `key` with the lines added, and the
+// arrow that says it waits for A
+PictureKey Lines(PictureKey key, const std::vector<UiLine>& lines);
+void MoreArrow(UiPainter& ui, QPoint at, QRgb colour);
 }
 
 #endif

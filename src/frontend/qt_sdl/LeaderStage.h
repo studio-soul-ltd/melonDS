@@ -1,6 +1,7 @@
 /*
-    Duotone: the Leader in their Gym, or any other trainer where the player meets them, behind Pick four in the new look (GPL-3.0, same as melonDS). Duotone's
-    docs/EMULATOR_BATTLE_UI.md "The place behind the team preview".
+    Duotone: the Leader in their Gym, or any other trainer where the player meets them, behind Pick four
+    in the new look (GPL-3.0, same as melonDS). Duotone's docs/EMULATOR_BATTLE_UI.md "The place behind the
+    team preview".
 
     Which place stands behind which battle and in which colours its window is (Look), and the film: about a
     second of the Gym alone, then the window slides in while the camera comes to rest, and from there it sways

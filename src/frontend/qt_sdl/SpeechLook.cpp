@@ -20,6 +20,7 @@ UiPainter::Tail TailTo(qreal speaker, bool below)
     const int from = qRound(speaker) - (left ? Tip : Tail::Wide * Dot - Tip);
     return {left ? Tail::ToLeft : Tail::ToRight, std::clamp(from, Corner, Wide - Corner - Tail::Wide * Dot) / Dot * Dot, below};
 }
+}
 
 PictureKey Lines(PictureKey key, const std::vector<UiLine>& lines)
 {
@@ -30,6 +31,10 @@ PictureKey Lines(PictureKey key, const std::vector<UiLine>& lines)
     }
     return key;
 }
+
+void MoreArrow(UiPainter& ui, QPoint at, QRgb colour)
+{
+    for (int row = 0; row < 4; row++) ui.fill(QRect(at.x() + 6 * row, at.y() + 6 * row, 42 - 12 * row, 6), colour);
 }
 
 Placed Paint(UiPage& page, const RomArt& art, const View& v)
@@ -74,9 +79,7 @@ Placed Paint(UiPage& page, const RomArt& art, const View& v)
     if (v.more)
     {
         const QRect arrow = Arrow.translated(at.box.x(), at.box.y() + high);
-        page.piece(arrow, PictureKey("speech.more"), [&](UiPainter& ui) {
-            for (int row = 0; row < 4; row++) ui.fill(QRect(arrow.x() + 6 * row, arrow.y() + 6 * row, arrow.width() - 12 * row, 6), UiInks::Speech.letter);
-        }, at.place);
+        page.piece(arrow, PictureKey("speech.more"), [&](UiPainter& ui) { MoreArrow(ui, arrow.topLeft(), UiInks::Speech.letter); }, at.place);
     }
     return at;
 }

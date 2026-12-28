@@ -54,8 +54,8 @@ public:
     // upright), sized by its shorter side; the whole window while the top screen is hidden.
     // In the new look (UiLook "coop") it is a small C-Gear with both players (CoopGearLook.h)
     void paint(QPainter& p, const AppView& v) override;
-    // control port state.coop_wait: shown, the line, whether it was drawn in the new look, ms since the opening began and since our
-    // game started waiting in it
+    // control port state.coop_wait: shown, the line, whether it was drawn in the new look, ms since the
+    // opening began and since our game started waiting in it
     QJsonObject state() const override;
 
 private:

@@ -177,9 +177,7 @@ QRectF Paint(UiPage& page, const RomArt& art, const Item& v, const Clear& clear)
     const UiPlace place = top ? UiPage::Top : UiPage::Foot;
     PictureKey key("popups.item");
     key << high << v.pocket << v.held << v.waiting << v.icon.cacheKey();
-    for (const UiLine& line : lines)
-        for (const UiRun& run : line) key << run.words << run.ink.letter;
-    page.piece(r, key, [&](UiPainter& ui) {
+    page.piece(r, SpeechLook::Lines(key, lines), [&](UiPainter& ui) {
         ui.mapWindow(r);
         const QRect box(r.x() + 44, r.y() + 44, 204, 204);
         ui.fill(box, UiColours::FoundBox);
@@ -196,8 +194,7 @@ QRectF Paint(UiPage& page, const RomArt& art, const Item& v, const Clear& clear)
         if (!v.pocket.isEmpty())
             x = 80 + ui.text(second, {{v.pocket, UiInks::FoundName}, {" Case", UiInks::Found}}, UiType::Large);
         if (v.held) ui.text(second.adjusted(x, 0, 0, 0), QString("In Bag: %1").arg(v.held), UiInks::Found, UiType::Large);
-        if (v.waiting)
-            for (int row = 0; row < 4; row++) ui.fill(QRect(r.x() + 1812 + 6 * row, r.y() + high - 68 + 6 * row, 42 - 12 * row, 6), UiInks::Found.letter);
+        if (v.waiting) SpeechLook::MoreArrow(ui, QPoint(r.x() + 1812, r.y() + high - 68), UiInks::Found.letter);
     }, place);
     return page.toWindow(r, place);
 }
