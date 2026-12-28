@@ -7,6 +7,7 @@
       - against one that goes wrong on purpose (a small server in here): no answer, too slow, without an end, 429, 5xx, a
         hotel's login page, answers with something missing or to another request, a page in the browser that isn't the
         service's, an answer after a cancel, a sign-in nobody finishes, two actions at once;
+      - what is sent for the player on its own (AccountErrandsTests.cpp);
       - what is written to the log holds no session, secret, name or address;
       - the store: one that says no, one that takes its time; with --keys this system's own, under a name of the test's,
         deleted at the end.
@@ -17,6 +18,7 @@
     Prints each failure and "N checks, M failed"; exit 1 when any failed. No browser opens: the test is the browser.
     GPL-3.0, like melonDS.
 */
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <map>
@@ -24,18 +26,18 @@
 #include <thread>
 #include <vector>
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
-#include <QPointer>
-#include <QProcess>
 #include <QRegularExpression>
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QTemporaryDir>
-#include <QTimer>
 
-#include "AccountGame.h"
+#include "AccountErrandsTests.h"
+#include "AccountServices.h"
+#include "AccountWords.h"
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -75,112 +77,6 @@ void address()
 }
 
 // ---- a service that goes wrong on purpose ----------------------------------------------------------
-
-struct Reply
-{
-    int status = 200;
-    QByteArray body;
-    bool silent = false;          // takes the request and says nothing
-    QByteArray head = {};         // more header lines
-    bool cut = false;             // the line breaks in the middle
-    bool held = false;            // comes when the test says release()
-    int dripMs = 0;               // a byte at a time, so long apart
-    bool endless = false;         // the body, then more and more
-};
-
-class Broken : public QTcpServer
-{
-public:
-    std::map<QByteArray, std::vector<Reply>> says;   // "GET /v1/me" -> its answers in turn, the last for good
-    std::vector<QByteArray> heard;                   // the whole requests
-    std::vector<std::function<void()>> held;
-    void release() { for (const auto& say : held) say(); held.clear(); }
-
-    Broken()
-    {
-        listen(QHostAddress::LocalHost);
-        connect(this, &QTcpServer::newConnection, this, [this] {
-            while (QTcpSocket* s = nextPendingConnection())
-            {
-                connect(s, &QTcpSocket::readyRead, s, [this, s, all = QByteArray()]() mutable { all += s->readAll(); if (whole(all)) { answer(s, all); all.clear(); } });
-                connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
-            }
-        });
-    }
-    QString url() const { return QString("http://127.0.0.1:%1").arg(serverPort()); }
-    int count(const QByteArray& what) const { int n = 0; for (const QByteArray& h : heard) n += h.startsWith(what + " "); return n; }
-
-private:
-    static bool whole(const QByteArray& all)
-    {
-        const qsizetype end = all.indexOf("\r\n\r\n");
-        if (end < 0) return false;
-        const auto m = QRegularExpression("content-length: (\\d+)", QRegularExpression::CaseInsensitiveOption).match(QString::fromLatin1(all.left(end)));
-        return all.size() >= end + 4 + (m.hasMatch() ? m.captured(1).toInt() : 0);
-    }
-    void answer(QTcpSocket* s, const QByteArray& all)
-    {
-        heard.push_back(all);
-        const QList<QByteArray> first = all.left(all.indexOf("\r\n")).split(' ');
-        std::vector<Reply>& left = says[first.value(0) + " " + first.value(1)];
-        const Reply r = left.empty() ? Reply{404, "{\"error\": \"not found\"}"} : left.front();
-        if (left.size() > 1) left.erase(left.begin());
-        if (r.silent) return;
-        // (the game may have hung up by then)
-        if (r.held) held.push_back([this, s = QPointer<QTcpSocket>(s), r] { if (s) say(s, r); });
-        else say(s, r);
-    }
-    void say(QTcpSocket* s, const Reply& r)
-    {
-        s->write("HTTP/1.1 " + QByteArray::number(r.status) + " X\r\nConnection: close\r\n" + r.head
-                 + (r.status == 204 || r.endless ? QByteArray() : "Content-Length: " + QByteArray::number(r.body.size()) + "\r\n") + "\r\n");
-        if (r.endless)
-        {
-            s->write(r.body);
-            const auto more = [s] { if (s->bytesToWrite() < 1 << 20) s->write(QByteArray(1 << 20, ' ')); };
-            connect(s, &QTcpSocket::bytesWritten, s, more);
-            more();
-        }
-        else if (r.dripMs)
-        {
-            auto* t = new QTimer(s);
-            connect(t, &QTimer::timeout, s, [s, left = r.body]() mutable {
-                s->write(left.left(1));
-                left.remove(0, 1);
-                if (left.isEmpty()) s->disconnectFromHost();
-            });
-            t->start(r.dripMs);
-        }
-        else
-        {
-            s->write(r.cut ? r.body.left(r.body.size() / 2) : r.body);
-            s->disconnectFromHost();
-        }
-    }
-};
-
-QByteArray json(const QJsonObject& o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); }
-
-const QByteArray SignedOut = "{\"error\": \"signed out\"}", Html = "<!doctype html><title>Welcome to the hotel</title>";
-
-Reply Me(bool team = false, const QString& name = "route19_runner")
-{
-    return {200, json({{"name", name}, {"switches", QJsonObject{{"sync_team", team}, {"telemetry", false}, {"report_name", false}, {"may_message", false}}}})};
-}
-
-Reply Signin(const Broken& b, QJsonObject other = {})
-{
-    QJsonObject o{{"url", b.url() + "/connect/1"}, {"secret", TokenB}, {"code", "KQTM"}, {"expires_in", 600}};
-    for (auto it = other.begin(); it != other.end(); ++it) o[it.key()] = it.value();
-    return {201, json(o)};
-}
-
-Reply Session(const QString& session = TokenA)
-{
-    QJsonObject o = QJsonDocument::fromJson(Me().body).object();
-    o["session"] = session;
-    return {200, json(o)};
-}
 
 const Reply Waits{202, "{\"state\": \"waiting\"}"};
 
@@ -322,9 +218,42 @@ void lostAnswer()
     b.says["GET /v1/me"] = {Me(true)};
     (*g)->change(Account::SyncTeam, true);
     check(until([&] { return g->view().on[Account::SyncTeam]; }) && !g->view().changing && !g->view().changeFailed, "a switch's answer lost, but it is on: shown on");
+    const auto patch = std::find_if(b.heard.begin(), b.heard.end(), [](const QByteArray& h) { return h.startsWith("PATCH "); });
+    check(patch != b.heard.end() && patch->contains("{\"sync_team\":{\"on\":true,\"words\":1}}"), "... and it went with the version of the words the player saw");
     b.says["GET /v1/me"] = {{401, SignedOut}};
     (*g)->change(Account::SyncTeam, false);
     check(g->comesTo(Phase::NotConnected) && g->isGone() && g->view().ended == Account::Ended::SignedOut, "... and signed out meanwhile: that");
+}
+
+// The words on the pages are the ones the service has under their version (its consent.json, beside the stand-in)
+void sameWords(const QString& standin)
+{
+    QFile file(QFileInfo(standin).dir().filePath("../worker/src/consent.json"));
+    check(file.open(QIODevice::ReadOnly), "the service's file of words");
+    const QJsonObject versions = QJsonDocument::fromJson(file.readAll()).object();
+    const auto same = [](const QJsonObject& version, const QStringList& shown, const std::string& what) {
+        const QString words = shown.join(' ');
+        check(version["game"].toString() == words, what + ": other words need a new version (AccountWords.h, consent.json). The game says: " + words.toStdString());
+    };
+    const char* names[] = {"sync_team", "telemetry", "report_name", "may_message"};
+    for (int s = 0; s < AccountService::Switches; s++)
+    {
+        const AccountWords::Switch& row = AccountWords::Switches[s];
+        QStringList shown = {QString(row.name) + ":", row.help};
+        if (s == AccountService::Telemetry)
+        {
+            const AccountWords::Question q = AccountWords::Share();
+            shown << q.title << q.why << q.what << q.after;
+        }
+        same(versions[names[s]].toArray().at(row.version - 1).toObject(), shown, names[s]);
+    }
+    for (const bool gifts : {false, true})
+    {
+        QJsonObject newest;
+        for (const auto& v : versions["connection"].toArray())
+            if (v.toObject()["gifts"].toBool() == gifts) newest = v.toObject();
+        same(newest, AccountWords::Offer(gifts) + AccountWords::Age(), gifts ? "connecting, with gifts" : "connecting");
+    }
 }
 
 // What the requests promise, whatever the service does
@@ -731,53 +660,11 @@ void realKeys()
 
 // ---- the service's own code ------------------------------------------------------------------------
 
-// The player's browser: follows the pages as a player would click them
-struct Browser
-{
-    QNetworkAccessManager net;
-
-    QByteArray get(const QUrl& url, const QByteArray* form = nullptr)
-    {
-        QNetworkRequest r(url);
-        r.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-        r.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
-        QNetworkReply* reply = form ? net.post(r, *form) : net.get(r);
-        until([&] { return reply->isFinished(); });
-        reply->deleteLater();
-        return reply->readAll();
-    }
-    // The service's page, Continue, then Authorize or Cancel at the pretend Discord -> the first page's text
-    QString signin(const QUrl& url, const char* choice)
-    {
-        const QString page = QString::fromUtf8(get(url));
-        const QString nonce = QRegularExpression("name=\"nonce\" value=\"([0-9a-f]+)\"").match(page).captured(1);
-        const QByteArray form = "nonce=" + nonce.toLatin1();
-        const QString discord = QString::fromUtf8(get(url, &form));
-        const QString href = QRegularExpression(QString("href=\"([^\"]+)\">%1<").arg(choice)).match(discord).captured(1).replace("&amp;", "&");
-        check(!nonce.isEmpty() && !href.isEmpty(), std::string("(the browser's way to ") + choice + ")");
-        get(QUrl(href));
-        return page;
-    }
-};
-
-int freePort()
-{
-    QTcpServer s;
-    s.listen(QHostAddress::LocalHost);
-    return s.serverPort();
-}
-
 void realService(const QString& script)
 {
-    const int port = freePort();
-    QProcess node;
-    node.setProcessChannelMode(QProcess::MergedChannels);
-    node.start("node", {script, "--port", QString::number(port)});
-    QByteArray said;
-    if (!check(until([&] { said += node.readAll(); return said.contains("stand-in:") || node.state() == QProcess::NotRunning; }, 20000) && said.contains("stand-in:"),
-               "the service's stand-in starts (node 24 or later): " + said.toStdString()))
-        return;
-    const QString url = QString("http://127.0.0.1:%1").arg(port);
+    StandIn service(script);
+    if (!service.runs()) return;
+    const QString url = service.url();
     Browser browser;
     Game g(url);
 
@@ -842,9 +729,6 @@ void realService(const QString& script)
     Game& last = *devices.back();
     last->visit();
     check(last.comesTo(Phase::Connected), "service: ... and the account is still there");
-
-    node.kill();
-    node.waitForFinished(5000);
 }
 
 // Everything above wrote to stderr, which goes into this file: a bug report takes such lines along
@@ -874,9 +758,15 @@ int main(int argc, char** argv)
     signedOut();
     signinOddities();
     stores();
+    errandsWithTrouble();
     const QString standin = qEnvironmentVariable("DUO_ACCOUNT_STANDIN");
     if (standin.isEmpty()) check(false, "DUO_ACCOUNT_STANDIN names the service's stand-in (Duotone's make emulator-account-test)");
-    else realService(standin);
+    else
+    {
+        sameWords(standin);
+        realService(standin);
+        errandsAtTheService(standin);
+    }
     if (app.arguments().contains("--keys")) realKeys();
     logIsClean(log);
     printf("%d checks, %d failed\n", g_checks, g_failed);

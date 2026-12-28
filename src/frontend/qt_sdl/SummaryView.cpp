@@ -111,13 +111,13 @@ void AffixScreens::viewColumn(SummaryView& v) const
     v.plate.level = m.level;
     v.plate.rarity = affixesOn ? m.rarity : -1;
 
-    v.ability = GameData::AbilityName(m.ability);
-    if (m.ability > 0 && m.ability < int(abilityText.size())) v.abilityWords = abilityText[m.ability].simplified();
+    v.strips.ability = GameData::AbilityName(m.ability);
+    if (m.ability > 0 && m.ability < int(abilityText.size())) v.strips.abilityWords = abilityText[m.ability].simplified();
     if (m.item)
     {
-        v.item = GameData::ItemName(m.item);
-        v.itemPicture = GameData::ItemIcon(m.item);
-        v.itemWords = GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, m.item).simplified();
+        v.strips.item = GameData::ItemName(m.item);
+        v.strips.itemPicture = GameData::ItemIcon(m.item);
+        v.strips.itemWords = GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, m.item).simplified();
     }
     if (m.boxForm || summary.count <= 0) v.place = QString("In the PC, place %1").arg(summary.pos + 1);
     v.shown = summary.pos;
@@ -145,9 +145,7 @@ void AffixScreens::viewInfo(SummaryView& v) const
     v.facts.push_back(types);
     v.facts.push_back({"OT", m.ot.isEmpty() ? QString("?") : m.ot, m.otFemale ? UiInks::Red : UiInks::Name});
     v.facts.push_back({"ID No.", QString("%1").arg(m.tid, 5, 10, QChar('0'))});
-    static constexpr const char* Moved[] = {"Atk", "Def", "Spe", "SpA", "SpD"};
-    const int raised = m.nature / 5, lowered = m.nature % 5;
-    v.facts.push_back({"Nature", Natures[m.nature], UiInks::Name, raised == lowered ? QString("no change") : QString("+%1 -%2").arg(Moved[raised], Moved[lowered])});
+    v.facts.push_back(MonTables::NatureFact(m.nature));
     const auto date = [&](const int d[3]) { const QString s = dateText(d); return s.isEmpty() ? QString("-") : s; };
     if (m.eggPlace)
     {
@@ -196,7 +194,7 @@ void AffixScreens::viewInfo(SummaryView& v) const
         s.name = SummaryToday::StatShort[stat];
         s.value = stat == 0 ? QString::number(m.hp) + Slash + QString::number(m.stats[0]) : QString::number(with.shown[stat]);
         s.why = with.line(stat);
-        s.nature = stat == 0 || raised == lowered ? 0 : stat - 1 == raised ? 1 : stat - 1 == lowered ? -1 : 0;
+        s.nature = MonTables::NatureMoves(m.nature, stat);
         s.evs = m.evs[stat];
         evs += m.evs[stat];
         ivs << QString::number(m.ivs[stat]);

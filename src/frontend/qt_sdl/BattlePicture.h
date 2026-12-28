@@ -1,6 +1,6 @@
 /*
     Duotone: what we add to the game's 3D picture of a battle (GPL-3.0, same as melonDS): the clothes of
-    our dressed Pokemon (BattleOutfits.h) and the affixes' effects (BattleAffixes.h). The 3D engine has
+    the dressed Pokemon (BattleOutfits.h) and the affixes' effects (BattleAffixes.h). The 3D engine has
     one place for polygons of ours (AddedPolygons.h): this is what stands in it, and shares its room
     between the two. Emulator thread.
 */
@@ -20,7 +20,9 @@ class BattlePicture : public melonDS::AddedPolygons, public std::enable_shared_f
 public:
     explicit BattlePicture(const AffixStage& stage) : affixes(stage) {}
     // Every frame, before the game runs: the ROM may be another one, and so may the NDS. playerState: RouteDex::playerState.
-    void frame(melonDS::NDS* nds, bool battleLoaded, melonDS::u32 playerState);
+    void frame(melonDS::NDS* nds, bool battleLoaded, melonDS::u32 playerState, const BattleOutfits::Whose& whose);
+    // This ROM has outfits (from its first frame here).
+    bool hasOutfits() const { return outfits != nullptr; }
     void Collect(const melonDS::GPU3D& gpu3d) override;
 
     // For tests: the sprites dressed in the last picture, and those with an effect.

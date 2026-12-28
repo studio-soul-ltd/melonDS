@@ -62,6 +62,20 @@ void StartLeave(int style, float x, float y, float size, float length, float hid
 void MoveLeave(float x, float y);   // the camera moved: the sprite's new place
 void StopLeave();
 bool LeaveActive();                 // (tests, IronLeave) one is running
+// Mega Evolution's scene in the battle (MegaCutIn.h, shaders/mega_glow.glsl), told anew every frame while
+// the game plays it: `seconds` = where the scene's clock stands, taken from the game's own frames, so it
+// needs no Tick (negative = the scene plays, nothing glows). The burst of a Mega Evolution without
+// the scene (StartMega) ends with it: the scene has its own.
+void SetMegaScene(float seconds);
+void EndMegaScene();
+// The game's numbers that the glow goes by: Duotone's src/code/mega/stone.h and sign.cpp have them in frames and in the
+// game's own lengths, and Duotone's tests/test_mega_scene.py keeps the two the same.
+namespace MegaScene
+{
+constexpr float StoneBurst = 3.2f;          // seconds on that clock: the stone bursts (StoneBurst; mega_glow.glsl MG_BURST)
+constexpr float SignOut = 130 / 60.0f;      // seconds after the burst: the sign has gone (SignGoes and the 32 frames it takes)
+constexpr float SignY = 0.82f;              // the sign's middle in the picture, from the bottom ((SignHeight - MegaLookHeight) from the middle)
+}
 // Ends every effect (a battle ending).
 void StopAll();
 // The emulator thread, once per emulated frame.
@@ -81,7 +95,7 @@ struct Params
     float focusX = 0.5f, focusY = 0.5f;   // the Pokemon's place, uv of the top screen ((0,0) bottom-left), for the shown aspect
     float color[4] = {1, 1, 1, 1};        // duo_color
     float strength = 1;      // duo_strength
-    int effect = 0;          // duo_effect (0 = Mega burst, 2 / 3 = a trainer leaving: time / rift)
+    int effect = 0;          // duo_effect (0 = Mega burst, 2 / 3 = a trainer leaving: time / rift, 4 = the glow of Mega Evolution's scene)
     // effects 2 / 3 (duo_leave): the sprite's height in screen heights, hideAt, seed, length s
     float leave[4] = {};
 };
