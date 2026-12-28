@@ -60,6 +60,18 @@ constexpr double Finest = 2;
 // between the film's marks: slow at both ends
 double Ease(double k) { k = std::clamp(k, 0.0, 1.0); return k * k * (3 - 2 * k); }
 
+// Which place it is, in the game's season and at its clock's hour (an open page can be drawn without a game: spring, midday)
+PlacePicture::Where Now(melonDS::NDS* nds, melonDS::u32 playerState, int zone)
+{
+    PlacePicture::Where where{zone};
+    if (!playerState) return where;
+    int year, month, day, hour, minute, second;
+    nds->RTC.GetDateTime(year, month, day, hour, minute, second);
+    where.hour = std::clamp(hour, 0, 23);
+    where.season = Rd8(nds, GameRam::GameDataOf(playerState) + 0x1C8) & 3;
+    return where;
+}
+
 // The place round the player, as the game has it at this moment
 PlacePicture::Where Here(melonDS::NDS* nds, melonDS::u32 playerState, unsigned trainer, int visitor)
 {
@@ -67,12 +79,8 @@ PlacePicture::Where Here(melonDS::NDS* nds, melonDS::u32 playerState, unsigned t
     PlayerPlace(nds, playerState, x, z, height);
     static constexpr int Facings[4] = {0, 2, 1, 3};   // the game's quarter turns: up, left, down, right
     const int facing = Facings[(Rd16(nds, playerState + 0x18) + 0x2000) >> 14 & 3];
-    int year, month, day, hour, minute, second;
-    nds->RTC.GetDateTime(year, month, day, hour, minute, second);
-    PlacePicture::Where here;
-    here.zone = Rd16(nds, playerState);
-    here.season = Rd8(nds, GameRam::GameDataOf(playerState) + 0x1C8) & 3;
-    here.meeting = PlacePicture::Meeting{int(std::floor(x)), int(std::floor(z)), facing, int(trainer), visitor, std::clamp(hour, 0, 23)};
+    PlacePicture::Where here = Now(nds, playerState, Rd16(nds, playerState));
+    here.meeting = PlacePicture::Meeting{int(std::floor(x)), int(std::floor(z)), facing, int(trainer), visitor};
     if (const melonDS::u32 work = EventWork(nds, playerState))
         for (int f = 0; f < RouteDex::FlagBytes * 8; f++) if (StoryFlag(nds, work, f)) here.flags.push_back(quint16(f));
     return here;
@@ -109,7 +117,8 @@ void LeaderStage::open(CartLease* cart, melonDS::NDS* nds, melonDS::u32 playerSt
     shot = s ? s->shot : Shot();
     DuoRomLease* rom = (s || playerState) && cart ? cart->share(nds) : nullptr;
     if (!rom) return;
-    PlacePicture::Where where = s ? PlacePicture::Where{s->zone, 0, {}, s->flags} : Here(nds, playerState, trainer, visitor);
+    PlacePicture::Where where = s ? Now(nds, playerState, s->zone) : Here(nds, playerState, trainer, visitor);
+    if (s) where.flags = s->flags;
     if (world) where.world = world->lookAt(nds, shaderDir.toStdString(), playerState, where.zone);
     link = std::make_shared<PlacePicture::Link>(rom, shaderDir, std::move(where));
     PlacePicture::Start(link);

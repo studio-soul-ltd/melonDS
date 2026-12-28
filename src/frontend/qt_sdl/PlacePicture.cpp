@@ -72,8 +72,8 @@ void PlaceGlView::load()
 {
     const PlacePicture::Where& w = link->where;
     DuoPlaceMeeting meeting{};
-    if (w.meeting) meeting = {w.meeting->x, w.meeting->z, w.meeting->facing, w.meeting->trainer, w.meeting->visitor, w.meeting->hour};
-    const DuoPlaceAsk ask{w.zone, w.season, w.light.isEmpty() ? nullptr : w.light.constData(), w.flags.data(), int(w.flags.size()), w.meeting ? &meeting : nullptr};
+    if (w.meeting) meeting = {w.meeting->x, w.meeting->z, w.meeting->facing, w.meeting->trainer, w.meeting->visitor};
+    const DuoPlaceAsk ask{w.zone, w.season, w.hour, int(w.flags.size()), w.flags.data(), w.meeting ? &meeting : nullptr};
     place = duo_place_load(link->rom, &ask, link->shaderDir.toUtf8().constData());
 }
 

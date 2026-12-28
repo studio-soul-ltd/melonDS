@@ -34,7 +34,6 @@ struct Meeting
 {
     int x = 0, z = 0, facing = 0;        // their tile; 0 up, 1 down, 2 left, 3 right
     int trainer = 0, visitor = -1;       // visitor: another player's overworld model
-    int hour = 12;
 };
 
 // Whom they face, and from where a camera sees them (duo_engine.h, DuoPlaceSubject)
@@ -47,10 +46,9 @@ struct Subject
 // Which place, and when: what duo_place_load is asked for
 struct Where
 {
-    int zone = 0, season = 0;
-    QByteArray light;                    // outside: the sky; empty in a room
+    int zone = 0, season = 0, hour = 12; // the season and the hour: how it looks outside
     std::vector<quint16> flags;          // the story flags that are set
-    std::optional<Meeting> meeting = {}; // the map round the player instead of the zone alone (its hour is the light)
+    std::optional<Meeting> meeting = {}; // the map round the player instead of the zone alone
     std::shared_ptr<const PlaceLook> world = {};  // the player's world effects (PlaceWorld.h); none: as it is drawn
 };
 
