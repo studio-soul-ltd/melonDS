@@ -595,7 +595,7 @@ private:
     int sideLastCat = -1, sideLastItem = 0;   // the last item Use was pressed on (its category, item id): the Bag reopens on it
     qint64 sideOpenMs = 0;               // its slide-in's start (overlay clock ms)
     bool sidePadUsed = false;            // the controller moved on this panel: show its highlight
-    bool lastInputPad = false;           // the last battle input was the controller (a press), not a tap: a panel it opens shows its highlight
+    bool lastInputPad = false;           // the last battle input was the controller (a press), not a tap: a panel it opens shows its highlight, a resting mouse opens nothing by itself
     bool sideSliding = false;
     // Where the panel's parts are: one layout (`sideGeom`) both for drawing and for taps. The tap
     // areas are worked out from the window's size (`sideHits`), never kept from the last paint: a

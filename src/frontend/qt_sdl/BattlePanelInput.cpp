@@ -468,7 +468,11 @@ void BattlePanel::hoverEnds()
 
 void BattlePanel::hoverTick()
 {
-    if (barsHover.here) hoverBars(barsAt(barsHover.at));   // (under a resting mouse one goes and another comes in)
+    if (barsHover.here)   // (under a resting mouse one goes and another comes in: its details only if a controller wasn't used last)
+    {
+        const int under = barsAt(barsHover.at);
+        hoverBars(under == barsHover.id || !lastInputPad ? under : -1);
+    }
     if (!barsHover.waiting || host.clock().nowMs() - barsHover.since < (barsHover.id >= 0 ? HoverOpenMs : HoverCloseMs)) return;
     barsHover.waiting = false;
     if (affixPopup >= 0 && !detailsHovered) return;   // (a tap's or L's stay)
