@@ -104,6 +104,7 @@ struct Ask
     bool stop = false;        // end it: the view frees everything and deletes itself
     bool skip = false;        // Start: jump to the timeline's skip
     Role pick = Role::None;   // the boy or the girl
+    Role ring = Role::None;   // whom the ring on the floor is round, in the scene (the new look)
     bool gameClock = false;   // time from the game's frames (recording), else the wall clock
     double gameSeconds = 0;   // emulated frames / 60 since the screen started it
 };

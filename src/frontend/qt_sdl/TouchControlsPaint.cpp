@@ -138,17 +138,12 @@ void TouchControls::drawStick(QPainter& p, int w, int h) const
     const Layout L = layout(w, h);
     const int mode = StickMode();
     const bool duo = IronStick::Current().touchLook == 1;
-    const IronStick::Settings st = IronStick::Current();
     const qreal r = L.dpadR, lw = std::max(2.0, std::min(w, h) * 0.004);
-    const IronStick::TouchStick& stick = Stick();
-    const bool on = stick.active;
-    const QPointF c = on ? QPointF(stick.bx, stick.by) : L.dpad;
-    const QPointF knob = c + QPointF(stick.x, stick.y) * r;
-    // what the game gets, as IronStick works it out (same mapper, same dead zone)
-    static IronStick::Mapper m;
-    const int dir = on ? m.update(stick.x, stick.y, st.deadzone) : (m.update(0, 0, st.deadzone), int(IronStick::None));
-    const bool run = on && dir != IronStick::None && st.strength && m.band == IronStick::Run;
-    const qreal runR = r * (st.deadzone + (1 - st.deadzone) * IronStick::Mapper::RunAt);   // a full push from here on
+    const StickShown s = ShownStick(L);
+    const bool on = s.on, run = s.run;
+    const int dir = s.dir;
+    const QPointF c = s.base, knob = c + s.knob * r;
+    const qreal runR = r * s.runAt;
     static const QPointF dirVec[4] = {QPointF(0, -1), QPointF(0, 1), QPointF(-1, 0), QPointF(1, 0)};   // Up Down Left Right
     const qreal knobR = r * 0.44;
 

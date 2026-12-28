@@ -15,6 +15,11 @@
     controller's Paste (pasteLater(): the shell reads it on the GUI thread and calls paste() under
     its lock). Like the Settings page it takes the shell's raw button edges (AppButtons).
 
+    In the new look (UiLook "coop") the page is Black 2's C-Gear, a device over the map: CoopGearPage.cpp
+    (what it shows, its cursor, its touch) and CoopGearLook.h (its painting, and what each thing that can be
+    tapped is called). The items, what they do, the typing and the session stay the same: both looks' taps
+    end in tap(). Which look is on is asked once a frame (buttons(), open()).
+
     Threads: buttons() on the emulator thread, paint() / press() / key() / state() on the GUI
     thread, all with the shell's mutex held.
 */
@@ -31,6 +36,7 @@
 
 #include "IronCoop.h"
 #include "AppScreen.h"
+#include "CoopGearLook.h"
 #include "types.h"
 
 class CoopPage : public AppScreen
@@ -43,6 +49,8 @@ public:
     // Paste from a controller (the emulator thread): the shell reads the clipboard on the GUI
     // thread later and calls paste() with its lock held
     std::function<void()> pasteLater;
+    // a place's name by its number (the route Pokedex's; empty: none it knows)
+    std::function<QString(int zone)> placeName;
 
     bool isOpen() const { return openNow; }
     // open at a view (0 main, 1 code, 2 games nearby, 3 address), the cursor on the first item
@@ -66,10 +74,13 @@ public:
     // Emulator thread: every DS button is the page's while it's open (it redraws every frame: a
     // room being created / joined)
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
-    // a touch (window pixels) on an item: it acts (left half: back a step); always taken while open
+    // a touch (window pixels) on an item: it acts (left half: back a step); always taken while open.
+    // In the new look it acts when the finger is lifted on it
     bool press(QPoint at) override;
+    void drag(QPoint at) override;
+    void release(QPoint at, bool lost) override;
     // the keyboard on the code / address views: true = taken
-    bool typing() const override { return openNow && (view == 1 || view == 3); }   // the room code, the address
+    bool typing() const override { return openNow && !help && (view == 1 || view == 3); }   // the room code, the address
     bool key(int qtKey, const QString& text) override;
     void paint(QPainter& p, const AppView& v) override;
     // (its items' rects: a picture of another size keeps the window's)
@@ -87,7 +98,7 @@ public:
     // control port state.coop_items: each item's label, value, enabled and where it was painted
     QJsonArray itemsJson() const;
 
-    QJsonObject state() const override;   // open, view, cursor, code, address
+    QJsonObject state() const override;   // open, view, cursor, code, address; look, and in the new one gearState()'s
     QString act(const QJsonObject& args) override;
 
 private:
@@ -105,10 +116,27 @@ private:
 
     bool typeKey(const QString& text, int qtKey);
 
+    // What an item is called (CoopGearLook.h), and a tap or A on what has that name, in either look.
+    // dir: a setting's way (today's look: its left half goes back)
+    QString itemName(const CoopItem& it) const;
+    void tap(const QString& name, int dir = +1);
+
+    // --- the new look (CoopGearPage.cpp) ---
+    void readLook();                     // which look is on, for this frame
+    CoopGearLook::Page page() const;
+    CoopGearLook::View gearView() const;
+    CoopGearLook::Bar roomBar(const CoopSession::Status& cs, const QString& about, bool addresses) const;
+    void gearButtons(melonDS::u32 pressed);
+    void settle();                       // the cursor on something that is there: after what may have changed the page
+    void pickGo() { picked = "coop.go"; moved = true; }   // what was typed or found is whole: the cursor on the green cell
+    void paintGear(QPainter& p, const AppView& v);
+    QJsonObject gearState() const;
+
     AppShellHost& host;
     CoopSession& coop;
     bool openNow = false;
     int view = 0, cursor = 0;
+    const RomArt* art = nullptr;         // the new look's parts, or null: today's look
     bool relaySet = false;               // coop.txt names a relay: the page has its two relay buttons
     QString code;                        // the code being typed
     QString addr;                        // view 3: the address being typed ("192.168.1.20", ":port" optional)
@@ -119,6 +147,18 @@ private:
     int gamesAge = 0;
     std::vector<QRect> rects;            // where each item was painted (taps)
     std::vector<QRect> savedRects;       // (saveHits / restoreHits)
+
+    // --- the new look ---
+    UiTargets targets;                   // what can be tapped, as the window last showed it
+    CoopGearLook::Page shownPage = CoopGearLook::Page::Ways;
+    bool help = false;                   // the ? page, over whatever the page was
+    QString picked;                      // what the cursor is on, by its name
+    bool pointed = true;                 // the cursor shows: not after a touch, until a button moves it
+    bool moved = false;                  // ... by the player's hand, on this page
+    QString told;                        // a setting just tapped: the bar says what it is for a moment (real time)
+    qint64 toldAt = 0;
+    std::string myName;                  // coop.txt's, as the page opened
+    CoopGearLook::Figure partner;
 };
 
 #endif

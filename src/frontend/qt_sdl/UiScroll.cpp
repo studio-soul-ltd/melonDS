@@ -9,7 +9,7 @@ namespace
 {
 constexpr int Dot = 4, BarWide = 7 * Dot, LeastHandle = 12 * Dot;   // the route Pokedex's bar, at its size
 constexpr int Bob = 6;              // how far the arrow goes, either way (ArrowRoom has the room)
-constexpr qreal BobMs = 1400;
+constexpr qint64 BobMs = 1400;
 
 QJsonArray Json(const QRectF& r) { return {r.x(), r.y(), r.width(), r.height()}; }
 }
@@ -31,7 +31,9 @@ void UiScroll::paint(UiPage& page, const QRect& view, const Length& l, qint64 no
         scrolled = scrolled || std::fabs(l.at - first.at) > 0.01;
         drawn = shown;
         last = l;
-        bobs = shown && !scrolled && l.under();
+        if (shown && since < 0) since = nowMs / BobMs;
+        rests = rests || (since >= 0 && nowMs / BobMs - since >= Bobs);   // (at a bob's end, where the arrow is in its place)
+        bobs = shown && !scrolled && !rests && l.under();
     }
     if (!shown) return;
 
@@ -54,9 +56,9 @@ void UiScroll::paint(UiPage& page, const QRect& view, const Length& l, qint64 no
         const QRect room(column.x(), under ? column.y() + column.height() - ArrowRoom : column.y(), Wide, ArrowRoom);
         const QRect at(room.x() + (Wide - ArrowSide) / 2, room.y() + (ArrowRoom - ArrowSide) / 2, ArrowSide, ArrowSide);
         qreal by = 0;
-        if (under && !scrolled)
+        if (under && !scrolled && !rests)
         {
-            by = Bob * std::sin(2 * M_PI * std::fmod(qreal(nowMs), BobMs) / BobMs);
+            by = Bob * std::sin(2 * M_PI * qreal(nowMs % BobMs) / BobMs);
             page.moves(room, place);
         }
         page.piece(at, PictureKey("scroll.arrow") << under, [&](UiPainter& ui) { ui.at(ArrowDot).moreArrow(at.topLeft(), under); }, place, QPointF(0, by));

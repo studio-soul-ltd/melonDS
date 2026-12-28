@@ -7,6 +7,7 @@
       - while no screen had the buttons, or the same one keeps them, nothing is hidden;
       - a screen that comes up in front is no reason to hide anything from the one behind it;
       - a direction that comes in pulses (the stick) is held through the gaps, also when the screen goes in one;
+      - what a screen eats the game doesn't get after it has gone, until it is let go; the rest it does;
       - what is pressed while the emulator is paused is no screen's; what was held before it is as it was.
 
         cmake --build <build> --target duotone-buttonhold-tests && <build>/duotone-buttonhold-tests
@@ -35,7 +36,7 @@ void check(bool ok, const char* what)
     printf("FAILED: %s\n", what);
 }
 
-struct Screen { bool takes = false; u32 held = 0, pressed = 0; };
+struct Screen { bool takes = false; u32 held = 0, pressed = 0, eats = 0; };
 
 // One frame of the shell's walk over `screens`, front to back
 void Frame(ButtonHold& hold, std::initializer_list<Screen*> screens, u32 down, u32 finger = 0)
@@ -46,7 +47,7 @@ void Frame(ButtonHold& hold, std::initializer_list<Screen*> screens, u32 down, u
         hold.reach(s);
         s->held = hold.held();
         s->pressed = hold.pressed();
-        if (s->takes) { hold.end(s); return; }
+        if (s->takes) { hold.end(s, s->eats); return; }
     }
     hold.end(nullptr);
 }
@@ -115,6 +116,43 @@ int main()
         Frame(hold, {&page, &menu}, 0, Down);
         Frame(hold, {&page, &menu}, Down, Down);
         check(menu.pressed == Down, "its pulses are presses, as ever");
+    }
+    {
+        ButtonHold hold;
+        Screen question{true}, map;
+        question.eats = A | B;
+        Frame(hold, {&question, &map}, Down);
+        Frame(hold, {&question, &map}, Down | A);
+        question.takes = false;   // (A answered it)
+        for (int k = 0; k < 20; k++)
+        {
+            Frame(hold, {&question, &map}, Down | A);
+            check(hold.eaten() == A && hold.leftOver() == (Down | A), "the A that answered: not the game's while it is held; the direction is");
+        }
+        Frame(hold, {&question, &map}, Down | A | B);
+        check(hold.eaten() == A && map.pressed == B, "B pressed after it has gone: a press like any other");
+        Frame(hold, {&question, &map}, Down);
+        check(hold.eaten() == 0, "let go");
+        Frame(hold, {&question, &map}, Down | A);
+        check(hold.eaten() == 0 && map.pressed == A, "... and pressed again: the game's");
+    }
+    {
+        ButtonHold hold;
+        Screen question{true}, map;
+        question.eats = A | B;
+        Frame(hold, {&map}, A);
+        Frame(hold, {&question, &map}, A);
+        question.takes = false;
+        Frame(hold, {&question, &map}, A);
+        check(hold.eaten() == A, "an A held from before it came is no new press for the game either");
+        Frame(hold, {&question, &map}, 0);
+        Frame(hold, {&question, &map}, A);
+        question.takes = true;
+        question.eats = 0;
+        Frame(hold, {&question, &map}, A);
+        question.takes = false;
+        Frame(hold, {&question, &map}, A);
+        check(hold.eaten() == 0 && hold.leftOver() == A, "a screen that eats nothing: the game gets it, as ever");
     }
     {
         ButtonHold hold;

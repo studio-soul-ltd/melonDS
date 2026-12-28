@@ -8,23 +8,28 @@
 
 #include <QDir>
 
+#include "LoadingLook.h"
 #include "PanelStyle.h"
 
-// The cover (the user liked it, 2026-11-25): everything sized by the window's shorter side, so it
-// looks the same on a PC window, a phone held sideways or upright
+void LoadingScreen::loadLogo()
+{
+    if (logoTried) return;
+    logoTried = true;
+    logo = PanelStyle::Logo(QString::fromStdString(host.dataDir() + "/../assets/logos")).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
 void LoadingScreen::paintCover(QPainter& p, int winW, int winH)
 {
+    loadLogo();
+    if (art) LoadingLook::Paint(p, QRectF(0, 0, winW, winH), *art, {logo, runs, stepNow(), rosa, !isUp});
+    else paintToday(p, winW, winH);
+}
+
+// Today's cover (the user liked it, 2026-11-25): everything sized by the window's shorter side, so it
+// looks the same on a PC window, a phone held sideways or upright
+void LoadingScreen::paintToday(QPainter& p, int winW, int winH)
+{
     p.fillRect(QRect(0, 0, winW, winH), PanelStyle::Duo::Bg);
-    if (!logoTried)
-    {
-        logoTried = true;
-        QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
-        for (const QString& f : PanelStyle::LogoFiles(dir))
-        {
-            logo = QImage(dir.filePath(f)).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            if (!logo.isNull()) break;
-        }
-    }
     const int m = std::min(winW, winH);
     if (!logo.isNull())
     {

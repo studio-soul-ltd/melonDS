@@ -36,6 +36,7 @@
 
 #include "AppScreen.h"
 #include "OpeningView.h"
+#include "UiPage.h"
 
 class LoadingScreen;
 
@@ -76,7 +77,7 @@ public:
 
     void frame(const AppFrame& f) override;   // starts what was asked, the clock, music, the end
     // While up every DS button is its own: Start skips, Left / Right + A pick at the choice, then
-    // "Play as <name>?": Left / Right between Yes and No, A answers, B = No
+    // "Play as <name>?": Left / Right (the new look: Up / Down too) between Yes and No, A answers, B = No
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool visible() const override;
     bool covers() const override { return link && !fading(); }   // (fading: the game shows through)
@@ -94,18 +95,24 @@ public:
     // phase, pick, choice (the character the cursor is on), skip, end, duration, cards, actors
     // (rects in window pixels), draw_ms, every_ms, size, scale, frames, draw_errors, gl, music,
     // cues (the sound cues acted on in this opening: {cue play / fade_out / cry, t}),
-    // skip_button (a phone's, window pixels, or null)
+    // skip_button (a phone's, window pixels, or null), look (today / new)
     QJsonObject state() const override;
     // play {file} / skip / pick {who: boy | girl} / hold {t} (tests: one moment; -1 plays on) / stop
     QString act(const QJsonObject& args) override;
 
 private:
+    static constexpr qint64 FadeMs = 700;     // the cover fading into the game at the end (as the loading cover's)
+    static constexpr qint64 RevealMs = 400;   // a hand-over through white, if the game never flashed: the white fades off it
     bool fading() const { return fadeClock.isValid(); }
     void close(bool fade);                            // ends the view; fade = the last picture fades out
     void paintPicture(QPainter& p, const AppView& v, const QImage& img, qreal opacity);
     void paintCards(QPainter& p, const AppView& v);
     void paintChoice(QPainter& p, const AppView& v);
     void paintSkip(QPainter& p, const AppView& v);    // a phone's Skip button (no Start key there)
+    void paintLook(QPainter& p, const AppView& v);    // all of these in the new look (OpeningLook.h)
+    void loadLogo();
+    QString hit(QPoint at) const;                     // what a tap is on (OpeningNames); empty: nothing
+    Opening::Role lit() const;                        // at the choice whom the cursor is on, then who was picked
     void skip();                                      // Start / the Skip button: on to the timeline's skip
     void fit(const AppView& v);                       // where the picture goes in this paint
     QRectF toWindow(const QRectF& r) const;           // a rect in the picture -> window pixels (the last window paint's fit)
@@ -131,6 +138,8 @@ private:
     Opening::Role cursor = Opening::Role::None;   // at the choice: the boy or the girl
     Opening::Role asking = Opening::Role::None;   // "Play as <name>?" is up for this one (None: not asking)
     bool askYes = true;                           // ... the answer the highlight is on
+    const RomArt* art = nullptr;                  // the new look's parts; null: today's look (set once a frame)
+    UiTargets targets;                            // ... what is tapped in it
     QRect yesRect, noRect;                        // ... its Yes / No buttons as last painted (window px; empty = none)
     Opening::Role endedPick = Opening::Role::None;   // the last opening's pick, kept when it ended (lastPick)
     Ended ended = Ended::None;                       // ... and how it ended (lastEnded)

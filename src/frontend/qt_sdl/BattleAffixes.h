@@ -39,7 +39,7 @@ private:
     void send(melonDS::AddedPolygons& picture);
 
     const AffixStage& stage;
-    std::map<int, AffixGlow::Trail> trails;     // by position
+    std::map<int, SpriteTrail> trails;     // by position
     SpriteShape shape;
     std::deque<AffixGlow::Picture> pictures;    // (kept from frame to frame: each is large)
     std::vector<Piece> pieces;

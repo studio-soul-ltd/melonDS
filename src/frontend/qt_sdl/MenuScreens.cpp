@@ -1027,6 +1027,7 @@ void MenuScreens::answer(u16 cmd, u32 a0, u32 a1, u32 a2)
         closeLocal();
         return;
     }
+    if (!screen || !screen->keepWhileWaiting()) dropTouch();   // (a finger's press ends with the answer; the PC and Save stay up while the game works, and a Pokemon dragged there stays in hand)
     pending.on = true;
     pending.cmd = cmd;
     pending.args[0] = a0;
@@ -1486,7 +1487,7 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool vi
     c.viewers = viewers;
     MenuIcons::LogBegin();   // (the icons' places, for tests: menu_state -> icons)
     if (ghost) { themeShown = themeNow; p.save(); xmenu->paint(p, c, *this, false); p.restore(); }   // (the list sliding out)
-    if (shown()) { pickTheme(); MenuScroll::PaintLive = keepRects; screen->paint(p, c, *this, keepRects); MenuScroll::PaintLive = true; }
+    if (shown()) { pickTheme(); const MenuScroll::Painting painting(keepRects); screen->paint(p, c, *this, keepRects); }
     MenuIcons::LogEnd(winW, winH);
     p.restore();
 }

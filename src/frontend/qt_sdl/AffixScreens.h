@@ -58,11 +58,18 @@
 
 #include "AffixLines.h"
 #include "AffixRead.h"
+#include "MovesRom.h"
 #include "OutfitDraw.h"
+#include "PageScroll.h"
 #include "PokeSprite.h"
+#include "SummarySteps.h"
+#include "UiPage.h"
+#include "UiScroll.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
+struct SummaryView;
+struct UiPrompt;
 
 class AffixScreens
 {
@@ -96,7 +103,7 @@ public:
     void setAffixKey(const AffixLines::Key& k) { if (k == affixKey) return; affixKey = k; asked.setHeld(k.held); ver++; }
     bool summaryFound() const { return summary.valid; }
     bool covers(int x, int y) const { const QRectF& r = drawnArea.isEmpty() ? area : drawnArea; return r.isEmpty() || r.contains(x, y); }
-    // (the game's summary choosing a move to forget, mode 2+: its own screen shows: SummaryExtras.inl summaryMode)
+    // (the game's summary choosing a move to forget, mode 2+: its own screen shows: SummaryExtras.cpp summaryMode)
     bool summaryShown() const { return topOnly && summary.valid && summary.setupBytes[0x0D] < 2; }
     bool partyShown() const { return topOnly && !summary.valid && party.valid; }
     bool shown() const { return summaryShown() || partyShown(); }
@@ -114,6 +121,8 @@ public:
     bool creditsUp() const { return creditsShown; }
     // A touch moving (SummaryExtras: hold + drag a move onto another = swap). true = ours.
     bool drag(int x, int y);
+    // Emulator thread, every frame: the stick that doesn't walk (AppScreen::scrollStick)
+    bool scrollStick(float y);
     // control port: state.affix_screen
     QJsonObject state() const;
     melonDS::u32 version() const { return ver; }
@@ -166,16 +175,23 @@ private:
     struct Party { bool valid = false; std::vector<melonDS::u32> plates; std::vector<Mon> mons; std::vector<int> places;
                    melonDS::u32 work = 0; int cursor = -1; };
 
+    static constexpr melonDS::u32 BoxRecord = 136;   // a Pokemon in a box, and the first part of one in the party
     void scan(melonDS::NDS* nds);
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, bool boxForm, Mon& out) const;
     bool readShown(melonDS::NDS* nds, melonDS::u32 work, melonDS::u32& record, Mon& out) const;
     QString speciesName(int sp) const;
     QString affixName(const Mon& m, int id) const;
     QString fullName(const Mon& m) const;
+    struct Cap { int level = 0; bool reached = false; QString until; };   // level 0: none, or not known yet
+    Cap capOf(const Mon& m) const;
     QString capLine(const Mon& m, bool& capped) const;
     static QImage icon(int species);   // GameData's icons (one cache for every screen)
     static QImage typeIcon(int t);
-    int tabCount() const { return 4; }
+    // The tabs, by the numbers tests and the state know: 0 Info, 1 Stats, 2 Moves, 3 Affixes. The new look has the
+    // stats on Info
+    enum Tab { TabInfo, TabStats, TabMoves, TabAffixes };
+    int tabNow() const;
+    void stepTab(int by);
     void paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRects);
     void paintSummaryOverlays(QPainter& p, qreal winW, qreal winH);   // the type label, the credits
     void paintParty(QPainter& p, qreal winW, qreal winH);
@@ -217,7 +233,7 @@ private:
     bool capOn = true, affixesOn = true;
     int gameCap = 0;   // the game's own cap (update's `gameCap`)
     int tab = -1;          // -1 = the Pokemon's default (Affixes when it has some, else Info)
-    melonDS::u32 lastMask = 0xFFF;
+    melonDS::u32 lastMask = 0xFFF, ownMask = 0xFFF;   // the buttons last frame: with those pressed for a finger, the player's own
     QRectF tabRects[4];
     melonDS::u32 ver = 0;
 
@@ -251,12 +267,15 @@ public:
     // The summary card's "Change moves": the Moves page (MovesPage.h) for the record at `record`,
     // party place `slot` (AppShell sets it: its Moves page's ask())
     std::function<void(melonDS::u32, int)> movesPage;
+    // For the new look: what to press for an action (AppShellHost::controlHint), and the moves a Pokemon can learn
+    // now, newest first (the Moves page's list: MovesRom::learnable)
+    std::function<KeyBindings::Hint(int action)> controlHint;
+    std::function<std::vector<MoveRow>(int species, int form, int level)> learnable;
 private:
     QRectF phoneButtons[3];                // Up, Down, B (window coordinates; empty = not painted)
-    melonDS::u32 pendKey = 0;              // a DS key a phone button presses (pad() holds it)
-    int pendFrames = 0;
+    SummarySteps steps;                    // what a finger asked for last: another Pokemon, or back (pad() presses the game's keys for it)
 
-    // ---- SummaryExtras.inl (included at the end of AffixScreens.cpp): what the game's summary has and the card lacked (2026-12-02) ------
+    // ---- SummaryExtras.cpp: what the game's summary has and the card lacked (2026-12-02) ------
     // Moves: details of the focused move, reordering (the game's swap: two moves trade places
     // with their PP and PP Ups); Info: the Trainer Memo (met place / level / date, OT, the
     // characteristic), markings (toggled), Pokerus, ribbons; the card: a party strip.
@@ -267,12 +286,11 @@ private:
     struct Edit { int kind = 0; int a = 0, b = 0; melonDS::u32 pid = 0; };   // kind 1 swap moves a, b; 2 toggle marking a
     std::vector<Edit> edits;               // queued on the GUI thread, written by update() (emulator thread)
     std::vector<melonDS::u32> keyQueue;    // DS keys pressed one after another
-    int stepTarget = -1, stepPresses = 0;  // the strip: Up / Down pressed until the game shows place stepTarget (gives up after 12)
     int moveFocus = 0, grab = -1, markFocus = 0;
     bool moveMode = false, markMode = false;
     QRectF moveRects[4], markRects[6], stripRects[6], swapButton, detailRect, cardRect;   // (window; empty = not painted)
     QRectF changeButton;   // "Change moves": the Moves page (movesPage) for a party Pokemon (window; empty = not painted)
-    // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card), a
+    // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card, 3 a marking), a
     // drag (a move held and moved)
     struct Touch { bool on = false; QPointF at; qint64 ms = 0; int kind = 0, index = -1, over = -1; bool dragging = false; };   // (ms: holdClock)
     Touch touch;
@@ -294,7 +312,7 @@ private:
     bool rewrite(melonDS::NDS* nds, const Edit& e);
     void queueSwap(int a, int b);
     void queueMark(int k);
-    void stepTo(int place);                // the strip: Up / Down presses until the game shows `place`
+    void stepTo(int place);                // the strip, a swipe, the signs: the party's place `place`
     void padExtras(melonDS::u32 down, melonDS::u32& mask);
     bool pressExtras(int x, int y);
     bool releaseExtras(int x, int y);
@@ -303,7 +321,7 @@ private:
     void paintStrip(QPainter& p, QPointF origin, qreal s, const Mon& m, bool keepRects);
     void stateExtras(QJsonObject& s) const;
 
-    // ---- the type icons' names (2026-12-03, SummaryExtras.inl): the summary shows types as our
+    // ---- the type icons' names (2026-12-03, SummaryExtras.cpp): the summary shows types as our
     // own type badges (TypeMark: PanelStyle::TypeBadge; else the game's icons, TypeIconSharp); a tap / click on one says the type's name in
     // a small label next to it (TipShowMs, then it fades); a second tap on it or a tap elsewhere
     // hides it. Slots: 0-1 the card's types, 2-3 the Info tab's, 4-7 the Moves tab's rows (as
@@ -325,7 +343,7 @@ private:
     // painted on screen, in the same units as inkRects (tests: every effect's text inside its card)
     // (affixCardsInkDrawn as inkDrawn, affixCardsInk as inkRects; the taps' places: `asked`)
     std::vector<QRectF> affixCardsDrawn, affixCardsInkDrawn, affixCardsInk;
-    // ---- the Affixes tab (SummaryAffixes.inl)
+    // ---- the Affixes tab (SummaryTabsPaint.cpp)
     AffixLines::Key affixKey;              // the numbers' key now
     AffixLines::Asked asked;               // whose numbers show: an affix's place, prefixes first
     mutable AffixRead::Kept affixLines;    // the Pokemon shown
@@ -340,6 +358,36 @@ private:
     qreal tipAlpha() const;                // 0..1 (0 = gone)
     QString typeName(int t) const;
     void paintTypeTip(QPainter& p, qreal s, qreal winW, qreal winH);
+
+    // ---- the new look (SummaryView.cpp fills it, SummaryLook.h paints it; Duotone docs/UI_LOOK_BUILD.md)
+    const RomArt* look = nullptr;          // its parts, or none: today's look
+    UiTargets targets;                     // what can be tapped on it, as last painted
+    std::vector<MoveRow> learns;           // the Moves tab's: what it can learn and doesn't know
+    std::array<int, 7> learnsOf{};         // ... of which Pokemon (species, form, level, its moves)
+    std::vector<QString> abilityText;      // the ROM's own words for each ability
+    void readLook();                       // update(), with the summary up
+    void paintLook(QPainter& p, qreal winW, qreal winH, bool keepRects);
+    void keepPlaces(const QRectF& window);
+    // a phone's page scrolls (SummaryLook::PaintPhone)
+    PageScroll scroll;
+    UiScroll scrollSign;
+    QRectF scrollView;                     // what scrolls, as last painted (window)
+    bool flipOnLift = false;               // the finger went down on the figure: a tap turns it, a scroll doesn't
+    bool scrolls() const;                  // it is that page, and longer than the screen
+    void showPart();                       // to the part the D-pad is on: the markings, the picked move
+    bool otherEnd();
+    void dropTouch();
+    void newPage();
+    QPointF felt(QPointF at) const;        // a touch near enough to a small target counts as on it
+    SummaryView view(bool buttons) const;
+    void viewColumn(SummaryView& v) const;
+    void viewInfo(SummaryView& v) const;
+    void viewMoves(SummaryView& v) const;
+    void viewAffixes(SummaryView& v) const;
+    std::vector<UiPrompt> prompts() const;
+    struct Turn { qreal wide = 1, high = 1, up = 0; bool back = false; };   // up: 0 on the ground .. 1
+    Turn turnNow() const;                  // the figure's, both looks
+    QString noteNow() const;               // the last write's line while it shows
 };
 
 #endif

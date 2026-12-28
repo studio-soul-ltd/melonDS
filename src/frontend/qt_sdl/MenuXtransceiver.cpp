@@ -45,7 +45,8 @@ void MenuXtransceiver::pad(MenuHost& host, const MenuPad& pd)
     if (pd.dx || pd.dy)
     {
         message.clear();
-        if (!padShown) padShown = true;
+        if (duo) { padShown = true; focus = std::clamp(focus + (pd.dy > 0) - (pd.dy < 0), 0, std::max(0, n - 1)); showPicked(); }   // (the picked one is always seen)
+        else if (!padShown) padShown = true;
         else if (zone == 0)
         {
             if (pd.dy < 0 && focus > 0) focus--;
@@ -62,29 +63,69 @@ void MenuXtransceiver::pad(MenuHost& host, const MenuPad& pd)
         }
         host.redraw();
     }
+    if (duo && pd.a) { padShown = true; press(host, 0); return; }
+    if (duo && pd.y) { press(host, 1); return; }
     if (pd.a) { padShown = true; if (zone == 0) { zone = 1; button = 0; host.redraw(); } else press(host, button); }
     if (pd.y && n > 0) press(host, 0);
 }
 
 void MenuXtransceiver::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 {
+    if (const RomArt* art = look(host)) { paintLook(p, c, *art, host, keep); return; }
+    if (keep) targets = {};
     paintToday(p, c, host, keep);
+}
+
+void MenuXtransceiver::press(MenuHost& host, QPointF at)
+{
+    targets.press(at);
+    if (!newPainted()) return;
+    sc.press(at, keptList);
+    host.redraw();
+}
+
+void MenuXtransceiver::drag(MenuHost& host, QPointF, QPointF to)
+{
+    targets.drag(to);
+    if (!sc.drag(to)) return;
+    targets.lost();   // (the list follows the finger now: no tap)
+    host.redraw();
+}
+
+void MenuXtransceiver::lost(MenuHost& host)
+{
+    targets.lost();
+    sc.letGo();
+    if (newPainted()) host.redraw();
+}
+
+QString MenuXtransceiver::todayAt(QPointF at) const
+{
+    for (int i = 0; i < int(keptRows.size()); i++) if (keptRows[i].contains(at)) return QString("xtr.contact.%1").arg(i);
+    static constexpr const char* names[] = {"xtr.call", "xtr.game", "xtr.back"};
+    for (int i = 0; i < int(keptButtons.size()); i++) if (keptButtons[i].contains(at)) return part == 2 ? "xtr.answer" : names[i];
+    return {};
 }
 
 void MenuXtransceiver::lift(MenuHost& host, QPointF from, QPointF to)
 {
-    auto hit = [&](QPointF pt) {
-        for (int i = 0; i < int(keptRows.size()); i++) if (keptRows[i].contains(pt)) return i;
-        for (int i = 0; i < int(keptButtons.size()); i++) if (keptButtons[i].contains(pt)) return 100 + i;
-        return -1;
-    };
-    const int a = hit(from);
-    if (a < 0 || a != hit(to)) return;
+    const QString mine = targets.lift(to);
+    if (sc.lift(to)) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
+    if (newPainted()) { host.redraw(); tap(host, mine); return; }
+    const QString name = todayAt(from);
+    if (name == todayAt(to)) tap(host, name);
+}
+
+void MenuXtransceiver::tap(MenuHost& host, const QString& name)
+{
+    if (name.isEmpty() || name == "xtr.page") return;
+    if (name == "xtr.answer") { if (part == 2) host.answer(CmdGadgetAnswer); return; }
+    if (part == 2) return;   // (a story call can only be answered)
     padShown = false;
     message.clear();
-    if (part == 2) { if (a == 100) host.answer(CmdGadgetAnswer); return; }
-    if (a < 100) { focus = a; zone = 0; host.redraw(); return; }
-    press(host, a - 100);
+    if (name.startsWith("xtr.contact.")) { focus = name.section('.', -1).toInt(); zone = 0; host.redraw(); }
+    else if (name == "xtr.video") { message = "Video chat with other players used DS wireless and Nintendo WFC, which are gone. Co-op takes its place."; host.redraw(); }
+    else press(host, name == "xtr.call" ? 0 : name == "xtr.game" ? 1 : 2);
 }
 
 bool MenuXtransceiver::key(MenuHost& host, int qtKey, const QString&)
@@ -105,6 +146,15 @@ QJsonObject MenuXtransceiver::state() const
     QJsonObject o{{"part", part}, {"contacts", list}, {"focus", focus}, {"zone", zone}, {"button", button}, {"runs", runs},
                   {"scene", scene}, {"message", message}, {"pad_shown", padShown}};
     static const char* keys[3] = {"call", "game", "close"};
+    if (newPainted())
+    {
+        o["back"] = RectJson(targets.rect("xtr.back"));
+        o["sign"] = more.state();
+        o["scroller"] = sc.json();
+        o["scroll_list"] = RectJson(keptList);
+        o["video"] = RectJson(targets.rect("xtr.video"));
+        o["pressed"] = targets.pressed();
+    }
     for (int i = 0; i < 3 && i < int(keptButtons.size()); i++) o[part == 2 && i == 0 ? "answer" : keys[i]] = RectJson(keptButtons[i]);
     return o;
 }
@@ -112,7 +162,7 @@ QJsonObject MenuXtransceiver::state() const
 QString MenuXtransceiver::act(MenuHost& host, const QJsonObject& a)
 {
     const QString what = a["act"].toString();
-    if (what == "focus") { focus = std::clamp(a["to"].toInt(), 0, std::max(0, int(contacts.size()) - 1)); zone = 0; padShown = true; host.redraw(); return {}; }
+    if (what == "focus") { focus = std::clamp(a["to"].toInt(), 0, std::max(0, int(contacts.size()) - 1)); zone = 0; padShown = true; showPicked(); host.redraw(); return {}; }
     if (what == "call")
     {
         if (part != 1) return "an incoming call is up";

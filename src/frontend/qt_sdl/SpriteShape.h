@@ -13,7 +13,6 @@
 
 #include <array>
 #include <functional>
-#include <vector>
 
 #include "AddedPolygons.h"
 #include "SpritePolygons.h"
@@ -37,6 +36,9 @@ public:
     // A pixel of the sprite's sheet: its colour's number in the palette (0: clear).
     using Texel = std::function<int(int u, int v)>;
 
+    // The palette's colours by that number, for what moves the sprite's pixels.
+    using OwnColours = std::array<melonDS::u16, 16>;
+
     // The shape of the sprite whose polygons these are. False: none of it is in the picture.
     bool make(const SpritePolygons::List& body, const Texel& texel);
 
@@ -45,12 +47,9 @@ public:
     std::array<melonDS::u8, Side * Side> colour;    // the sprite's own colour there (0: not a pixel of it)
     std::array<float, Side * Side> dist;            // to the sprite (0 on it)
     std::array<float, Side * Side> deep;            // from outside (0 off it, 1 its outermost pixels)
-    std::array<float, Side * Side> up;              // pixels straight down to the sprite (0 on it, Far: none below)
-    std::vector<int> edge;                          // the pixels just outside
     Box box;                                        // the sprite's
     double midX() const { return (box.x0 + box.x1) / 2.0; }
     double midY() const { return (box.y0 + box.y1) / 2.0; }
-    double footMid = 0, footWide = 0;               // its lowest few rows
 
     // These pixels of the canvas as a quad in the sprite's plane, like its polygons. The texture, the ID,
     // the depth and the place in the list are the caller's.

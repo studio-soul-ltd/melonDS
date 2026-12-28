@@ -34,6 +34,11 @@ public:
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
     QRectF resultBox(const MenuStyle::Canvas& c, const QRectF& usual, const QRectF& page) const override;
     QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const override;
+    OnCard onCard(int slot) const override { return {mon(slot).rarity, {}}; }
+    MonPaper target(int slot, const QString& who) const override;
+    QString headline() const override;
+    MonPaper outcome(bool every = false) const override;
+    void placeAffixes(const std::vector<std::pair<int, QRectF>>& at, bool fits) override;
     void setAffixKey(const AffixLines::Key& k) override { affixKey = k; asked.setHeld(k.held); }
     bool pressResult(QPointF at) override { return asked.press(at, AffixLines::NowMs()); }
     void releaseResult(bool lost) override { asked.release(lost, AffixLines::NowMs()); }
@@ -73,7 +78,7 @@ private:
     mutable AffixLines::Asked asked;      // an affix of the result card's NOW side
     mutable std::vector<bool> cut;        // ... whose words, plain or in numbers, don't fit its row (tests)
     struct TargetSeen { int slot = -1; QString said; bool words = false, affixes = false; QSize window; };
-    mutable TargetSeen target;            // the pick's card as it was last painted: what it said, all of its words fit, all of the affixes' names; the window's size (tests)
+    mutable TargetSeen seen;              // the pick's card as it was last painted: what it said, all of its words fit, all of the affixes' names; the window's size (tests)
 };
 
 #endif

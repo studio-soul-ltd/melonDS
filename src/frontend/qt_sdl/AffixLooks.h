@@ -1,7 +1,7 @@
 /*
     Duotone: what each legendary's affix looks like in battle (GPL-3.0, same as melonDS): its colours,
     its Pokemon and the words of its cut-in. Playwright's picks (Kanban ch49nyxu); the aura each one
-    draws: AffixGlow.cpp; Duotone's docs/BATTLE_ENGINE.md "Affix effects".
+    draws: LegendAuras.cpp; Duotone's docs/BATTLE_ENGINE.md "Affix effects".
 */
 #ifndef AFFIXLOOKS_H
 #define AFFIXLOOKS_H

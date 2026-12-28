@@ -193,6 +193,7 @@ const QImage& SaveSelect::portrait(int gender, QSize size)
 void SaveSelect::placeVolume()
 {
     if (!volume) return;
+    volume->setVisible(!art && !picked);   // (the new look's is a part of its page)
     const qreal W = width(), H = height();
     const bool upright = H > W;
     const qreal CW = upright ? 360 : 640, CH = upright ? 760 : 360;

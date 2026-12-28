@@ -59,6 +59,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
+#include "ReportPage.h"
 #include "SaveFile.h"
 #include "SaveSelect.h"
 #include "Screen.h"
@@ -1176,7 +1177,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
         if (r.controls && !inst->appShell.hidesControls() && !inst->appShell.trainingOpen())
         {
             TouchControls tc;
-            tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX());
+            tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX(), inst->appShell.playerIsRosa());
         }
         // (for Viewers: see "What a video leaves out" above)
         inst->appShell.paintAs(p, r.topW, r.h, topAt, AppAudience::Viewers);
@@ -1656,7 +1657,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 if (c["controls"].toBool() && !inst->appShell.hidesControls() && !inst->appShell.trainingOpen())
                 {
                     TouchControls tc;
-                    tc.paint(p, w, h, 0xFFF & ~inst->touchInputMask, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX());
+                    tc.paint(p, w, h, 0xFFF & ~inst->touchInputMask, !inst->appShell.menuShown(), inst->ironFastForward, inst->appShell.menuKeyX(), inst->appShell.playerIsRosa());
                 }
                 // viewers: true = as a video shows them (the player's private overlays left out: AppAudience)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);   // (the window's tap areas stay the window's)
@@ -1865,6 +1866,16 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         else if (cmd == "panel_drag") { inst->appShell.drag(c["x"].toInt(), c["y"].toInt()); req->reply.set_value(answer({})); }   // tests: the finger moved
         else if (cmd == "panel_release") { inst->appShell.release(c["x"].toInt(-1), c["y"].toInt(-1)); req->reply.set_value(answer({})); }   // tests: lifted
         else if (cmd == "menu") { inst->appShell.toggleMenu(); req->reply.set_value(answer({})); }
+        else if (cmd == "account")   // tests: the account pages (AccountPage::act): {"open": bool} | {"tap": name}; how they are: state's "account"
+        {
+            const QString err = inst->appShell.accountAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        else if (cmd == "vs_prompt")   // tests: the partner's VS question on the map (VsPrompt::act): {"act": "stand_for", "ms": n}
+        {
+            const QString err = inst->appShell.vsPromptAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "run_card")   // a dungeon run's card (RunCard.h): {"act": "open" | "close" | "preview"}
         {
             const QString err = inst->appShell.runCardAct(c);
@@ -2025,6 +2036,14 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 mw->resize(w + ew, h + eh);
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
+        }
+        else if (cmd == "report_page")   // tests: the report page worked as a hand does, and how it is (ReportPage::test has the words); "up": false = there is none
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req, c]() {
+                auto* page = inst->getMainWindow()->findChild<ReportPage*>(QString(), Qt::FindDirectChildrenOnly);
+                const QJsonObject now = page && page->isVisible() ? page->test(c) : QJsonObject{};
+                req->reply.set_value(now.contains("wrong") ? failure(now["wrong"].toString()) : answer({{"up", page && page->isVisible()}, {"page", now}}));
+            }, Qt::QueuedConnection);
         }
         else if (cmd == "window_state")   // tests: {full_screen, size, place, display, menu_bar, paused, affix_key}, as the window has it now; size: the whole window's; place: its corner's, with its frame (Wayland tells none); menu_bar: how tall ours is; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
         {
@@ -2244,11 +2263,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             // event brings them (ScreenPanel::fingers: on-screen buttons, the stick, overlays):
             // {points: [{id, x, y, state: down|move|up}], end: bool (every finger up)};
             // {show: bool} shows the phone's on-screen controls on a PC (as IRON_TOUCH_CONTROLS);
-            // {touch_stick: 0|1|2, touch_look: 0|1} settings for this run (not saved).
+            // {touch_stick: 0|1|2, touch_look: 0|1, touch_solid: bool} settings for this run (not saved).
             // Done on the GUI thread after the reply: wait a frame or two before reading.
             IronStick::Settings st = IronStick::Current();
             if (c.contains("touch_stick")) st.touchStick = std::clamp(c["touch_stick"].toInt(), 0, 2);
             if (c.contains("touch_look")) st.touchLook = std::clamp(c["touch_look"].toInt(), 0, 1);
+            if (c.contains("touch_solid")) st.touchSolid = c["touch_solid"].toBool();
             IronStick::Set(st);
             std::vector<ScreenPanel::Finger> pts;
             for (const QJsonValue& v : c["points"].toArray())
@@ -2372,7 +2392,10 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }
             o["touch_mask"] = int(inst->touchInputMask);   // the on-screen buttons held (active low, 0xFFF = none)
             if (MainWindow* win = inst->getMainWindow(); win && win->panel)
+            {
                 o["panel"] = QJsonArray{win->panel->width(), win->panel->height()};
+                o["on_screen"] = win->panel->touchControlsState();   // (the on-screen buttons' look and places)
+            }
             req->reply.set_value(answer(o));
         }
         else if (cmd == "android_pad")
@@ -2446,7 +2469,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
 void Paused(int instance, EmuInstance* inst, NDS* nds)
 {
     // (the others count frames, or read a game that should be running: they wait for the game to go on)
-    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "save_file", "question"};
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "report_page", "ui_look", "window_size", "save_file", "question"};
     Port* port = portOf(instance);
     if (!port) return;
     std::deque<std::shared_ptr<Request>> now, later;

@@ -66,7 +66,9 @@
 #include "ReportSender.h"
 #include "BoardsFeed.h"
 #include "IronEngine.h"
+#include "UiLook.h"
 #include <QFileInfo>
+#include <QDesktopServices>
 #include <QDirIterator>
 #include <QElapsedTimer>
 #ifdef __ANDROID__
@@ -95,6 +97,21 @@ QString* systemThemeName;
 
 
 QString emuDirectory;
+
+// A page in the player's browser
+static void OpenInBrowser(const QUrl& url)
+{
+#ifndef IRON_RELEASE
+    // (tests: no browser opens; the address goes into this file, a line each)
+    if (qEnvironmentVariableIsSet("IRON_ACCOUNT_BROWSER"))
+    {
+        QFile f(qEnvironmentVariable("IRON_ACCOUNT_BROWSER"));
+        if (f.open(QIODevice::Append)) f.write(url.toEncoded() + "\n");
+        return;
+    }
+#endif
+    QDesktopServices::openUrl(url);
+}
 
 const int kMaxEmuInstances = 16;
 EmuInstance* emuInstances[kMaxEmuInstances];
@@ -720,6 +737,24 @@ int main(int argc, char** argv)
 #ifdef __ANDROID__
         win->showFullScreen();   // hides Android's status and navigation bars
 #endif
+        // the player's account, where this build has the service's addresses (AccountAddress.h). Its page asks for it
+        // first, so until then nothing is read and nothing is sent
+        if (const auto address = AccountAddress::Find(emuDirectory))
+        {
+            QString entry = "Duotone account";
+#ifndef IRON_RELEASE
+            // (a developer's service has an entry of its own in the key store: the player's own session stays, and never goes there)
+            const bool own = qEnvironmentVariableIsSet("IRON_ACCOUNT_SERVICE");
+            if (own) entry += " " + qEnvironmentVariable("IRON_ACCOUNT_SERVICE");
+#endif
+            Account::Parts parts{*address, AccountKeys::System(entry), AccountMarks::InSettings(), OpenInBrowser};
+#ifndef IRON_RELEASE
+            if (own && qEnvironmentVariableIsSet("IRON_ACCOUNT_KEYS")) parts.keys = AccountKeys::InFile(qEnvironmentVariable("IRON_ACCOUNT_KEYS"));
+#endif
+            win->getEmuInstance()->appShell.useAccount(std::make_unique<Account>(std::move(parts)), [address = *address](AccountFlow::Paper which) {
+                OpenInBrowser(which == AccountFlow::Paper::Terms ? address.terms : address.privacy);
+            });
+        }
         // the "Something went wrong" screen, one page at a time (ReportOffers): a game's crash or
         // freeze while it runs (IronDebug::Watch) comes over the game, the emulator paused until the
         // last page closes
@@ -742,7 +777,10 @@ int main(int argc, char** argv)
 #ifndef IRON_RELEASE
         if (qEnvironmentVariable("IRON_REPORT_PAGE") == "0") showPending = false;   // (test windows: not at start)
 #endif
-        // the last run's report first: the game starts when its page closes
+        // the last run's report first: the game starts when its page closes. (No game is loaded yet: its new look is
+        // read from the one that will be, when it is made already)
+        const QString nextGame = dsfile.isEmpty() ? FirstStart::RomPath(emuDirectory) : dsfile[0];
+        if (showPending && QFile::exists(nextGame)) UiLook::SetGame(nextGame);
         if (showPending) offers->offer(QString::fromStdString(pending.folder), QString::fromStdString(pending.kind), bootGame);
         else bootGame();
     }

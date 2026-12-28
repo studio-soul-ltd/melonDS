@@ -309,6 +309,11 @@ void SpriteForms(PokeSprite& sprites)
 
 QImage MonIcon(int species) { return Picture(MonFolder, species); }
 QImage ItemIcon(int item) { return Picture(ItemFolder, item); }
+QImage BallIcon(int ball)
+{
+    constexpr int PokeBall = 4, OldBalls = 16, Apricorn = 17, FirstApricorn = 492, Dream = 25, DreamBall = 576;
+    return ItemIcon(ball <= 0 ? PokeBall : ball <= OldBalls ? ball : ball == Dream ? DreamBall : FirstApricorn + ball - Apricorn);
+}
 QImage TypeIcon(int type) { return Picture(TypeFolder, type); }
 QImage MonIconSheet(int species) { return Picture(MonSheetFolder, species); }
 int EggIcon(int species)

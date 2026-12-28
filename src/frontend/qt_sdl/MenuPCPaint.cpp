@@ -56,10 +56,17 @@ void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 {
     Db().load(host.dataDir());
     affixKeyNow = host.affixKey();
+    if (keep) { lastCanvas = c; keptSize = c.screen.size().toSize(); hits.clear(); targets = {}; offered.clear(); }
+    if (const RomArt* art = look(host)) paintLook(p, c, *art, host, keep);
+    else paintToday(p, c, host, keep);
+}
+
+void MenuPC::paintToday(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
+{
     const Theme& t = host.theme();
     const Layout L = layout(c);
     const qint64 now = clock.elapsed();
-    if (keep) { lastCanvas = c; kept = L; hits.clear(); keptSize = c.screen.size().toSize(); }
+    if (keep) kept = L;
 
     if (onIsland()) { paintIslandScreen(p, c, t, keep, now); return; }
 

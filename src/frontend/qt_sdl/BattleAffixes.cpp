@@ -59,7 +59,7 @@ void BattleAffixes::collect(const GPU& gpu, const std::vector<BattleSprites::Spr
         const auto began = std::chrono::steady_clock::now();
         const SpritePolygons::Sprite found = SpritePolygons::Find(list.data(), count, sprite.texture, sprite.palette);
         if (found.body.empty() || !shape.make(found.body, TexelOf(gpu, *found.body.front().second))) continue;
-        AffixGlow::OwnColours own {};
+        SpriteShape::OwnColours own {};
         for (u32 i = 0; i < own.size(); i++) own[i] = gpu.ReadVRAM_TexPal<u16>(sprite.palette + 2 * i);
         if (pictures.size() < drawn + 2) pictures.resize(drawn + 2);
         AffixGlow::Picture &around = pictures[drawn++], &on = pictures[drawn++];
