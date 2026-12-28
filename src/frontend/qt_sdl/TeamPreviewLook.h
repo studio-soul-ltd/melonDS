@@ -27,6 +27,7 @@ struct Mon
     bool nicknamed = false;                   // the player's word, not ours
     QImage icon;                              // two frames, one over the other
     std::array<QImage, 2> types;              // the second empty: one type
+    bool egg = false;                         // only `name` and `icon` are told
     // ours only
     QString item;                             // "No item" without one
     bool held = false;

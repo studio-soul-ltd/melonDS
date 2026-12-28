@@ -72,7 +72,7 @@ bool TeamPreview::update(NDS* n, bool taught)
     {
         info = now;
         reset();
-        lesson.open(!taught && int(info.ourCount) > need(),
+        lesson.open(!taught && int(firstAble(6).size()) > need(),
                     PickLesson::Counts{leads(), need(), int(info.ourCount), int(info.theirCount)});
         if (UiLook::For(UiLook::Screen::Preview, PhoneLayoutTP()))
         {
@@ -101,12 +101,26 @@ bool TeamPreview::update(NDS* n, bool taught)
 
 // ---- choosing ----
 
+bool TeamPreview::able(int i) const
+{
+    const auto& m = info.ours[i];
+    return !m.egg && (m.hp || !m.maxHP);
+}
+
+std::vector<int> TeamPreview::firstAble(int n) const
+{
+    std::vector<int> out;
+    for (int i = 0; i < int(info.ourCount) && int(out.size()) < n; i++)
+        if (able(i)) out.push_back(i);
+    return out;
+}
+
 void TeamPreview::toggle(int i)
 {
     if (sent || i < 0 || i >= int(info.ourCount)) return;
     auto it = std::find(picks.begin(), picks.end(), i);
     if (it != picks.end()) picks.erase(it);   // the later ones move up
-    else if (int(picks.size()) < need()) picks.push_back(i);
+    else if (able(i) && int(picks.size()) < need()) picks.push_back(i);
     keepCursorOnAButton();
     ver++;
 }
@@ -119,26 +133,27 @@ void TeamPreview::keepCursorOnAButton()
 std::vector<int> TeamPreview::shownPicks() const
 {
     const int n = lesson.examplePicks();
-    if (n <= 0) return picks;
-    std::vector<int> example;
-    for (int i = 0; i < n && i < int(info.ourCount); i++) example.push_back(i);
-    return example;
+    return n > 0 ? firstAble(n) : picks;
 }
 
 PickLesson::Spots TeamPreview::spots() const
 {
-    auto unite = [](const QRectF* rects, int from, int to) {
+    auto unite = [](const QRectF* rects, int count) {
         QRectF u;
-        for (int i = from; i < to; i++) if (!rects[i].isEmpty()) u = u.isEmpty() ? rects[i] : u.united(rects[i]);
+        for (int i = 0; i < count; i++) if (!rects[i].isEmpty()) u = u.isEmpty() ? rects[i] : u.united(rects[i]);
         return u;
     };
+    QRectF example[6];   // the tutorial's picks, in order
+    const std::vector<int> first = firstAble(need());
+    for (size_t n = 0; n < first.size(); n++) example[n] = ourRects[first[n]];
+    const int lead = std::min(leads(), int(first.size()));
     PickLesson::Spots sp;
     sp.screen = cardRect;
     sp.scale = scale;
-    sp.theirs = unite(theirRects, 0, int(info.theirCount));
-    sp.ours = unite(ourRects, 0, int(info.ourCount));
-    sp.leads = unite(ourRects, 0, std::min(leads(), int(info.ourCount)));
-    sp.bench = unite(ourRects, leads(), std::min(need(), int(info.ourCount)));
+    sp.theirs = unite(theirRects, int(info.theirCount));
+    sp.ours = unite(ourRects, int(info.ourCount));
+    sp.leads = unite(example, lead);
+    sp.bench = unite(example + lead, int(first.size()) - lead);
     return sp;
 }
 
@@ -152,14 +167,9 @@ void TeamPreview::undo()
 void TeamPreview::autoFill()
 {
     if (sent) return;
-    // the rest in party order, fainted ones last
-    for (int pass = 0; pass < 2 && int(picks.size()) < need(); pass++)
-        for (int i = 0; i < int(info.ourCount) && int(picks.size()) < need(); i++)
-        {
-            bool fainted = info.ours[i].maxHP && !info.ours[i].hp;
-            if ((pass == 0) == fainted) continue;
-            if (std::find(picks.begin(), picks.end(), i) == picks.end()) picks.push_back(i);
-        }
+    // the rest in party order
+    for (int i : firstAble(6))
+        if (int(picks.size()) < need() && std::find(picks.begin(), picks.end(), i) == picks.end()) picks.push_back(i);
     keepCursorOnAButton();
     ver++;
 }
@@ -183,6 +193,7 @@ QString TeamPreview::testPick(const std::vector<int>& list)
     for (int i : list)
     {
         if (i < 0 || i >= int(info.ourCount)) return QString("no Pokemon at place %1").arg(i);
+        if (!able(i)) return QString("place %1 can't battle").arg(i);
         if (std::find(picks.begin(), picks.end(), i) != picks.end()) return QString("place %1 twice").arg(i);
         picks.push_back(i);
     }
@@ -298,7 +309,13 @@ int TeamPreview::hit(int x, int y) const
 
 void TeamPreview::act(int t)
 {
-    if (t >= HitTheirs && t < HitTheirs + 6) { popup = popup == t - HitTheirs ? -1 : t - HitTheirs; ver++; return; }
+    if (t >= HitTheirs && t < HitTheirs + 6)
+    {
+        const int i = t - HitTheirs;
+        popup = popup == i || info.theirs[i].egg ? -1 : i;   // (an Egg's types are a secret)
+        ver++;
+        return;
+    }
     if (popup >= 0) { popup = -1; ver++; }
     if (t >= HitOurs && t < HitOurs + 6) toggle(t - HitOurs);
     else if (t == HitAuto) autoFill();
@@ -357,6 +374,7 @@ QString TeamPreview::speciesName(unsigned sp) const
 QString TeamPreview::ourName(int i) const
 {
     const auto& m = info.ours[i];
+    if (m.egg) return "Egg";
     if (m.nick[0]) return GameData::Name(m.nick, 10);
     return speciesName(m.species);
 }
@@ -425,6 +443,19 @@ void Pixels(QPainter& p, const QRectF& dst, const QImage& img, const QRect& src)
     p.restore();
 }
 
+// an Egg's card: its picture and "Egg", marked as a fainted one is
+void EggCard(QPainter& p, const QRectF& r, const QImage& icon, bool upright, qreal s)
+{
+    p.save();
+    p.setOpacity(0.5);
+    GameButton(p, r.toRect(), Duo::Dim, 8 * s, true);
+    p.restore();
+    const QRectF at = upright ? QRectF(r.x() + 6 * s, r.center().y() - 18 * s, 32 * s, 32 * s) : QRectF(r.center().x() - 16 * s, r.y() + 5 * s, 32 * s, 32 * s);
+    Pixels(p, at, icon, QRect(0, 0, 32, 32));
+    const QRectF word = upright ? QRectF(at.right() + 6 * s, at.y(), 60 * s, at.height()) : QRectF(r.x(), at.bottom(), r.width(), 14 * s);
+    Text(p, word, (upright ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, "Egg", 11, s, Duo::Pink);
+}
+
 // the order badge: a round tag with the number, lead colour for the leads
 void Badge(QPainter& p, QPointF c, qreal rad, int n, bool lead, qreal scale)
 {
@@ -448,6 +479,7 @@ void TeamPreview::paintTheirCard(QPainter& p, int i, const QRectF& r)
 {
     const auto& m = info.theirs[i];
     const qreal s = scale;
+    if (m.egg) { EggCard(p, r, icon(GameData::EggIcon(0)), upright, s); return; }
     GameButton(p, r.toRect(), Duo::Pink, 8 * s, true);
     const QImage& ic = icon(m.species);
     const bool tall = r.height() > r.width() * 0.6 && !upright;   // sideways: icon on top, text under it
@@ -477,6 +509,7 @@ void TeamPreview::paintOurCard(QPainter& p, int i, const QRectF& r, const std::v
 {
     const auto& m = info.ours[i];
     const qreal s = scale;
+    if (m.egg) { EggCard(p, r, icon(GameData::EggIcon(0)), upright, s); return; }
     auto it = std::find(shown.begin(), shown.end(), i);
     const int order = it == shown.end() ? -1 : int(it - shown.begin());
     const bool lead = order >= 0 && order < leads();
@@ -605,6 +638,13 @@ void TeamPreview::paintLook(QPainter& p, int winW, int winH, const RomArt& art, 
     if (padShown && !sent && !lesson.up()) v.cursor = cur.row == 0 ? cur.col : cur.row == 1 ? Ours + cur.col : cur.col == 0 ? AutoPick : Battle;
     const auto common = [](auto& m, const QString& name) {
         Mon out;
+        if (m.egg)
+        {
+            out.egg = true;
+            out.name = "Egg";
+            out.icon = icon(GameData::EggIcon(0));
+            return out;
+        }
         out.species = int(m.species);
         out.level = int(m.level);
         out.gender = int(m.gender);
@@ -621,14 +661,14 @@ void TeamPreview::paintLook(QPainter& p, int winW, int winH, const RomArt& art, 
         const auto& m = info.ours[i];
         Mon out = common(m, ourName(i));
         out.nicknamed = m.nick[0];
-        out.item = m.item ? GameData::ItemName(int(m.item)) : QString("No item");
+        out.item = m.egg ? QString() : m.item ? GameData::ItemName(int(m.item)) : QString("No item");
         out.held = m.item != 0;
         out.hp = int(m.hp);
         out.most = int(m.maxHP);
         const auto at = std::find(picked.begin(), picked.end(), i);
         out.order = at == picked.end() ? 0 : int(at - picked.begin()) + 1;
         out.lead = out.order && out.order <= leads();
-        out.faded = (!out.order && (int(picked.size()) >= need() || sent)) || (out.most && !out.hp);
+        out.faded = (!out.order && (int(picked.size()) >= need() || sent)) || !able(i);
         v.ours.push_back(out);
     }
 
@@ -775,14 +815,14 @@ QJsonObject TeamPreview::state() const
         const auto& m = info.ours[i];
         const bool picked = std::find(shown.begin(), shown.end(), i) != shown.end();
         ours.append(QJsonObject{{"species", int(m.species)}, {"form", int(m.form)}, {"name", ourName(i)}, {"level", int(m.level)},
-                                {"gender", int(m.gender)}, {"item", int(m.item)}, {"hp", int(m.hp)}, {"max_hp", int(m.maxHP)},
+                                {"gender", int(m.gender)}, {"item", int(m.item)}, {"hp", int(m.hp)}, {"max_hp", int(m.maxHP)}, {"egg", m.egg}, {"able", able(i)},
                                 {"faded", !picked && (full || sent)},   // the unpicked, once four are in
                                 {"rect", RectJson(ourRects[i])}});
     }
     for (int i = 0; i < int(info.theirCount); i++)
     {
         const auto& m = info.theirs[i];
-        theirs.append(QJsonObject{{"species", int(m.species)}, {"form", int(m.form)}, {"name", speciesName(m.species)},
+        theirs.append(QJsonObject{{"species", int(m.species)}, {"form", int(m.form)}, {"name", m.egg ? QString("Egg") : speciesName(m.species)}, {"egg", m.egg},
                                   {"level", int(m.level)}, {"gender", int(m.gender)}, {"rect", RectJson(theirRects[i])}});
     }
     o["ours"] = ours;

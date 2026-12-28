@@ -100,6 +100,22 @@ View picked()
     return v;
 }
 
+// An Egg on each side: the last of theirs, the third of ours. `mon` and `level` are what the page may not show.
+View eggs(int mon = 4, int level = 1)
+{
+    View v = view();
+    for (Mon* m : {&v.theirs.back(), &v.ours[2]})
+    {
+        m->egg = true;
+        m->name = "Egg";
+        m->species = mon;
+        m->level = level;
+        m->gender = level % 3;
+        m->hp = m->most = m->hp ? level + 10 : 0;
+    }
+    return v;
+}
+
 // PickLesson's words, the longest it has (the game's own four of six)
 Lesson lesson(int step)
 {
@@ -165,6 +181,14 @@ void taps()
     }
 }
 
+// The middle of a card, as it is on the screen
+QImage middle(const Drawn& d, const Glass& glass, int control)
+{
+    const QRectF r = d.controls[size_t(control)];
+    const qreal by = glass.density;
+    return d.picture.copy(QRectF(r.x() * by, r.y() * by, r.width() * by, r.height() * by).toRect().adjusted(20, 20, -20, -20)   /* (inside its corners) */);
+}
+
 void looks()
 {
     const View v = view();
@@ -185,6 +209,12 @@ void looks()
         check(a != paint(one, glass).picture, glass.name + ": what is picked shows");
         check(a != paint(fainted, glass).picture, glass.name + ": who has fainted shows");
         check(a != paint(bare, glass).picture, glass.name + ": who holds nothing shows");
+        const Drawn egg = paint(eggs(), glass), other = paint(eggs(150, 70), glass);
+        for (const int at : {5, Ours + 2})
+        {
+            check(middle(egg, glass, at) != middle(paint(v, glass), glass, at), glass.name + ": an Egg shows: " + std::to_string(at));
+            check(middle(egg, glass, at) == middle(other, glass, at), glass.name + ": what is in the Egg doesn't: " + std::to_string(at));
+        }
         check(a != paint(moved, glass).picture, glass.name + ": where the cursor is shows");
         check(a != paint(ready, glass).picture, glass.name + ": BATTLE! can be pressed: it shows");
         check(a != paint(rosa, glass).picture, glass.name + ": in the player's colour");
@@ -198,14 +228,6 @@ void looks()
         check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High) <= PixelCanvas::MostCovered,
               glass.name + ": what it keeps is within what a screen may");
     }
-}
-
-// The middle of a card, as it is on the screen
-QImage middle(const Drawn& d, const Glass& glass, int control)
-{
-    const QRectF r = d.controls[size_t(control)];
-    const qreal by = glass.density;
-    return d.picture.copy(QRectF(r.x() * by, r.y() * by, r.width() * by, r.height() * by).toRect().adjusted(20, 20, -20, -20)   /* (inside its corners) */);
 }
 
 void lessons()
@@ -258,6 +280,8 @@ int main(int argc, char** argv)
         check(paint(view(QString(12, 'W')), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-phone.png"), "the phone's is saved");
         check(paint(picked()).picture.save(dir + "/preview-picked.png"), "the picture with four picked is saved");
         check(paint(picked(), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-picked-phone.png"), "the phone's with four picked is saved");
+        check(paint(eggs()).picture.save(dir + "/preview-egg.png"), "the picture with an Egg on each side is saved");
+        check(paint(eggs(), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-egg-phone.png"), "the phone's with the Eggs is saved");
         for (int step = 0; step <= 4; step++)
             for (const bool phone : {false, true})
             {

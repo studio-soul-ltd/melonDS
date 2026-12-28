@@ -89,9 +89,10 @@ void Tag(UiPainter& ui, const QRect& r, const QString& word, QRgb colour, UiType
 void Theirs(UiPainter& ui, const QRect& r, const Mon& m, const LeaderStage::Look& look)
 {
     Draw(ui, Card(r), Plate{look.rim, look.upper, look.lower});
-    ui.text(Row(r, 2), m.name, White, UiType::Body, UiPainter::Centre);
+    ui.text(Row(r, 2), m.name, m.egg ? Fainted : White, UiType::Body, UiPainter::Centre);
     const int middle = r.x() + r.width() / 2;
-    ui.picture(QPoint(middle - 36 * Dot, r.y() + r.height() - (Icon + 1) * Dot), Dot, m.icon, QRect(0, 0, Icon, Icon));
+    ui.picture(QPoint(middle - (m.egg ? Icon / 2 : 36) * Dot, r.y() + r.height() - (Icon + 1) * Dot), Dot, m.icon, QRect(0, 0, Icon, Icon));
+    if (m.egg) return;
     Level(ui, QRect(middle, r.y() + r.height() - 21 * Dot, r.width() / 2 - 2 * Dot, UiText::High(UiType::Body)), m, {look.level, White.shadow}, UiPainter::Left);
 }
 
@@ -101,6 +102,12 @@ void OurCard(UiPainter& ui, const QRect& r, const Mon& m, bool rosa, bool side)
     const Plate plate = m.lead ? Gold : m.order ? Picked(rosa) : Off;
     Draw(ui, Card(r), plate);
     ui.picture(QPoint(r.x() + r.width() / 2 - (side && m.lead ? 7 : 16) * Dot, r.y() - 2 * Dot), Dot, m.icon, QRect(0, 0, Icon, Icon));
+    if (m.egg)
+    {
+        ui.text(Row(r, 28), m.name, Fainted, UiType::Body, UiPainter::Centre);
+        Draw(ui, Card(r), Shade, Shade);
+        return;
+    }
     if (m.order)
     {
         const QString number = QString::number(m.order);
@@ -202,14 +209,14 @@ void Piece(UiPage& page, const QRect& r, const PictureKey& key, const std::funct
 void TheirPiece(UiPage& page, const Layout& l, const View& v, size_t i, QPointF shift = {})
 {
     const Mon& m = v.theirs[i];
-    Piece(page, l.theirs[i], PictureKey("preview.their") << v.look->lower << m.species << m.name << m.level << m.gender, [&](UiPainter& ui) { Theirs(ui, l.theirs[i], m, *v.look); }, shift);
+    Piece(page, l.theirs[i], PictureKey("preview.their") << v.look->lower << m.egg << m.species << m.name << m.level << m.gender, [&](UiPainter& ui) { Theirs(ui, l.theirs[i], m, *v.look); }, shift);
 }
 
 void OurPiece(UiPage& page, const Layout& l, const View& v, size_t i, QPointF shift = {})
 {
     const Mon& m = v.ours[i];
     // (the icon stands two rows over its card)
-    Piece(page, l.ours[i].adjusted(0, -2 * Dot, 0, 0), PictureKey("preview.our") << l.side << m.held << m.species << m.name << m.level << m.gender << m.item << m.hp << m.most << m.order << m.lead << m.faded,
+    Piece(page, l.ours[i].adjusted(0, -2 * Dot, 0, 0), PictureKey("preview.our") << l.side << m.egg << m.held << m.species << m.name << m.level << m.gender << m.item << m.hp << m.most << m.order << m.lead << m.faded,
           [&](UiPainter& ui) { OurCard(ui, l.ours[i], m, v.rosa, l.side); }, shift);
 }
 

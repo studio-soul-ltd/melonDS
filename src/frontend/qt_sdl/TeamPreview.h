@@ -92,6 +92,8 @@ private:
     int leads() const { return info.style == 0 ? 1 : 2; }
     int need() const { return int(std::min<unsigned>(info.pick, info.ourCount)); }
     bool complete() const { return int(picks.size()) == need(); }
+    bool able(int i) const;   // our place i can be picked: neither fainted nor an Egg
+    std::vector<int> firstAble(int n) const;   // our first n of those
     // the picks the cards show: the tutorial's example while it shows one, else the player's
     std::vector<int> shownPicks() const;
     PickLesson::Spots spots() const;   // where the tutorial's spotlights go
