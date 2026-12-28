@@ -34,6 +34,7 @@
 #include "BattleSide.h"
 #include "MenuPad.h"
 #include "MoveOfferLink.h"
+#include "UiPage.h"
 #include "types.h"
 
 class MoveOfferScreen : public AppScreen, public BattleSide
@@ -60,6 +61,7 @@ public:
     std::vector<std::pair<QRectF, int>> sideParts(const QRectF& panel, qreal k) const override;
     // the panel's content (its frame, dim and slide are the battle panel's); accent = the player's
     void paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& accent, const QColor& light, bool rosa) override;
+    bool drawsFrame() const override { return look() != nullptr; }
     void sideAction(int id) override;      // a tap on a part (sideParts' ids)
     void sidePad(melonDS::u32 pressed) override;   // the DS buttons just pressed (active high)
 
@@ -94,6 +96,10 @@ private:
     void moveSel(int dx, int dy);           // the 2 x 2 walk
     void hintStep(melonDS::NDS* nds, melonDS::u32 playerState);
     void paintCard(QPainter& p, const AppView& v);
+    // the new look (MoveOfferLook.h); null: today's. An upright window's card is always today's
+    static const RomArt* look();
+    void paintNew(UiPage& page, bool rosa, QPoint at) const;
+    void paintNewCard(QPainter& p, const AppView& v, const RomArt& art);
     void paintHint(QPainter& p, const AppView& v);
     QString sayLine() const;                // "X forgets Y and learns Z."
     static constexpr qint64 HintMs = 4500;  // the skip hint's time on screen

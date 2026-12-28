@@ -36,6 +36,7 @@
 #include "types.h"
 
 namespace melonDS { class NDS; }
+class RomArt;
 
 class LevelUpCard : public Menu
 {
@@ -77,6 +78,7 @@ public:
 
 private:
     struct LvUp { melonDS::u16 species = 0; melonDS::u16 nick[11] = {}; int from = 0, to = 0; int before[6] = {}, after[6] = {}; };
+    void paintNew(QPainter& p, const RomArt& art, qreal e);
     struct LvSeen { int level = 0; int st[6] = {}; };
     std::map<melonDS::u32, LvSeen> seen;   // party record address -> the level / stats last read
     std::map<melonDS::u32, LvSeen> lastRead;   // (the previous frame's reading: two must agree)

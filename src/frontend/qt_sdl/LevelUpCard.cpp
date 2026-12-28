@@ -15,8 +15,11 @@
 #include "GameData.h"
 #include "GPU.h"
 #include "IronDebug.h"
+#include "LevelUpLook.h"
 #include "MenuIcons.h"
 #include "NDS.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace BattleDraw;
@@ -119,7 +122,7 @@ bool LevelUpCard::frame(NDS* nds, bool battle, bool open, u32 party, bool affixe
 // player's top line, the Pokemon's icon, name and "Lv. N -> N+1", a STAT GAINS / NEW STATS chip
 // and the six stats in a 3 x 2 grid (gained ones with a player-colour rim and light number). It
 // slides up from the text box's top edge (`above`: its bottom left and width; 150 ms) and away.
-void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
+void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
 {
     const QRectF& above = place.above;
     const qreal k = place.k;
@@ -137,6 +140,8 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
     if (t <= 0.001 || !card.to) return;
     const PanelStyle::PlayerTheme& th = place.theme ? *place.theme : PanelStyle::ThemeFor(0);
     const qreal e = 1 - (1 - t) * (1 - t) * (1 - t);   // ease out
+    const bool upright = c.window.height() > c.window.width();
+    if (const RomArt* art = upright ? nullptr : UiLook::For(UiLook::Screen::LevelUp, TouchControls::PhoneLayout())) { paintNew(p, *art, e); return; }
     const qreal W = std::min<qreal>(452 * k, above.width()), H = 140 * k;
     const QRectF r(above.left(), above.bottom() - H + (1 - e) * 24 * k, W, H);
     p.save();
@@ -219,6 +224,32 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
     }
     p.restore();
     drawnRect = r;
+}
+
+// The same in the new look (LevelUpLook.h): `e` of the way up
+void LevelUpCard::paintNew(QPainter& p, const RomArt& art, qreal e)
+{
+    LevelUpLook::View v;
+    v.name = name ? name(card.species, card.nick) : QString();
+    v.icon = GameData::MonIconSheet(card.species);
+    v.species = card.species;
+    v.from = card.from;
+    v.to = card.to;
+    v.totals = pageNow == 2;
+    std::copy(card.before, card.before + 6, v.before);
+    std::copy(card.after, card.after + 6, v.after);
+    const bool rosa = place.theme == &PanelStyle::ThemeFor(1);
+    const QRectF& above = place.above;
+    const QPointF shift(0, (1 - e) * 24 * PixelCanvas::Wide / 1024);
+    p.save();
+    p.setOpacity(p.opacity() * e);
+    {
+        UiPage page(p, LevelUpLook::Room(above.bottomLeft(), above.width(), place.k * 1024 / PixelCanvas::Wide), art, rosa);
+        p.setClipRect(QRectF(above.left(), above.top(), above.width(), above.height()), Qt::IntersectClip);   // (comes out of the box's edge)
+        LevelUpLook::Paint(page, v, rosa, shift);
+        drawnRect = page.toWindow(LevelUpLook::Card);
+    }
+    p.restore();
 }
 
 QJsonObject LevelUpCard::state() const

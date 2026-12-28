@@ -455,6 +455,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
     // the tap areas, in reading order (the controller walks it); the highlight = the cursor's one
     const std::vector<std::pair<QRectF, int>> hits = [&] { auto h = sideParts(g); if (!h.empty()) h.pop_back(); return h; }();
     if (picture == AppPicture::Window && t >= 1) sideDrawn = sideParts(g);   // (at rest: what a tap should hit)
+    if (sidePanel == Side::Outside && sideFrom->drawsFrame()) { sideFrom->paintSide(p, panel, k, acc, accHi, playerSex == 1); return; }
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     QPainterPath pp = RoundBox(panel, 20 * k);

@@ -15,8 +15,11 @@
 #include "BattleDraw.h"
 #include "GameData.h"
 #include "MenuScreens.h"
+#include "MoveOfferLook.h"
 #include "MovesDraw.h"
 #include "PanelStyle.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace BattleDraw;
@@ -53,13 +56,93 @@ void TypePill(QPainter& p, const QRectF& r, int type, qreal k)
 }
 }
 
+// --- the new look --------------------------------------------------------------------------------
+
+namespace
+{
+// the tap ids and their targets on the new card
+const std::pair<int, const char*> Targets[] = {
+    {MoveOfferScreen::PartBase, MoveOfferLook::MoveTarget(0)}, {MoveOfferScreen::PartBase + 1, MoveOfferLook::MoveTarget(1)},
+    {MoveOfferScreen::PartBase + 2, MoveOfferLook::MoveTarget(2)}, {MoveOfferScreen::PartBase + 3, MoveOfferLook::MoveTarget(3)},
+    {MoveOfferScreen::PartLearn, MoveOfferLook::LearnTarget}, {MoveOfferScreen::PartSkip, MoveOfferLook::SkipTarget}};
+
+// the battle screen's units (1024 x 576 at scale k) for a pixel of the new look's page
+qreal GridUnit(qreal k) { return k * 1024 / PixelCanvas::Wide; }
+
+MoveOfferLook::Move LookMove(int id, int pp, int maxPp)
+{
+    MoveOfferLook::Move m;
+    GameData::MoveInfo info;
+    if (!id) return m;
+    m.name = GameData::MoveNamed(id);
+    m.pp = pp;
+    m.maxPp = maxPp;
+    if (!GameData::Move(id, info)) return m;
+    m.type = info.type;
+    m.power = info.power;
+    m.accuracy = info.accuracy;
+    if (!maxPp) m.pp = m.maxPp = info.pp;
+    m.category = info.category;
+    m.typeSign = GameData::TypeIcon(info.type);
+    m.categorySign = GameData::CategoryIcon(info.category);
+    return m;
+}
+}
+
+const RomArt* MoveOfferScreen::look() { return UiLook::For(UiLook::Screen::MoveOffer, TouchControls::PhoneLayout()); }
+
+void MoveOfferScreen::paintNew(UiPage& page, bool rosa, QPoint at) const
+{
+    const MovesMon& mon = link.mon();
+    const int move = link.current().move;
+    MoveOfferLook::View view;
+    view.offered = LookMove(move, 0, 0);
+    if (GameData::MoveInfo info; GameData::Move(move, info)) view.about = QString(info.description).replace('\n', ' ');
+    for (int i = 0; i < 4; i++) view.known[i] = LookMove(mon.known[i].move, mon.known[i].pp, mon.known[i].maxPp);
+    view.picked = sel;
+    view.cursor = padUsed || !page.onPhone();
+    view.said = sayLine();
+    MoveOfferLook::Paint(page, view, rosa, at);
+}
+
+// The same card in the middle of the map
+void MoveOfferScreen::paintNewCard(QPainter& p, const AppView& v, const RomArt& art)
+{
+    const bool rosa = host.game().rosa;
+    const qreal fade = std::clamp<qreal>((host.clock().nowMs() - openedAt) / 220.0, 0, 1);
+    p.save();
+    p.setOpacity(p.opacity() * (1 - (1 - fade) * (1 - fade)));
+    UiTargets drawn;
+    {
+        UiPage page(p, v.phone ? UiRoom::Phone(TouchControls::ContentArea(v.winW, v.winH, 0)) : UiRoom(QRectF(0, 0, v.winW, v.winH)), art, rosa, drawn, true);
+        page.back(UiColours::Shade);
+        paintNew(page, rosa, MoveOfferLook::OnMap(v.phone));
+    }
+    if (v.keeps())
+        for (const auto& [id, name] : Targets)
+            if (const QRectF r = drawn.rect(name); !r.isEmpty()) hits.push_back(Hit{r, id});
+    p.restore();
+}
+
 // --- the offer's panel ---------------------------------------------------------------------------
 
 std::vector<std::pair<QRectF, int>> MoveOfferScreen::sideParts(const QRectF& panel, qreal k) const
 {
     const MovesMon& mon = link.mon();
-    const OfferGeom g = offerGeom(panel, k);
     std::vector<std::pair<QRectF, int>> out;
+    if (look())
+    {
+        const bool phone = TouchControls::PhoneLayout();
+        const qreal u = GridUnit(k);
+        const MoveOfferLook::Places& on = MoveOfferLook::PlacesOf(phone);
+        const QPointF card = MoveOfferLook::BattleRoom(panel.topLeft(), u).topLeft() + QPointF(MoveOfferLook::InBattle(phone)) * u;
+        const auto put = [&](const QRect& r, int id) { out.push_back({QRectF(card + QPointF(r.topLeft()) * u, QSizeF(r.size()) * u), id}); };
+        for (int i = 0; i < 4; i++) if (mon.known[i].move) put(on.moves[i], PartBase + i);
+        put(on.learn, PartLearn);
+        put(on.skip, PartSkip);
+        return out;
+    }
+    const OfferGeom g = offerGeom(panel, k);
     for (int i = 0; i < 4; i++) if (mon.known[i].move) out.push_back({g.cells[i], PartBase + i});
     out.push_back({g.learn, PartLearn});
     out.push_back({g.skip, PartSkip});
@@ -78,6 +161,15 @@ QString MoveOfferScreen::sayLine() const
 
 void MoveOfferScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& acc, const QColor& light, bool rosa)
 {
+    if (const RomArt* art = look())
+    {
+        const bool phone = TouchControls::PhoneLayout();
+        const QRectF room = MoveOfferLook::BattleRoom(panel.topLeft(), GridUnit(k));
+        UiTargets drawn;   // (what is tapped here is the battle panel's: sideParts)
+        UiPage page(p, phone ? UiRoom::Phone(room) : UiRoom(room), *art, rosa, drawn, true);
+        paintNew(page, rosa, MoveOfferLook::InBattle(phone));
+        return;
+    }
     const MovesMon& mon = link.mon();
     const MoveOfferLink::Offer& offer = link.current();
     const OfferGeom g = offerGeom(panel, k);
@@ -188,6 +280,7 @@ void MoveOfferScreen::paint(QPainter& p, const AppView& v)
 // the battle's panel as a card in the middle of the window over the dimmed game, in the menus' look.
 void MoveOfferScreen::paintCard(QPainter& p, const AppView& v)
 {
+    if (const RomArt* art = v.upright ? nullptr : look()) { paintNewCard(p, v, *art); return; }
     const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);
     const MenuStyle::Theme t = MenuStyle::ForPlayer(host.game().rosa);
     const qreal fade = std::clamp<qreal>((host.clock().nowMs() - openedAt) / 220.0, 0, 1);

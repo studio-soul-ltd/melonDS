@@ -175,6 +175,7 @@ bool MoveOfferScreen::key(int qtKey, const QString& text)
 void MoveOfferScreen::addState(QJsonObject& o) const
 {
     o["battle_panel"] = link.waiting() && !cardUp();   // (the battle panel shows it: BattlePanel::showsSide)
+    o["look"] = look() != nullptr;
     o["sel"] = sel;
     o["say"] = sayLine();
     o["hint"] = QJsonObject{{"var", hintVar}, {"text", hintText}, {"shown", hintAt >= 0 && host.clock().nowMs() - hintAt < HintMs}, {"pending_write", hintWrite}};
