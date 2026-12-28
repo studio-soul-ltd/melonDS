@@ -108,7 +108,7 @@ Shown shown(const TierDeckLook::View& v, const Glass& glass, bool rosa = false)
     s.picture.fill(0xFF4A8A4A);
     QPainter p(&s.picture);
     UiPage page(p, glass.room, art(), rosa, s.targets, true);
-    TierDeckLook::Paint(page, v, rosa);
+    TierDeckLook::Paint(page, glass.window(), v, rosa);
     return s;
 }
 
@@ -160,6 +160,27 @@ void tells()
     check(shown(step(1), Computer, true).picture != shown(step(1), Computer).picture, "Rosa has her colour");
 }
 
+// The title's band reaches both edges of the window, a phone's cutout and corners too
+void reaches()
+{
+    if (!art().whole()) return;
+    for (const Glass& glass : AllGlasses(UiPage::Low))
+    {
+        const QImage picture = shown(step(1), glass).picture;
+        const QRgb ground = picture.pixel(0, picture.height() - 1);   // the game behind, dimmed: nothing stands in the corner
+        // how many rows the band has in this column
+        const auto painted = [&](int x) {
+            int from = 0;
+            while (from < picture.height() && picture.pixel(x, from) == ground) from++;
+            int to = from;
+            while (to < picture.height() && picture.pixel(x, to) != ground) to++;
+            return to - from;
+        };
+        const int middle = painted(picture.width() / 2);
+        check(middle > 0 && painted(0) == middle && painted(picture.width() - 1) == middle, glass.name + ": the title's band goes from edge to edge");
+    }
+}
+
 void keeps()
 {
     View frame = step(1), tap = step(Steps - 1);
@@ -186,6 +207,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     stands();
     tells();
+    reaches();
     keeps();
     pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));
     const QJsonArray mistakes = art().report()["mistakes"].toArray();

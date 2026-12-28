@@ -232,7 +232,7 @@ public:
         {
             const bool rosa = h.theme().rosa;
             UiPage page(p, c.room(UiPage::Low), *art, rosa, targets, keep);
-            TierDeckLook::Paint(page, view(), rosa);
+            TierDeckLook::Paint(page, c.screen, view(), rosa);
             return;
         }
         if (keep) targets = {};

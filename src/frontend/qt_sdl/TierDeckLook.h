@@ -44,7 +44,7 @@ constexpr int TapTicks = 6;
 constexpr const char *Next = "deck.next", *Back = "deck.back", *Skip = "deck.skip";
 QString CardTarget(int tier);
 
-void Paint(UiPage& page, const View& v, bool rosa);
+void Paint(UiPage& page, const QRectF& window, const View& v, bool rosa);
 }
 
 #endif

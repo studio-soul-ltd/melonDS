@@ -1,5 +1,7 @@
 #include "TierDeckLook.h"
 
+#include <cmath>
+
 #include "CardParts.h"
 #include "UiShape.h"
 
@@ -35,16 +37,19 @@ constexpr QRect Grid(const QRect& r) { return QRect(r.x() * Dot, r.y() * Dot, r.
 struct Rows { int head, body, foot; };
 Rows RowsOf(const UiPage& page) { return page.onPhone() ? Rows{2, 59, 245} : Rows{36, 100, 288}; }
 
-void PaintHead(UiPage& page, const View& v, int y)
+// Its band goes from edge to edge of the window, which is more than the page on a phone
+void PaintHead(UiPage& page, const QRectF& window, const View& v, int y)
 {
     constexpr int High = 54;
-    const QRect all = page.all();
-    const QRect band(all.x(), y * Dot, all.width(), High * Dot);
+    const QPointF origin = page.toWindow(QRect(0, 0, 1, 1)).topLeft();
+    const QRectF seen = QRectF((window.topLeft() - origin) / page.unit(), window.size() / page.unit()).united(page.all());
+    const int left = int(std::floor(seen.left() / Dot)), right = int(std::ceil(seen.right() / Dot));
+    const QRect band = Grid(QRect(left, y, right - left, High));
     page.piece(band, PictureKey("deck.head") << v.step << v.title << v.subtitle, [&](UiPainter& plain) {
         UiPainter ui = plain.at(Dot);
         // lines aslant, two pixels in six
         constexpr int Every = 6, Thick = 2;
-        QImage hatch(band.width() / Dot + 1, High, QImage::Format_RGB32);
+        QImage hatch(right - left, High, QImage::Format_RGB32);
         for (int row = 0; row < High; row++)
         {
             QRgb* to = reinterpret_cast<QRgb*>(hatch.scanLine(row));
@@ -244,11 +249,11 @@ void PaintFoot(UiPage& page, const View& v, int y, bool rosa)
 
 QString CardTarget(int tier) { return QString("deck.card.%1").arg(tier); }
 
-void Paint(UiPage& page, const View& v, bool rosa)
+void Paint(UiPage& page, const QRectF& window, const View& v, bool rosa)
 {
     page.back(TierDeckColours::Dim);
     const Rows rows = RowsOf(page);
-    PaintHead(page, v, rows.head);
+    PaintHead(page, window, v, rows.head);
     const QRect skip(520, rows.head + 4, 66, 28);
     PaintButton(page, Skip, skip, "Skip", CardParts::Grey, UiInks::White);
     page.touch(Skip, Grid(skip));
