@@ -6,7 +6,7 @@
     The game owns the run (record 4 of its save block); the engine owns the effects (the lists,
     the draw, every rule); the app only carries and shows. This is the carrying part, one per game
     (AppShell::runs), stepped every emulated frame:
-      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 5 or
+      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 6 or
         later) and reads the run through its `record` pointer (record 4: the dungeon, the run
         number, its Rolls and their states, the run loot);
       - answers the game's asks for a Roll: rollAsk names the run and rollIndex which of its Rolls,
@@ -34,7 +34,9 @@
         into the Crates if the Crates take it), storeTaken then storeAnswer in the same step as
         the store's change; and the clear's report read into payout() (what went to the Bag, the
         Materials, the Crates, what of the clear's waits), for the payout card.
-        Each find held and each prize held is an event (takeEvents: the card's notes).
+        Each find held and each prize held is an event (takeEvents: the card's notes);
+      - says which outfit props the run has (duo_run_props: once, at the run's start) and how likely
+        one turns up; the game holds them itself (run.cpp rule 18), and each one held is an event.
     Nothing here decides a rule: what a roll does and which battle it touches are the engine's;
     what is held, paid and owed is the game's (run.cpp rules 12-14); where the store puts a thing
     is the store's; what the partner's run means for ours is the co-op client's
@@ -49,12 +51,15 @@
 #ifndef RUNLINK_H
 #define RUNLINK_H
 
+#include <array>
 #include <deque>
+#include <optional>
 #include <vector>
 
 #include <QJsonObject>
 
 #include "DsRam.h"
+#include "IRONRUNS_reader.h"
 #include "types.h"
 
 class CoopSession;
@@ -68,7 +73,7 @@ public:
     {
         melonDS::u16 id = 0;
         melonDS::u8 count = 0;
-        melonDS::u8 kind = 0;   // IRONRUNS LootKind (LootItem, LootMaterial)
+        melonDS::u8 kind = 0;   // IRONRUNS LootKind (LootItem, LootMaterial, LootProp)
         bool operator==(const Loot& o) const { return id == o.id && count == o.count && kind == o.kind; }
     };
     // A run's Rolls (IRONRUNS.json RunRecord): at most three, four slots each.
@@ -107,13 +112,18 @@ public:
         melonDS::u32 run = 0;                 // its run number (0: none yet)
         melonDS::u32 money = 0;               // the prize money paid
         std::vector<Loot> bag;                // into the Bag
+        std::vector<Loot> props;              // outfit props, into the collection
         std::vector<Loot> materials, crates;  // into the store (the Materials, the Crates)
         std::vector<Loot> waiting;            // the clear's lines still owed: waiting for room (Q7)
     };
 
     // `pocket`: the Pocket's store for the game's store asks (null: none answered). `coop`: the
-    // session a run is shared through.
-    void step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop);
+    // session a run is shared through. `follower`: the save's record 8 (null: none), whose waiting find
+    // of the day may be an outfit prop.
+    void step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop, const melonDS::u8* follower);
+    // The save's record 4 as it is now (none: no game with runs).
+    using Record = std::array<melonDS::u8, IronMailbox::Runs::RunRecord::Size>;
+    std::optional<Record> record(melonDS::NDS* nds) const;
     // The game in memory is another one (a new boot, a save state loaded): the finds not yet
     // handed (another game's battles) are dropped, and every handshake starts afresh with the
     // mailbox as it now is (the batch handed, the store ask answered, the report seen, the rolls).
@@ -127,7 +137,8 @@ public:
     void rollShown() { if (fresh) { fresh = 0; ver++; } }
     // The run loot's events since the last call (emulator thread).
     std::vector<Event> takeEvents() { std::vector<Event> e; e.swap(events); return e; }
-    // A find the game itself put into the run loot (the follower's: FollowerLink.h): an event too.
+    // A find the game itself put into the run loot (the follower's: FollowerLink.h): an event too. (An outfit
+    // prop is one already: noteProps.)
     void heldByTheGame(melonDS::u16 item, melonDS::u8 count);
     // The last run won's payout, and a number that changes with each new one.
     const Payout& payout() const { return paid; }
@@ -139,7 +150,7 @@ public:
     // control port: state.run {found, on, dungeon, number, roll_state and codes (the first Roll's),
     // rolls [{state, codes}], roll_count, run_rolls, held, money, fresh,
     // answered, answers, handed, finds_waiting, finds_handed, find_batches, find_results,
-    // store_answers, payout {run, money, bag, materials, crates, waiting},
+    // store_answers, payout {run, money, bag, props, materials, crates, waiting},
     // joined, first_owner, first_number, coop {join, rolled, help}}
     QJsonObject state() const;
 
@@ -154,6 +165,8 @@ private:
     void answerStore(melonDS::NDS* nds, melonDS::u32 box, PocketKeeper* pocket);
     void readPayout(melonDS::NDS* nds, melonDS::u32 box);
     void noteMoney(const Run& next);
+    void sayProps(melonDS::NDS* nds, melonDS::u32 box, const Run& next, const melonDS::u8* follower);
+    void noteProps(const Run& next);
 
     // A find on its way to the game's inbox.
     struct Find
