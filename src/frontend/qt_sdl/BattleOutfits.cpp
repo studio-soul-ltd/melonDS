@@ -11,7 +11,6 @@
 #include "GameData.h"
 #include "IRONFLIP_reader.h"
 #include "NDS.h"
-#include "NDSCart.h"
 #include "Wardrobe.h"
 
 using namespace melonDS;
@@ -23,6 +22,10 @@ namespace Flip = IronMailbox::Flip;
 // TexParam's fields (GBATEK: 0x040004A8)
 const u32 EightBitColours = 4u << 26, FirstClear = 1u << 29, Side64 = 3u << 20 | 3u << 23;
 const size_t MostColours = 255;
+
+// (the affixes' effects have the first of AddedPolygons' slots)
+const u32 OurSlot = 1, OurTextureAt = (AddedPolygons::FirstSlot + OurSlot) * AddedPolygons::SlotBytes;
+AddedPolygons::TextureSlot& TextureOf(AddedPolygons& picture) { return picture.Textures[OurSlot]; }
 
 u16 Colour555(QRgb c) { return u16(qRed(c) >> 3 | (qGreen(c) >> 3) << 5 | (qBlue(c) >> 3) << 10); }
 
@@ -45,21 +48,11 @@ BattleOutfits::BattleOutfits(const u8* rom, u32 length)
     outfits.setRom(rom, length);
 }
 
-void RomBattleOutfits::frame(NDS* nds)
+std::unique_ptr<BattleOutfits> BattleOutfits::Of(const u8* rom, u32 length)
 {
-    auto* cart = nds->NDSCartSlot.GetCart();
-    const u8* now = cart ? cart->GetROM() : nullptr;
-    const u32 nowLength = cart ? cart->GetROMLength() : 0;
-    if (now != rom || nowLength != length)
-    {
-        rom = now;
-        length = nowLength;
-        OutfitDraw outfits;
-        outfits.setRom(rom, length);
-        made = outfits.props() ? std::make_shared<BattleOutfits>(rom, length) : nullptr;
-    }
-    // (another NDS, after a change of console, hasn't it yet)
-    if (nds->GPU.GPU3D.IronAddedNext != made) nds->GPU.GPU3D.IronAddedNext = made;
+    OutfitDraw outfits;
+    outfits.setRom(rom, length);
+    return outfits.props() ? std::make_unique<BattleOutfits>(rom, length) : nullptr;
 }
 
 void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
@@ -75,19 +68,16 @@ void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
     playerState = ps;
 }
 
-void BattleOutfits::Collect(const GPU3D& gpu3d)
+void BattleOutfits::collect(const GPU3D& gpu3d, const std::vector<BattleSprites::Sprite>& onScreen, AddedPolygons& picture, OutfitPolygons::Ids& ids)
 {
-    Quads.clear();
     shown.clear();
-    if (!battle || !Room(nds->GPU)) return;
-    PaletteUsed = 0;
-    ids = {};
+    if (!battle || !AddedPolygons::Room(nds->GPU, TextureOf(picture).Slot)) return;
     pictures++;
-    for (const BattleSprites::Sprite& sprite : BattleSprites::Read(nds)) dress(gpu3d, sprite);
-    for (const Shown& s : shown) Quads.insert(Quads.end(), s.quads.begin(), s.quads.end());
+    for (const BattleSprites::Sprite& sprite : onScreen) dress(gpu3d, sprite, picture, ids);
+    for (const Shown& s : shown) picture.Quads.insert(picture.Quads.end(), s.quads.begin(), s.quads.end());
 }
 
-void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprite)
+void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprite, AddedPolygons& to, OutfitPolygons::Ids& ids)
 {
     if (sprite.slot < 0 || sprite.slot >= int(seen.size())) return;
     Seen& known = seen[size_t(sprite.slot)];
@@ -113,8 +103,8 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
         return outfits.place(parts.pose, side, *outfit);
     };
     const auto texture = [&](const OutfitDraw::Placed& p, int& at) {
-        at = keep(p.picture);
-        return at < 0 ? 0 : (TextureAt + u32(at) * PictureBytes) >> 3 | Side64 | EightBitColours | FirstClear;
+        at = keep(p.picture, TextureOf(to));
+        return at < 0 ? 0 : (OurTextureAt + u32(at) * PictureBytes) >> 3 | Side64 | EightBitColours | FirstClear;
     };
 
     now.placed = place(found.body);
@@ -124,7 +114,7 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
         if (!param) return OutfitPolygons::Picture();
         std::vector<u16> colours = kept[size_t(at)].colours;
         for (u16& c : colours) c = Faded(c, sprite.fadeTo, sprite.fade);
-        const u32 palette = addPalette(colours.data(), colours.size());
+        const u32 palette = to.AddPalette(colours.data(), colours.size());
         return OutfitPolygons::Picture{palette ? param : 0, palette};
     }, ids, now.quads);
 
@@ -132,7 +122,7 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
     {
         // the game's shadow palette: every colour of it is the shadow's
         const std::vector<u16> colours(MostColours, nds->GPU.ReadVRAM_TexPal<u16>((found.shadow.like->TexPalette << 4) + 2));
-        const u32 palette = addPalette(colours.data(), colours.size());
+        const u32 palette = to.AddPalette(colours.data(), colours.size());
         OutfitPolygons::DressShadow(found.shadow, place(found.shadow), [&](const OutfitDraw::Placed& p) {
             int at = -1;
             return OutfitPolygons::Picture{palette ? texture(p, at) : 0, palette};
@@ -182,20 +172,25 @@ int BattleOutfits::flipFrame(int slot)
     return flipMailbox && u32(slot) < Flip::ShownCount ? Rd16(nds, flipMailbox + Flip::OffShown + 2 * u32(slot)) : 0;
 }
 
-int BattleOutfits::keep(const QImage& picture)
+int BattleOutfits::keep(const QImage& picture, Slot& to)
 {
     const qint64 key = picture.cacheKey();
     size_t at = 0;
     for (size_t i = 0; i < kept.size(); i++)
     {
-        if (kept[i].key == key) { kept[i].used = pictures; return int(i); }
+        if (kept[i].key == key)
+        {
+            kept[i].used = pictures;
+            to.Used = std::max(to.Used, u32(i + 1) * PictureBytes);
+            return int(i);
+        }
         if (kept[i].used < kept[at].used) at = i;
     }
     Kept& place = kept[at];
     if (place.used == pictures || picture.width() > int(PictureSide) || picture.height() > int(PictureSide)) return -1;
 
     place = {key, {}, pictures};
-    u8* texels = Texture + at * PictureBytes;
+    u8* texels = to.Texels + at * PictureBytes;
     std::fill_n(texels, PictureBytes, u8(0));
     for (int y = 0; y < picture.height(); y++)
         for (int x = 0; x < picture.width(); x++)
@@ -211,18 +206,8 @@ int BattleOutfits::keep(const QImage& picture)
             }
             texels[y * int(PictureSide) + x] = u8(known - place.colours.begin() + 1);
         }
-    TextureUsed = std::max(TextureUsed, u32(at + 1) * PictureBytes);
+    to.Used = std::max(to.Used, u32(at + 1) * PictureBytes);
     return int(at);
-}
-
-u32 BattleOutfits::addPalette(const u16* colours, size_t count)
-{
-    if (PaletteUsed + PaletteSize > PaletteBytes) return 0;
-    u16* to = (u16*)(Palette + PaletteUsed);
-    std::copy_n(colours, count, to + 1);
-    const u32 at = PaletteAt + PaletteUsed;
-    PaletteUsed += PaletteSize;
-    return at >> 4;
 }
 
 QJsonArray BattleOutfits::state() const
@@ -234,7 +219,7 @@ QJsonArray BattleOutfits::state() const
         for (const OutfitDraw::Placed& p : s.placed)
         {
             const auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.key == p.picture.cacheKey(); });
-            const int texture = it == kept.end() ? 0 : int(TextureAt + u32(it - kept.begin()) * PictureBytes);
+            const int texture = it == kept.end() ? 0 : int(OurTextureAt + u32(it - kept.begin()) * PictureBytes);
             props.append(QJsonObject{{"prop", p.prop}, {"layer", int(p.layer)}, {"texture", texture}});
         }
         out.append(QJsonObject{{"position", s.sprite.position}, {"slot", s.sprite.slot}, {"species", s.which.species},

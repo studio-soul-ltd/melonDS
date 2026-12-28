@@ -10,17 +10,29 @@
 namespace melonDS
 {
 
-bool AddedPolygons::Room(const GPU& gpu)
+bool AddedPolygons::Room(const GPU& gpu, u32 slot)
 {
     const bool pictureBehind = gpu.GPU3D.RenderDispCnt & (1 << 14);   // (it is read from slots 2 and 3)
-    return gpu.GPU3D.GetCurrentRenderer().IronDrawsAdded() && !gpu.VRAMMap_Texture[TextureSlot] && !pictureBehind;
+    return gpu.GPU3D.GetCurrentRenderer().IronDrawsAdded() && !gpu.VRAMMap_Texture[slot] && !pictureBehind;
 }
 
 bool AddedPolygons::Keep(GPU& gpu)
 {
-    if (Quads.empty() || Room(gpu)) return true;
+    const auto lost = [&](const AddedQuad& quad) { return !Room(gpu, ((quad.TexParam & 0xFFFF) << 3) / SlotBytes); };
+    if (std::none_of(Quads.begin(), Quads.end(), lost)) return true;
     TakeOut(gpu.GPU3D);
     return false;
+}
+
+u32 AddedPolygons::AddPalette(const u16* colours, size_t count)
+{
+    const u32 unit = 16;    // (what TexPalette counts in)
+    const u32 bytes = (u32(count + 1) * 2 + unit - 1) / unit * unit;
+    if (PaletteUsed + bytes > PaletteBytes) return 0;
+    std::copy_n(colours, count, reinterpret_cast<u16*>(Palette + PaletteUsed) + 1);
+    const u32 at = PaletteAt + PaletteUsed;
+    PaletteUsed += bytes;
+    return at / unit;
 }
 
 AddedPolygons::Games AddedPolygons::GamesOwn(const GPU3D& gpu3d) const

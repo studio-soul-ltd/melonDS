@@ -7,7 +7,6 @@
 #include "WatchedFiles.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <mutex>
@@ -71,27 +70,6 @@ struct Spot { float x, y; };
 const Spot SingleSpot[2] = {{66, 96}, {190, 66}};
 const Spot DoubleSpot[2][2] = {{{36, 90}, {116, 98}}, {{170, 70}, {214, 64}}};
 
-// The rarity flashes: where a Pokemon's body is with the battle's usual camera (send-outs), DS
-// pixels of the 4:3 picture, y down. Measured 2026-12-01 from screenshots of wild / trainer
-// singles and doubles (see docs/BATTLE_ENGINE.md "Rarity flashes").
-const Spot RareSingle[2] = {{70, 122}, {190, 72}};
-const Spot RareDouble[2][2] = {{{40, 124}, {112, 130}}, {{160, 76}, {218, 70}}};
-const float RareLength[5] = {0, 0.6f, 0.9f, 1.2f, 1.5f};
-
-struct Rare
-{
-    bool active = false;
-    int tier = 0;
-    int side = 0, slot = 0;
-    bool single = true, ours = false;
-    float t = 0;            // seconds on its clock
-    float x = 0.5f, y = 0.5f;   // / 256, / 192, y down
-    bool shown = false;     // x, y are already places in the shown picture (no widening correction)
-    float seed = 0;
-    int id = 0;
-};
-Rare rares[MaxSpots];
-int rareCount = 0;          // (seeds)
 // A trainer leaving (StartLeave): its own clock in emulated frames, so it stays in step with the
 // game's script, which deletes the character at hideAt and waits for the end
 struct Leave
@@ -105,11 +83,6 @@ struct Leave
 int leaveCount = 0;
 constexpr float SignY = 0.82f;   // (SignHeight - MegaLookHeight) / the picture's height there, from the middle
 float glow = -1;            // SetMegaScene: the scene's clock, negative = nothing glows
-
-// the real-time cap on the rarity clock (RarityMaxSpeed): wall time banked between Ticks
-std::chrono::steady_clock::time_point lastTick;
-bool haveTick = false;
-float budget = 0;
 }
 
 void StartMega(int side, int slot, bool single, bool hold, int typeColor)
@@ -157,95 +130,11 @@ void EndMegaScene()
     glow = -1;
 }
 
-float RarityLength(int tier)
-{
-    return RareLength[std::clamp(tier, 1, 4)];
-}
-
-namespace
-{
-// (under the lock) a free place for a new one: the same battle place again, else a free one,
-// else the one furthest through
-Rare* RareSlot(int side, int slot, bool single, bool keyed)
-{
-    Rare* r = nullptr;
-    if (keyed) for (Rare& q : rares) if (q.active && q.side == side && q.slot == slot && q.single == single) r = &q;
-    if (!r) for (Rare& q : rares) if (!q.active) { r = &q; break; }
-    if (!r)
-    {
-        r = &rares[0];
-        for (Rare& q : rares) if (q.t / RareLength[q.tier] > r->t / RareLength[r->tier]) r = &q;
-    }
-    return r;
-}
-
-int RareBegin(Rare* r, int tier, bool ours)
-{
-    *r = Rare();
-    r->active = true;
-    r->tier = std::min(tier, 4);
-    r->ours = ours;
-    r->seed = std::fmod(0.37f + 0.618034f * float(++rareCount), 1.0f);
-    r->id = rareCount;
-    return r->id;
-}
-}
-
-void StartRarity(int tier, int side, int slot, bool single, bool ours)
-{
-    std::lock_guard<std::mutex> g(lock);
-    if (!battleEffects || tier < 1) return;
-    side = side ? 1 : 0;
-    slot = slot ? 1 : 0;
-    Rare* r = RareSlot(side, slot, single, true);
-    RareBegin(r, tier, ours);
-    Spot s = single ? RareSingle[side] : RareDouble[side][slot];
-    r->side = side;
-    r->slot = slot;
-    r->single = single;
-    r->x = s.x / 256.0f;
-    r->y = s.y / 192.0f;
-}
-
-int StartRarityAt(int tier, float x, float y, bool ours)
-{
-    std::lock_guard<std::mutex> g(lock);
-    if (!battleEffects || tier < 1) return 0;
-    Rare* r = RareSlot(-1, -1, false, false);
-    const int id = RareBegin(r, tier, ours);
-    r->side = r->slot = -1;
-    r->shown = true;
-    r->x = x / 256.0f;
-    r->y = y / 192.0f;
-    return id;
-}
-
-bool MoveRarity(int id, float x, float y)
-{
-    std::lock_guard<std::mutex> g(lock);
-    for (Rare& q : rares)
-        if (q.active && q.id == id)
-        {
-            q.x = x / 256.0f;
-            q.y = y / 192.0f;
-            return true;
-        }
-    return false;
-}
-
-bool RarityActive()
-{
-    std::lock_guard<std::mutex> g(lock);
-    for (const Rare& q : rares) if (q.active) return true;
-    return false;
-}
-
 void StopAll()
 {
     std::lock_guard<std::mutex> g(lock);
     fx.active = false;
     glow = -1;
-    for (Rare& q : rares) q.active = false;
 }
 
 void StartLeave(int style, float x, float y, float size, float length, float hideAt)
@@ -286,25 +175,6 @@ bool LeaveActive()
 void Tick()
 {
     std::lock_guard<std::mutex> g(lock);
-    // the rarity flashes: one emulated frame, but no more than RarityMaxSpeed x the real time
-    // since the last Tick (fast forward: faster, never skipped)
-    {
-        auto now = std::chrono::steady_clock::now();
-        float wall = haveTick ? std::chrono::duration<float>(now - lastTick).count() : Frame;
-        lastTick = now;
-        haveTick = true;
-        budget = std::min(budget + std::clamp(wall, 0.0f, 0.25f) * RarityMaxSpeed, 2 * Frame);
-        float step = std::min(Frame, budget);
-        bool any = false;
-        for (Rare& q : rares)
-        {
-            if (!q.active) continue;
-            q.t += step;
-            if (q.t >= RareLength[q.tier]) q.active = false;
-            any = true;
-        }
-        if (any) budget -= step;
-    }
     if (leave.active)
     {
         leave.t += Frame;
@@ -335,7 +205,6 @@ void SetBattleEffects(bool on)
     {
         fx.active = false;
         leave.active = false;
-        for (Rare& q : rares) q.active = false;
     }
 }
 
@@ -364,7 +233,6 @@ bool Current(float shownAspect, Params& out)
     // the game widens its 3D camera to the shown shape (widescreen.cpp): across the middle, a
     // place's distance from the centre shrinks by (4/3) / shown
     float k = shownAspect > 0.1f ? (4.0f / 3.0f) / shownAspect : 1.0f;
-    for (int i = 0; i < MaxSpots; i++) out.spots[i][2] = -1;
     if (glow >= 0)
     {
         out.time = glow;
@@ -380,10 +248,10 @@ bool Current(float shownAspect, Params& out)
         out.time = leave.t;
         out.focusX = leave.x;       // a place in the shown picture already (IronLeave widens it)
         out.focusY = 1.0f - leave.y;
-        out.spotInfo[0][0] = leave.size;
-        out.spotInfo[0][1] = leave.hideAt;
-        out.spotInfo[0][2] = leave.seed;
-        out.spotInfo[0][3] = leave.length;
+        out.leave[0] = leave.size;
+        out.leave[1] = leave.hideAt;
+        out.leave[2] = leave.seed;
+        out.leave[3] = leave.length;
         if (leave.style == 2) { out.color[0] = 1.0f; out.color[1] = 122 / 255.0f; out.color[2] = 168 / 255.0f; }   // Duo Pink
         else { out.color[0] = 110 / 255.0f; out.color[1] = 168 / 255.0f; out.color[2] = 1.0f; }                  // Duo Blue
         out.color[3] = 0;
@@ -391,37 +259,7 @@ bool Current(float shownAspect, Params& out)
         out.effect = leave.style == 2 ? 3 : 2;
         return true;
     }
-    if (!fx.active)
-    {
-        // the rarity flashes (Mega's burst wins while it runs: they never meet in practice, a
-        // Mega Evolution being a move)
-        int n = 0;
-        float longest = 0;
-        for (const Rare& q : rares)
-        {
-            if (!q.active || n >= MaxSpots) continue;
-            out.spots[n][0] = q.shown ? q.x : 0.5f + (q.x - 0.5f) * k;
-            out.spots[n][1] = 1.0f - q.y;
-            out.spots[n][2] = std::clamp(q.t / RareLength[q.tier], 0.0f, 0.999f);
-            out.spots[n][3] = q.t;
-            out.spotInfo[n][0] = float(q.tier);
-            out.spotInfo[n][1] = q.ours ? 0.7f : 1.0f;
-            out.spotInfo[n][2] = q.seed;
-            out.spotInfo[n][3] = RareLength[q.tier];
-            longest = std::max(longest, q.t);
-            n++;
-        }
-        if (!n) return false;
-        out.progress = 0;
-        out.time = longest;
-        out.focusX = out.spots[0][0];
-        out.focusY = out.spots[0][1];
-        out.color[0] = out.color[1] = out.color[2] = 1;
-        out.color[3] = 0;
-        out.strength = 1;
-        out.effect = 1;
-        return true;
-    }
+    if (!fx.active) return false;
     out.progress = std::clamp(fx.t / Length, 0.0f, 1.0f);
     out.time = fx.age;
     out.focusX = 0.5f + (fx.x - 0.5f) * k;
@@ -437,7 +275,7 @@ std::vector<std::string> ShaderFiles()
 {
     const std::string dir = ShaderDir();
     if (dir.empty()) return {};
-    return {dir + "/include/duo.glsl", dir + "/mega_burst.glsl", dir + "/rarity_flash.glsl", dir + "/trainer_leave.glsl", dir + "/mega_glow.glsl"};
+    return {dir + "/include/duo.glsl", dir + "/mega_burst.glsl", dir + "/trainer_leave.glsl", dir + "/mega_glow.glsl"};
 }
 
 // The host's part of the shared shader interface (shaders/README.md, "What a hook can use"),
@@ -447,10 +285,10 @@ std::string BuildFragment(bool es, const char* varying, std::string& error)
 {
     const std::vector<std::string> files = ShaderFiles();
     if (files.empty()) { error = "no shader folder"; return ""; }
-    std::string texts[5];
+    std::string texts[4];
     for (size_t i = 0; i < files.size(); i++)
         if (!WatchedFiles::Read(files[i], texts[i])) { error = "can't read " + files[i]; return ""; }
-    const auto& [include, effect, rarity, leaving, glowing] = texts;
+    const auto& [include, effect, leaving, glowing] = texts;
     std::string s = es ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
                        : "#version 140\n";
     s += "#define DUO_STAGE_POST 1\n#define DUO_HOOK_POST 1\n#define DUO_HOST_MELONDS 1\n#define DUO_HAS_FX 1\n";
@@ -468,8 +306,7 @@ uniform vec2  duo_fog_range;
 uniform vec2  duo_scene_size;
 uniform float duo_progress;    // 0..1 through the effect (melonDS's effects: DUO_HAS_FX)
 uniform vec2  duo_focus;       // the effect's centre, uv ((0,0) bottom-left)
-uniform vec4  duo_spots[4];    // the rarity flashes: (focus uv, progress (< 0 none), seconds)
-uniform vec4  duo_spot_info[4];   // (tier 1-4, strength, seed, length s)
+uniform vec4  duo_leave;       // a trainer leaving: (sprite height, hideAt, seed, length s)
 uniform sampler2D ScreenTex;   // both DS screens stacked, colours B, G, R
 const float DUO_TOP_V = 0.5 - 1.0 / (192.0 * 2.0 + 2.0);     // (2 rows between the screens)
 vec4 duo_sample(vec2 uv) {
@@ -477,16 +314,14 @@ vec4 duo_sample(vec2 uv) {
     return vec4(texture(ScreenTex, vec2(uv.x, (1.0 - uv.y) * DUO_TOP_V)).bgr, 1.0);
 }
 )";
-    // every effect in one program: each file's duo_post under its own name (sources 1 to 4 in
+    // every effect in one program: each file's duo_post under its own name (sources 1 to 3 in
     // the compiler's messages)
     s += include;
     s += "\n#define duo_post duo_post_mega\n#line 1 1\n";
     s += effect;
-    s += "\n#undef duo_post\n#define duo_post duo_post_rarity\n#line 1 2\n";
-    s += rarity;
-    s += "\n#undef duo_post\n#define duo_post duo_post_leave\n#line 1 3\n";
+    s += "\n#undef duo_post\n#define duo_post duo_post_leave\n#line 1 2\n";
     s += leaving;
-    s += "\n#undef duo_post\n#define duo_post duo_post_glow\n#line 1 4\n";
+    s += "\n#undef duo_post\n#define duo_post duo_post_glow\n#line 1 3\n";
     s += glowing;
     s += "\n#undef duo_post\n";
     s += "\nin vec2 ";
@@ -495,7 +330,7 @@ vec4 duo_sample(vec2 uv) {
     s += varying;
     s += ".x, 1.0 - ";
     s += varying;
-    s += ".y / DUO_TOP_V);\n    oColor = vec4((duo_effect == 4 ? duo_post_glow(uv) : duo_effect >= 2 ? duo_post_leave(uv) : duo_effect == 1 ? duo_post_rarity(uv) : duo_post_mega(uv)).rgb, 1.0);\n}\n";
+    s += ".y / DUO_TOP_V);\n    oColor = vec4((duo_effect == 4 ? duo_post_glow(uv) : duo_effect >= 2 ? duo_post_leave(uv) : duo_post_mega(uv)).rgb, 1.0);\n}\n";
     return s;
 }
 

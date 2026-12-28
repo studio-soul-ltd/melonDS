@@ -10,7 +10,8 @@
       - While this instance records and its game runs: the frames emulated since the recording
         started x 1000 / 60 ms, so the video shows every animation at its designed speed. The
         window shows them at the game's speed meanwhile (slow when the emulator is slow; fast in
-        fast forward).
+        fast forward). A video made to be as a player sees fast forward (record_start as_seen) is
+        that much shorter, and the clock then goes by its frames, not the game's.
       - Paused while recording: back on real time (the window's menus keep moving; the video
         gets no frames meanwhile).
     Every switch carries on from the current value: the clock never jumps and never runs back.
@@ -61,7 +62,9 @@ public:
     // --- the emulator thread ---
     void setRecording(bool on);   // the recorder started / stopped (IronControl recordStart / recordStop)
     void setRunning(bool on);     // the game is emulating (not paused): each pass of EmuThread's loop
-    void frameEmulated();         // one more frame emulated (IronControl recordFrame, every frame recorded)
+    // one more frame emulated (IronControl recordFrame, every frame recorded). speed: how many of them go by
+    // in a frame's time for whoever watches the video (record_start as_seen in fast forward; else 1)
+    void frameEmulated(double speed = 1);
     bool followsFrames() const;   // on the game's clock now (state overlay_clock, for tests)
 
     // A timer on this clock, shaped like QElapsedTimer so a member swaps one for one. Invalid
@@ -123,7 +126,7 @@ private:
     bool frames = false;          // = recording && running
     qint64 anchorMs = 0;          // the value at the last switch
     qint64 anchorSteadyMs = 0;    // real time: steady ms at the last switch
-    qint64 framesSince = 0;       // frames: the frames emulated since the last switch
+    double framesSince = 0;       // frames: the video's frames (60 a second) since the last switch
 };
 
 #endif // OVERLAYCLOCK_H

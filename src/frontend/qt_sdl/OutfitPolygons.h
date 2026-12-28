@@ -17,13 +17,13 @@
 #include "AddedPolygons.h"
 #include "OutfitDraw.h"
 #include "PokeSprite.h"
+#include "SpritePolygons.h"
 
 class OutfitPolygons
 {
 public:
     using Cells = std::vector<std::vector<PokeSprite::CellPicture>>;
-    // A cell's pixels -> clip coordinates (each of x, y, z, w = a * column + b * row + c).
-    struct ToClip { double Of[4][3]; };
+    using ToClip = SpritePolygons::ToClip;      // (of a cell's pixels)
     // The polygons of one sprite in a picture: the sprite itself, or its shadow.
     struct Parts
     {
@@ -42,9 +42,8 @@ public:
     // The sprite whose sheet and palette are at these addresses, in a picture of `count` polygons.
     static Sprite Find(const melonDS::Polygon* const* picture, melonDS::u32 count, melonDS::u32 texture, melonDS::u32 palette, const Cells& cells);
     // The polygon IDs left for the see-through props of a picture, from the parts' other end (these count
-    // up from 0; 63 is the speech bubbles'). One count for all its sprites: of two see-through polygons
-    // with one ID, the DS draws only the first where they overlap.
-    struct Ids { melonDS::u32 next = 62; };
+    // up from 0; 63 is the speech bubbles').
+    using Ids = SpritePolygons::Ids;
     // The props placed on `parts` (OutfitDraw::place with its pose) as quads.
     static void Dress(const Parts& parts, const std::vector<OutfitDraw::Placed>& placed, const PictureOf& picture, Ids& ids,
                       std::vector<melonDS::AddedQuad>& quads);

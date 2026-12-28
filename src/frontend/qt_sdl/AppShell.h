@@ -42,7 +42,8 @@
 #include "TextUI.h"
 #include "TeamPreview.h"
 #include "AffixScreens.h"
-#include "BattleOutfits.h"
+#include "AffixBanner.h"
+#include "BattlePicture.h"
 #include "DressingRoom.h"
 #include "CaughtScreen.h"
 #include "BiancaLesson.h"
@@ -270,7 +271,6 @@ public:
     // as saving, a menu or a conversation, has just ended and the player can move again)
     bool takeTouchScreenClose();
     // the battle panel's test hooks (the control port), handed on under the lock
-    void rarityFxSound(int tier) { battle.rarityFxSound(tier); }   // (an atomic: no lock)
     QJsonArray shotParts() { std::lock_guard<ShellMutex> lock(mutex); return battle.shotParts(); }
     void setAbilityTab(qreal show, int hold) { std::lock_guard<ShellMutex> lock(mutex); battle.setAbilityTab(show, hold); }
     bool testKey(int digit);   // tests: the control port's `panel`: key(), but a move is used by one press
@@ -421,9 +421,8 @@ private:
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
-    CaughtScreen caught{animClock};   // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
-    RomBattleOutfits battleOutfits;      // what our Pokemon wear in battle (BattleOutfits.h)
-    EvolvedOutfits evolvedOutfits;       // ... and after they evolve (DressingRoom.h)
+    CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
+    EvolvedOutfits evolvedOutfits;       // what our Pokemon wear after they evolve (DressingRoom.h)
 #ifndef IRON_RELEASE
     DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
 #endif
@@ -474,6 +473,7 @@ public:
     QJsonObject controlState(melonDS::NDS* nds);
     // control port team_preview_pick: Pick four's picks straight in (an error message, or empty)
     bool affixKeyDown() { std::lock_guard<ShellMutex> lock(mutex); return affixKeyNow.held; }   // tests: as every screen was told last
+    void testAffixAct(const AffixStage::Act& act) { std::lock_guard<ShellMutex> lock(mutex); battle.testAct(act); }
     void setHpBoxSize(int v) { std::lock_guard<ShellMutex> lock(mutex); battle.setHpBoxSize(v); stateVersion++; }   // tests: the setting, for now
     QString teamPreviewPick(const std::vector<int>& picks) { std::lock_guard<ShellMutex> lock(mutex); return teamPreview.testPick(picks); }
     // control port new_game_pick: the setup page's switches (and Start) straight in
@@ -719,6 +719,9 @@ private:
     AffixPlatesScreen affixPlates{*this, affixScreens};
     AffixBoxScreen affixBox{*this, affixScreens};
     ChampionScreen championBack{battle.championDemo(), false};
+    AffixBanner affixBanner{*this, battle};
+    // our own polygons in the game's picture of a battle: what our Pokemon wear, the affixes' effects
+    std::shared_ptr<BattlePicture> battlePicture = std::make_shared<BattlePicture>(affixBanner.stage());
     TextBoxScreen textBox{*this, textUI, battle};
     RouteDexScreen routeDexScreen{*this};
     CoopLineScreen coopLineScreen{*this};
@@ -752,6 +755,7 @@ private:
         &affixBox,            // 5  the PC box's tier (draw only)
         &championBack,        // 6  Bianca's demo: the spotlight (draw only)
         &battle,              // 7  the battle panel (with its level-up card)
+        &affixBanner,         // 7c a legendary's affix acts: its banner (draw only)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
         &textBox,             // 8  the game's text windows
         &follower,            // 8a the follower Pokemon's portrait beside the text box; a tap on it
@@ -792,7 +796,7 @@ private:
     // two hand-written lists the shell runs at two points of frame(), between its own steps, so
     // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene};
+    std::vector<AppScreen*> frameAfterRead{&affixBanner, &loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
     std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &megaCutIn, &keys};
 };

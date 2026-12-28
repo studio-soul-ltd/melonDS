@@ -262,7 +262,7 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
 #ifndef __ANDROID__
         onOff("vsync", "VSync", "Duotone", "VSync: waits for the screen's refresh.", OldVideo, 4, cfg.GetBool("Screen.VSync"));
 #endif
-        onOff("battle_effects", "Battle effects", "Duotone · Mega / rarity flashes", "Battle effects: the Mega Evolution burst and the rarity flashes.",
+        onOff("battle_effects", "Battle effects", "Duotone · Mega / affixes", "Battle effects: the Mega Evolution burst, and what the affixes show.",
               OldVideo, FxRow, cfg.GetBool("Duotone.BattleEffects"));
         onOff("animated_selection", "Animated selection", "Duotone", "Animated selection: the highlight's colours run round its edge.",
               OldVideo, FxRow + 1, cfg.GetBool("Duotone.AnimatedSelection"));

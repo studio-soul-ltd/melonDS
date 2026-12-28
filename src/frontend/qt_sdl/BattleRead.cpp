@@ -1,7 +1,7 @@
 /*
     Duotone battle panel for melonDS (GPL-3.0, same as melonDS): reading the battle from RAM.
     The battle mailboxes (IRONBATL, IRONVIEW), the battle's records and targets, its messages,
-    the printer and credit sprites, the rarity and Mega effects' watches, the faint switch.
+    the printer and credit sprites, the affixes' effects and the Mega effect's watch, the faint switch.
     Members of BattlePanel (BattlePanel.h), in their own file since Refactor 6, branch 5b.
 */
 
@@ -206,7 +206,7 @@ void BattlePanel::readMon(NDS* nds, u32 p, Mon& m) const
     m = {true, Rd16(nds, rec), Rd16(nds, rec + 4), Rd16(nds, rec + 2), Rd8(nds, rec + RecLevel), Rd8(nds, rec + RecStatus)};
     readNickname(nds, p, m.nick);
     m.ptr = p;   // (direct battle controls: the target's BattleMon, matched to the game's field list)
-    m.id = Rd8(nds, p + 0x19);   // BattleMon +0x19: its ID in this battle (Engine 9's rarity is looked up by it)
+    m.id = Rd8(nds, p + RecId);   // (Engine 9's rarity is looked up by it)
     for (int k = 0; k < 2; k++) m.types[k] = Rd8(nds, rec + RecTypes + k);
     for (int k = 0; k < 7; k++) { u8 v = Rd8(nds, rec + RecStages + k); m.stages[k] = v <= 12 ? v : 6; }
 }
@@ -358,14 +358,29 @@ void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
 }
 
 // A battle record starts with pointers to its party Pokemon (+0) and, under Illusion, the one
-// it's disguised as (+4); show the disguise's name, as the game does.
+// it's disguised as (+4). The one it shows as, whose name the game says; false: can't be read.
+static bool ShownMon(NDS* nds, u32 recStart, DuoMon& m)
+{
+    u32 pk = Rd32(nds, recStart + 4);
+    if (pk < 0x02000000 || pk + 220 > 0x02400000) pk = Rd32(nds, recStart);
+    return GameData::Record(nds, pk, m);
+}
+
 void BattlePanel::readNickname(NDS* nds, u32 recStart, u16 out[11]) const
 {
     out[0] = 0;
-    u32 pk = Rd32(nds, recStart + 4);
-    if (pk < 0x02000000 || pk + 220 > 0x02400000) pk = Rd32(nds, recStart);
     DuoMon m;
-    if (GameData::Record(nds, pk, m)) GameData::Nickname(m, out);
+    if (ShownMon(nds, recStart, m)) GameData::Nickname(m, out);
+}
+
+// The name it goes by in the battle: under Illusion the disguise's, with a nickname or without.
+QString BattlePanel::shownName(NDS* nds, u32 recStart) const
+{
+    DuoMon m;
+    if (!ShownMon(nds, recStart, m)) return {};
+    u16 nick[11] = {};
+    GameData::Nickname(m, nick);
+    return displayName(m.species, nick);
 }
 
 QString BattlePanel::displayName(u16 species, const u16* nick) const
@@ -648,47 +663,20 @@ bool BattlePanel::fieldRecords(NDS* nds, u32 field[4], bool singleSide[2]) const
     return true;
 }
 
-// The rarity flashes (docs/BATTLE_ENGINE.md "Rarity flashes"; Engine 8's card, decided 2026-11-29):
-// when a Pokemon with a rarity appears (wild, a trainer's, sent in later, or our own) its tier's
-// effect plays on it: Trained a glint, Gifted a flash, Champion a burst + SEQ_SE_W248_TIKIRIN (Future
-// Sight's rising chime), Legendary the screen dims in a shower of light + SEQ_SE_W234_HIKARI (Morning
-// Sun's shimmering arpeggio). Ours play at 70%. The appearance = a record new at its place on the
-// field (a switch, a replacement) and then a send-out message naming it (the tier word already put
-// in by applyAffixes): "appeared" = the wild Pokemon is on screen already (RareWildDelay); "sent
-// out" / "Go! ..." = the ball is thrown first, so the flash waits for its sprite to be drawn (a
-// battle sprite slot first drawn after the message: spriteBoxes), at most RareSendWait frames.
-// The flash sits on the sprite's box and follows it while it plays (the opening's camera pans, a
-// sent-out Pokemon drops in); no sprite found = its usual place (IronFx's spots). Several in one
-// message play together. Frames are emulated frames (fast forward: sooner); IronFx caps the
-// effect's own speed. The new-game setting "Affixes off" makes every Pokemon plain (no rarity,
-// nothing plays); Settings, Video "Battle effects" off: neither the effect nor its sound.
 namespace
 {
-constexpr int RareWildDelay = 4;     // frames after "A wild X appeared!"
-constexpr int RareSendWait = 480;    // after a send-out message: its sprite, or this many frames (the
-                                     // opening's throw takes ~110-160 frames to the sprite, a switch less;
-                                     // a trainer's triple ~260: the Woods boss, 2026-12-03)
-constexpr int RareLateWait = 120;    // past RareSendWait, while sprites born after the message are still
-                                     // in their ball's burst (younger than RareBornFrames): wait for them
-constexpr int RareBornFrames = 40;   // a new sprite drawn this long first: it comes out of the ball in a
-                                     // white burst (~40 frames) before it shows
-const char* RareSounds[5] = {nullptr, nullptr, nullptr, "SEQ_SE_W248_TIKIRIN", "SEQ_SE_W234_HIKARI"};
+// The game's own numbers for the places of a battle, from the left as we see them: [ours, the foe's]
+constexpr int AlonePosition[2] = {0, 1};
+constexpr int DoublePosition[2][2] = {{2, 4}, {5, 3}};
+constexpr int TriplePosition[2][3] = {{2, 4, 6}, {7, 5, 3}};
+// SEQ_SE_W248_TIKIRIN: Future Sight's rising chime; SEQ_SE_W234_HIKARI: Morning Sun's shimmering arpeggio
+const char* const EntranceSounds[5] = {nullptr, nullptr, nullptr, "SEQ_SE_W248_TIKIRIN", "SEQ_SE_W234_HIKARI"};
 }
 
-// A battle message with the game's line breaks (0xFFFE, or '\n') as spaces, the same length: words
-// that wrap ("sent\nout", a name broken over two lines) are still found, at the same places.
-// a flash's place for the logs: "alone", "left" / "right", a triple's "left" / "centre" / "right"
-template <class Due> static const char* RarePlaceName(const Due& d)
-{
-    if (d.single) return "alone";
-    if (d.n == 3) return d.lr == 0 ? "left" : d.lr == 1 ? "centre" : "right";
-    return d.slot ? "right" : "left";
-}
-
-// The places the flashes watch (RarePlace): a double / single as fieldRecords orders them; a triple
+// The places of the field (Stand): a double / single as fieldRecords orders them; a triple
 // (the Floccesy Woods boss) three a side, PokeCon's party order = field positions (readTargets: ours
 // 0 left, 1 centre, 2 right; the foe's mirrored, 0 on the right).
-int BattlePanel::rarePlaces(NDS* nds, RarePlace out[RarePlaces]) const
+int BattlePanel::stands(NDS* nds, Stand out[Stands]) const
 {
     if (!ram.engineMons || !ram.mbPokeCon) return 0;
     // (tripleBattle is set by readTargets once the menu is found: too late for the opening's send-outs)
@@ -698,8 +686,8 @@ int BattlePanel::rarePlaces(NDS* nds, RarePlace out[RarePlaces]) const
         const int me = ram.mbMyClient, foeA = (me & 1) ^ 1;
         for (int k = 0; k < 3; k++)
         {
-            out[k] = {mailboxFront(nds, me, k), 0, k, 3};
-            out[3 + k] = {mailboxFront(nds, foeA, 2 - k), 1, k, 3};
+            out[k] = {mailboxFront(nds, me, k), 0, k, 3, TriplePosition[0][k]};
+            out[3 + k] = {mailboxFront(nds, foeA, 2 - k), 1, k, 3, TriplePosition[1][k]};
         }
         return 6;
     }
@@ -709,7 +697,9 @@ int BattlePanel::rarePlaces(NDS* nds, RarePlace out[RarePlaces]) const
     for (int i = 0; i < 4; i++)
     {
         const int side = i >= 2;
-        out[i] = {field[i], side, (i == 0 || i == 2) ? 0 : 1, single[side] ? 1 : 2};
+        const int lr = i % 2;
+        // (one a side in a double: the other has fainted, and this one still stands at its own place)
+        out[i] = {field[i], side, lr, single[side] ? 1 : 2, ram.mbStyle == 0 ? AlonePosition[side] : DoublePosition[side][lr]};
     }
     return 4;
 }
@@ -717,7 +707,7 @@ int BattlePanel::rarePlaces(NDS* nds, RarePlace out[RarePlaces]) const
 // The field Pokemon's battle sprites as the credits see them (SpriteCredits.h): the sprites drawn
 // this frame (spriteBoxes; not the opening's full-screen wipe, not specks) split into ours and the
 // foe's by where they sit (ours lower left, the foe's upper right: the larger y - x / 2 is ours),
-// each side's left to right = its places left to right (rarePlaces). Only when the counts agree
+// each side's left to right = its places left to right (stands). Only when the counts agree
 // (a Pokemon fainted mid-turn, a Substitute doll: nothing until they do). What each one shows:
 // the record's species and form (BattleMon +0x141: a Mega shows its Mega sprite) unless under
 // Illusion (record +4 = the disguise's party Pokemon: its species / form, as the game draws it);
@@ -726,12 +716,12 @@ void BattlePanel::readCreditSprites(NDS* nds, const State& s, std::vector<Credit
 {
     (void)s;
     out.clear();
-    RarePlace place[RarePlaces];
-    const int places = rarePlaces(nds, place);
+    Stand place[Stands];
+    const int places = stands(nds, place);
     if (!places) return;
-    std::vector<RarePlace> sides[2];
+    std::vector<Stand> sides[2];
     for (int i = 0; i < places; i++) if (place[i].rec) sides[place[i].side].push_back(place[i]);
-    for (auto& v : sides) std::sort(v.begin(), v.end(), [](const RarePlace& a, const RarePlace& b) { return a.lr < b.lr; });
+    for (auto& v : sides) std::sort(v.begin(), v.end(), [](const Stand& a, const Stand& b) { return a.lr < b.lr; });
     SpriteBox box[SpriteSlots];
     spriteBoxes(nds, box);
     std::vector<QRectF> drawn;
@@ -797,159 +787,56 @@ void BattlePanel::spriteBoxes(NDS* nds, SpriteBox out[SpriteSlots])
     }
 }
 
-void BattlePanel::rarityFxPlaySound(NDS* nds, int tier)
+void BattlePanel::playEntrance(NDS* nds, int tier)
 {
-    if (tier < 3 || tier > 4 || !inst || !IronFx::BattleEffects()) return;
-    bool ok = inst->ironMusic.playSe(nds, RareSounds[tier], 0.9f);
-    IronDebug::Event(inst->getInstanceID(), "fx", "rarity sound %s: %s", RareSounds[tier], ok ? "playing" : "not found");
-    fprintf(stderr, "Duotone fx: rarity sound %s: %s\n", RareSounds[tier], ok ? "playing" : "not found");
+    const char* sound = EntranceSounds[std::clamp(tier, 0, 4)];
+    if (!sound || !inst) return;
+    const bool ok = inst->ironMusic.playSe(nds, sound, 0.9f);
+    IronDebug::Event(inst->getInstanceID(), "fx", "entrance sound %s: %s", sound, ok ? "playing" : "not found");
+    fprintf(stderr, "Duotone fx: entrance sound %s: %s\n", sound, ok ? "playing" : "not found");   // (affix_fx.py reads it)
 }
 
-void BattlePanel::rarityFxWatch(NDS* nds, const State& s)
+// The affixes' effects (AffixStage.h; docs/BATTLE_ENGINE.md "Affix effects"): who stands where, what
+// each Pokemon has, the affixes that acted, and whether a wild one is being named.
+void BattlePanel::readStage(NDS* nds, const State& s)
 {
-    if (const int t = rareSoundReq.exchange(0)) rarityFxPlaySound(nds, t);
-    if (rareWasLoaded && !s.battleLoaded) IronFx::StopAll();   // the battle ended: nothing carries over
-    rareWasLoaded = s.battleLoaded;
-    RarePlace place[RarePlaces];
-    const int places = s.battleLoaded ? rarePlaces(nds, place) : 0;
-    if (!places)
+    AffixStage::Frame f;
+    f.battle = s.battleLoaded;
+    f.on = IronFx::BattleEffects();
+    const auto acts = IronEngine::TakeAffixActs(nds);
+    if (!f.battle)
     {
-        for (auto& r : rareSeen) r = RareSeen();
-        if (!s.battleLoaded) { rareDue.clear(); rareTrack.clear(); }
+        stageNext = std::move(f);
         return;
     }
-    rareClock++;
-    // the battle sprites this frame: when each slot's sprite was first drawn (born)
-    SpriteBox box[SpriteSlots];
-    spriteBoxes(nds, box);
-    auto whole = [](const SpriteBox& b) { return b.x1 - b.x0 > 240 && b.y1 - b.y0 > 180; };   // (the opening's full-screen wipe)
-    for (int i = 0; i < SpriteSlots; i++)
+    for (const auto& [id, a] : affixInfo)
+        if (a.rarity > 0) f.mons[id] = {std::min(a.rarity, 4), a.auras, a.nickname.isEmpty() ? displayName(a.species, nullptr) : a.nickname};
+    Stand place[Stands];
+    const int places = stands(nds, place);
+    for (int i = 0; i < places; i++)
     {
-        const bool on = box[i].n > 0 && !whole(box[i]);
-        if (on && !rareSlotOn[i]) rareSlotBorn[i] = rareClock;
-        rareSlotOn[i] = on;
+        const u32 rec = place[i].rec;
+        if (!rec) continue;
+        const int id = Rd8(nds, rec + RecId);
+        f.places.push_back({place[i].position, id, place[i].side == 0});
+        const auto mon = f.mons.find(id);
+        if (mon == f.mons.end()) continue;
+        const QString name = shownName(nds, rec);       // (the engine's is its own, also under Illusion)
+        if (!name.isEmpty()) mon->second.name = name;
     }
-    auto centre = [&](int k, float& x, float& y) { x = (box[k].x0 + box[k].x1) * 0.5f; y = (box[k].y0 + box[k].y1) * 0.5f; };
-
-    // new on the field: wait for the message that names it (30 s at most)
-    for (int i = 0; i < RarePlaces; i++)
+    if (s.showMessage && s.messageLen > 0)
+        f.named = FlatText(QString::fromUtf16(reinterpret_cast<const char16_t*>(s.message), s.messageLen)).contains("appeared");
+    f.asked = s.mode != Hidden;
+    for (const IronEngine::AffixAct& act : acts)
     {
-        RareSeen& r = rareSeen[i];
-        const u32 rec = i < places ? place[i].rec : 0;
-        if (rec != r.rec) r = {rec, 0, rec != 0};
-        else if (r.pending && ++r.age > 1800) r.pending = false;   // (30 s: a trainer's intro is long)
+        const auto stand = std::find_if(f.places.begin(), f.places.end(), [&](const auto& p) { return p.mon == act.pokemon; });
+        f.acts.push_back({act.pokemon, act.affix, stand == f.places.end() ? act.pokemon / SideIds == (ram.mbMyClient & 1) : stand->ours, act.changed, act.spent});
     }
-    if (s.showMessage && s.messageLen > 0 && !affixInfo.empty())
-    {
-        const QString msg = FlatText(QString::fromUtf16(reinterpret_cast<const char16_t*>(s.message), s.messageLen));   // (line breaks as spaces)
-        int kind = 0;   // 1 a wild one (on screen already), 2 a send-out (its sprite comes)
-        if (msg.contains("appeared")) kind = 1;
-        else
-        {
-            static const char* sendOut[] = {"sent out", "Go! ", "Go for it", "You're in charge", "Get 'em", "Hang in there", "Do it"};
-            for (const char* k : sendOut) if (msg.contains(QString::fromUtf8(k))) kind = 2;
-            if (msg.contains("withdrew") || msg.contains("come back")) kind = 0;
-        }
-        if (kind)
-            for (int i = 0; i < places; i++)
-            {
-                RareSeen& r = rareSeen[i];
-                if (!r.pending) continue;
-                auto it = affixInfo.find(Rd8(nds, r.rec + 0x19));
-                if (it == affixInfo.end()) continue;
-                const AffixInfo& a = it->second;
-                const QString name = a.nickname.isEmpty() ? displayName(a.species, nullptr) : a.nickname;
-                if (name.isEmpty() || msg.indexOf(name, SendOutNamesFrom(msg)) < 0) continue;
-                r.pending = false;
-                if (a.rarity <= 0) continue;
-                const int side = place[i].side, slot = place[i].lr;
-                RareDue d;
-                d.tier = std::min(a.rarity, 4);
-                d.side = side;
-                d.slot = std::min(slot, 1);
-                d.lr = slot;
-                d.n = place[i].n;
-                d.single = place[i].n == 1;
-                d.ours = side == 0;
-                d.wild = kind == 1;
-                d.since = rareClock;
-                d.frames = kind == 1 ? RareWildDelay : RareSendWait;
-                rareDue.push_back(d);
-                IronDebug::Event(inst ? inst->getInstanceID() : 0, "fx", "rarity %d for %s (%s %s): %s", a.rarity,
-                                 name.toUtf8().constData(), side ? "foe" : "ours", RarePlaceName(d),
-                                 kind == 1 ? "now" : "when its sprite appears");
-            }
-    }
-
-    // which sprite is whose: a wild one's sprites are drawn already when "appeared" shows (the
-    // trainer's back comes after), a sent-out one's is a sprite first drawn after its message;
-    // two at once go left to right as the field places do. -1 = not (yet) found.
-    auto pick = [&](const RareDue& d, bool wild) {
-        std::vector<int> c;
-        for (int k = 0; k < SpriteSlots; k++)
-            if (rareSlotOn[k] && (wild || (rareSlotBorn[k] > d.since && rareClock - rareSlotBorn[k] >= RareBornFrames))) c.push_back(k);
-        std::sort(c.begin(), c.end(), [&](int p, int q) { return box[p].x0 + box[p].x1 < box[q].x0 + box[q].x1; });
-        for (const RareTrack& t : rareTrack) c.erase(std::remove(c.begin(), c.end(), t.sprite), c.end());   // (already someone's)
-        // two named in one message: both sprites first (they may be drawn a frame apart)
-        size_t group = 0;
-        for (const RareDue& o : rareDue) group += !o.wild && o.since == d.since && o.side == d.side;
-        if (c.empty() || (!wild && c.size() < group)) return -1;
-        if (d.single || c.size() == 1) return c.front();
-        if (d.n == 3) return c[std::min<size_t>(d.lr, c.size() - 1)];   // (a triple: left, centre, right)
-        return d.slot ? c.back() : c.front();
-    };
-    int soundTier = 0;
-    for (auto it = rareDue.begin(); it != rareDue.end();)
-    {
-        int sprite = -1;
-        if (!it->wild) sprite = pick(*it, false);
-        bool due = --it->frames <= 0 || sprite >= 0;
-        // (time's up but the group's sprites are coming out of their balls right now: they get
-        // their flashes once out, not at the usual place. The Woods boss's three were born 260-264
-        // frames after his "sent out", so at 300 two of them were still in the burst and all three
-        // fell back to the usual places: Kanban wmqq92y8)
-        if (due && sprite < 0 && !it->wild && it->frames > -RareLateWait)
-            for (int k = 0; k < SpriteSlots; k++)
-                if (rareSlotOn[k] && rareSlotBorn[k] > it->since && rareClock - rareSlotBorn[k] < RareBornFrames) due = false;
-        if (!due) { ++it; continue; }
-        if (it->wild) sprite = pick(*it, true);
-        if (!IronFx::BattleEffects()) { it = rareDue.erase(it); continue; }   // (Settings, Video: off)
-        if (sprite >= 0)
-        {
-            float x, y;
-            centre(sprite, x, y);
-            const int id = IronFx::StartRarityAt(it->tier, x, y, it->ours);
-            if (id) rareTrack.push_back({id, sprite});
-            fprintf(stderr, "Duotone fx: rarity %d start (%s %s) on sprite %d at (%.0f, %.0f)\n", it->tier, it->side ? "foe" : "ours",
-                    RarePlaceName(*it), sprite, x, y);
-        }
-        else
-        {
-            // (no sprite found: its usual place; a triple's three places are estimated, DS pixels)
-            if (it->n == 3)
-            {
-                static const float TripleSpot[2][3][2] = {{{30, 124}, {78, 128}, {128, 132}}, {{150, 76}, {186, 72}, {222, 68}}};
-                const float* p = TripleSpot[it->side ? 1 : 0][std::clamp(it->lr, 0, 2)];
-                IronFx::StartRarityAt(it->tier, p[0], p[1], it->ours);
-            }
-            else IronFx::StartRarity(it->tier, it->side, it->slot, it->single, it->ours);
-            fprintf(stderr, "Duotone fx: rarity %d start (%s %s) at its usual place\n", it->tier, it->side ? "foe" : "ours",
-                    RarePlaceName(*it));
-        }
-        soundTier = std::max(soundTier, it->tier);
-        it = rareDue.erase(it);
-    }
-    if (soundTier) rarityFxPlaySound(nds, soundTier);
-    // the ones playing follow their sprites (the opening's camera moves; a sent-out one drops in)
-    for (auto it = rareTrack.begin(); it != rareTrack.end();)
-    {
-        float x, y;
-        bool alive;
-        if (rareSlotOn[it->sprite]) { centre(it->sprite, x, y); alive = IronFx::MoveRarity(it->id, x, y); }
-        else alive = IronFx::RarityActive();
-        if (alive) ++it;
-        else it = rareTrack.erase(it);
-    }
+    f.acts.insert(f.acts.end(), testActs.begin(), testActs.end());
+    testActs.clear();
+    for (const BattleSprites::Sprite& sprite : BattleSprites::Read(nds))
+        f.sprites.push_back({sprite.position, (sprite.fadeTo & 0x7FFF) == 0x7FFF ? sprite.fade : 0});
+    stageNext = std::move(f);
 }
 
 // The text speed (Options, 2026-12-02): the game prints the message on its own (hidden) text
@@ -1221,7 +1108,9 @@ BattlePanel::State BattlePanel::read(NDS* nds)
             if (s.screen == HandlerMain) s.mode = Actions;
             else if (s.screen == HandlerMoves && s.sub == SubTarget) s.mode = Targets;
             else if (s.screen == HandlerMoves) s.mode = Moves;
-            s.noTargets = ram.singleBattle;
+            // (not ram.singleBattle: beside a partner we choose for one Pokemon and there still
+            // is a choice of foes; until 2026-12-28 the game took the move's own target there)
+            s.noTargets = !s.triple && s.targets[0].valid + s.targets[1].valid <= 1 && s.targets[2].valid + s.targets[3].valid <= 1;
             if (directOn) directState(nds, s);   // the panel's own screens answer the game directly
             // Back on a later Pokemon's menu (a double / triple; docs/BATTLE_PANEL_DIRECT.md "Back"):
             // direct.cpp publishes the game's verdict with the question whether direct controls are
@@ -1295,7 +1184,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
 }
 
 // Emulator thread, the lock NOT held: a battle shared with the partner's game (Engine 5), the
-// engine's numbers, the tier words, the rarity flashes, Bianca's demo, the sprites a hold can credit
+// engine's numbers, the tier words, the affixes' effects, Bianca's demo, the sprites a hold can credit
 QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
 {
     // Engine 5: a battle shared with the other player's game (IronEngine.h). While our game waits
@@ -1340,7 +1229,7 @@ QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
     applyEngine(nds, s);   // Engine 7: the engine's numbers for this choice (battles on the engine)
     applyAffixes(nds, s);  // Engine 9: tier words (HP boxes, send-out messages)
     applySynced(nds, s);   // level sync: the "Synced" mark on the HP boxes
-    rarityFxWatch(nds, s); // Engine 8 / 9: the rarity flashes as rare Pokemon appear
+    readStage(nds, s);     // ... and what their effects need to know (AffixStage.h)
     champDemoFrame(nds, s); // Bianca's demo catch: the Champion Purrloin's show (BiancaLesson.h)
     creditSpritesNext.clear();   // the sprites a hold can credit (SpriteCredits.h)
     if (s.inBattle && s.mode != Hidden) readCreditSprites(nds, s, creditSpritesNext);

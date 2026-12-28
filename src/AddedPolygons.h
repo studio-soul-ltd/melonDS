@@ -2,11 +2,13 @@
     Duotone: polygons of our own in the game's 3D picture (GPL-3.0, same as melonDS): drawn by the
     3D renderer among the game's, as if the game had sent them, so they have its depth, fog and
     size, and are in every recording. The frontend says which (it derives from this class); the
-    game knows nothing of them. Used for what a dressed Pokemon wears in battle (Duotone's
-    docs/DRESS_UP.md); on the software and OpenGL renderers.
+    game knows nothing of them. Used in battle, for what a dressed Pokemon wears (Duotone's
+    docs/DRESS_UP.md) and for the affixes' effects (docs/BATTLE_ENGINE.md "Affix effects"); on the
+    software and OpenGL renderers.
 
-    Their pictures are in texture memory the DS leaves free: texture slot 3, while the game has no
-    memory there (Room), and the last two of the eight palette slots, where a DS can't put any.
+    Their pictures are in texture memory the DS leaves free: texture slots 2 and 3, each while the
+    game has no memory there (Room), and the last two of the eight palette slots, where a DS can't
+    put any.
 */
 #pragma once
 
@@ -33,8 +35,15 @@ struct AddedQuad
 class AddedPolygons
 {
 public:
-    static constexpr u32 TextureSlot = 3, TextureAt = TextureSlot * 0x20000, TextureBytes = 0x20000;
+    static constexpr u32 FirstSlot = 2, SlotCount = 2, SlotBytes = 0x20000;
     static constexpr u32 PaletteAt = 0x18000, PaletteBytes = 0x8000;
+    // One of the game's texture slots, with our pictures in it: texel addresses from At on.
+    struct TextureSlot
+    {
+        u32 Slot, At = Slot * SlotBytes;
+        u32 Used = 0;       // bytes from its start
+        alignas(u64) u8 Texels[SlotBytes] {};
+    };
     static constexpr size_t MaxQuads = 128;
 
     virtual ~AddedPolygons() = default;
@@ -43,11 +52,11 @@ public:
 
     // Puts Quads into the picture (GPU3D::VBlank).
     void Insert(GPU3D& gpu3d);
-    // The picture is drawn now (GPU3D::VCount215), and the game may have put memory of its own in the
-    // texture slot since: then ours are taken out of the picture again (false).
+    // The picture is drawn now (GPU3D::VCount215), and the game may have put memory of its own in a
+    // texture slot of ours since: then ours are taken out of the picture again (false).
     bool Keep(GPU& gpu);
-    // Whether the game leaves the texture slot to us, on a renderer that draws ours (not the compute one).
-    static bool Room(const GPU& gpu);
+    // Whether the game leaves a texture slot to us, on a renderer that draws ours (not the compute one).
+    static bool Room(const GPU& gpu, u32 slot);
     // The picture's polygons without ours: what the game sent (a save state has these).
     struct Games { std::array<Polygon*, 2048> List {}; u32 Count = 0; };
     Games GamesOwn(const GPU3D& gpu3d) const;
@@ -56,9 +65,12 @@ public:
     bool Mine(const Polygon* polygon) const { return polygon >= Polygons && polygon < Polygons + MaxQuads; }
 
     std::vector<AddedQuad> Quads;
-    alignas(u64) u8 Texture[TextureBytes] {};
+    std::array<TextureSlot, SlotCount> Textures {{{FirstSlot}, {FirstSlot + 1}}};
     alignas(u64) u8 Palette[PaletteBytes] {};
-    u32 TextureUsed = 0, PaletteUsed = 0;       // bytes from each one's start
+    u32 PaletteUsed = 0;                        // bytes from its start
+    // A palette for AddedQuad::TexPalette, its first colour the clear one (0: no room). PaletteUsed = 0
+    // gives all of them back.
+    u32 AddPalette(const u16* colours, size_t count);
     // Whether the renderer has to put them in its texture memory for the picture it draws next.
     bool InPicture() const { return !Quads.empty(); }
 

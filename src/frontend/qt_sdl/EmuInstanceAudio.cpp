@@ -213,7 +213,9 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
     // Duotone: fast forward plays the sound faster at its normal pitch
     if (inst->ironFastForward)
     {
-        inst->audioFFStretch((s16*)stream, len);
+        inst->ffStretch.take((s16*)stream, len, inst->audioFreq > 0 ? inst->audioFreq : 48000);
+        if (inst->audioMuted) memset(stream, 0, len * sizeof(s16) * 2);
+        applyDsVolume((s16*)stream, len * 2);
         scaleGame((s16*)stream, len * 2);
         inst->ironMusic.mix((s16*)stream, len, inst->audioFreq, musicVol, inst->audioMuted, inst->audioVolume * fx / 100);   // music at its normal speed
         return;
@@ -251,18 +253,6 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
     inst->ironMusic.mix((s16*)stream, len, inst->audioFreq, musicVol, inst->audioMuted, inst->audioVolume * fx / 100);
 }
 
-
-// Duotone: fast forward with the normal pitch (WSOLA time stretching).
-// The DS makes sound N times faster than it's played. Pieces of WIN frames (about 42 ms) are
-// taken from the collected sound every HOP output frames, but HOP x rate input frames apart, each
-// moved up to +-SEARCH frames so its waveform lines up with the previous piece, Hann-windowed and
-// overlap-added: tempo goes up, pitch stays. The rate follows how fast sound arrives, and the
-// backlog is kept to about half a second (older sound is dropped) so it stays with the picture.
-namespace
-{
-const int FFWin = 2048, FFHop = FFWin / 2, FFSearch = 512;
-}
-
 void EmuInstance::audioRecordStart(NDS* nds, bool music)
 {
     // (no device: a muted fast test window; nothing else reads the SPU or IronMusic then)
@@ -280,9 +270,7 @@ void EmuInstance::audioRecordStop(NDS* nds)
 
 void EmuInstance::audioFFReset()
 {
-    std::lock_guard<std::mutex> lock(ffLock);
-    ffIn.clear(); ffTail.clear(); ffOut.clear();
-    ffBase = 0; ffPrev = -1; ffRate = 1.0; ffCollected = ffPlayed = 0;
+    ffStretch.reset();
     ffActive = false;
 }
 
@@ -294,11 +282,7 @@ void EmuInstance::audioFFCollect()
     std::vector<s16> buf(avail * 2);
     int got = nds->SPU.ReadOutput(buf.data(), avail);
     if (got <= 0) return;
-    std::lock_guard<std::mutex> lock(ffLock);
-    size_t old = ffIn.size();
-    ffIn.resize(old + got * 2);
-    for (int i = 0; i < got * 2; i++) ffIn[old + i] = buf[i];
-    ffCollected += got;
+    ffStretch.give(buf.data(), got);
     ffActive = true;
 }
 
@@ -315,93 +299,8 @@ void EmuInstance::audioWithoutDevice()
 
 QJsonObject EmuInstance::audioState()
 {
-    std::lock_guard<std::mutex> lock(ffLock);
-    return {{"device", audioDevice != 0}, {"ff_kept", double(ffIn.size())}, {"effects", ironMusic.effectsWaiting()}};
+    return {{"device", audioDevice != 0}, {"ff_kept", double(ffStretch.kept())}, {"effects", ironMusic.effectsWaiting()}};
 }
-
-void EmuInstance::audioFFStretch(s16* out, int frames)
-{
-    std::lock_guard<std::mutex> lock(ffLock);
-    static float hann[FFWin];
-    static bool hannReady = false;
-    if (!hannReady)
-    {
-        for (int i = 0; i < FFWin; i++) hann[i] = 0.5f - 0.5f * std::cos(2.0 * M_PI * i / FFWin);   // periodic: 50% overlaps sum to 1
-        hannReady = true;
-    }
-    const long rate = audioFreq > 0 ? audioFreq : 48000;
-    auto avail = [&]() { return long(ffIn.size() / 2); };
-
-    // rate: input frames per output frame, measured over about half a second, nudged by the backlog
-    ffPlayed += frames;
-    if (ffPlayed >= rate / 2)
-    {
-        double measured = double(ffCollected) / ffPlayed;
-        if (measured > 0.2) ffRate += (std::clamp(measured, 1.0, 16.0) - ffRate) * 0.5;
-        ffCollected = ffPlayed = 0;
-    }
-    double backlog = avail() - ffBase;
-    double target = rate * 0.15;
-    double speed = std::clamp(ffRate * (1.0 + 0.5 * (backlog - target) / target), 0.8, 16.0);
-    if (backlog > rate * 0.6) ffBase = avail() - target;   // too far behind the picture: drop old sound
-
-    if (ffTail.empty()) ffTail.assign(FFHop * 2, 0.0f);
-    while ((long)ffOut.size() < frames * 2)
-    {
-        long ideal = long(ffBase);
-        if (ideal < 0) ideal = 0;
-        if (ideal + FFWin + FFSearch > avail()) break;   // not enough sound yet
-        long best = ideal;
-        if (ffPrev >= 0 && ffPrev + FFHop + FFHop <= avail())
-        {
-            // line up with the natural continuation of the previous piece
-            long nat = ffPrev + FFHop;
-            double bestScore = -1e300;
-            for (long d = -FFSearch; d <= FFSearch; d += 2)
-            {
-                long c = ideal + d;
-                if (c < 0 || c + FFWin > avail()) continue;
-                double dot = 0, energy = 1e-9;
-                for (int k = 0; k < FFHop; k += 4)
-                {
-                    float a = ffIn[(c + k) * 2] + ffIn[(c + k) * 2 + 1];
-                    float b = ffIn[(nat + k) * 2] + ffIn[(nat + k) * 2 + 1];
-                    dot += a * b; energy += a * a;
-                }
-                double score = dot / std::sqrt(energy);
-                if (score > bestScore) { bestScore = score; best = c; }
-            }
-        }
-        // overlap-add: the first half joins the previous piece's second half
-        for (int k = 0; k < FFHop; k++)
-            for (int ch = 0; ch < 2; ch++)
-            {
-                float v = ffTail[k * 2 + ch] + ffIn[(best + k) * 2 + ch] * hann[k];
-                float g = audioMuted ? 0.0f : audioVolume / 256.0f;
-                ffOut.push_back(s16(std::clamp(v * g, -32768.0f, 32767.0f)));
-            }
-        for (int k = 0; k < FFHop; k++)
-            for (int ch = 0; ch < 2; ch++)
-                ffTail[k * 2 + ch] = ffIn[(best + FFHop + k) * 2 + ch] * hann[FFHop + k];
-        ffPrev = best;
-        ffBase += FFHop * speed;
-    }
-
-    int n = std::min<int>(frames, ffOut.size() / 2);
-    memcpy(out, ffOut.data(), n * 4);
-    for (int i = n; i < frames; i++) { out[i * 2] = n ? out[(n - 1) * 2] : 0; out[i * 2 + 1] = n ? out[(n - 1) * 2 + 1] : 0; }
-    ffOut.erase(ffOut.begin(), ffOut.begin() + n * 2);
-
-    // forget sound that can't be used any more
-    long drop = std::min<long>(long(ffBase), ffPrev < 0 ? long(ffBase) : ffPrev) - FFSearch - 16;
-    if (drop > rate / 4)
-    {
-        ffIn.erase(ffIn.begin(), ffIn.begin() + drop * 2);
-        ffBase -= drop;
-        if (ffPrev >= 0) ffPrev -= drop;
-    }
-}
-
 
 // --- MIC INPUT --------------------------------------------------------------
 
