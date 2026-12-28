@@ -662,6 +662,8 @@ void AppShell::noteScreenFacts()
     facts.dungeonTitle = placeBanner.dungeonTitleUp();
     facts.training = training.active();
     facts.naming = textUI.namingUp();
+    // (the round menu button stands elsewhere meanwhile: the window is drawn again)
+    if (const bool now = textUI.choosingInLook(); now != facts.choosing) { facts.choosing = now; stateVersion++; }
     facts.coop = coop.status().phase != CoopSession::Off;
     facts.devRoom = isDevRoomZone(routeDex.zone());
 }

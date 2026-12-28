@@ -78,6 +78,12 @@ const QColor MonTypeColors[18] = {
 }
 
 
+bool TextUI::choosingInLook()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return state.starter.valid && UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout());
+}
+
 // "Is this the Pokemon you want?": the game's own Yes / No cursor isn't in its work, so the
 // overlay keeps one: Up / Down move it (taken from the game), A sends A for Yes and B for No.
 void TextUI::starterInput(u32& mask)

@@ -55,6 +55,7 @@ struct GameFacts
     bool dungeonTitle = false;          // the new look: a dungeon's title is up or about to be; the effects card waits (PlaceBanner.h)
     bool training = false;              // stat training is open (StatTraining.h)
     bool naming = false;                // a name screen is up (TextUI::namingUp: the player's, Hugh's, a nickname)
+    bool choosing = false;              // the starter's or the gift's choice is up in the new look (TextUI::choosingInLook)
     bool rosa = false;                  // the save's player is Rosa (the save's player block +0x21: cards' colours)
     bool coop = false;                  // a co-op session is on (CoopSession: not Off)
     bool devRoom = false;               // in one of the dev rooms (isDevRoomZone)

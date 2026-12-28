@@ -169,10 +169,11 @@ void RoundMenu::layout(const AppView& v)
     if (inBattle) d = std::max(24, int(d * 0.75));   // smaller: only Debug report
     if (PhoneLayout() && winW > winH) d = std::max(d, 40);   // a phone: big enough for a finger (Start ends just left of it)
     buttonRect = QRect(winW - d - mx, atTop ? my : winH - d - my, d, d);
-    if (inBattle && winW >= winH)
+    if ((inBattle || host.game().choosing) && winW >= winH)
     {
         // the sideways battle screen (2026-12-01): the foes' HP boxes are top right and the
-        // buttons bottom right, so the round button goes top left (clear of a phone's corner / cutout)
+        // buttons bottom right, so the round button goes top left (clear of a phone's corner / cutout).
+        // So too over the new look's starter choice, whose window lies along the bottom
         const int lx = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.left));
         const int ty = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.top));
         buttonRect = QRect(lx, ty, d, d);

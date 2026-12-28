@@ -97,6 +97,7 @@ public:
     void paintNameKeys(QPainter& p, QRectF area);
     bool namingText(QString& name, int& len, int& max);
     bool namingUp();   // a name screen is up (GameFacts::naming)
+    bool choosingInLook();   // the starter's or the gift's choice is up in the new look (GameFacts::choosing)
     void namingFocusOK(bool pad);
     // The name screen as the new look shows it (NamingScreen.h): name = the game's codes, not look-alikes; gender -1:
     // not chosen in this run. With a painter set, it draws the whole screen in today's place, fades included: `paint`
