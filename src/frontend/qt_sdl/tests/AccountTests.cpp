@@ -7,6 +7,7 @@
       - against one that goes wrong on purpose (a small server in here): no answer, too slow, without an end, 429, 5xx, a
         hotel's login page, answers with something missing or to another request, a page in the browser that isn't the
         service's, an answer after a cancel, a sign-in nobody finishes, two actions at once;
+      - gifts: the three requests, against both;
       - what is written to the log holds no session, secret, name or address;
       - the store: one that says no, one that takes its time; with --keys this system's own, under a name of the test's,
         deleted at the end.
@@ -24,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -32,6 +34,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QPointer>
@@ -546,6 +549,101 @@ void signedOut()
     }
 }
 
+// ---- gifts -----------------------------------------------------------------------------------------
+
+using Kind = AccountService::Kind;
+const QString SaveA = QString(31, '0') + "a", SaveB = QString(31, '0') + "b";
+
+// The answer to one of the account's gift requests; {} when none came
+template <class Yes, class Ask>
+std::optional<AccountService::Answer<Yes>> answerTo(const Ask& ask)
+{
+    const auto a = std::make_shared<std::optional<AccountService::Answer<Yes>>>();
+    ask([a](const AccountService::Answer<Yes>& said) { check(!*a, "gifts: one answer to a request"); *a = said; });
+    until([&] { return a->has_value(); }, 3000);
+    return *a;
+}
+auto listFor(const Game& g, const QString& save)
+{
+    return answerTo<AccountService::Gifts>([&](const auto& done) { g->gifts(save, done); });
+}
+auto take(const Game& g, const QString& save, const QString& id, const QString& period = "")
+{
+    return answerTo<AccountService::Gift>([&](const auto& done) { g->takeGift(save, id, period, done); });
+}
+auto confirm(const Game& g, const QString& save, const QString& id, const QString& period = "")
+{
+    return answerTo<AccountService::Confirmed>([&](const auto& done) { g->confirmGift(save, id, period, done); });
+}
+
+QJsonObject GiftJson(const QJsonObject& other = {})
+{
+    QJsonObject o{{"id", "7"}, {"title", "Snow"}, {"message", "Merry Christmas"}, {"items", QJsonArray{QJsonObject{{"id", 1}, {"count", 2}}}},
+                  {"pokemon", QJsonValue::Null}, {"monthly", true}, {"until", 1800000000}, {"period", "2027-01"}, {"state", "new"}};
+    for (auto it = other.begin(); it != other.end(); ++it) o[it.key()] = it.value();
+    return o;
+}
+Reply List(const QJsonArray& gifts) { return {200, json({{"gifts", gifts}, {"roles_known", false}})}; }
+
+void giftRequests()
+{
+    const QByteArray list = "GET /v1/gifts?save=" + SaveA.toLatin1(), takes = "POST /v1/gifts/7/take", confirms = "POST /v1/gifts/7/confirm";
+    for (const Trouble& t : troubles())
+    {
+        const std::string name = t.name;
+        Broken b;
+        auto g = connectedTo(b);
+        b.says[list] = b.says[takes] = b.says[confirms] = {t.reply};
+        const auto l = listFor(*g, SaveA);
+        const auto k = take(*g, SaveA, "7", "2027-01");
+        const auto c = confirm(*g, SaveA, "7", "2027-01");
+        check(l && l->kind == Kind::Later && k && k->kind == Kind::Later && c && c->kind == Kind::Later, name + " at a gift's three requests: no answer yet");
+        check(g->view().phase == Phase::Connected && keepsAll(*g), name + ": ... still connected");
+    }
+    {
+        Broken b;
+        auto g = connectedTo(b);
+        b.says[list] = {List({GiftJson(), GiftJson({{"id", "welcome"}, {"period", ""}, {"pokemon", "welcome-eevee"}, {"until", QJsonValue::Null}, {"state", "unfinished"}, {"more", 1}})})};
+        const auto l = listFor(*g, SaveA);
+        if (check(l && l->kind == Kind::Ok && l->yes.gifts.size() == 2 && !l->yes.rolesKnown, "gifts: the list"))
+        {
+            const AccountService::Gift &a = l->yes.gifts[0], &w = l->yes.gifts[1];
+            check(a.id == "7" && a.period == "2027-01" && a.title == "Snow" && a.message == "Merry Christmas" && a.items.size() == 1 && a.items[0].id == 1
+                      && a.items[0].count == 2 && a.pokemon.isEmpty() && a.until == 1800000000 && !a.unfinished, "gifts: all of a gift");
+            check(w.id == "welcome" && w.period.isEmpty() && w.pokemon == "welcome-eevee" && !w.until && w.unfinished, "gifts: ... of the welcome gift");
+        }
+        check(b.heard.back().contains("Bearer " + TokenA.toLatin1()), "gifts: asked with the session");
+        // One that can't be is no gift, and a list with it isn't one of the service's
+        for (const QJsonObject& wrong : {QJsonObject{{"id", "../me"}}, QJsonObject{{"id", ""}}, QJsonObject{{"id", QString(24, '1')}}, QJsonObject{{"period", "January"}},
+                                         QJsonObject{{"period", QJsonValue::Null}}, QJsonObject{{"items", "x"}}, QJsonObject{{"items", QJsonArray{1}}}, QJsonObject{{"state", "gone"}}})
+        {
+            b.says[list] = {List({GiftJson(), GiftJson(wrong)})};
+            const auto bad = listFor(*g, SaveA);
+            check(bad && bad->kind == Kind::Later, "gifts: a list with " + json(wrong).toStdString() + " is none");
+        }
+        b.says[takes] = {{200, json(GiftJson({{"items", QJsonArray{QJsonObject{{"id", 1}, {"count", 3}}}}}))}};
+        const auto k = take(*g, SaveA, "7", "2027-01");
+        check(k && k->kind == Kind::Ok && k->yes.items.size() == 1 && k->yes.items[0].count == 3, "gifts: taken, as the service gives it");
+        const QByteArray sent = b.heard.back();
+        check(QJsonDocument::fromJson(sent.mid(sent.indexOf("\r\n\r\n") + 4)).object() == QJsonObject{{"save", SaveA}, {"period", "2027-01"}}, "gifts: ... asked for this save and month");
+        for (const QJsonObject& other : {QJsonObject{{"id", "8"}}, QJsonObject{{"period", "2027-02"}}})
+        {
+            b.says[takes] = {{200, json(GiftJson(other))}};
+            const auto bad = take(*g, SaveA, "7", "2027-01");
+            check(bad && bad->kind == Kind::Later, "gifts: another gift than the one asked for isn't taken");
+        }
+        b.says[confirms] = {{200, "{}"}};
+        const auto c = confirm(*g, SaveA, "7", "2027-01");
+        check(c && c->kind == Kind::Later, "gifts: only 204 confirms");
+        // The session is over: said here, and forgotten
+        b.says[takes] = {{401, SignedOut}};
+        const auto over = take(*g, SaveA, "7", "2027-01");
+        check(over && over->kind == Kind::SignedOut && g->view().ended == Account::Ended::SignedOut && g->isGone(), "gifts: a session that is over is forgotten");
+        const auto none = listFor(*g, SaveA);
+        check(none && none->kind == Kind::SignedOut && b.count(list) == 9, "gifts: without an account nothing is asked");
+    }
+}
+
 void signinOddities()
 {
     const std::vector<std::pair<const char*, QJsonObject>> wrong = {{"a page that isn't the service's", {{"url", "https://evil.test/connect/1"}}},
@@ -947,6 +1045,35 @@ void realService(const QString& script)
     g->disconnectAccount();
     check(g.comesTo(Phase::NotConnected) && g.isGone() && g.view().ended == Account::Ended::Deleted, "service: Disconnect");
 
+    // The welcome gift: two saves, one gets it
+    check(signIn(g), "service: connected once more");
+    const auto offered = listFor(g, SaveA);
+    if (check(offered && offered->kind == Kind::Ok && offered->yes.gifts.size() == 1, "service: a new account's one gift"))
+    {
+        const AccountService::Gift& w = offered->yes.gifts[0];
+        check(w.id == "welcome" && w.period.isEmpty() && w.pokemon == "welcome-eevee" && !w.items.empty() && !w.unfinished, "service: ... the welcome gift");
+    }
+    const auto early = confirm(g, SaveA, "welcome");
+    check(early && early->kind == Kind::Refused, "service: not taken, so nothing to confirm");
+    for (int i = 0; i < 2; i++)
+    {
+        const auto t = take(g, SaveA, "welcome");
+        check(t && t->kind == Kind::Ok && t->yes.pokemon == "welcome-eevee" && t->yes.items.size() == offered->yes.gifts[0].items.size(), "service: taken; asked again (its answer was lost), the same");
+    }
+    const auto second = take(g, SaveB, "welcome");
+    check(second && second->kind == Kind::Refused, "service: another save doesn't get it");
+    const auto half = listFor(g, SaveA), theirs = listFor(g, SaveB);
+    check(half && half->yes.gifts.size() == 1 && half->yes.gifts[0].unfinished && theirs && theirs->kind == Kind::Ok && theirs->yes.gifts.empty(), "service: unfinished for the one save, not there for the other");
+    for (int i = 0; i < 2; i++)
+    {
+        const auto c = confirm(g, SaveA, "welcome");
+        check(c && c->kind == Kind::Ok, "service: confirmed; once more does no harm");
+    }
+    const auto after = listFor(g, SaveA);
+    check(after && after->kind == Kind::Ok && after->yes.gifts.empty(), "service: ... and it is gone from the list");
+    g->disconnectAccount();
+    check(g.comesTo(Phase::NotConnected), "service: Disconnect once more");
+
     // Ten devices at most: the eleventh signs the first one out, and the account stays
     std::vector<std::unique_ptr<Game>> devices;
     for (int i = 0; i < 11; i++)
@@ -990,6 +1117,7 @@ int main(int argc, char** argv)
     lostAnswer();
     requests();
     signedOut();
+    giftRequests();
     signinOddities();
     stores();
     const QString standin = qEnvironmentVariable("DUO_ACCOUNT_STANDIN");

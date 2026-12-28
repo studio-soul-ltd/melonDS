@@ -7,6 +7,7 @@
 #include <optional>
 #include <utility>
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -72,6 +73,46 @@ std::optional<AccountService::Deleted> DeletedOf(int status, const QJsonObject&)
     return AccountService::Deleted{};
 }
 
+// A gift of a list or the one just taken. Its id goes into an address, so it has to look like one
+std::optional<AccountService::Gift> GiftOf(const QJsonValue& v)
+{
+    static const QRegularExpression id("\\A[a-z0-9-]{1,23}\\z"), period("\\A([0-9]{4}-[0-9]{2})?\\z");
+    const QJsonObject o = v.toObject();
+    AccountService::Gift g{o["id"].toString(), o["period"].toString(), o["title"].toString(), o["message"].toString(), {}, o["pokemon"].toString(), {}, false};
+    if (!id.match(g.id).hasMatch() || !o["period"].isString() || !period.match(g.period).hasMatch() || !o["items"].isArray()) return {};
+    for (const QJsonValue& item : o["items"].toArray())
+    {
+        const AccountService::Gift::Item i{item["id"].toInt(), item["count"].toInt()};
+        if (i.id <= 0 || i.count <= 0) return {};
+        g.items.push_back(i);
+    }
+    if (o["until"].isDouble()) g.until = o["until"].toInteger();
+    return g;
+}
+
+std::optional<AccountService::Gifts> GiftsOf(int status, const QJsonObject& body)
+{
+    if (status != 200 || !body["gifts"].isArray() || !body["roles_known"].isBool()) return {};
+    AccountService::Gifts all{{}, body["roles_known"].toBool()};
+    for (const QJsonValue& v : body["gifts"].toArray())
+    {
+        auto g = GiftOf(v);
+        const QString state = v["state"].toString();
+        if (!g || (state != "new" && state != "unfinished")) return {};
+        g->unfinished = state == "unfinished";
+        all.gifts.push_back(std::move(*g));
+    }
+    return all;
+}
+
+std::optional<AccountService::Confirmed> ConfirmedOf(int status, const QJsonObject&)
+{
+    if (status != 204) return {};
+    return AccountService::Confirmed{};
+}
+
+QString GiftPath(const QString& id, const char* what) { return "/v1/gifts/" + id + "/" + what; }
+
 // A no of the service's is JSON and says why. Another's, of a hotel's sign-in page or a proxy, says nothing about the session
 AccountService::Kind NoOf(int status, const QJsonObject& body)
 {
@@ -81,8 +122,9 @@ AccountService::Kind NoOf(int status, const QJsonObject& body)
     return Kind::Refused;
 }
 
-template <class Yes>
-auto Reader(const char* what, std::optional<Yes> (*yesOf)(int, const QJsonObject&), AccountService::Done<Yes> done)
+// `yesOf(status, body)`: one of the above
+template <class Yes, class YesOf>
+auto Reader(const char* what, YesOf yesOf, AccountService::Done<Yes> done)
 {
     return [what, yesOf, done = std::move(done)](int status, const QJsonObject& body) {
         AccountService::Answer<Yes> a;
@@ -118,11 +160,27 @@ void AccountService::me(const QByteArray& session, Done<Me> done) { ask("GET", "
 void AccountService::change(const QByteArray& session, Switch s, bool on, Done<Me> done) { ask("PATCH", "/v1/me", session, {{SwitchNames[s], on}}, Reader("change", MeOf, std::move(done))); }
 void AccountService::disconnectAccount(const QByteArray& session, Done<Deleted> done) { ask("DELETE", "/v1/me", session, {}, Reader("disconnect", DeletedOf, std::move(done))); }
 
+void AccountService::gifts(const QByteArray& session, const QString& save, Done<Gifts> done) { ask("GET", "/v1/gifts?save=" + save, session, {}, Reader("gifts", GiftsOf, std::move(done))); }
+
+void AccountService::takeGift(const QByteArray& session, const QString& save, const QString& id, const QString& period, Done<Gift> done)
+{
+    // (only the one that was asked for is a yes)
+    const auto asked = [id, period](int status, const QJsonObject& body) {
+        auto g = status == 200 ? GiftOf(body) : std::nullopt;
+        if (g && (g->id != id || g->period != period)) g.reset();
+        return g;
+    };
+    ask("POST", GiftPath(id, "take"), session, {{"save", save}, {"period", period}}, Reader("take", asked, std::move(done)));
+}
+
+void AccountService::confirmGift(const QByteArray& session, const QString& save, const QString& id, const QString& period, Done<Confirmed> done)
+{
+    ask("POST", GiftPath(id, "confirm"), session, {{"save", save}, {"period", period}}, Reader("confirm", ConfirmedOf, std::move(done)));
+}
+
 void AccountService::ask(const QByteArray& method, const QString& path, const QByteArray& session, const QJsonObject& body, Heard heard)
 {
-    QUrl url = service;
-    url.setPath(path);
-    QNetworkRequest request(url);
+    QNetworkRequest request(service.resolved(QUrl(path)));
     request.setHeader(QNetworkRequest::UserAgentHeader, QByteArray("Duotone/") + DUOTONE_APP_VERSION);
     if (!session.isEmpty()) request.setRawHeader("Authorization", "Bearer " + session);
     // (the session goes to the service and nowhere else; nothing is kept on this side)

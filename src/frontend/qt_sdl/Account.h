@@ -95,6 +95,12 @@ public:
     void disconnectAccount();           // Connected: delete everything. Did it? NotConnected with ended = Deleted
     void retry();                       // Failed: what failed, again
 
+    // Gifts (Gifts.h): on the GUI thread, for the account that is connected now. `done` comes there too, with SignedOut when
+    // none is (any more), and never when a later sign-in was cancelled first: an answer counts only while view() is Connected
+    void gifts(const QString& save, AccountService::Done<AccountService::Gifts> done);
+    void takeGift(const QString& save, const QString& id, const QString& period, AccountService::Done<AccountService::Gift> done);
+    void confirmGift(const QString& save, const QString& id, const QString& period, AccountService::Done<AccountService::Confirmed> done);
+
 private:
     enum class Doing { Visiting, SigningIn, Leaving };
 
@@ -115,6 +121,9 @@ private:
     // What the service says about the switches after `s` was asked to be `on`
     void switched(Switch s, bool on, const AccountService::Answer<AccountService::Me>& a);
     void leave();
+    // `done`, after the session it was asked with is forgotten if the service doesn't know it any more
+    template <class Yes>
+    AccountService::Done<Yes> withSession(AccountService::Done<Yes> done);
 
     const AccountAddress address;
     const std::unique_ptr<AccountMarks> marks;

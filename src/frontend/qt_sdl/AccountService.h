@@ -16,6 +16,8 @@
 
 #include <array>
 #include <functional>
+#include <optional>
+#include <vector>
 
 #include <QByteArray>
 #include <QJsonObject>
@@ -53,6 +55,24 @@ public:
         Me me;
     };
     struct Deleted {};
+    // A gift (Duotone docs/ACCOUNT_SYNC.md "Gifts"). What it is worth in the game is the engine's to say
+    // (duo_gifts_next), also when it has something in it this version doesn't know
+    struct Gift
+    {
+        struct Item { int id = 0, count = 0; };
+        QString id, period;                 // together one gift; period: "2027-01" for a monthly one, else empty
+        QString title, message;             // any text
+        std::vector<Item> items;
+        QString pokemon;                    // a prepared one's name; empty: none
+        std::optional<qint64> until;        // Unix seconds
+        bool unfinished = false;            // this save took it and hasn't confirmed it
+    };
+    struct Gifts
+    {
+        std::vector<Gift> gifts;
+        bool rolesKnown = true;             // false: Discord didn't answer, a role's gifts are missing
+    };
+    struct Confirmed {};
 
     template <class Yes>
     struct Answer
@@ -74,6 +94,11 @@ public:
     void me(const QByteArray& session, Done<Me> done);
     void change(const QByteArray& session, Switch s, bool on, Done<Me> done);
     void disconnectAccount(const QByteArray& session, Done<Deleted> done);
+    // `save`: the save's own id, 32 hex letters
+    void gifts(const QByteArray& session, const QString& save, Done<Gifts> done);
+    // From here on it is this save's. The yes is the gift as it is to be given, which may differ from the list's
+    void takeGift(const QByteArray& session, const QString& save, const QString& id, const QString& period, Done<Gift> done);
+    void confirmGift(const QByteArray& session, const QString& save, const QString& id, const QString& period, Done<Confirmed> done);
 
     // What is under way is dropped: its `done` never comes
     void drop();
@@ -81,6 +106,7 @@ public:
 private:
     // status 0 = no whole answer came; body {} when it has none
     using Heard = std::function<void(int status, const QJsonObject& body)>;
+    // `path`: may end in a "?query"
     void ask(const QByteArray& method, const QString& path, const QByteArray& session, const QJsonObject& body, Heard heard);
 
     QUrl service;
