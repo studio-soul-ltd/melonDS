@@ -914,9 +914,12 @@ void TextUI::frame(NDS* nds, bool enabled)
         else if (yesNo && introQuestionValid) s.messages.push_back(introQuestion);
     }
     else introQuestionValid = false;
-    if (enabled && !s.intro.valid && !s.starter.valid && !s.naming.valid && !s.bag.valid && !(s.shop.valid && s.shopList.valid))
+    // (the game's own boy / girl screen, which our ROM cuts, has no drawing: today's look)
+    const bool boyOrGirl = s.intro.valid && s.intro.who == 0;
+    if (enabled && !boyOrGirl && !s.starter.valid && !s.naming.valid && !s.bag.valid && !(s.shop.valid && s.shopList.valid))
         s.look = UiLook::For(UiLook::Screen::Popups, TouchControls::PhoneLayout());
-    if (s.look && nds->GPU.GPU3D.IronTail.on) s.tail = nds->GPU.GPU3D.IronTail.x;
+    // no tail in the opening: whoever speaks fills the screen (Playwright)
+    if (s.look && !s.intro.valid && !introWork && nds->GPU.GPU3D.IronTail.on) s.tail = nds->GPU.GPU3D.IronTail.x;
     hide(nds, s);
 
     std::lock_guard<std::mutex> lock(mutex);
@@ -1243,7 +1246,7 @@ u32 TextUI::version(u32& popups)
 void TextUI::choose(int index)
 {
     if (!state.menu.valid || index < 0 || index >= (int)state.menu.items.size() || !presses.empty()) return;
-    if (ownAnswers() && !state.starter.valid && !state.intro.valid)
+    if (ownAnswers() && !state.starter.valid && (!state.intro.valid || state.look))
     {
         // the field popups: walk the game's cursor there one press at a time, checking where it is
         // after each (a press made while the menu was still settling was lost: Yes taken for No), then A

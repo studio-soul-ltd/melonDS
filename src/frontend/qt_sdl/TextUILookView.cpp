@@ -73,11 +73,13 @@ void TextUI::paintLook(QPainter& p)
     p.save();
     p.translate(-safeOff);
     const QRectF window(0, 0, paintW, paintH);
-    UiPage page(p, TouchControls::PhoneLayout() ? UiRoom::Phone(TouchControls::ContentArea(paintW, paintH, 0), UiPage::Low) : UiRoom(window), art, fieldPopups.playsRosa());
+    // (in the opening the field popups haven't read the player yet)
+    const bool rosa = state.intro.valid ? state.intro.sel == 1 : fieldPopups.playsRosa();
+    UiPage page(p, TouchControls::PhoneLayout() ? UiRoom::Phone(TouchControls::ContentArea(paintW, paintH, 0), UiPage::Low) : UiRoom(window), art, rosa);
 
     FieldPopups::MenuView menu;
     if (state.menu.valid) menu = {QStringList(state.menu.items.begin(), state.menu.items.end()), state.menu.top, state.menu.rows, state.menu.cursor};
-    const bool biancasCards = FieldPopups::IsYesNo(menu.items) && fieldPopups.asksBianca();
+    const bool biancasCards = !state.intro.valid && FieldPopups::IsYesNo(menu.items) && fieldPopups.asksBianca();
     if (biancasCards) FieldPopupsLook::Dim(page);
 
     FieldPopupsLook::Clear clear;
@@ -105,7 +107,9 @@ void TextUI::paintLook(QPainter& p)
         painted = std::move(paintedNow);
     }
 
-    popupCardRect = fieldPopups.paintCards(p, page, art, clear, found, [](int item) { return GameData::ItemIcon(item); }, itemName).translated(-safeOff);
+    popupCardRect = QRectF();
+    if (!state.intro.valid)
+        popupCardRect = fieldPopups.paintCards(p, page, art, clear, found, [](int item) { return GameData::ItemIcon(item); }, itemName).translated(-safeOff);
     if (state.menu.valid)
         for (const QRectF& r : fieldPopups.paintMenu(page, art, menu, clear, GameData::ItemIcon(PokeBall), controlHint))
             rowRects.push_back(r.isEmpty() ? QRectF() : r.translated(-safeOff));
