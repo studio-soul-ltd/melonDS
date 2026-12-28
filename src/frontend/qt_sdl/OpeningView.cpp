@@ -201,6 +201,8 @@ void OpeningView::tick()
         if (!picked) Log(LogLevel::Warn, "Opening: pick %d refused: %s\n", who, DuoLastError().toUtf8().constData());
     }
 
+    duo_opening_ring(opening, ask.ring == Opening::Role::Boy ? 1 : ask.ring == Opening::Role::Girl ? 2 : 0);
+
     // (a lost context: the GPU side forgotten, a new one next tick)
     bool noGl = false;
     if (!contextReady(answer.gl, noGl)) return;

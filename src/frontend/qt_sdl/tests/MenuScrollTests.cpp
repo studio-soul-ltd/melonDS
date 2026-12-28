@@ -1,0 +1,95 @@
+/*
+    Duotone: the lists' scrolling (MenuScroll.h; Duotone docs/MENUS.md "Scrolling"): a wheel step or a finger on the
+    bar just after the focus asked for a row (show()) isn't pulled back to that row by the next paint.
+
+        cmake --build <build> --target duotone-menuscroll-tests && <build>/duotone-menuscroll-tests
+        (Duotone: make emulator-look-test)
+
+    Prints each failure and "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
+*/
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+#include <QThread>
+
+#include "MenuScroll.h"
+
+namespace
+{
+int g_checks = 0, g_failed = 0;
+
+void check(bool ok, const std::string& what)
+{
+    g_checks++;
+    if (ok) return;
+    g_failed++;
+    printf("FAIL: %s\n", what.c_str());
+}
+
+constexpr int Shown = 5, Rows = 50;
+
+void paint(MenuScroll& s)
+{
+    s.layout(20, Shown, Rows);
+    s.step();
+}
+
+// painted until it rests (five seconds at most)
+void rest(MenuScroll& s)
+{
+    for (int i = 0; i < 1000; i++)
+    {
+        paint(s);
+        if (!s.moving()) return;
+        QThread::msleep(5);
+    }
+    check(false, "the list comes to rest");
+}
+
+void isAt(const MenuScroll& s, int row, const std::string& what)
+{
+    const double pos = s.json()["pos"].toDouble();
+    check(std::abs(pos - row) < 0.01, what + ": at row " + std::to_string(pos) + ", not " + std::to_string(row));
+}
+
+// opened and painted once: from now on it eases
+MenuScroll opened()
+{
+    MenuScroll s;
+    paint(s);
+    return s;
+}
+}
+
+int main()
+{
+    {
+        MenuScroll s = opened();
+        s.show(30);
+        rest(s);
+        isAt(s, 30 - Shown + 1, "show() brings its row into view");
+        s.wheel(-3);
+        rest(s);
+        isAt(s, 30 - Shown + 1 - 3, "the wheel, after a rest");
+    }
+    {
+        MenuScroll s = opened();
+        s.show(30);
+        s.wheel(2);
+        rest(s);
+        isAt(s, 2, "the wheel right after show(): its own rows, not the focus's");
+    }
+    {
+        MenuScroll s = opened();
+        s.show(30);
+        const QRectF list(0, 0, 100, 100), bar(100, 0, 10, 100);
+        const QPointF top(105, 1);
+        check(s.press(top, list, bar), "a finger on the bar is the list's");
+        s.lift(top);
+        rest(s);
+        isAt(s, 0, "a finger on the bar right after show(): where it pointed");
+    }
+    printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}

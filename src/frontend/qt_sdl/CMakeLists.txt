@@ -13,6 +13,14 @@ set(SOURCES_QT_SDL
     AffixLines.cpp
     AffixRead.cpp
     AffixScreens.cpp
+    SummaryView.cpp
+    SummaryLook.cpp
+    MonPhone.cpp
+    MonShapes.cpp
+    AffixPlatesPaint.cpp
+    SummaryExtras.cpp
+    SummaryPaint.cpp
+    SummaryTabsPaint.cpp
     CaughtScreen.cpp
     CaughtScreenPaint.cpp
     PokeSprite.cpp
@@ -58,6 +66,7 @@ set(SOURCES_QT_SDL
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp
+    VsPromptLook.cpp
     CoopWait.cpp
     LevelUpCard.cpp
     StoryPages.cpp
@@ -76,6 +85,8 @@ set(SOURCES_QT_SDL
     KeyboardInput.cpp
     KeyBindingsPage.cpp
     KeyBindingsPagePaint.cpp
+    KeyBindingsPageLook.cpp
+    KeyBindingsPageLookView.cpp
     PadPictures.cpp
     RomArt.cpp
     PixelCanvas.cpp
@@ -86,12 +97,20 @@ set(SOURCES_QT_SDL
     MovingParts.cpp
     UiPrompts.cpp
     UiKeySheet.cpp
+    SlidingKeys.cpp
+    UiKeys.cpp
+    UiKeyCursor.cpp
+    UiNamePage.cpp
+    NamingScreen.cpp
     MenuXMenuLook.cpp
     DeviceFacts.cpp
     SaveAge.cpp
     TextAudit.cpp
     UiLook.cpp
     CoopPage.cpp
+    CoopPagePaint.cpp
+    CoopGearPage.cpp
+    CoopGearLook.cpp
     MenuScreens.cpp
     MenuPictures.cpp
     PaintRecord.cpp
@@ -115,6 +134,8 @@ set(SOURCES_QT_SDL
     CandyPick.cpp
     ExpPick.cpp
     EvPage.cpp
+    EvPagePaint.cpp
+    EvPageLook.cpp
     CurrencyPick.cpp
     MoveOfferLink.cpp
     MoveOfferPaint.cpp
@@ -134,19 +155,30 @@ set(SOURCES_QT_SDL
     MenuCGear.cpp
     MenuPalPad.cpp
     MenuPalPadPaint.cpp
+    MenuPalPadPage.cpp
+    MenuPalPadLook.cpp
+    MenuGadgetsLook.cpp
     MenuXtransceiver.cpp
     MenuXtransceiverPaint.cpp
+    MenuXtransceiverPage.cpp
+    MenuXtransceiverLook.cpp
     MenuMedals.cpp
     MenuMedalsPaint.cpp
+    MenuMedalsPage.cpp
+    MenuMedalsLook.cpp
     MenuPC.cpp
     MenuPCInput.cpp
     MenuPCPaint.cpp
+    MenuPCPage.cpp
+    MenuPCLook.cpp
     MenuPCPort.cpp
     MenuPCDraw.cpp
     MenuPCResults.cpp
     MenuPCStore.cpp
     MenuPCSteps.cpp
     MenuPCWindows.cpp
+    MenuPCWindowsPaint.cpp
+    MenuPCWindowsLook.cpp
     MenuPCWindowStack.cpp
     MenuPCIsland.cpp
     MenuPCIslandDrop.cpp
@@ -164,6 +196,7 @@ set(SOURCES_QT_SDL
     PlaceBanner.cpp
     OverlayClock.cpp
     TextUI.cpp
+    TextUINaming.cpp
     IntroDream.cpp
     NameKeyboard.cpp
     PhoneNameCard.cpp
@@ -202,6 +235,9 @@ set(SOURCES_QT_SDL
     ReportSender.cpp
     ReportPage.cpp
     ReportPagePaint.cpp
+    ReportPageLook.cpp
+    ReportPagePort.cpp
+    ReportBox.cpp
     RunLock.cpp
     Watchdog.cpp
     IronControl.cpp
@@ -217,6 +253,7 @@ set(SOURCES_QT_SDL
     OffscreenGl.cpp
     OffscreenView.cpp
     OpeningScreen.cpp
+    OpeningScreenPaint.cpp
     sseq/Channel.cpp
     sseq/FATSection.cpp
     sseq/INFOEntry.cpp
@@ -292,20 +329,64 @@ set(SOURCES_QT_SDL
     # Duotone: the player's account (Duotone docs/ACCOUNT_CLIENT.md; the key store is each system's own, below)
     Account.cpp
     AccountAddress.cpp
+    AccountFlow.cpp
+    AccountMail.cpp
     AccountMarks.cpp
+    AccountPage.cpp
+    AccountPageLook.cpp
+    AccountPieces.cpp
     AccountService.cpp
+    AccountSign.cpp
     AccountVault.cpp
+    AccountKeysFile.cpp
+    MenuCreditsLook.cpp
+    MenuCreditsPage.cpp
+    DebugCardLook.cpp
+    RoundMenuLook.cpp
     MenuBagPaint.cpp
     MenuShopPaint.cpp
     MenuOptionsPaint.cpp
     MenuTownMapPaint.cpp
     MenuRouteDexPaint.cpp
+    MenuPartyPaint.cpp
+    MenuBagView.cpp
+    MenuShopView.cpp
+    MenuBagLook.cpp
+    MenuBagShapes.cpp
+    MenuFilterLook.cpp
+    MenuFilters.cpp
+    MenuShopLook.cpp
+    MenuPartyLook.cpp
+    MenuOptionsLook.cpp
+    MenuTownMapLook.cpp
+    MenuRouteDexView.cpp
+    MenuRouteDexLook.cpp
+    UnovaMapLook.cpp
+    MenuBagArt.cpp
 
     NewGameSetupPaint.cpp
     CharacterPickerPaint.cpp
     SaveSelectPaint.cpp
     FirstStartPaint.cpp
     LoadingScreenPaint.cpp
+    PlayerArt.cpp
+    NewGameSetupView.cpp
+    BeforeGameLook.cpp
+    NewGameSetupLook.cpp
+    CharacterPickerLook.cpp
+    SaveSelectView.cpp
+    SaveSelectDelete.cpp
+    SaveDeleteWord.cpp
+    SaveSelectLook.cpp
+    LoadingLook.cpp
+    TitleLook.cpp
+    KyuremStage.cpp
+    SaveSelectScript.cpp
+    PageScript.cpp
+    FirstStartLook.cpp
+    FirstStartScript.cpp
+    OpeningLook.cpp
+    TouchControlsLook.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
@@ -694,13 +775,57 @@ if (NOT ANDROID)
     target_include_directories(duotone-uiprompts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-uiprompts-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the keyboard that slides up (tests/UiKeySheetTests.cpp)
-    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp SlidingKeys.cpp UiKeyCursor.cpp UiKeys.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-uikeysheet-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-uikeysheet-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the Bag's page (tests/MenuBagLookTests.cpp)
+    add_executable(duotone-baglook-tests EXCLUDE_FROM_ALL tests/MenuBagLookTests.cpp MenuBagLook.cpp MenuFilterLook.cpp MenuFilters.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-baglook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-baglook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the Shop's (tests/MenuShopLookTests.cpp)
+    add_executable(duotone-shoplook-tests EXCLUDE_FROM_ALL tests/MenuShopLookTests.cpp MenuShopLook.cpp MenuFilterLook.cpp MenuFilters.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-shoplook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-shoplook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the party's (tests/MenuPartyLookTests.cpp)
+    add_executable(duotone-partylook-tests EXCLUDE_FROM_ALL tests/MenuPartyLookTests.cpp MenuPartyLook.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-partylook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-partylook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the options' (tests/MenuOptionsLookTests.cpp)
+    add_executable(duotone-optionslook-tests EXCLUDE_FROM_ALL tests/MenuOptionsLookTests.cpp MenuOptionsLook.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-optionslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-optionslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the Town Map's, with the map itself (tests/MenuTownMapLookTests.cpp)
+    add_executable(duotone-townmaplook-tests EXCLUDE_FROM_ALL tests/MenuTownMapLookTests.cpp MenuTownMapLook.cpp UnovaMapLook.cpp UnovaMap.cpp PokeSprite.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-townmaplook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-townmaplook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the page with all the keys, for a name (tests/UiNamePageTests.cpp)
+    add_executable(duotone-uinamepage-tests EXCLUDE_FROM_ALL tests/UiNamePageTests.cpp UiNamePage.cpp UiKeySheet.cpp SlidingKeys.cpp UiKeyCursor.cpp UiKeys.cpp UiPrompts.cpp KeyBindings.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    target_include_directories(duotone-uinamepage-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-uinamepage-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the pages before the game (tests/BeforeGameLookTests.cpp)
+    add_executable(duotone-beforegamelook-tests EXCLUDE_FROM_ALL tests/BeforeGameLookTests.cpp tests/BeforeGamePages.cpp tests/BeforeGamePictures.cpp BeforeGameLook.cpp NewGameSetupLook.cpp CharacterPickerLook.cpp SaveSelectLook.cpp SaveDeleteWord.cpp LoadingLook.cpp TitleLook.cpp FirstStartLook.cpp OpeningLook.cpp UiPrompts.cpp UiPage.cpp MovingParts.cpp UiScroll.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
+    target_include_directories(duotone-beforegamelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-beforegamelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the on-screen DS buttons (tests/TouchControlsLookTests.cpp)
+    add_executable(duotone-touchcontrolslook-tests EXCLUDE_FROM_ALL tests/TouchControlsLookTests.cpp TouchControls.cpp TouchControlsPaint.cpp TouchControlsLook.cpp UiLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp)
+    target_include_directories(duotone-touchcontrolslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-touchcontrolslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the X menu's page (tests/MenuXMenuLookTests.cpp)
-    add_executable(duotone-xmenulook-tests EXCLUDE_FROM_ALL tests/MenuXMenuLookTests.cpp MenuXMenuLook.cpp SaveAge.cpp UiPrompts.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-xmenulook-tests EXCLUDE_FROM_ALL tests/MenuXMenuLookTests.cpp MenuXMenuLook.cpp AccountSign.cpp SaveAge.cpp UiPrompts.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-xmenulook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-xmenulook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the route Pokedex's (tests/MenuRouteDexLookTests.cpp)
+    add_executable(duotone-routedexlook-tests EXCLUDE_FROM_ALL tests/MenuRouteDexLookTests.cpp MenuRouteDexLook.cpp UnovaMapLook.cpp UnovaMap.cpp PokeSprite.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-routedexlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-routedexlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the summary's (tests/SummaryLookTests.cpp)
+    add_executable(duotone-summarylook-tests EXCLUDE_FROM_ALL tests/SummaryLookTests.cpp SummaryLook.cpp MonPhone.cpp MonShapes.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-summarylook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-summarylook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the Stats page's (tests/EvPageLookTests.cpp)
+    add_executable(duotone-evpagelook-tests EXCLUDE_FROM_ALL tests/EvPageLookTests.cpp EvPageLook.cpp MonPhone.cpp MonShapes.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-evpagelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-evpagelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)
@@ -730,6 +855,9 @@ if (NOT ANDROID)
     # alone; Duotone: make emulator-messagetaps-test)
     add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)
     target_include_directories(duotone-messagetaps-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # how long a VS question lives (tests/CoopVsTests.cpp: CoopVs.h alone; Duotone: make emulator-coopvs-test)
+    add_executable(duotone-coopvs-tests EXCLUDE_FROM_ALL tests/CoopVsTests.cpp)
+    target_include_directories(duotone-coopvs-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src")
     # a button held on past the screen its press was for (tests/ButtonHoldTests.cpp: ButtonHold.h
     # alone; Duotone: make emulator-buttonhold-test)
     add_executable(duotone-buttonhold-tests EXCLUDE_FROM_ALL tests/ButtonHoldTests.cpp)
@@ -832,6 +960,64 @@ if (NOT ANDROID)
     endforeach()
     target_compile_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread)
+    # the Credits page in the new look (tests/MenuCreditsLookTests.cpp; Duotone: make emulator-look-test)
+    add_executable(duotone-creditslook-tests EXCLUDE_FROM_ALL tests/MenuCreditsLookTests.cpp MenuCreditsLook.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-creditslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-creditslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the battle's round menu (tests/RoundMenuLookTests.cpp; the same make target)
+    add_executable(duotone-roundlook-tests EXCLUDE_FROM_ALL tests/RoundMenuLookTests.cpp RoundMenuLook.cpp DebugCardLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-roundlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-roundlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the PC's boxes (tests/MenuPCLookTests.cpp; the same make target)
+    add_executable(duotone-pclook-tests EXCLUDE_FROM_ALL tests/MenuPCLookTests.cpp MenuPCLook.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-pclook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-pclook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the report page (tests/ReportPageLookTests.cpp; the same make target)
+    add_executable(duotone-reportlook-tests EXCLUDE_FROM_ALL tests/ReportPageLookTests.cpp ReportPageLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-reportlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-reportlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the gadgets: the Pal Pad, the Xtransceiver, the Medal Box (tests/MenuGadgetsLookTests.cpp; the same make target)
+    add_executable(duotone-gadgetslook-tests EXCLUDE_FROM_ALL tests/MenuGadgetsLookTests.cpp MenuGadgetsLook.cpp MenuPalPadLook.cpp MenuXtransceiverLook.cpp MenuMedalsLook.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp
+                   PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-gadgetslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-gadgetslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the lists' scrolling (tests/MenuScrollTests.cpp; the same make target)
+    add_executable(duotone-menuscroll-tests EXCLUDE_FROM_ALL tests/MenuScrollTests.cpp)
+    target_include_directories(duotone-menuscroll-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-menuscroll-tests PRIVATE ${QT_CORE_LIB})
+    # ... the PC's windows: what has just opened takes no second click (tests/MenuPCWindowStackTests.cpp; the same make target)
+    add_executable(duotone-pcwindows-tests EXCLUDE_FROM_ALL tests/MenuPCWindowStackTests.cpp MenuPCWindowStack.cpp)
+    target_include_directories(duotone-pcwindows-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-pcwindows-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # ... and co-op as the C-Gear (tests/CoopGearLookTests.cpp; the same make target)
+    add_executable(duotone-coopgear-tests EXCLUDE_FROM_ALL tests/CoopGearLookTests.cpp CoopGearLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-coopgear-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-coopgear-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and Keys and buttons (tests/KeyBindingsPageLookTests.cpp; the same make target)
+    add_executable(duotone-keyslook-tests EXCLUDE_FROM_ALL tests/KeyBindingsPageLookTests.cpp KeyBindingsPageLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-keyslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-keyslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the partner's VS question on the map (tests/VsPromptLookTests.cpp; the same make target)
+    add_executable(duotone-vslook-tests EXCLUDE_FROM_ALL tests/VsPromptLookTests.cpp VsPromptLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-vslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-vslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
+    # (tests/AccountPageLookTests.cpp; the same make target as the others here)
+    foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)
+        add_executable(${ACCOUNT_TEST} EXCLUDE_FROM_ALL AccountFlow.cpp AccountMail.cpp AccountPieces.cpp)
+        target_include_directories(${ACCOUNT_TEST} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+        target_link_libraries(${ACCOUNT_TEST} PRIVATE ${QT_LINK_LIBS} duotone-engine)
+    endforeach()
+    target_sources(duotone-accountflow-tests PRIVATE tests/AccountFlowTests.cpp)
+    target_sources(duotone-accountlook-tests PRIVATE tests/AccountPageLookTests.cpp AccountPageLook.cpp AccountSign.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
 endif()
 
 if (WIN32)

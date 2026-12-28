@@ -1,6 +1,6 @@
 /*
     Duotone crash reports: the "Something went wrong" screen (see ReportPage.h; its painting:
-    ReportPagePaint.cpp). GPL-3.0, like melonDS.
+    ReportPagePaint.cpp, the new look: ReportPagePort.cpp). GPL-3.0, like melonDS.
 */
 #include "ReportPage.h"
 
@@ -9,26 +9,32 @@
 #include <QMainWindow>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPlainTextEdit>
 
 #include "CrashGuard.h"
 #include "DuoReport.h"
 #include "EmuInstance.h"
 #include "EmuThread.h"
 #include "PanelStyle.h"
+#include "ReportBox.h"
 #include "ReportKind.h"
 #include "ReportSender.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 #include "Window.h"
 
 using namespace PanelStyle;
 
 namespace
 {
-const char* stateWord(int s)
+// Qt's own text box in the Duotone look's colours (PanelStyle::Duo)
+QString TodaysBox()
 {
-    static const char* words[] = {"asking", "sending", "sent", "failed"};
-    return s >= 0 && s < 4 ? words[s] : "?";
+    return QString("QPlainTextEdit { background: %1; color: %2; border: 2px solid %3; border-radius: 8px; "
+                   "padding: 6px; selection-background-color: %4; }")
+        .arg(Duo::Card.name(), Duo::Text.name(), Duo::Line.name(), Duo::Blue.name());
 }
+// ... and in the new look, where the page draws what is in it
+const char* const NoBox = "QPlainTextEdit { background: transparent; border: 0; padding: 0; }";
 }
 
 ReportPage::ReportPage(const QString& folder, const QString& kind, const QString& dataDir, const QString& fontDir,
@@ -45,13 +51,11 @@ ReportPage::ReportPage(const QString& folder, const QString& kind, const QString
     }
     parent->installEventFilter(this);
 
-    box = new QPlainTextEdit(this);
+    box = new ReportBox(this);
     box->setTabChangesFocus(true);
     box->setPlaceholderText(QString::fromStdString(ReportKind::Example(kind.toStdString())));
-    // the Duotone look's colours (PanelStyle::Duo) for Qt's own text box
-    box->setStyleSheet(QString("QPlainTextEdit { background: %1; color: %2; border: 2px solid %3; border-radius: 8px; "
-                               "padding: 6px; selection-background-color: %4; }")
-                           .arg(Duo::Card.name(), Duo::Text.name(), Duo::Line.name(), Duo::Blue.name()));
+    box->setStyleSheet(TodaysBox());
+    connect(box, &ReportBox::looksOther, this, [this] { update(); });
     connect(box, &QPlainTextEdit::textChanged, this, [this] {
         if (box->toPlainText().size() > int(DuoReport::NoteMax))
         {
@@ -70,6 +74,7 @@ ReportPage::ReportPage(const QString& folder, const QString& kind, const QString
     if (sz.size() == 2 && sz[0].toInt() > 0 && sz[1].toInt() > 0) parent->window()->resize(sz[0].toInt(), sz[1].toInt());
 #endif
 
+    lookNow();
     setGeometry(parent->rect());
     show();
     raise();
@@ -120,20 +125,33 @@ const char* ReportPage::word(Button b)
     return "?";
 }
 
+const char* ReportPage::word(State s)
+{
+    switch (s)
+    {
+    case State::Asking: return "asking";
+    case State::Sending: return "sending";
+    case State::Sent: return "sent";
+    case State::Failed: return "failed";
+    }
+    return "?";
+}
+
 void ReportPage::setState(State s)
 {
     state = s;
     focus = 0;
-    pressed = -1;
+    pressed.clear();
+    targets.lost();
     box->setVisible(state == State::Asking);
-    if (state != State::Asking && box->hasFocus()) setFocus();
+    if (state != State::Asking && box->hasKeys()) setFocus();
     layoutBox();
     update();
-    fprintf(stderr, "Duotone report page: %s%s%s\n", stateWord(int(state)), failure.isEmpty() || state != State::Failed ? "" : " ",
+    fprintf(stderr, "Duotone report page: %s%s%s\n", word(state), failure.isEmpty() || state != State::Failed ? "" : " ",
             state == State::Failed ? failure.toUtf8().constData() : "");
     if (!shotPrefix.isEmpty())
     {
-        const QString path = shotPrefix + "-" + stateWord(int(state)) + ".png";
+        const QString path = shotPrefix + "-" + word(state) + ".png";
         QTimer::singleShot(150, this, [this, path] { grab().save(path); });
     }
 }
@@ -218,14 +236,28 @@ void ReportPage::finish(const char* how)
     deleteLater();
 }
 
+void ReportPage::lookNow()
+{
+    const RomArt* now = UiLook::For(UiLook::Screen::Report, TouchControls::PhoneLayout());
+    if (now == art) return;
+    art = now;
+    pressed.clear();
+    targets = {};
+    box->setStyleSheet(art ? NoBox : TodaysBox());
+    box->setLook(art);
+    layoutBox();
+    update();
+}
+
 void ReportPage::tick()
 {
+    lookNow();
     gamepad();
     if (state == State::Sending) update();   // (the spinner)
     if (!testPresses.isEmpty() && clock.elapsed() >= nextPressAt && state != State::Sending)
     {
-        const QString want = testPresses.takeFirst();
         nextPressAt = clock.elapsed() + pressMs;
+        const QString want = testPresses.takeFirst();
         for (Button b : buttons())
             if (want == word(b)) { activate(b); return; }
         fprintf(stderr, "Duotone report page: test press %s: not on this screen\n", want.toUtf8().constData());
@@ -250,9 +282,10 @@ void ReportPage::gamepad()
     {
         if (!(now & Up) || !backIntoBox())
         {
-            if (keysUsed) focus = (focus + ((now & (Right | Down)) ? 1 : bs.size() - 1)) % bs.size();
+            // (the first press shows where the focus is; in the new look it is seen all the time)
+            if (keysUsed || (art && !box->hasKeys())) focus = (focus + ((now & (Right | Down)) ? 1 : bs.size() - 1)) % bs.size();
             keysUsed = true;
-            if (box->hasFocus()) setFocus();
+            if (box->hasKeys()) setFocus();
         }
         update();
     }
@@ -263,7 +296,7 @@ void ReportPage::gamepad()
 // Up from the first button: into the text box again
 bool ReportPage::backIntoBox()
 {
-    if (!keysUsed || focus != 0 || state != State::Asking || box->hasFocus()) return false;
+    if (!(keysUsed || art) || focus != 0 || state != State::Asking || box->hasKeys()) return false;
     box->setFocus();
     keysUsed = false;
     return true;
@@ -288,7 +321,7 @@ void ReportPage::keyPressEvent(QKeyEvent* e)
         break;
     case Qt::Key_Left: case Qt::Key_Right: case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Tab: case Qt::Key_Backtab:
         if (bs.isEmpty()) break;
-        if (keysUsed)
+        if (keysUsed || art)   // (the first press shows where the focus is; in the new look it is seen all the time)
         {
             const bool back = e->key() == Qt::Key_Left || e->key() == Qt::Key_Up || e->key() == Qt::Key_Backtab;
             if ((e->key() == Qt::Key_Backtab || e->key() == Qt::Key_Up) && backIntoBox()) { update(); break; }
@@ -304,21 +337,46 @@ void ReportPage::keyPressEvent(QKeyEvent* e)
     e->accept();
 }
 
+QString ReportPage::hit(QPoint at) const
+{
+    for (const Shown& s : shown)
+        if (s.rect.contains(at)) return word(s.button);
+    return {};
+}
+
+QString ReportPage::buttonPressed() const { return art ? targets.pressed() : pressed; }
+
+void ReportPage::tapped(const QString& name)
+{
+    const QVector<Button> bs = buttons();
+    if (bs.isEmpty()) return;
+    const QString what = name.startsWith("report.") ? name.mid(7) : name;
+    if (what == "cross" || what == "arrow") { activate(bs.last()); return; }
+    for (Button b : bs)
+        if (what == word(b)) { activate(b); return; }
+}
+
 void ReportPage::mousePressEvent(QMouseEvent* e)
 {
-    pressed = -1;
-    for (int i = 0; i < shown.size(); i++)
-        if (shown[i].rect.contains(e->position().toPoint())) pressed = i;
+    if (art) targets.press(e->position());
+    else pressed = hit(e->position().toPoint());
     if (!boxRect.contains(e->position().toPoint())) setFocus();   // (a tap outside the box: the keyboard goes)
+    update();
+}
+
+void ReportPage::mouseMoveEvent(QMouseEvent* e)
+{
+    if (!art) return;
+    targets.drag(e->position());
     update();
 }
 
 void ReportPage::mouseReleaseEvent(QMouseEvent* e)
 {
-    const int was = pressed;
-    pressed = -1;
+    const QString was = pressed, on = art ? targets.lift(e->position()) : hit(e->position().toPoint());
+    pressed.clear();
     update();
-    if (was >= 0 && was < shown.size() && shown[was].rect.contains(e->position().toPoint())) activate(shown[was].button);
+    if (!on.isEmpty() && (art || on == was)) tapped(on);
 }
 
 bool ReportPage::eventFilter(QObject* o, QEvent* e)
@@ -335,7 +393,8 @@ void ReportPage::resizeEvent(QResizeEvent*)
 void ReportPage::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
-    paintToday(p);
+    if (art) paintLook(p, *art);
+    else paintToday(p);
 }
 
 ReportOffers::ReportOffers(MainWindow* win, const QString& dataDir, const QString& fontDir)

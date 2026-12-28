@@ -139,6 +139,7 @@ public:
     struct Finger { int id; QPointF pos; bool pressed, released; };
     void fingers(const std::vector<Finger>& pts, bool ended, bool isUpdate);
     bool touchControlsShown() const { return showTouchControls; }
+    QJsonObject touchControlsState();   // tests: TouchControls::state of this window
     void setTouchControlsShown(bool on);
 protected:
     bool mouseTraining = false;

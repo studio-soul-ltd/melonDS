@@ -10,13 +10,72 @@
 #include <QDir>
 #include <QFontMetrics>
 #include <QImage>
+#include <QMainWindow>
 #include <QPainter>
 #include <QPainterPath>
 
+#include "EmuInstance.h"
+#include "FirstStartLook.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
+#include "Window.h"
 
 using namespace PanelStyle;
+
+void FirstStart::loadLogo()
+{
+    if (logo.isNull()) logo = Logo(dir + "/assets/logos");
+}
+
+// ---- the new look --------------------------------------------------------------------------------
+
+// The folder as the player knows it: their home is ~ where that is written so
+static QString FolderShown(const QString& dir)
+{
+    const QString path = QDir::cleanPath(dir);
+#if defined(Q_OS_MACOS) || (defined(Q_OS_LINUX) && !defined(__ANDROID__))
+    if (path.startsWith(QDir::homePath() + "/")) return "~" + path.mid(QDir::homePath().size());
+#endif
+    return QDir::toNativeSeparators(path);
+}
+
+FirstStartView FirstStart::view(const Shown& now)
+{
+    loadLogo();
+    FirstStartView v;
+    v.page = now.state != -1 ? FirstStartView::Page::Works : now.ask ? FirstStartView::Page::Asks : FirstStartView::Page::Failed;
+    if (now.state != -1)
+    {
+        v.step = now.step;
+        v.progress = now.progress;
+    }
+    else v.error = now.error;
+    if (now.ask)
+    {
+        v.folder = FolderShown(dir);
+        v.onRetry = focusBtn == BtnRetry;
+    }
+    v.logo = logo;
+    return v;
+}
+
+UiPrompts FirstStart::prompts(const Shown& now) const
+{
+    using namespace UiButton;
+    auto* window = qobject_cast<MainWindow*>(parentWidget());
+    EmuInstance* inst = window ? window->getEmuInstance() : nullptr;
+    auto hint = [inst](int action) { return inst ? inst->controlHint(action) : KeyBindings::Hint(); };
+    if (now.state != -1) return UiPrompts(hint, {});
+    if (now.ask) return UiPrompts(hint, {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}});
+    return UiPrompts(hint, {{{A}, "OK"}});
+}
+
+void FirstStart::paintLook(QPainter& p, QSizeF size, const Shown& now, bool keep)
+{
+    FirstStartLook::Paint(p, QRectF(QPointF(), size), view(now), prompts(now), targets, keep);
+}
+
+// ---- today's -------------------------------------------------------------------------------------
 
 void FirstStart::paintScreen(QPainter& p, const Shown& now)
 {
@@ -39,13 +98,7 @@ void FirstStart::paintScreen(QPainter& p, const Shown& now)
 
     // the logo (smaller while asking: the words and the button need the room)
     int y = card.y() + u * 2;
-    static QImage logo;
-    if (logo.isNull())
-    {
-        const QDir ld(dir + "/assets/logos");
-        const QStringList files = LogoFiles(ld);
-        if (!files.isEmpty()) logo.load(ld.filePath(files.first()));
-    }
+    loadLogo();
     QFont font = p.font();
     if (!logo.isNull())
     {

@@ -15,6 +15,7 @@
 #define TEXTUI_H
 
 #include <deque>
+#include <functional>
 #include <map>
 #include <chrono>
 #include <mutex>
@@ -96,6 +97,14 @@ public:
     bool namingText(QString& name, int& len, int& max);
     bool namingUp();   // a name screen is up (GameFacts::naming)
     void namingFocusOK(bool pad);
+    // The name screen as the new look shows it (NamingScreen.h): name = the game's codes, not look-alikes; gender -1:
+    // not chosen in this run. With a painter set, it draws the whole screen in today's place, fades included: `paint`
+    // calls it with this object's lock held, so it calls nothing of this object's
+    struct NamingShown { bool up = false; QString question, name; int most = 0, species = 0, gender = -1; bool rival = false; };
+    using NamingPainter = std::function<void(QPainter& p, int winW, int winH, const NamingShown& shown)>;
+    NamingShown namingShown();
+    bool sceneFades();   // one scene is still becoming another (the text's own fades: PickFade)
+    void setNamingPainter(NamingPainter painter);   // none: today's look
     // the event editor's "skip the introduction" (control port state): the boy / girl part
     // (choosing = waiting for Left / Right / A) and the name screen (whose name, typed so far)
     // who: 0 the boy / girl part, 1 the player alone, 2 Hugh (the rival's screens); cmd = the intro
@@ -233,7 +242,7 @@ private:
     struct Starter { bool valid = false; int set = 0; int step = 0, sel = 0; bool chosen = false; int white = 0, black = 0;   // white / black: the game's fade, 0-16
                      std::vector<std::vector<Run>> msg; bool more = false; int yesNo = 0;
                      bool rosa = false; };   // rosa: the player is Rosa (player status +0x1D): Yes / No in her colours
-    struct Naming { bool valid = false; QString name; int len = 0; int max = 7; int page = 0; int gender = -1; bool rival = false; int species = 0; bool cut = false; };   // cut: the intro's, as last read (Intro::cut)   // species: a Pokemon's nickname; len: characters (name may show one as two: "Zz")
+    struct Naming { bool valid = false; QString name, codes; int len = 0; int max = 7; int page = 0; int gender = -1; bool rival = false; int species = 0; bool cut = false; };   // cut: the intro's, as last read (Intro::cut)   // species: a Pokemon's nickname; len: characters (name may show one as two: "Zz")
     struct State
     {
         Intro intro;
@@ -293,13 +302,13 @@ private:
         return (s.intro.valid && s.intro.cut && (s.intro.who == 3 || s.intro.who == 1))
             || (s.naming.valid && s.naming.cut && !s.naming.rival && !s.naming.species);
     }
-    bool dreamScene() const { return DreamScene(state); }
+    bool dreamScene() const { return DreamScene(state) && !namingPainted(); }
     void paintDreamBackdrop(QPainter& p, int winW, int winH);
     void paintDream(QPainter& p, int winW, int winH);   // her talk: the backdrop and Juniper
     IntroDream dream;                                   // painting thread, mutex held (setDreamTown: the emulator thread, under it too)
     QRectF juniperRect, pokemonRect;                    // as last painted (tests)
     int juniperScale = 0, pokemonScale = 0;
-    bool rivalScene() const { return (state.intro.valid && state.intro.who == 2) || (state.naming.valid && state.naming.rival); }
+    bool rivalScene() const { return (state.intro.valid && state.intro.who == 2) || (state.naming.valid && state.naming.rival && !namingPainter); }
     QImage rivalBase, rivalTile;                  // painting thread: the backdrop's gradient + vignette, one checker tile (per window size)
     qreal rivalTileDpr = 0;
     QRectF rivalSprite;                           // Hugh as last painted (window coordinates; tests)
@@ -369,6 +378,9 @@ private:
     void paintNamingBackdrop(QPainter& p, int winW, int winH);
     qreal paintNamingWho(QPainter& p, const QRectF& box, bool centred);
     QString namingQuestion() const;
+    NamingShown namingShownNoLock() const;
+    NamingPainter namingPainter;
+    bool namingPainted() const { return state.naming.valid && namingPainter; }   // its own ground: not the dream, nor Hugh's red
     bool readIntro(melonDS::NDS* nds, Intro& in);
     bool readNaming(melonDS::NDS* nds, Naming& nm);
     void namingInput(melonDS::NDS* nds);           // emulator thread: typed keys -> taps (NameKeyboard::tapGame)

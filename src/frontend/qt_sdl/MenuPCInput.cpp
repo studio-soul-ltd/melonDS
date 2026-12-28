@@ -3,10 +3,13 @@
 */
 #include "MenuPC.h"
 
+#include "AppScreen.h"
+
 namespace PcScreen
 {
 int MenuPC::hitAt(QPointF pt) const
 {
+    if (newPainted()) return idOf(targets.at(pt));
     for (auto it = hits.rbegin(); it != hits.rend(); ++it)
         if (it->second.contains(pt)) return it->first;
     return -1;
@@ -16,6 +19,7 @@ void MenuPC::press(MenuHost& host, QPointF at)
 {
     if (const ShownList l = windows.list(); l.scroll && l.scroll->press(at, l.rect)) host.redraw();
     if (windows.hold(at)) host.redraw();
+    windows.pressed(WindowStack::Hand::Pointer);
     pressOn = true;
     dragAt = at;
     pressMs = clock.elapsed();
@@ -69,10 +73,27 @@ void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
     }
     if (a < 0 || a != b)
     {
-        if (windows.any() && a < 0 && b < 0) { windows.tapOutside(to); host.redraw(); }
+        if (windows.any() && a < 0 && b < 0)
+        {
+            const auto beside = [&](QPointF at) { const QString t = targets.at(at); return t.isEmpty() || t == "pc.page"; };
+            if (!newPainted()) windows.tapOutside(to);
+            else if (beside(from) && beside(to)) windows.close();
+            host.redraw();
+        }
         return;
     }
-    if (windows.any()) { if (IsWindowHit(a)) { windows.tap(a - HitOv); host.redraw(); } return; }
+    if (windows.any())
+    {
+        if (IsWindowHit(a))
+        {
+            const bool taken = windows.takes(a - HitOv, WindowStack::Hand::Pointer);
+            windows.tap(a - HitOv);
+            if (taken && (a - HitOv == LookAt::Field || a - HitOv == 20 + OptionsWindow::TabRename)) typeHere(host);
+            host.redraw();
+        }
+        else if (newPainted() && (a == HitClose || a == HitBack)) tap(host, a);   // (today's page lies under its window: nothing of it can be tapped)
+        return;
+    }
     const int place = placeOfHit(a);
     if (place >= 0)
     {
@@ -80,14 +101,28 @@ void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
         tapPlace(host, place);
         return;
     }
-    if (a >= HitAction && a < HitAction + ActCount) { action(host, a - HitAction); return; }
-    if (a == HitPrev) goTo(host, grid().page() - 1);
-    else if (a == HitNext) goTo(host, grid().page() + 1);
-    else if (a == HitName) openOptions(true);
-    else if (a == HitSearch) openSearch();
-    else if (a == HitOptions) openOptions(false);
-    else if (a == HitIsle) showIsland();
-    else if (a == HitClose) back(host);
+    tap(host, a);
+}
+
+void MenuPC::tap(MenuHost& host, int hit)
+{
+    if (hit >= HitAction && hit < HitAction + ActCount) { action(host, hit - HitAction); return; }
+    if (hit == HitPrev) goTo(host, grid().page() - 1);
+    else if (hit == HitNext) goTo(host, grid().page() + 1);
+    else if (hit == HitName) openOptions(true);
+    else if (hit == HitSearch) openSearch();
+    else if (hit == HitOptions) openOptions(false);
+    else if (hit == HitIsle) showIsland();
+    else if (hit == HitClose) back(host);
+    else if (hit == HitBack) stepBack(host);
+    host.redraw();
+}
+
+void MenuPC::stepBack(MenuHost& host)
+{
+    if (windows.any()) windows.close();
+    else if (held >= 0) held = -1;
+    else back(host);
     host.redraw();
 }
 
@@ -112,6 +147,14 @@ void MenuPC::wheel(MenuHost& host, int notches)
     host.redraw();
 }
 
+bool MenuPC::scrollStick(MenuHost& host, float y)
+{
+    const ShownList l = windows.list();
+    if (!duo || !l.scroll || !host.shell()) return false;
+    if (l.scroll->stick(y, host.shell()->clock().nowMs())) host.redraw();
+    return true;
+}
+
 bool MenuPC::key(MenuHost& host, int qtKey, const QString& text)
 {
     if (windows.key(qtKey, text)) { host.redraw(); return true; }
@@ -127,7 +170,14 @@ void MenuPC::pad(MenuHost& host, const MenuPad& pd)
 {
     if (!pd.any() || offAt >= 0) return;
     if (comingIn()) return;
-    if (windows.pad(pd, padShown)) { host.redraw(); return; }
+    if (pd.a) windows.pressed(WindowStack::Hand::Button);
+    const int on = windows.focus();
+    if (const bool taken = windows.takes(on, WindowStack::Hand::Button); windows.pad(pd, padShown, windowPlaces()))
+    {
+        if (pd.a && taken && (on == LookAt::Field || on == 20 + OptionsWindow::TabRename)) typeHere(host);
+        host.redraw();
+        return;
+    }
     if (islandInput())
     {
         const bool first = !padShown;
@@ -141,13 +191,7 @@ void MenuPC::pad(MenuHost& host, const MenuPad& pd)
     if (pd.start) { openOptions(false); host.redraw(); return; }
     if (pd.x) { if (monAt(selected)) windows.open(details, 1); host.redraw(); return; }
     if (pd.select) { steps.send(CmdPcGame); return; }
-    if (pd.b)
-    {
-        if (held >= 0) held = -1;
-        else back(host);
-        host.redraw();
-        return;
-    }
+    if (pd.b) { stepBack(host); return; }
     if (pd.dx || pd.dy)
     {
         if (!padShown) padShown = true;
@@ -155,7 +199,7 @@ void MenuPC::pad(MenuHost& host, const MenuPad& pd)
         {
             std::vector<QRectF> rects;
             std::vector<int> ids;
-            for (const auto& [id, r] : hits) if (id < HitOv) { ids.push_back(id); rects.push_back(r); }
+            for (const auto& [id, r] : places()) if (id < HitOv) { ids.push_back(id); rects.push_back(r); }
             int at = int(std::find(ids.begin(), ids.end(), focus) - ids.begin());
             if (!ids.empty()) focus = ids[Navigate(rects, at < int(ids.size()) ? at : 0, pd.dx, pd.dy)];
             const int place = placeOfHit(focus);
@@ -174,13 +218,7 @@ void MenuPC::pad(MenuHost& host, const MenuPad& pd)
             else if (monAt(place)) { selected = place; held = place; }
             else selected = place;
         }
-        else if (focus >= HitAction && focus < HitAction + ActCount) action(host, focus - HitAction);
-        else if (focus == HitPrev) goTo(host, grid().page() - 1);
-        else if (focus == HitNext) goTo(host, grid().page() + 1);
-        else if (focus == HitSearch) openSearch();
-        else if (focus == HitIsle) showIsland();
-        else if (focus == HitOptions || focus == HitName) openOptions(false);
-        else if (focus == HitClose) back(host);
+        else tap(host, focus == HitName ? int(HitOptions) : focus);   // (the name's A: the tab shown last)
         host.redraw();
     }
 }

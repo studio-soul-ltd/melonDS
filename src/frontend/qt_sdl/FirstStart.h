@@ -26,7 +26,8 @@
     zip, a save, White 2, a trimmed copy: one line saying so, and the button again), the whole
     check, and the copy into the data folder (so later starts and updates never ask again). The
     file never leaves the device. Touch, mouse, keys and a controller (D-pad, A / Start).
-    Tests (not in the player build): IRON_FIRST_START_PICK, _PICK_MS, _PICK_COPY, _SHOT, _RECORD
+    In the new look FirstStartLook.h paints the page; what it does is the same.
+    Tests (not in the player build): FirstStartScript.h (every tap, key and button); IRON_FIRST_START_PICK, _PICK_MS, _PICK_COPY, _SHOT, _RECORD
     (FirstStart.cpp's constructor). When everything is in place already (Ready), there's no page.
 
     A developer's build has no bundle (make emulator): nothing of this runs, the ROM comes from the
@@ -41,11 +42,17 @@
 #include <QString>
 #include <QTimer>
 #include <QWidget>
+#include <QImage>
 #include <QRect>
 #include <QElapsedTimer>
-
-class QProcess;
 #include <QStringList>
+
+#include "UiPage.h"
+
+class FirstStartScript;
+class QProcess;
+class UiPrompts;
+struct FirstStartView;
 
 class FirstStart : public QWidget
 {
@@ -83,14 +90,20 @@ private:
     void fitParent();
     void chooseFile();
     void activate(int which);
-    int hit(const QPoint& p) const;
+    int hit(const QPointF& p) const;
+    void chooseLook();
     bool asking() const;
     void gamepad();
     // what a picture shows of the work: the job's state (0 working, 1 done, -1 failed), whether the page
     // asks for the Black 2, the words and how far it is (0-100)
     struct Shown { int state = 0; bool ask = false; QString step, error; int progress = 0; };
     Shown shown() const;
-    void paintScreen(QPainter& p, const Shown& now);   // FirstStartPaint.cpp
+    void paintScreen(QPainter& p, const Shown& now);   // FirstStartPaint.cpp, as loadLogo
+    void loadLogo();
+    // the new look (FirstStartPaint.cpp; the drawing: FirstStartLook.h)
+    FirstStartView view(const Shown& now);
+    UiPrompts prompts(const Shown& now) const;
+    void paintLook(QPainter& p, QSizeF size, const Shown& now, bool keep);
     void snap(const QString& name);
     void startRecording(const QString& path);
     void recordFrame();
@@ -100,7 +113,12 @@ private:
     Job* job = nullptr;
     QTimer timer;
     QWidget* hidden = nullptr;   // the screen panel, hidden while this shows
-    QRect retryRect, chooseRect;
+    QRect retryRect, chooseRect;    // today's places, as last painted
+    bool newLook = false;
+    UiTargets targets;              // the new look's
+    QImage logo;
+    friend class FirstStartScript;
+    FirstStartScript* script = nullptr;   // a test operates the page
     bool done = false;
     int focusBtn = BtnChoose, pressedBtn = -1;
     bool padUsed = false, dialogOpen = false;

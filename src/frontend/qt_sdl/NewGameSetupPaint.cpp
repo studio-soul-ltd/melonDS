@@ -56,8 +56,7 @@ using namespace NewGamePage;
 namespace
 {
 // The canvas (scaled to fit): sideways (NewGamePage::LandW x LandH), or upright on a phone held that way
-// (upright with the Pocket Dimension's row: its height more)
-constexpr qreal UpW = 360, UpH = 760, UpPocketH = 44;
+constexpr qreal UpW = 360, UpH = 760;
 
 // an on / off switch: a rounded track (green when on), the knob at that end, ON / OFF on the track
 void Switch(QPainter& p, const QRectF& r, bool on, qreal s)
@@ -95,7 +94,7 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
     p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
     const QRectF area0 = PhoneLayout() ? TouchControls::ContentArea(winW, winH) : QRectF(0, 0, winW, winH);   // (clear of the cutout and the corners)
     upright = area0.height() > area0.width();
-    const qreal vw = upright ? UpW : LandW, vh = upright ? UpH + (pocketOffered ? UpPocketH : 0) : LandH;
+    const qreal vw = upright ? UpW : LandW, vh = upright ? UpH : LandH;
     Canvas cv;
     cv.s = std::min(area0.width() / vw, area0.height() / vh);
     cv.o = QPointF(area0.x() + (area0.width() - vw * cv.s) / 2, area0.y() + (area0.height() - vh * cv.s) / 2);
@@ -128,8 +127,8 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
         startLabel = cv.r(20, 232, 320, 18);
         modeX = 20; modeW = 320; labelW = 0;
         modeY[0] = 252; modeH[0] = 34; modeY[1] = 292; modeH[1] = 30; modeY[2] = 328; modeH[2] = 30;
-        listCard = cv.r(20, 366, 320, vh - UpH + 350);
-        noteR = cv.r(20, vh - UpH + 724, 320, 24);
+        listCard = cv.r(20, 366, 320, 350);
+        noteR = cv.r(20, 724, 320, 24);
     }
     Text(p, titleR, Qt::AlignLeft | Qt::AlignVCenter, "How do you want to play?", upright ? 20 : 30, s, Duo::Text);
     for (int i = 0; i < Presets; i++)
@@ -221,12 +220,6 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
                   on ? "On" : "Off", 15, s, on ? Duo::Green : Duo::Dim);
     }
     y += Features * rowH + 6 * s;
-    pocketRect = pocketOffered ? QRectF(lx - 8 * s, y, lw + 16 * s, (upright ? UpPocketH - 6 : 52) * s) : QRectF();
-    if (pocketOffered)
-    {
-        paintPocketRow(p, pocketRect);
-        y = pocketRect.bottom() + (upright ? 6 : 12) * s;
-    }
     // the explanation of what this choice means
     const qreal startH = (upright ? 46 : 46) * s;
     const qreal boxBottom = listCard.bottom() - 20 * s - startH - 14 * s;
@@ -246,30 +239,9 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
 
     if (padShown && !startPressed)   // what the controller is on
     {
-        const QRectF h = area == AreaPresets ? presetRects[preset] : area == AreaRows ? rowRects[row] : area == AreaPocket ? pocketRect
+        const QRectF h = area == AreaPresets ? presetRects[preset] : area == AreaRows ? rowRects[row]
                        : area == AreaMode ? modeRects[modeRow][modeRow == 0 ? mode : modeRow == 1 ? starter : partner] : startRect;
         if (!h.isEmpty()) DuoHighlight(p, h.adjusted(-5 * s, -5 * s, 5 * s, 5 * s), 14 * s, std::max<qreal>(3, 3 * s));
     }
     p.restore();
-}
-
-// The Pocket Dimension's row: a switch in every preset, its WIP tag, and what the player should know
-void NewGameSetup::paintPocketRow(QPainter& p, const QRectF& r)
-{
-    const qreal s = scale, x = r.x() + 14 * s, nameH = (upright ? 20 : 26) * s;
-    SwitchRow(p, r, s);
-    const QRectF sw(r.right() - 76 * s, r.center().y() - 12 * s, 66 * s, 24 * s);
-    const QRectF tag(sw.left() - 58 * s, r.center().y() - 11 * s, 46 * s, 22 * s);
-    const QRectF words(x, r.y() + 3 * s, tag.left() - 8 * s - x, r.height() - 6 * s);
-    Text(p, QRectF(words.x(), words.y(), words.width(), nameH), Qt::AlignLeft | Qt::AlignVCenter, PocketName,
-         upright ? 14 : 19, s, pocket ? Duo::Text : Duo::Dim);
-    Text(p, QRectF(words.x(), words.y() + nameH, words.width(), words.height() - nameH), Qt::AlignLeft | Qt::AlignVCenter,
-         upright ? PocketNoteUpright : PocketNote, upright ? 10 : 13, s, Duo::Dim);
-    p.save();
-    p.setPen(QPen(Duo::Amber, std::max<qreal>(1.5, 1.5 * s)));
-    p.setBrush(Qt::NoBrush);
-    p.drawRoundedRect(tag, 6 * s, 6 * s);
-    p.restore();
-    Text(p, tag, Qt::AlignCenter, "WIP", 13, s, Duo::Amber);
-    Switch(p, sw, pocket, s);
 }

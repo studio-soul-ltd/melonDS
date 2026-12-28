@@ -5,11 +5,18 @@
 
 namespace PcScreen
 {
+QRectF MenuPC::placeOf(int hit) const
+{
+    QRectF at;
+    for (const auto& [id, r] : places()) if (id == hit) at = r;   // (of two, the later: it lies on top)
+    return at;
+}
+
 QJsonObject MenuPC::state() const
 {
     const int curBox = boxGrid.box();
     QJsonObject o{{"mode", game.mode}, {"box", curBox}, {"boxes", game.boxCount}, {"locked", game.locked}, {"selected", selected}, {"held", held},
-                  {"overlay", overlayNumber()}, {"message", message}, {"focus", focus}, {"ov_focus", windows.focus()}, {"ov_page", RectJson(windows.shownPage())}, {"ov_dialog", RectJson(windows.shownDialog())}, {"scroller", item.scrolled().json()}, {"queue", steps.queued()},
+                  {"overlay", overlayNumber()}, {"message", message}, {"focus", focus}, {"ov_focus", windows.focus()}, {"ov_page", RectJson(windows.shownPage())}, {"ov_dialog", RectJson(windows.shownDialog())}, {"scroller", item.scrolled().json()}, {"sign", item.sign().state()}, {"queue", steps.queued()},
                   {"search", QJsonObject{{"text", filters.text}, {"tier", filters.tier}, {"type", filters.type}}}, {"party_count", game.leftCount},
                   {"crt", offAt >= 0 ? "off" : comingIn() ? "on" : "none"}, {"serial", int(serial)}, {"last_tap", lastTap}};
     auto monJson = [&](const Mon& m) {
@@ -33,7 +40,9 @@ QJsonObject MenuPC::state() const
     for (int b = 0; b < game.boxCount; b++) matchCounts.append(matchesIn(b));
     o["matches"] = matchCounts;
     QJsonObject rects;
-    for (const auto& [id, r] : hits) rects[QString::number(id)] = RectJson(r);
+    for (const auto& [id, r] : places()) rects[QString::number(id)] = RectJson(r);
+    o["new_look"] = newPainted();
+    o["page"] = RectJson(targets.rect("pc.page"));
     o["rects"] = rects;
     o["pill"] = QJsonObject{{"name", RectJson(pillName)}, {"count", RectJson(pillCount)}};
     QJsonArray bagJ;
@@ -77,8 +86,7 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
     {
         // on a hit id's centre, or at a point ({"at": [x, y]} page pixels)
         const int id = a["id"].toInt();
-        QRectF r;
-        for (const auto& [hid, hr] : hits) if (hid == id) r = hr;
+        QRectF r = placeOf(id);
         if (const QJsonArray at = a["at"].toArray(); at.size() == 2) r = QRectF(QPointF(at[0].toDouble(), at[1].toDouble()), QSizeF(1, 1));
         if (r.isEmpty()) return "no such tap target on screen";
         press(host, r.center());
@@ -88,8 +96,7 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
     if (w == "hold")
     {
         const int id = a["id"].toInt();
-        QRectF r;
-        for (const auto& [hid, hr] : hits) if (hid == id) r = hr;
+        QRectF r = placeOf(id);
         if (r.isEmpty()) return "no such target";
         press(host, r.center());
         pressMs -= HoldMs + 10;
@@ -101,8 +108,7 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
         // from one hit id's centre to another's, or to a point ({"to_at": [x, y]} page pixels:
         // the island's ground); through {"via_at": [x, y]} first if given (out and back: a drag
         // that passes the slop and ends where it began)
-        QRectF r1, r2;
-        for (const auto& [hid, hr] : hits) { if (hid == a["from"].toInt()) r1 = hr; if (hid == a["to"].toInt()) r2 = hr; }
+        QRectF r1 = placeOf(a["from"].toInt()), r2 = placeOf(a["to"].toInt());
         const QJsonArray at = a["to_at"].toArray();
         if (at.size() == 2) r2 = QRectF(QPointF(at[0].toDouble(), at[1].toDouble()), QSizeF(1, 1));
         if (r1.isEmpty() || r2.isEmpty()) return "no such targets";
@@ -186,6 +192,7 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
         return {};
     }
     if (w == "close") { close(host); return {}; }
+    if (w == "stand_for") { windows.standFor(a["ms"].toInt(-1)); return {}; }   // (UiFreshGuard: as if a window had stood so long; -1: real time)
     // the island's camera as a drag / the wheel would ({"pan": [dx, dy]} page pixels, {"zoom":
     // notches}), and List / back ({"view": "list" | "island"})
     if (w == "island")
@@ -201,6 +208,6 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
     }
     if (w == "back") { steps.send(CmdPcBack); return {}; }
     if (w == "game") { steps.send(CmdPcGame); return {}; }
-    return "unknown act (tap, hold, drag, move, release, take, give, mark, rename, wallpaper, box, page, order, results, result, move_to, search, overlay, close, back, game, island)";
+    return "unknown act (tap, hold, drag, move, release, take, give, mark, rename, wallpaper, box, page, order, results, result, move_to, search, overlay, close, stand_for, back, game, island)";
 }
 }  // namespace PcScreen

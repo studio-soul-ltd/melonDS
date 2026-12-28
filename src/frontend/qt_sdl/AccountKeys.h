@@ -39,6 +39,10 @@ public:
 
     // This system's. entry: its name there ("Duotone account"; a test's own is another)
     static std::unique_ptr<AccountKeys> System(const QString& entry);
+#ifndef IRON_RELEASE
+    // A test's: a file that holds the session as it is, or one of the words "refuses" (it stores nothing) and "unreadable"
+    static std::unique_ptr<AccountKeys> InFile(const QString& path);
+#endif
 };
 
 // The store on a thread of its own, one call after the other in the order they were made. Answers come on the thread of

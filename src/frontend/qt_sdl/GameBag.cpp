@@ -47,4 +47,22 @@ ItemTable& Items()
     static ItemTable table;
     return table;
 }
+
+int TmIndex(int item)
+{
+    // the game's own numbering (ARM9 0x2026B40): TM01-92 = items 328-419, TM93-95 = 618-620,
+    // HM01-06 = 420-425; the move table has the HMs before TM93
+    if (item >= 328 && item <= 419) return item - 328;
+    if (item >= 420 && item <= 425) return 92 + item - 420;
+    if (item >= 618 && item <= 620) return 98 + item - 618;
+    return -1;
+}
+
+QString Plural(const QString& name, int count)
+{
+    if (count == 1 || name.endsWith('s') || name.endsWith("MCHN")) return name;
+    if (name.endsWith("Berry")) return name.left(name.size() - 1) + "ies";
+    if (name.endsWith('x') || name.endsWith("ch") || name.endsWith("sh")) return name + "es";
+    return name + "s";
+}
 }  // namespace GameBag

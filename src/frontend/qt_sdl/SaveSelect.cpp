@@ -16,19 +16,23 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTextStream>
+#include <QWheelEvent>
 
 #include "SaveSelect.h"
+#include "SaveSelectLook.h"
 #include "SaveSelectParts.h"
+#include "SaveSelectScript.h"
 #include "Config.h"
 #include "KyuremView.h"
+#include "MovingParts.h"
 #include "IronSaveMusic.h"
 #include "EmuInstance.h"
 #include "Window.h"
 #include "PanelStyle.h"
 #include "GameData.h"
 #include "NewGameSetup.h"
-#include "PocketKeeper.h"
 #include "PokeSprite.h"
+#include "TouchControls.h"
 #include "UiLook.h"
 
 using namespace melonDS;
@@ -219,6 +223,7 @@ SaveInfo SaveSelect::Read(const std::string& path, int slot)
 SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* parent)
     : QWidget(parent), inst(inst), romPath(romPath)
 {
+    sinceStart.start();
     romDir = QFileInfo(romPath).absolutePath().toStdString();
     assets = romDir + "/../assets";
     loadData();
@@ -264,6 +269,8 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
 
     connect(&timer, &QTimer::timeout, this, &SaveSelect::gamepad);
     timer.start(16);
+    chooseLook();
+    SaveSelectScript::Start(this);
 
     // showcase videos: IRON_SAVE_SELECT_RECORD=<file.mp4> (ScreenRecorder above; _SIZE=WxH, _CRF);
     // IRON_SAVE_SELECT_PLAY_MS=<ms> plays the picked slot (the last played) after that long, as a tap
@@ -312,10 +319,11 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
                             NewGameSetup::Describe(u16(saves[i].settings), true).toUtf8().constData());
             }
             sel = keep;
-            confirming = saves[sel].exists;
+            askDelete();
             repaint();
             snap().save(shot + "-delete.png");
-            confirming = false;
+            keepSave();
+            keys.close();   // (a phone's, which the question brought in the new look)
             uiHidden = true; uiAlpha = 0.f;   // ...and with the menus hidden (the hide button)
             if (volume) volume->update();
             repaint();
@@ -424,6 +432,7 @@ void SaveSelect::setMasterVolume(int v, bool done)
         if (music) music->setGain(musicGain());
     }
     if (volume) volume->update();
+    if (art) update();
     saveConfig.start(done ? 50 : 400);
 }
 
@@ -447,10 +456,17 @@ void SaveSelect::toggleMute()
 // keys / controller: the slider in steps of 10, outlined for a moment
 void SaveSelect::nudgeVolume(int dir)
 {
-    if (volume) static_cast<VolumeControl*>(volume)->flash.start();
+    volumeChanged();
     const int now = masterVolume();
     setMasterVolume(dir > 0 ? (now / 10 + 1) * 10 : (now + 9) / 10 * 10 - 10, true);
-    QTimer::singleShot(950, volume, [v = volume]() { v->update(); });
+}
+
+// The volume was changed by a key: it stands out for a moment
+void SaveSelect::volumeChanged()
+{
+    volumeUsed.start();
+    if (volume) static_cast<VolumeControl*>(volume)->flash.start();
+    QTimer::singleShot(950, this, [this]() { update(); if (volume) volume->update(); });
 }
 
 bool SaveSelect::eventFilter(QObject* o, QEvent* e)
@@ -462,7 +478,13 @@ bool SaveSelect::eventFilter(QObject* o, QEvent* e)
 void SaveSelect::step(int d)
 {
     if (confirming) return;
-    sel = (sel + d + Slots) % Slots;
+    pick((sel + d + Slots) % Slots);
+}
+
+void SaveSelect::pick(int save)
+{
+    sel = save;
+    list.show(save);
     notice.clear();
     update();
 }
@@ -490,7 +512,9 @@ void SaveSelect::play()
             ? qEnvironmentVariable("IRON_KYUREM_CRY_VOL").toFloat() : vol;
         // the music fades out with the push in, done before the white (2.2 s) and the game
         if (music) music->fadeOut(1700);
-        Kyurem::StartPick(kyurem, [this]() { finishPlay(); }, testVol);
+        const bool phone = TouchControls::PhoneLayout();
+        const bool shownAfter = UiLook::For(UiLook::Screen::NewGame, phone) || UiLook::For(UiLook::Screen::Picker, phone);
+        Kyurem::StartPick(kyurem, [this]() { finishPlay(); }, testVol, shownAfter);
         update();
         return;
     }
@@ -524,30 +548,10 @@ void SaveSelect::toggleUi()
     update();
 }
 
-void SaveSelect::askDelete()
-{
-    if (!saves[sel].exists) return;
-    confirming = true;
-    update();
-}
-
-// "Delete": the save and its store files are renamed (<file>.deleted-<date>-<time>,
-// PocketKeeper.h SaveFiles), so a slip can be undone by hand
-void SaveSelect::doDelete()
-{
-    confirming = false;
-    const QString path = QString::fromStdString(saves[sel].path);
-    const QString to = path + ".deleted-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
-    notice = SaveFiles::Rename(path.toStdString(), to.toStdString())
-                 ? QString("Save %1 deleted (kept as %2).").arg(sel + 1).arg(QFileInfo(to).fileName())
-                 : QString("Couldn't delete save %1.").arg(sel + 1);
-    reload();
-    update();
-}
-
 void SaveSelect::gamepad()
 {
     if (!isVisible()) return;
+    chooseLook();
     if (picked) { if (volume) volume->hide(); update(); return; }   // the pick runs: no input, the cards fade (paintEvent)
     // the menus fading out / in (0.25 s)
     const float target = uiHidden ? 0.f : 1.f;
@@ -556,16 +560,17 @@ void SaveSelect::gamepad()
         uiAlpha = target > uiAlpha ? std::min(target, uiAlpha + 0.067f) : std::max(target, uiAlpha - 0.067f);
         update();
     }
-    const unsigned mask = inst->ironInputMask() & 0xFFF;
+    const unsigned mask = inst->ironInputMask() & ~(script ? script->pad : 0u) & 0xFFF;
     if (lastMask == 0x1000) lastMask = mask;
     const unsigned pressed = lastMask & ~mask;   // active low
     lastMask = mask;
     const unsigned held = ~mask & 0xFFF;
+    if (pressed) onPad = (script && script->pad) || inst->playsWithPad();
+    if (deleteButtons({pressed, held})) return;
     if (pressed & BtnY) { toggleUi(); return; }                  // Y: hide / show the menus
     // the volume, also with the menus hidden: Select = mute, Left / Right = quieter / louder
     // (held: repeats); Left / Right still answer the delete question while it's up
-    if (pressed & BtnSelect) { if (volume) static_cast<VolumeControl*>(volume)->flash.start(); toggleMute();
-                               QTimer::singleShot(950, volume, [v = volume]() { v->update(); }); }
+    if (pressed & BtnSelect) { volumeChanged(); toggleMute(); }
     if (!confirming)
     {
         const int vdir = (held & BtnLeft) ? -1 : (held & BtnRight) ? 1 : 0;
@@ -573,6 +578,9 @@ void SaveSelect::gamepad()
         else if (vdir && vdir == volRepeatDir && --volRepeatWait <= 0) { nudgeVolume(vdir); volRepeatWait = 8; }
         else if (!vdir) volRepeatDir = 0;
     }
+    // (another stick than the one that walks: it scrolls the list and picks nothing)
+    if (art && !uiHidden && !confirming && list.stick(script && script->push != 0 ? script->push : inst->ironScroll, QDateTime::currentMSecsSinceEpoch())) update();
+    if (art && (list.moving() || MovingParts::Any())) update();   // (its sign's arrow bobs)
     if (uiHidden) return;   // hidden: only Show, H or Y bring them back (the user takes screenshots)
 
     int dir = (held & BtnUp) ? -1 : (held & BtnDown) ? 1 : 0;
@@ -583,30 +591,36 @@ void SaveSelect::gamepad()
     if (confirming)
     {
         if (pressed & (BtnLeft | BtnRight)) { confirmDelete = !confirmDelete; update(); }
-        if (pressed & BtnB) { confirming = false; update(); }
-        else if (pressed & BtnA) { if (confirmDelete) doDelete(); else { confirming = false; update(); } }
+        if (pressed & BtnB) keepSave();
+        else if (pressed & BtnA) { if (confirmDelete) doDelete(); else keepSave(); }
         return;
     }
     if (pressed & (BtnA | BtnStart)) play();
-    else if (pressed & BtnX) { confirmDelete = false; askDelete(); }
+    else if (pressed & BtnX) askDelete();
 }
 
 void SaveSelect::keyPressEvent(QKeyEvent* e)
 {
     if (picked) return;   // (the pick is running)
+    onPad = false;
+    if (writesName())     // (before the player's own keys: a letter may be one of them)
+    {
+        if (deleteKey(*e)) e->accept();
+        else QWidget::keyPressEvent(e);
+        return;
+    }
     if (auto* mw = qobject_cast<MainWindow*>(parentWidget()); mw && mw->takesKey(e))
     {
         QWidget::keyPressEvent(e);   // the player's own keys (gamepad(), by way of the window) and Alt+Enter
         return;
     }
-    if (MainWindow::isHeldPress(e)) { e->accept(); return; }
+    if (MainWindow::isHeldPress(e)) { e->accept(); return; }   // (held since it answered the question: it doesn't play too)
     if (e->key() == Qt::Key_H) { toggleUi(); e->accept(); return; }   // H: hide / show the menus
     // the volume (also with the menus hidden): M = mute, - / + = quieter / louder, Left / Right too
     if (e->key() == Qt::Key_M)
     {
-        if (volume) static_cast<VolumeControl*>(volume)->flash.start();
+        volumeChanged();
         toggleMute();
-        QTimer::singleShot(950, volume, [v = volume]() { v->update(); });
         e->accept();
         return;
     }
@@ -627,18 +641,17 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
         if (confirming) { confirmDelete = !confirmDelete; update(); }
         break;
     case Qt::Key_1: case Qt::Key_2: case Qt::Key_3: case Qt::Key_4: case Qt::Key_5: case Qt::Key_6:
-        if (!confirming) { sel = e->key() - Qt::Key_1; notice.clear(); update(); }
+        if (!confirming) pick(e->key() - Qt::Key_1);
         break;
     case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Space:
-        if (confirming) { if (confirmDelete) doDelete(); else { confirming = false; update(); } }
+        if (confirming) { if (confirmDelete) doDelete(); else keepSave(); }
         else play();
         break;
     case Qt::Key_Delete: case Qt::Key_Backspace:
-        if (!confirming) { confirmDelete = false; askDelete(); }
+        if (!confirming) askDelete();
         break;
     case Qt::Key_Escape:
-        confirming = false;
-        update();
+        if (confirming) keepSave();
         break;
     default:
         QWidget::keyPressEvent(e);
@@ -647,45 +660,92 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
     e->accept();
 }
 
+// Today's volume box is a widget of its own (SaveSelectParts.h) and takes its touches itself; in the new
+// look it is a part of the page
 void SaveSelect::mousePressEvent(QMouseEvent* e)
 {
-    if (picked) return;   // (the pick is running)
-    if (uiHidden) { e->accept(); return; }   // hidden: taps do nothing (only Show brings them back)
-    pressedRow = -1;
-    for (int i = 0; i < Slots; i++)
-        if (rowRect[i].contains(e->position()))
-        {
-            pressedRow = i;
-            pressedSelected = i == sel;
-        }
     e->accept();
+    if (picked) return;   // (the pick is running)
+    const QPointF at = e->position();
+    selWas = sel;
+    onPad = false;
+    onKeys = keys.isOpen();
+    if (onKeys)
+    {
+        if (!justTurned()) keys.press(at.toPoint());
+        return;
+    }
+    if (!art)
+    {
+        pressed = nameAt(at);
+        if (tooSoon(pressed)) pressed.clear();
+        return;
+    }
+    targets.press(at);
+    if (tooSoon(targets.pressed())) targets.lost();
+    sliding = targets.pressed() == SaveNames::Volume;
+    if (sliding) setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), false);
+    else if (!confirming && !uiHidden && list.maxTop() > 0) list.press(at, listAt);
+    update();
+}
+
+void SaveSelect::mouseMoveEvent(QMouseEvent* e)
+{
+    e->accept();
+    if (!art || picked) return;
+    if (onKeys) { keys.drag(e->position().toPoint()); return; }
+    if (sliding) setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), e->position()), false);
+    else
+    {
+        targets.drag(e->position());
+        if (list.drag(e->position())) targets.lost();   // (it scrolls: no tap any more)
+    }
+    update();
+}
+
+// The volume and HIDE stay where they are: they always answer
+bool SaveSelect::tooSoon(const QString& name) const
+{
+    return justTurned() && name != SaveNames::Mute && name != SaveNames::Volume && name != SaveNames::Hide;
 }
 
 // a tap counts when the finger comes up where it went down: a slot picks it (tapping the picked
 // one plays it), then the buttons
 void SaveSelect::mouseReleaseEvent(QMouseEvent* e)
 {
-    if (picked) return;   // (the pick is running)
-    if (uiHidden) { e->accept(); return; }
-    const QPointF pt = e->position();
-    if (confirming)
+    e->accept();
+    const QPointF at = e->position();
+    const QString was = std::exchange(pressed, QString());
+    if (picked) { targets.lost(); list.letGo(); sliding = false; return; }
+    if (!art)
     {
-        if (deleteRect.contains(pt)) doDelete();
-        else if (keepRect.contains(pt)) { confirming = false; update(); }
+        if (nameAt(at) == was) act(was, selWas);
         return;
     }
-    if (pressedRow >= 0 && rowRect[pressedRow].contains(pt))
+    const bool taken = at.x() < 0 || at.y() < 0;   // (the touch was taken away)
+    if (std::exchange(onKeys, false)) { keys.release(at.toPoint(), taken); return; }
+    if (std::exchange(sliding, false))
     {
-        if (pressedSelected) play();
-        else { sel = pressedRow; notice.clear(); update(); }
+        setMasterVolume(taken ? masterVolume() : SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), true);
+        targets.lost();
     }
-    else if (playRect.contains(pt)) play();
-    else if (deleteRect.contains(pt)) { confirmDelete = false; askDelete(); }
-    pressedRow = -1;
+    else if (taken) { targets.lost(); list.letGo(); }
+    else if (list.lift(at)) targets.lost();
+    else act(targets.lift(at), selWas);
+    update();
+}
+
+void SaveSelect::wheelEvent(QWheelEvent* e)
+{
+    e->accept();
+    if (!art || picked || confirming || uiHidden || !e->angleDelta().y()) return;
+    list.wheel(e->angleDelta().y() > 0 ? -1 : 1);
+    update();
 }
 
 void SaveSelect::paintEvent(QPaintEvent*)
 {
+    if (script) script->paints++;
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     if (kyurem)   // him first, under everything (his next frame at this size)
@@ -699,9 +759,11 @@ void SaveSelect::paintEvent(QPaintEvent*)
     {
         qreal f = uiAlpha;
         if (picked) f *= 1.0 - std::min<qreal>(1.0, pickedAt.elapsed() / 300.0);
+        if (art) { paintLook(p, size(), f, true); return; }
         if (f <= 0.0) return;
         p.setOpacity(f);
     }
+    if (art) { paintLook(p, size(), 1, true); return; }
     paintScreen(p);
 }
 

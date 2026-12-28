@@ -109,6 +109,13 @@ inline QStringList LogoFiles(const QDir& dir)
     for (const QString& f : all) if (f.toLower() == "duotone.png") out << f;
     return out;
 }
+// ... read; null: there is none
+inline QImage Logo(const QDir& dir)
+{
+    QImage logo;
+    for (const QString& f : LogoFiles(dir)) if (logo.load(dir.filePath(f))) break;
+    return logo;
+}
 
 // On a phone (or with IRON_PHONE_LAYOUT on a PC) the full-window panels (Test battles, Settings,
 // Co-op; the route Pokedex does the same) sit in the middle: 70% of the width, with a margin above

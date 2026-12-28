@@ -31,7 +31,11 @@
 
 #include "Config.h"
 #include "IronPatch.h"
+#include "FirstStartLook.h"
+#include "FirstStartScript.h"
 #include "PanelStyle.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 #include "EmuInstance.h"
 #include "Window.h"
 #include "duo_engine.h"
@@ -370,6 +374,8 @@ FirstStart::FirstStart(const QString& dir, const QString& bundle, QWidget* paren
     if (sz.size() == 2 && sz[0].toInt() > 0 && sz[1].toInt() > 0) parent->window()->resize(sz[0].toInt(), sz[1].toInt());
     if (qEnvironmentVariableIsSet("IRON_FIRST_START_RECORD")) startRecording(qEnvironmentVariable("IRON_FIRST_START_RECORD"));
 #endif
+    FirstStartScript::Start(this);
+    chooseLook();
     connect(&timer, &QTimer::timeout, this, &FirstStart::tick);
     timer.start(33);
     start();
@@ -414,8 +420,11 @@ void FirstStart::snap(const QString& name)
     grab().save(shotPrefix + "-" + name + ".png");
 }
 
+void FirstStart::chooseLook() { newLook = UiLook::Ours(UiLook::Screen::FirstStart, TouchControls::PhoneLayout()); }
+
 void FirstStart::tick()
 {
+    chooseLook();
     update();
     if (recorder) recordFrame();
     if (!job) return;
@@ -482,6 +491,11 @@ bool FirstStart::eventFilter(QObject* o, QEvent* e)
 void FirstStart::chooseFile()
 {
     if (dialogOpen) return;
+    if (script)   // (a dialog of the system's can't be operated)
+    {
+        if (const QString file = script->pick(); !file.isEmpty()) start(file, false);
+        return;
+    }
 #ifdef __ANDROID__
     const QString filter;   // (a filter becomes MIME types there: .nds has none, nothing could be picked)
     const QString from;
@@ -513,8 +527,14 @@ void FirstStart::activate(int which)
     else start();   // Look again / Try again
 }
 
-int FirstStart::hit(const QPoint& p) const
+int FirstStart::hit(const QPointF& at) const
 {
+    if (newLook)
+    {
+        const QString name = targets.at(at);
+        return name == FirstStartNames::Choose ? BtnChoose : name == FirstStartNames::Retry ? BtnRetry : -1;
+    }
+    const QPoint p = at.toPoint();
     if (chooseRect.contains(p)) return BtnChoose;
     if (retryRect.contains(p)) return BtnRetry;
     return -1;
@@ -522,8 +542,8 @@ int FirstStart::hit(const QPoint& p) const
 
 void FirstStart::mousePressEvent(QMouseEvent* e)
 {
-    pressedBtn = (job && job->state == -1) ? hit(e->position().toPoint()) : -1;
-    if (pressedBtn >= 0) { focusBtn = pressedBtn; update(); }
+    pressedBtn = (job && job->state == -1) ? hit(e->position()) : -1;
+    if (pressedBtn >= 0) { if (asking()) focusBtn = pressedBtn; update(); }
 }
 
 // a tap / click counts when it comes up on the button it went down on
@@ -532,7 +552,7 @@ void FirstStart::mouseReleaseEvent(QMouseEvent* e)
     const int b = pressedBtn;
     pressedBtn = -1;
     update();
-    if (b >= 0 && hit(e->position().toPoint()) == b) activate(b);
+    if (b >= 0 && hit(e->position()) == b) activate(b);
 }
 
 void FirstStart::keyPressEvent(QKeyEvent* e)
@@ -568,7 +588,7 @@ void FirstStart::gamepad()
     auto* mw = qobject_cast<MainWindow*>(parentWidget());
     EmuInstance* inst = mw ? mw->getEmuInstance() : nullptr;
     if (!inst || dialogOpen) return;
-    const unsigned mask = inst->ironInputMask() & 0xFFF;
+    const unsigned mask = inst->ironInputMask() & ~(script ? script->pad : 0u) & 0xFFF;
     if (lastMask == 0x1000) lastMask = mask;
     const unsigned pressed = lastMask & ~mask;   // active low
     lastMask = mask;
@@ -598,9 +618,11 @@ FirstStart::Shown FirstStart::shown() const
 
 void FirstStart::paintEvent(QPaintEvent*)
 {
+    if (script) script->paints++;
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    paintScreen(p, shown());
+    if (newLook) paintLook(p, size(), shown(), true);
+    else paintScreen(p, shown());
 }
 
 // --- a recording of the page (tests: IRON_FIRST_START_RECORD) ---------------------------------
