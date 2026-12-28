@@ -32,6 +32,7 @@ struct View
     std::optional<qreal> speaker;    // where the speaker is, window units from the left; none: no tail
 };
 constexpr int LineHigh = 16;         // of the game's pixels
+constexpr int Pitch = 100;           // ... and of the design's
 
 // Where it was drawn, on the design's 1080 rows: what else is on the map keeps clear of it
 struct Placed

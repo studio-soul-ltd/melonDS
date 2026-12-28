@@ -1125,6 +1125,7 @@ AppShell::AppShell()
     };
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
     affixScreens.controlHint = [this](int action) { return controlHint(action); };
+    textUI.controlHint = [this](int action) { return controlHint(action); };
     affixScreens.learnable = [this](int species, int form, int level) {
         MovesMon m;
         m.species = species;

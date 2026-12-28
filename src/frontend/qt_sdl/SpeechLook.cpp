@@ -7,7 +7,7 @@ namespace SpeechLook
 namespace
 {
 constexpr int Dot = 4, Left = 12, Wide = 1896, Margin = 12, TwoLines = 292;
-constexpr int Pitch = 100, Letters = 90;                   // a line of text, and how high its letters' rectangle is
+constexpr int Letters = 90;                                // how high a line's letters' rectangle is (its Pitch: the .h)
 constexpr int WordsX = 52, WordsY = 44, WordsWide = 1740;  // in the box
 constexpr QRect Arrow(1756, -80, 42, 24);                  // in the box; y from its foot
 

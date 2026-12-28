@@ -107,7 +107,7 @@ std::vector<QRectF> Paint(UiPage& page, const RomArt& art, const Answers& v, con
     const int over = from, beyond = v.words.size() - from - shown;   // how many aren't seen
 
     const UiPlace place = under ? RightTop : RightFoot;
-        const int y = Even(under ? clear.over + gap + (over ? Band - 8 : 0) : High - clear.under - gap - (beyond ? Band : 0) - shown * Pill);
+    const int y = Even(under ? clear.over + gap + (over ? Band - 8 : 0) : High - clear.under - gap - (beyond ? Band : 0) - shown * Pill);
     const int x = Edge - wide;
     if (over) More(page, QRect(x, y - Band, wide, BandHigh), over, false, place);
     if (beyond) More(page, QRect(x, y + shown * Pill + Band - BandHigh, wide, BandHigh), beyond, true, place);

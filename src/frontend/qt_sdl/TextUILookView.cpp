@@ -1,0 +1,132 @@
+/*
+    Duotone text overlay for melonDS (GPL-3.0, same as melonDS).
+    The map's talk, its answers and the field popups in the new look (UiLook::Screen::Popups): the game's state
+    as SpeechLook's and FieldPopupsLook's views, and where they were drawn, for the taps and the tests. TextUI.h;
+    today's look: TextUIMessages.cpp and FieldPopupsPaint.cpp.
+*/
+
+#include <algorithm>
+
+#include "GameData.h"
+#include "RomArt.h"
+#include "TextUI.h"
+#include "TextUIShared.h"
+#include "TouchControls.h"
+#include "UiPage.h"
+
+using namespace melonDS;
+using namespace TextUIShared;
+
+namespace
+{
+constexpr int LowerHalf = 12;          // a window from this row of tiles on is one at the foot
+constexpr int PokeBall = 4;            // the item in the middle of Bianca's second card
+}
+
+SpeechLook::Placed TextUI::paintSpeech(UiPage& page, const RomArt& art, const Message& m)
+{
+    SpeechLook::View v;
+    for (const Line& line : m.lines)
+    {
+        UiLine words;
+        for (const Run& run : line) words.push_back({run.text, SpeechLook::Ink(run.color), true});
+        v.lines.push_back(std::move(words));
+    }
+    v.atTop = m.box.y < LowerHalf;
+    v.kind = m.style == Sign ? SpeechLook::Kind::Sign : SpeechLook::Kind::Talk;
+    v.scrolled = m.scrollPx;
+    v.more = m.more && !state.menu.valid;
+    if (m.style == Speech && state.tail && !shopTalkNow) v.speaker = paintW * *state.tail / 256.0;
+    return SpeechLook::Paint(page, art, v);
+}
+
+TextUI::PaintedMessage TextUI::paintedAs(const UiPage& page, const RomArt& art, const Message& m, const SpeechLook::Placed& at) const
+{
+    PaintedMessage pm;
+    pm.box = page.toWindow(at.box, at.place).translated(-safeOff);
+    pm.game = frameRect(m.box, paintW, paintH).translated(-safeOff);
+    pm.fontPx = qRound(UiText::High(UiType::Speech) * page.unit());
+    pm.lineH = SpeechLook::Pitch * page.unit();
+    pm.style = m.style;
+    pm.more = m.more && !state.menu.valid;
+    for (const UiLine& line : at.lines)
+    {
+        qreal wide = 0;
+        for (const UiRun& run : line)
+        {
+            wide += UiText::Width(art, run.words, UiType::Speech) * page.unit();
+            pm.text += run.words;
+        }
+        pm.lineW.push_back(wide);
+        pm.text += QChar('\n');
+    }
+    return pm;
+}
+
+// The painter is at the safe area's corner; the look's page is the whole window (a phone's: its own safe area),
+// so it is drawn from the window's corner and what is recorded goes back to the safe area's
+void TextUI::paintLook(QPainter& p)
+{
+    const RomArt& art = *state.look;
+    p.save();
+    p.translate(-safeOff);
+    const QRectF window(0, 0, paintW, paintH);
+    UiPage page(p, TouchControls::PhoneLayout() ? UiRoom::Phone(TouchControls::ContentArea(paintW, paintH, 0), UiPage::Low) : UiRoom(window), art, fieldPopups.playsRosa());
+
+    FieldPopups::MenuView menu;
+    if (state.menu.valid) menu = {QStringList(state.menu.items.begin(), state.menu.items.end()), state.menu.top, state.menu.rows, state.menu.cursor};
+    if (FieldPopups::IsYesNo(menu.items) && fieldPopups.asksBianca()) FieldPopupsLook::Dim(page);
+
+    FieldPopupsLook::Clear clear;
+    UiLine found;                      // what the item's window says in a talk's place
+    std::vector<PaintedMessage> paintedNow;
+    for (const Message& m : state.messages)
+    {
+        if (m.panel) continue;
+        if (m.cardHidden)
+        {
+            for (const Line& line : m.lines)
+            {
+                if (!found.empty()) found.push_back({" ", UiInks::Found});
+                for (const Run& run : line) found.push_back({run.text, run.color ? UiInks::FoundName : UiInks::Found, true});
+            }
+            continue;
+        }
+        const SpeechLook::Placed at = paintSpeech(page, art, m);
+        clear.add(at);
+        paintedNow.push_back(paintedAs(page, art, m, at));
+        messageRects.push_back(paintedNow.back().box);
+    }
+    {
+        std::lock_guard<std::mutex> lk(paintedLock);
+        painted = std::move(paintedNow);
+    }
+
+    popupCardRect = fieldPopups.paintCards(p, page, art, clear, found, [](int item) { return GameData::ItemIcon(item); }, itemName).translated(-safeOff);
+    if (state.menu.valid)
+        for (const QRectF& r : fieldPopups.paintMenu(page, art, menu, clear, GameData::ItemIcon(PokeBall), controlHint))
+            rowRects.push_back(r.isEmpty() ? QRectF() : r.translated(-safeOff));
+    p.restore();
+}
+
+// ---- a list with rows that have no room in ours, though the game's window shows them: a drag or the wheel
+// walks the game's cursor, and ours shows the rows round it
+
+bool TextUI::rowsHidden() const
+{
+    return std::any_of(rowRects.begin(), rowRects.end(), [](const QRectF& r) { return r.isEmpty(); });
+}
+
+int TextUI::middleRow() const
+{
+    int first = -1, last = -1;
+    for (int i = 0; i < int(rowRects.size()); i++)
+        if (!rowRects[i].isEmpty())
+        {
+            if (first < 0) first = i;
+            last = i;
+        }
+    return state.menu.top + (first + last + 1) / 2;
+}
+
+int TextUI::menuWalkTo(int from, int rows) const { return std::clamp(from + rows, 0, std::max(0, int(state.menu.items.size()) - 1)); }

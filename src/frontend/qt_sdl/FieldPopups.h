@@ -51,6 +51,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "FieldPopupsLook.h"
+#include "KeyBindings.h"
 #include "OverlayClock.h"
 #include "types.h"
 
@@ -100,6 +102,16 @@ public:
     // returns the item card's rect (empty: none), for TextUI's taps
     QRectF paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
                       const std::function<QImage(int)>& icon, const std::function<QString(int)>& name);
+    // The same two in the new look (FieldPopupsLook.h), on a page as big as the window: every rect is in
+    // the window's units. clear = what the talk leaves free; ball = a Poke Ball's picture (Bianca's question);
+    // said = the game's words the item card stands in for
+    using Hint = std::function<KeyBindings::Hint(int action)>;
+    std::vector<QRectF> paintMenu(UiPage& page, const RomArt& art, const MenuView& m, const FieldPopupsLook::Clear& clear,
+                                  const QImage& ball, const Hint& hint);
+    QRectF paintCards(QPainter& p, UiPage& page, const RomArt& art, const FieldPopupsLook::Clear& clear, const UiLine& said,
+                      const std::function<QImage(int)>& icon, const std::function<QString(int)>& name);
+    bool playsRosa() const { std::lock_guard<std::mutex> g(lock); return rosa; }
+    bool asksBianca() const { std::lock_guard<std::mutex> g(lock); return askBianca; }   // her lesson's question is up
     bool showsCards() const;            // a card or note is up (or fading): the panel is drawn
     // the picture changes by itself (the card's turning rays, a fade), or once more after it went
     // (a clean last picture): TextUI's animation tick
@@ -179,6 +191,14 @@ private:
     melonDS::u32 playerState = 0;       // (tests: state.popups.player_state)
     int cardsShown = 0;                 // tests: how many came
 
+    // What paintCards draws now, and how solid (the note's time starts here, at its first whole paint)
+    struct Up { Card card; Note note; bool cardUp = false, noteUp = false, rosa = false; qreal cardAlpha = 0, noteAlpha = 0; };
+    Up cardsUp(qint64 now);
+    // ... and what it drew: drawn = all of it (painter's units), noteHigh = the note's height in its layout's
+    // units, moves = the card's picture goes on moving once it is solid
+    void cardsDrawn(QPainter& p, const Up& up, const QRectF& drawn, qreal noteHigh, bool moves);
+    void menuDrawn(const std::vector<QRectF>& rects, const char* kind, int cursor, bool inWindow);
+
     // GUI thread: what paintMenu drew last (state())
     QString lastKind;
     std::vector<QRectF> lastRects;
@@ -190,6 +210,9 @@ private:
     bool paintedVisible = false;
     QRect paintedRect;                  // device pixels
     QSize paintedDev;                   // the picture's size
+    bool paintedStill = false;          // the card as it was painted stays so until it goes
+    UiLine lastSaid;                    // the words it stood in for (it still shows them while it fades out)
+    qint64 lastSaidOf = 0;              // ... which card's (its startMs)
     qint64 paintedKey = 0;              // which card / note it was (cardsKey: another one = paint it all)
     qint64 cardsKey(qint64 now) const;  // (under lock)
     // the card's rays drawn once (half resolution; turned and scaled when drawn): any paint thread

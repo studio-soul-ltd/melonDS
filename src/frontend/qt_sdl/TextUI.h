@@ -150,6 +150,7 @@ public:
         o["card_rect"] = QJsonArray{popupCardRect.x(), popupCardRect.y(), popupCardRect.width(), popupCardRect.height()};
         return o;
     }
+    FieldPopups::Hint controlHint = [](int) { return KeyBindings::Hint(); };   // what to press, for the new look (the shell's)
     void setPlayerState(melonDS::u32 ps) { playerStateNow = ps; }
     // the town behind Juniper's dream: OpeningScreen::townPicture(), each frame (emulator thread)
     void setDreamTown(const QImage& town) { std::lock_guard<std::mutex> lock(mutex); dream.setTown(town); }
@@ -253,6 +254,8 @@ private:
         Menu menu;       // any other menu (Yes / No, choices)
         Menu shopList;   // the Poke Mart's Buy list, drawn as a grid
         Shop shop;
+        const RomArt* look = nullptr;   // the map's text in the new look (UiLook::Screen::Popups); null: today's
+        std::optional<int> tail;        // ... and where the game's speech tail points, DS pixels from the left
         bool cardAwaits = false;   // the item card waits for its message (FieldPopups::awaitsMessage, this frame)
     };
     struct Item { QString name, desc; int price = 0; };
@@ -280,6 +283,7 @@ private:
 
     std::string fontDir;
     static std::optional<Item> itemOf(int item);
+    static QString itemName(int item);           // ... its name, or its number
     void paintIcon(QPainter& p, int item, const QRectF& area);   // whole-pixel scale, centred
     void paintShop(QPainter& p, int winW, int winH, int unit);
     void paintBag(QPainter& p, int winW, int winH, int unit);
@@ -396,6 +400,14 @@ private:
     bool fullBackdrop = false;                     // paintNaming: the caller filled the backdrop
     void paintArea(QPainter& p, int winW, int winH);
     void paintMessages(QPainter& p, int winW, int winH, const QFont& font);
+    // The same, the answers and the field popups in the new look (TextUILookView.cpp)
+    void paintLook(QPainter& p);
+    SpeechLook::Placed paintSpeech(UiPage& page, const RomArt& art, const Message& m);
+    PaintedMessage paintedAs(const UiPage& page, const RomArt& art, const Message& m, const SpeechLook::Placed& at) const;
+    bool rowsHidden() const;                     // some of the game's rows had no room
+    int middleRow() const;                       // the item in the middle of those that had
+    int menuWalkTo(int from, int rows) const;    // `rows` on from there, in the list
+    bool ownAnswers() const { return state.look || fieldPopups.on(); }   // the game's menu is drawn as our popup
     void paintGameMenu(QPainter& p, int winW, int winH, int unit, const QFont& font);
     bool introAfterNaming = false;                 // held from the name screen: the intro comes back a moment later
     int kbClosed = 99;                             // emulator thread: frames since the name screen was last up (> 30: the next is a new one)
@@ -523,7 +535,7 @@ private:
     // a touch on a game list menu longer than its window: decided when lifted (a tap picks the
     // row, a drag scrolls); the drag sets where the game's cursor should walk to (menuWalk, one
     // Up / Down press at a time in gamepad) so the game's own window shows the rows dragged to
-    struct MenuPress { bool on = false, dragged = false; int index = -1; QPointF start; int startTop = 0; qreal pitch = 1; } menuPress;
+    struct MenuPress { bool on = false, dragged = false; int index = -1; QPointF start; int startTop = 0, middle = 0; qreal pitch = 1; } menuPress;   // middle: rowsHidden's, else unused
     int menuWalk = -1;
     bool menuPickA = false;               // choose() with the field popups: A once menuWalk arrives
     int menuCursorFor(int top) const;

@@ -214,6 +214,7 @@ set(SOURCES_QT_SDL
     TextUI.cpp
     TextUINaming.cpp
     TextUIMessages.cpp
+    TextUILookView.cpp
     TextUIIntro.cpp
     TextUIStarter.cpp
     IntroDream.cpp
@@ -221,6 +222,7 @@ set(SOURCES_QT_SDL
     PhoneNameCard.cpp
     FieldPopups.cpp
     FieldPopupsPaint.cpp
+    FieldPopupsLookView.cpp
     IronMusic.cpp
     RecorderSound.cpp
     TimeStretch.cpp
