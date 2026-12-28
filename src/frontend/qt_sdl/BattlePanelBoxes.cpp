@@ -243,6 +243,7 @@ void BattlePanel::openAffixPopup(int id)
     if (id >= 0) { followWords(); wordsNewer = false; }   // (what was asked for until now is older)
     if (id != affixPopup || id < 0) { affixAsked.reset(); affixAsked.setPlaces({}); }
     affixPopup = id;
+    affixPopupOurs = std::any_of(hpBoxRects.begin(), hpBoxRects.end(), [&](const auto& box) { return std::get<1>(box) == id && std::get<2>(box); });
     detailsHovered = false;
 }
 

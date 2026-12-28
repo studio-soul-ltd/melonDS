@@ -400,7 +400,6 @@ bool BattlePanel::pressHpBox(int x, int y)
     {
         if (!r.contains(x, y) || !hasDetails(id)) continue;
         openAffixPopup(affixPopup == id && !detailsHovered ? -1 : id);
-        affixPopupOurs = ours;
         host.redraw();
         return true;
     }
@@ -436,7 +435,6 @@ void BattlePanel::hoverTick()
     if (affixPopup == barsHover.id) return;
     openAffixPopup(barsHover.id);
     detailsHovered = affixPopup >= 0;
-    for (const auto& [r, id, ours] : hpBoxRects) if (id == affixPopup) affixPopupOurs = ours;
     host.redraw();
 }
 
@@ -556,8 +554,6 @@ void BattlePanel::padAffixWalk(u32& mask)
                 if (m.valid && hasDetails(m.id)) ids.push_back(m.id);
             auto at = std::find(ids.begin(), ids.end(), affixPopup);
             openAffixPopup(keep ? affixPopup : ids.empty() ? -1 : at == ids.end() ? ids.front() : (at + 1 == ids.end() ? -1 : *(at + 1)));
-            affixPopupOurs = false;
-            for (const auto& [r, id, ours] : hpBoxRects) if (id == affixPopup) affixPopupOurs = ours;
             host.redraw();
         }
         affixPadLast = mask;
