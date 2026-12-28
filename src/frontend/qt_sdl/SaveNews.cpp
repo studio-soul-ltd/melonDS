@@ -37,7 +37,7 @@ void SaveNews::aside(const SaveFile::Aside& save)
 SaveNews::Words SaveNews::OnSaveScreen(const Words& pocket, Trouble t)
 {
     if (!pocket.line.isEmpty() || t == Trouble::Fine) return pocket;
-    return {"Your last save isn't in the file yet.", Why(t)};
+    return {"Your last save isn't in the file yet.", Why(t), true};
 }
 
 QString SaveNews::Why(Trouble t)

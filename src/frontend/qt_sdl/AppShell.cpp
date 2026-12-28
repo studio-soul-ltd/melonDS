@@ -284,7 +284,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
             const SaveManager::Trouble t = inst && inst->ndsSave ? inst->ndsSave->trouble() : SaveManager::Trouble::Fine;
             const SaveNews::Words w = SaveNews::OnSaveScreen({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)}, t);
-            menus.setSaveNote({w.line, w.detail, n.wait == PocketWarnings::SaveWait::Retrying});
+            menus.setSaveNote({w.line, w.detail, n.wait == PocketWarnings::SaveWait::Retrying, w.file});
         }
         {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
             const IronObjects::Save s = objects.save();

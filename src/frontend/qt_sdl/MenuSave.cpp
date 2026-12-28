@@ -284,6 +284,7 @@ public:
         using namespace UiButton;
         const MenuSaveView view = viewNow();
         noteDrawn = view.warns || !view.note.isEmpty();
+        titleDrawn = view.title;
         MenuSaveLook::Paint(p, page, view, player, UiPrompts([&](int a) { return h.controlHint(a); }, {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}}), in * (1 - out));
         if (in < 1 || saved || data.phase == PhaseSaving) h.redraw();
         if (!keep) return;
@@ -651,14 +652,15 @@ private:
         const bool asks = data.phase == PhaseConfirm && !running, saved = data.phase == PhaseSaved || data.phase == PhaseEnded;
         MenuSaveView v;
         v.title = asks ? "Save here?" : saved ? "Saved!" : "Saving…";
-        if (!asks && !saved)
+        const bool saving = !asks && !saved;
+        if (saving)
         {
-            v.warns = !noteSeen.line.isEmpty();
+            v.warns = !noteSeen.line.isEmpty() && !noteSeen.file;   // (this save waits for the Pocket Dimension)
             if (v.warns) v.title = noteSeen.line;
             else v.aside = "Don’t turn off the power.";
             if (noteSeen.reason) v.reason = noteSeen.detail;
         }
-        else if (asks && message.isEmpty())   // (what the game says to a YES or NO goes before it)
+        if ((asks && message.isEmpty()) || (saving && noteSeen.file))   // (what the game says to a YES or NO goes before it)
         {
             v.note = noteSeen.line;
             v.why = noteSeen.detail;
@@ -709,7 +711,7 @@ private:
     }
     QJsonObject saveNoteJson() const
     {
-        return QJsonObject{{"line", noteSeen.line}, {"detail", noteSeen.detail}, {"drawn", noteDrawn}};
+        return QJsonObject{{"line", noteSeen.line}, {"detail", noteSeen.detail}, {"drawn", noteDrawn}, {"title", titleDrawn}};
     }
     QJsonArray writerJson() const
     {
@@ -821,6 +823,7 @@ private:
     QString message, lastSavedText;
     MenuHost::SaveNote noteSeen;   // the Pocket Dimension's note, or the save file's, at the last paint (state())
     bool noteDrawn = false;              // ... and whether that paint showed it
+    QString titleDrawn;                  // ... and the new look's title over it
     qint64 savedAt = 0;
     SaveAge saveAge;
     const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read())

@@ -327,7 +327,8 @@ public:
     {
         QString line, detail;
         bool reason = false;   // detail says why, in words that aren't ours
-        bool operator==(const SaveNote& o) const { return line == o.line && detail == o.detail && reason == o.reason; }
+        bool file = false;     // the last save isn't in its file yet: what the game does now goes on
+        bool operator==(const SaveNote& o) const { return line == o.line && detail == o.detail && reason == o.reason && file == o.file; }
         bool operator!=(const SaveNote& o) const { return !(*this == o); }
     };
     virtual SaveNote saveNote() const { return {}; }

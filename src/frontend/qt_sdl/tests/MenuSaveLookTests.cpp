@@ -73,6 +73,15 @@ MenuSaveView stuck()
     return v;
 }
 
+// ... while the game saves again
+MenuSaveView savingStuck()
+{
+    MenuSaveView v = saving();
+    v.note = stuck().note;
+    v.why = stuck().why;
+    return v;
+}
+
 MenuSaveView saved()
 {
     MenuSaveView v = saving();
@@ -83,7 +92,7 @@ MenuSaveView saved()
 
 const std::map<std::string, MenuSaveView>& all()
 {
-    static const std::map<std::string, MenuSaveView> v = {{"ask", asks()}, {"rosa", asks(true)}, {"saving", saving()}, {"pocket", waits()}, {"saved", saved()}, {"stuck", stuck()}};
+    static const std::map<std::string, MenuSaveView> v = {{"ask", asks()}, {"rosa", asks(true)}, {"saving", saving()}, {"pocket", waits()}, {"saved", saved()}, {"stuck", stuck()}, {"saving-stuck", savingStuck()}};
     return v;
 }
 
@@ -182,6 +191,7 @@ void facts()
                     {"the game's no", [](MenuSaveView& v) { v.refused = "The game didn't take that (reason 3)."; }, true}}, "asking: ");
     differ(saving(), {{"what goes with it", [](MenuSaveView& v) { v.aside = "Wait."; }, true}, {"a warning", [](MenuSaveView& v) { v.warns = true; }, true}, {"its reason", [](MenuSaveView& v) { v.reason = "Is a directory"; }, true}}, "saving: ");
     differ(stuck(), {{"what waits", [](MenuSaveView& v) { v.note = "Your save waits."; }, true}, {"why", [](MenuSaveView& v) { v.why = "Your disk is full. Make some room and your game gets saved."; }, true}, {"NO picked", [](MenuSaveView& v) { v.picked = 1; }, true}}, "the last save waits: ");
+    differ(savingStuck(), {{"that it saves", [](MenuSaveView& v) { v.title = "Saved!"; }, true}, {"what goes with it", [](MenuSaveView& v) { v.aside = "Wait."; }, true}, {"why", [](MenuSaveView& v) { v.why = "Your disk is full. Make some room and your game gets saved."; }, true}}, "it saves, the last save waits: ");
     differ(waits("Couldn't save the Pocket Dimension. Trying again…"), {{"its second line", [](MenuSaveView& v) { v.title = "Couldn't save the Pocket Dimension. Trying more…"; }, true}}, "a long warning: ");
 }
 
@@ -208,6 +218,7 @@ void words()
         v.refused = "The game didn't take that (reason 100).";
         paint(v, outside(QSizeF(1920, 1080), lower));
         paint(stuck(), outside(QSizeF(1920, 1080), lower));   // (its words whole: a cut one is a mistake)
+        paint(savingStuck(), outside(QSizeF(1920, 1080), lower));
         paint(waits("Couldn't save the Pocket Dimension. Trying again…"), outside(QSizeF(1920, 1080), lower));
         MenuSaveView why = waits("Couldn't save the Pocket Dimension. Trying again…");
         why.reason = "No space left on device (os error 28)";
