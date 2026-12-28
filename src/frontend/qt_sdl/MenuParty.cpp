@@ -234,8 +234,9 @@ bool MenuParty::read(const MenuReader& r)
     framesSinceA++;
     if (wasCalm != pressedCalmly()) { wasCalm = !wasCalm; if (host) host->redraw(); }   // (the "Use it on" button lights up again)
     cursor = std::clamp(cursor, 0, std::max(0, int(data.mons.size()) - 1));
-    // the last command's result, once
-    if (!resultsKnown) { resultsKnown = true; lastResults = d.results; }
+    // the last command's result, once (none counted yet: the party opened anew, partyOpen() starts at 0, so what came last
+    // was another opening's and is no result of this one)
+    if (!resultsKnown || d.results == 0) { resultsKnown = true; lastResults = d.results; }
     else if (d.results != lastResults)
     {
         lastResults = d.results;
@@ -1196,6 +1197,7 @@ std::vector<UiPrompt> MenuParty::prompts() const
 {
     using namespace UiButton;
     if (pick == PickIsDone) return {{{A}, "OK"}};
+    if (modal == SwapAsk) return {};   // (the question and its YES / NO stand where they would)
     if (modal == NoModal && moving >= 0) return {{{A}, "SWAP HERE"}, {{B}, "CANCEL"}};
     if (modal == NoModal && sharing >= 0) return {{{A}, "CHOOSE"}, {{B}, "CANCEL"}};
     if (modal != NoModal || zone == Actions || data.mode != PickNone) return {{{A}, "CHOOSE"}, {{B}, "BACK"}};
