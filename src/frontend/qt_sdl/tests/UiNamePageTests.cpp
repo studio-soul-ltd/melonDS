@@ -306,6 +306,25 @@ void sizes()
         }
 }
 
+// what the OK key says while nothing is typed: another word for a field that has one, "OK" for every other
+void emptyWord()
+{
+    Typing plain;
+    plain.paint();
+    check(plain.text.isEmpty() && plain.can("OK") && plain.page.targets.rect("name.KEEP NAME").isEmpty(), "a field without a word for nothing typed says OK");
+    Typing t(10);
+    t.field.empty = "KEEP NAME";
+    t.paint();
+    const QRectF at = t.page.targets.rect("name.KEEP NAME");
+    check(!at.isEmpty() && t.can("KEEP NAME") && t.page.targets.rect("name.OK").isEmpty(), "with one, that word while nothing is typed");
+    t.tap("N");
+    t.paint();
+    check(t.page.targets.rect("name.OK") == at && t.page.targets.rect("name.KEEP NAME").isEmpty(), "OK once something is, in the same place");
+    t.tap("DELETE");
+    t.tap("KEEP NAME");
+    check(t.done == 1 && t.text.isEmpty(), "the key ends it with nothing typed");
+}
+
 void band()
 {
     Typing t;
@@ -361,6 +380,11 @@ void pictures(const QString& dir)
     for (const char* key : {"O", "i", "n", "k"}) mon.tap(key);
     save(mon, "nickname");
     save(mon, "nickname-wide", Sizes[4]);
+    mon.text.clear();
+    mon.field.empty = "KEEP NAME";
+    mon.page.begin(mon.field, true);
+    mon.tips = {{{A}, "TYPE"}, {{L}, "SHIFT"}, {{R}, "SIGNS"}, {{Start}, "KEEP NAME"}};
+    save(mon, "nickname-keep");
 }
 }
 
@@ -374,6 +398,7 @@ int main(int argc, char** argv)
     everySign();
     ownKeys();
     sizes();
+    emptyWord();
     band();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES") && art().whole()) pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));
     if (art().whole())
