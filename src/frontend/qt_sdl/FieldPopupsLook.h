@@ -37,9 +37,9 @@ struct Answers
     int first = 0, rows = 0, cursor = 0;
     bool yesNo = false;
 };
+// They stand at the right, one over the other: over a talk at the foot, else under one at the top; on a phone too.
 // Where each of the game's rows is, window units, from `first` on; empty: it has no room (the bands count it)
 std::vector<QRectF> Paint(UiPage& page, const RomArt& art, const Answers& v, const Clear& clear, const UiPrompts& prompts);
-bool Sideways(const UiPage& page, const Answers& v);   // YES beside NO: Left and Right walk them
 
 // Bianca's: watch her catch one, or not; over the map dimmed behind the talk (Dim first, the talk, then the cards)
 struct Lesson { QImage bianca, ball; int cursor = 0; bool rosa = false; };

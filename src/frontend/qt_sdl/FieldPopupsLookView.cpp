@@ -37,7 +37,7 @@ std::vector<QRectF> FieldPopups::paintMenu(UiPage& page, const RomArt& art, cons
     else
     {
         const Answers answers{m.items, m.top, m.rows, m.cursor, yesNo};
-        yesNoSideways = Sideways(page, answers);
+        yesNoSideways = false;
         rects = Paint(page, art, answers, clear, UiPrompts(hint, {{{UiButton::Up, UiButton::Down}, "CHOOSE"}, ok, back}));
     }
     notePaint(yesNo ? 3 : 4, timer.nsecsElapsed() / 1e6);
