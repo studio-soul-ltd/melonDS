@@ -669,8 +669,7 @@ void main()
     glUniform4f(glGetUniformLocation(prog, "duo_color"), fx.color[0], fx.color[1], fx.color[2], fx.color[3]);
     glUniform1f(glGetUniformLocation(prog, "duo_strength"), fx.strength);
     glUniform1i(glGetUniformLocation(prog, "duo_effect"), fx.effect);
-    glUniform4fv(glGetUniformLocation(prog, "duo_spots"), IronFx::MaxSpots, &fx.spots[0][0]);
-    glUniform4fv(glGetUniformLocation(prog, "duo_spot_info"), IronFx::MaxSpots, &fx.spotInfo[0][0]);
+    glUniform4fv(glGetUniformLocation(prog, "duo_leave"), 1, fx.leave);
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     QImage img(W, H, QImage::Format_RGBA8888);
@@ -883,6 +882,9 @@ struct RecordOptions
     int crf = 24;             // x264's quality, 0-51 (lower = better)
     std::string preset = "veryfast";   // x264's preset (only its own names are taken)
     bool sound = false;       // the sound track too (RecorderSound.h)
+    double asSeen = 0;        // more than 1: fast forward goes as fast in the video as for the player (the
+                              // number: the fastest it gets, for Max, which is as fast as the machine);
+                              // 0: the video stays at the game's speed
     bool music = true;        // the sound track's music (the game's songs, the app's own); false =
                               // the DS's sound effects, cries and jingles only (a trailer's own music)
 };
@@ -927,10 +929,10 @@ struct SoundTrack
     // one emulated frame's sound into the .pcm; "" = written, else why not: the window's
     // RecorderSound isn't running for it (a recording left over from a closed window), or the
     // file couldn't be written
-    std::string write(EmuInstance* inst, NDS* nds)
+    std::string write(EmuInstance* inst, NDS* nds, double speed)
     {
         if (!inst->recorderSound.active()) return "this window's sound isn't recording (a recording left from another window)";
-        inst->recorderSound.frame(nds, inst->ironMusic, block);
+        inst->recorderSound.frame(nds, inst->ironMusic, block, speed);
         if (fwrite(block.data(), sizeof(s16), block.size(), file) != block.size()) return "can't write " + soundPath;
         return "";
     }
@@ -987,7 +989,8 @@ struct Recording
     std::string path;          // the finished video
     std::optional<SoundTrack> sound;   // none = no sound (the video is written at `path`)
     int frames = 0;      // frames written (every 2nd emulated frame: 30 fps; every one at fps 60)
-    int tick = 0;
+    double played = 0;    // the video so far, in 60ths of a second: the emulated frames, less in fast forward as seen
+    double asSeen = 0;    // RecordOptions::asSeen
     int fps = 30;         // 30 = every 2nd emulated frame, 60 = every one
     bool both = false;    // bottom screen beside the top
     bool controls = false;   // the phone's on-screen buttons drawn under the overlays (as panel_shot's)
@@ -1026,6 +1029,7 @@ bool recordStart(int instance, EmuInstance* inst, NDS* nds, const std::string& p
     r.controls = o.controls && !o.both;
     r.path = path;
     r.fps = o.fps == 60 ? 60 : 30;
+    r.asSeen = o.asSeen;
     const int crf = std::clamp(o.crf, 0, 51);
     // only x264's own preset names reach the command line (it goes through a shell)
     static const char* const presets[] = {"ultrafast", "superfast", "veryfast", "faster", "fast",
@@ -1122,11 +1126,12 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
     }
     Recording& r = g_recs[instance];
     if (!r.pipe) return;
-    inst->appShell.overlayClock().frameEmulated();   // (the overlays' clock: one more game frame, before it is painted)
+    const double speed = r.asSeen > 1 && inst->ironFastForward ? std::clamp(inst->curFPS / inst->targetFPS, 1.0, r.asSeen) : 1;
+    inst->appShell.overlayClock().frameEmulated(speed);   // (the overlays' clock: one more game frame, before it is painted)
     // the sound: every emulated frame, a picture or not (30 fps: 2 frames' sound a picture)
     if (r.sound)
     {
-        const std::string why = r.sound->write(inst, nds);
+        const std::string why = r.sound->write(inst, nds, speed);
         if (!why.empty())
         {
             IronDebug::Event(instance, "panel", "recording: sound stopped: %s; the recording stops", why.c_str());
@@ -1134,7 +1139,10 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
             return;
         }
     }
-    if (r.tick++ % 2 && r.fps != 60) return;   // 30 fps: every 2nd frame (smaller files, still game speed)
+    // a picture when one is due: at 60 fps every frame, at 30 every 2nd (smaller files, still game speed)
+    const double pictures = r.fps / 60.0, before = r.played;
+    r.played += 1 / speed;
+    if (std::ceil(before * pictures) == std::ceil(r.played * pictures)) return;
     QImage top, bottom;
     if (!screensGL(inst, nds, top, bottom, true))
     {
@@ -1594,7 +1602,8 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                                           // fps 60 = every emulated frame, crf / preset = x264's quality,
                                           // sound = the sound track too (default off: a test's video stays
                                           // the file it was; F9 records sound), music = its music (default on;
-                                          // false = effects, cries and jingles only)
+                                          // false = effects, cries and jingles only), as_seen = fast
+                                          // forward as the player sees and hears it (RecordOptions)
         {
             RecordOptions o;
             o.both = c["both"].toBool(o.both);
@@ -1606,6 +1615,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             o.preset = c["preset"].toString(QString::fromStdString(o.preset)).toStdString();
             o.sound = c["sound"].toBool(o.sound);
             o.music = c["music"].toBool(o.music);
+            o.asSeen = c["as_seen"].toDouble(o.asSeen);
             std::string err;
             if (recordStart(instance, inst, nds, c["path"].toString().toStdString(), o, err))
                 req->reply.set_value(answer({}));
@@ -2159,16 +2169,10 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }
             req->reply.set_value(n ? answer({{"edited", n}}) : failure("no party to grow"));
         }
-        else if (cmd == "fx")   // tests: a screen effect now (IronFx.h): effect "mega" / "rarity" (tier 1-4, ours), side 0 ours / 1 foe, slot 0 left / 1 right, single
+        else if (cmd == "fx")   // tests: a screen effect now (IronFx.h): effect "mega" / "leave"; mega: side 0 ours / 1 foe, slot 0 left / 1 right, single
         {
             const QString effect = c["effect"].toString("mega");
-            if (effect == "rarity")
-            {
-                IronFx::StartRarity(c["tier"].toInt(1), c["side"].toInt(1), c["slot"].toInt(0), c["single"].toBool(true), c["ours"].toBool(false));
-                if (c["sound"].toBool(true)) inst->appShell.rarityFxSound(c["tier"].toInt(1));
-                req->reply.set_value(IronFx::BattleEffects() ? answer({}) : failure("battle effects are off (Settings, Video)"));
-            }
-            else if (effect == "leave")
+            if (effect == "leave")
             {
                 // a trainer leaving (IronLeave.h): style "time" / "rift" at dx / dz / dh tiles from the player
                 const int style = c["style"].toString("time") == "rift" ? 2 : 1;
@@ -2176,7 +2180,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 if (c["sound"].toBool(true)) inst->ironMusic.playSe(nds, IronLeave::SoundName(style), 1.0f);
                 req->reply.set_value(IronFx::BattleEffects() ? answer({}) : failure("battle effects are off (Settings, Video)"));
             }
-            else if (effect != "mega") req->reply.set_value(failure("unknown effect (mega, rarity, leave)"));
+            else if (effect != "mega") req->reply.set_value(failure("unknown effect (mega, leave)"));
             else
             {
                 IronFx::StartMega(c["side"].toInt(1), c["slot"].toInt(0), c["single"].toBool(true), false);
@@ -2187,6 +2191,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         {
             IronFx::SetBattleEffects(c["on"].toBool(true));
             req->reply.set_value(answer({{"on", IronFx::BattleEffects()}}));
+        }
+        else if (cmd == "affix_act")   // tests: the battle's screen is told that an affix acts, as the engine tells it
+                                       // {mon, affix, ours, changed: a bit for each ID, spent}
+        {
+            inst->appShell.testAffixAct({c["mon"].toInt(), c["affix"].toInt(), c["ours"].toBool(true), uint32_t(c["changed"].toInt()), c["spent"].toBool()});
+            req->reply.set_value(answer({}));
         }
         else if (cmd == "sprite_boxes")   // tests: the battle sprites' screen boxes (BattlePanel::spriteBoxes)
         {

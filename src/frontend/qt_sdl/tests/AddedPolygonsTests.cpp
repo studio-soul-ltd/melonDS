@@ -35,6 +35,7 @@ struct Plain : Renderer3D
 };
 
 const s32 One = 0x1000;
+const u32 Effects = AddedPolygons::FirstSlot, Outfits = AddedPolygons::FirstSlot + 1;    // (who has which)
 const u32 Viewport[6] = {0, 191, 255, 0, 256, 192};
 
 // A square `half` wide each way around (x, y), in clip coordinates (the screen: -One to One).
@@ -53,6 +54,7 @@ AddedQuad Quad(u32 before, s32 x = 0, s32 y = 0, s32 half = One / 4)
     }
     std::copy_n(Viewport, 6, quad.Viewport);
     quad.Attr = 0x001F00C0;
+    quad.TexParam = Outfits * AddedPolygons::SlotBytes >> 3;
     quad.Before = before;
     return quad;
 }
@@ -161,13 +163,15 @@ void RoomGone()
     Engine e(2);
     e.insert({Quad(1)});
     Check(e.added->Keep(e.nds->GPU) && e.list() == std::vector<int>({0, -1, 1}), "the texture slot is free: they stay");
-    e.nds->GPU.VRAMMap_Texture[AddedPolygons::TextureSlot] = 1;
+    e.nds->GPU.VRAMMap_Texture[Effects] = 1;
+    Check(e.added->Keep(e.nds->GPU) && e.added->InPicture(), "the game took the other slot: they stay");
+    e.nds->GPU.VRAMMap_Texture[Outfits] = 1;
     Check(!e.added->Keep(e.nds->GPU) && e.list() == std::vector<int>({0, 1}) && !e.added->InPicture(), "the game took the slot: ours leave the picture");
 
     Engine other(2);
     other.insert({Quad(1)});
     other.gpu3d.SetCurrentRenderer(std::make_unique<Plain>());
-    Check(!AddedPolygons::Room(other.nds->GPU) && !other.added->Keep(other.nds->GPU) && other.list().size() == 2, "a renderer that doesn't draw them never gets them");
+    Check(!AddedPolygons::Room(other.nds->GPU, Effects) && !AddedPolygons::Room(other.nds->GPU, Outfits) && !other.added->Keep(other.nds->GPU) && other.list().size() == 2, "a renderer that doesn't draw them never gets them");
 }
 
 void LetGo()
@@ -180,6 +184,30 @@ void LetGo()
     const auto& ram = e.gpu3d.RenderPolygonRAM;
     Check(!e.gpu3d.IronAdded && e.gpu3d.RenderNumPolygons == 2
           && std::none_of(ram.begin(), ram.end(), [&](const melonDS::Polygon* p) { return e.added->Mine(p); }), "gone at the next VBlank, and nothing points to them");
+}
+
+void Palettes()
+{
+    Added added;
+    const u16 colours[] = {1, 2, 3};
+    const u32 first = added.AddPalette(colours, 3), second = added.AddPalette(colours, 3);
+    const u16* at = reinterpret_cast<const u16*>(added.Palette);
+    Check(first * 16 == AddedPolygons::PaletteAt && second == first + 1 && at[0] == 0 && at[1] == 1 && at[3] == 3 && at[9] == 1, "palettes: one after another, the clear colour first");
+    u32 got = 0;
+    for (u32 i = 0; i < AddedPolygons::PaletteBytes / 16; i++) got += added.AddPalette(colours, 3) != 0;
+    Check(got == AddedPolygons::PaletteBytes / 16 - 2, "... until there is no room");
+}
+
+void SeeThrough()
+{
+    AddedQuad quad = Quad(0);
+    const auto translucent = [&](u32 format) {
+        quad.TexParam = (quad.TexParam & ~(7 << 26)) | format << 26;
+        Engine e(0);
+        e.insert({quad});
+        return e.gpu3d.RenderPolygonRAM[0]->Translucent;
+    };
+    Check(translucent(1) && translucent(6) && !translucent(4), "a picture with see-through steps is blended, one without isn't");
 }
 
 void States()
@@ -211,6 +239,8 @@ int main()
     AsTheSprite();
     RoomGone();
     LetGo();
+    Palettes();
+    SeeThrough();
     States();
     std::printf("%d failed\n", failed);
     return failed;

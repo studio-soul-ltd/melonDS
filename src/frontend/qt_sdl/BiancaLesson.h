@@ -10,13 +10,13 @@
          catching demo (BtlSetup type 4) always runs on the game's own battle code (the relay leaves
          it to the game: src/code/engine/relay.cpp TypeCaptureDemo) and the Pokemon is hers, never
          the player's. When "A wild Purrloin appeared!" shows: the battle darkens round it (a
-         spotlight on its sprite), the Champion burst (IronFx, the rarity flash, + its chime) and
+         spotlight on its sprite), its entrance as a Champion (AffixStage, + its chime) and
          our own shine (rays, twinkles) play on it, the pink CHAMPION ribbon sweeps across, the
          tier word goes into the message ("A wild Champion Purrloin appeared!": BattlePanel's
          applyAffixes) and Bianca gushes in a speech card. Then it fades and the demo goes on.
       3. after she leaves, the tier deck (MenuTierDeck.cpp, a local menu screen; StoryPages::frame)
     The new-game setting "Affixes off": no Champion, no ribbon, no deck. Settings, Video "Battle
-    effects" off: no IronFx burst / chime (the rest is ours and stays).
+    effects" off: no entrance / chime (the rest is ours and stays).
 
     Threads: frame() on the emulator thread; paint* / state on the GUI thread; all under the
     battle panel's mutex.
@@ -47,8 +47,6 @@ public:
     // the demo's Purrloin counts as a Champion now (the tier word in its messages)
     bool champion() const { return isDemo && on; }
     int species() const { return foeSpecies; }
-    // the IronFx burst is due: where (DS pixels); once
-    bool takeBurst(float& x, float& y);
     // GUI thread: under the battle UI (the dim + spotlight, the rays / twinkles) and over it (the
     // ribbon, Bianca's card). top = DS top-screen pixels -> window
     bool showing() const { return running; }
@@ -59,11 +57,10 @@ public:
     void setAnyBattle(bool v) { anyBattle = v; }
 
 private:
-    bool isDemo = false, on = false, running = false, burstDue = false, done = false, anyBattle = false;
+    bool isDemo = false, on = false, running = false, done = false, anyBattle = false;
     melonDS::u32 setup = 0;
     int scan = 0, foeSpecies = 0, frames = 0, starts = 0;
     QRectF spot;          // the foe's sprite (DS pixels), followed while it plays
-    float burstX = 0, burstY = 0;
     melonDS::u32 findDemoSetup(melonDS::NDS* nds) const;
     qreal t() const { return frames / 60.0; }   // seconds since it began (emulated frames)
 };

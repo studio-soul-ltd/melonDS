@@ -20,6 +20,7 @@ void RecorderSound::start(NDS* nds, bool music)
     outRate = std::max(8000, int(std::lround(nds->SPU.GetOutputSampleRate())));
     perFrame = outRate / ClockRate;
     carry = 0;
+    fast = false;
     oldSkew = nds->SPU.GetOutputSkew();
     nds->SPU.SetOutputSkew(ClockRate / DsFrameRate);
     nds->SPU.DrainOutput();   // (what the speakers hadn't played yet: from before the recording)
@@ -41,7 +42,7 @@ void RecorderSound::stop(NDS* nds)
     monitorQueue.clear();
 }
 
-void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out)
+void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out, double speed)
 {
     // not started (or stopped): the speakers' callback reads the SPU and IronMusic, not this
     if (!active()) { out.clear(); return; }
@@ -51,7 +52,7 @@ void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out)
     if (nds->SPU.GetOutputSkew() != skew) nds->SPU.SetOutputSkew(skew);
 
     // this frame's length: rate / 60, the fraction carried (48000 Hz: 800 exactly)
-    carry += perFrame;
+    carry += perFrame / speed;
     const int n = int(carry);
     carry -= n;
 
@@ -63,7 +64,36 @@ void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out)
         const int got = nds->SPU.ReadOutput(read.data(), avail);
         spu.insert(spu.end(), read.begin(), read.begin() + std::max(0, got) * 2);
     }
-    // ...and exactly n frames off it: short = padded with its last sample (no click), held back
+    if ((speed > 1) != fast)
+    {
+        fast = speed > 1;
+        faster.reset();
+        if (!fast) spu.insert(spu.begin(), Reserve * 2, 0);
+    }
+    if (fast)
+    {
+        faster.give(spu.data(), int(spu.size() / 2));
+        spu.clear();
+        out.resize(size_t(n) * 2);
+        faster.take(out.data(), n, outRate);
+    }
+    else takeQueued(n, out);
+
+    // our music, effects and cries on top, in the game's time: n samples a frame, full volume
+    // (the songs left out of a recording started without music)
+    music.mix(out.data(), n, outRate, withMusic ? 256 : 0, false, 256);
+    st.written += n;
+
+    // the same block for the speakers
+    std::lock_guard<std::mutex> g(monitorLock);
+    monitorQueue.insert(monitorQueue.end(), out.begin(), out.end());
+    const int over = int(monitorQueue.size() / 2) - monitorMax();
+    if (over > 0) monitorQueue.erase(monitorQueue.begin(), monitorQueue.begin() + over * 2);
+}
+
+void RecorderSound::takeQueued(int n, std::vector<s16>& out)
+{
+    // exactly n frames off the queue: short = padded with its last sample (no click), held back
     // beyond the slack (half a frame past the reserve) = trimmed back to the reserve
     const int have = int(spu.size() / 2);
     if (have < n)
@@ -80,17 +110,6 @@ void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out)
         spu.erase(spu.begin(), spu.begin() + (left - Reserve) * 2);
         st.trimmed += left - Reserve;
     }
-
-    // our music, effects and cries on top, in the game's time: n samples a frame, full volume
-    // (the songs left out of a recording started without music)
-    music.mix(out.data(), n, outRate, withMusic ? 256 : 0, false, 256);
-    st.written += n;
-
-    // the same block for the speakers
-    std::lock_guard<std::mutex> g(monitorLock);
-    monitorQueue.insert(monitorQueue.end(), out.begin(), out.end());
-    const int over = int(monitorQueue.size() / 2) - monitorMax();
-    if (over > 0) monitorQueue.erase(monitorQueue.begin(), monitorQueue.begin() + over * 2);
 }
 
 int RecorderSound::monitor(s16* out, int frames)

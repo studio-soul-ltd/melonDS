@@ -13,15 +13,13 @@
 #include "NDSCart.h"
 #include "NewGameSetup.h"
 #include "PocketKeeper.h"
+#include "PropNames.h"
 
 using namespace melonDS;
 using Answer = DressingRoom::Answer;
 
 namespace
 {
-// The props' names: a file of the game's system texts, and the line of its prop 0 (Duotone's tools/data/musical.py)
-const char* const SystemTexts = "a/0/0/2";
-const int PropNames = 93, FirstPropName = 3;
 const int LookEvery = 60;   // frames between two looks at the party (EvolvedOutfits)
 
 Answer AnswerOf(int engines)
@@ -62,19 +60,6 @@ void SettleEvolved(NDS* nds, OutfitDraw& outfits, u32 party, Wardrobe::Bytes& by
     }
     if (!bodies.empty()) duo_dressing_evolved(bytes.data(), bytes.size(), bodies.data(), bodies.size());
 }
-
-// By prop id
-std::vector<QString> NamesOf(NDS* nds, const OutfitDraw& outfits)
-{
-    auto* cart = nds->NDSCartSlot.GetCart();
-    u32 len = 0;
-    const u8* texts = cart ? PokeSprite::RomFile(cart->GetROM(), cart->GetROMLength(), SystemTexts, len) : nullptr;
-    const std::vector<QString> lines = texts ? GameData::TextLines(texts, len, PropNames, ' ') : std::vector<QString>();
-    std::vector<QString> out(size_t(outfits.props()));
-    for (size_t id = 0; id < out.size(); id++)
-        if (const size_t line = size_t(FirstPropName + outfits.gameNumber(int(id))); line < lines.size()) out[id] = lines[line];
-    return out;
-}
 }  // namespace
 
 Answer DressingRoom::open(NDS* nds, const DuoMon& mon, const Whereabouts& where)
@@ -91,7 +76,7 @@ Answer DressingRoom::open(NDS* nds, const DuoMon& mon, const Whereabouts& where)
     });
     if (!settled) return Answer::Busy;
 
-    names = NamesOf(nds, outfits);
+    names = PropNames::All(nds, outfits);
     who = Wardrobe::Who(mon, outfits.spriteForm(mon.species, mon.form));
     egg = mon.egg != 0;
     choices = {who.form};

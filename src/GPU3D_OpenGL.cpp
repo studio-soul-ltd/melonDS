@@ -1366,8 +1366,10 @@ void GLRenderer::RenderFrame(GPU& gpu)
     const AddedPolygons* added = gpu.GPU3D.IronAdded.get();
     if (added && !added->InPicture()) added = nullptr;
     if (added)
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, AddedPolygons::TextureAt / 1024, 1024, (added->TextureUsed + 1023) / 1024,
-                        GL_RED_INTEGER, GL_UNSIGNED_BYTE, added->Texture);
+        for (const AddedPolygons::TextureSlot& slot : added->Textures)
+            if (slot.Used && AddedPolygons::Room(gpu, slot.Slot))
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, slot.At / 1024, 1024, (slot.Used + 1023) / 1024,
+                                GL_RED_INTEGER, GL_UNSIGNED_BYTE, slot.Texels);
 
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, TexPalMemID);
