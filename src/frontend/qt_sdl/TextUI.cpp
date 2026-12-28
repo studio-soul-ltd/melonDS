@@ -20,6 +20,8 @@
 #include "TextUIShared.h"
 #include "BattleLayers.h"
 #include "PanelStyle.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PokeSprite.h"
@@ -912,6 +914,12 @@ void TextUI::frame(NDS* nds, bool enabled)
         else if (yesNo && introQuestionValid) s.messages.push_back(introQuestion);
     }
     else introQuestionValid = false;
+    // (the game's own boy / girl screen, which our ROM cuts, has no drawing: today's look)
+    const bool boyOrGirl = s.intro.valid && s.intro.who == 0;
+    if (enabled && !boyOrGirl && !s.starter.valid && !s.naming.valid && !s.bag.valid && !(s.shop.valid && s.shopList.valid))
+        s.look = UiLook::For(UiLook::Screen::Popups, TouchControls::PhoneLayout());
+    // no tail in the opening: whoever speaks fills the screen (Playwright)
+    if (s.look && !s.intro.valid && !introWork && nds->GPU.GPU3D.IronTail.on) s.tail = nds->GPU.GPU3D.IronTail.x;
     hide(nds, s);
 
     std::lock_guard<std::mutex> lock(mutex);
@@ -965,9 +973,14 @@ void TextUI::hide(NDS* nds, const State& s)
     const bool shopTalkHide = shopTalkNow && !s.bag.valid && !s.naming.valid && !s.intro.valid && !s.starter.valid;
     if (shopTalkHide) want = ShopTalkLayers;
     // (and a message the item card stands in for: no box, no tail)
-    bool cardHides = false;
-    for (const Message& m : s.messages) cardHides |= m.cardHidden;
-    nds->GPU.GPU3D.IronDropTail = shopTalkHide || cardHides;   // the tail is a 3D polygon (GPU3D::IronIsTail)
+    // (nor one the new look draws: its box has a tail of its own)
+    bool cardHides = false, ownTail = false;
+    for (const Message& m : s.messages)
+    {
+        cardHides |= m.cardHidden;
+        ownTail |= s.look && m.style == Speech && !m.panel;
+    }
+    nds->GPU.GPU3D.IronDropTail = shopTalkHide || cardHides || ownTail;   // the tail is a 3D polygon (GPU3D::IronIsTail)
     if (layersHidden)   // only undo what was set here (the battle panel hides OBJ too)
     {
         units[0]->HideLayers &= ~layersHidden;
@@ -1025,6 +1038,7 @@ QString TextUI::signature(const State& s)
         sig += QString::number(m.style);
         for (const Line& l : m.lines) { for (const Run& r : l) sig += QString::number(r.color) + r.text; sig += '\n'; }
     }
+    if (s.look) sig += QString("L%1").arg(s.tail && !s.messages.empty() ? *s.tail : -1);
     if (s.menu.valid)
     {
         box(s.menu.box);
@@ -1046,7 +1060,7 @@ void TextUI::gamepad(u32& mask)
 {
     std::lock_guard<std::mutex> lock(mutex);
     keyboard.pad(mask, state.naming.valid, state.naming.len);
-    if (state.menu.valid && fieldPopups.on() && fieldPopups.horizontalYesNo() && FieldPopups::IsYesNo(QStringList(state.menu.items.begin(), state.menu.items.end())))
+    if (state.menu.valid && ownAnswers() && fieldPopups.horizontalYesNo() && FieldPopups::IsYesNo(QStringList(state.menu.items.begin(), state.menu.items.end())))
     {
         // the phone's Yes / No sit side by side: Left / Right walk the game's Up / Down
         if (~mask & BtnLeft) mask &= ~BtnUp;
@@ -1188,6 +1202,12 @@ bool TextUI::choiceUp()
     return state.menu.valid || state.shopList.valid || state.bag.valid;
 }
 
+bool TextUI::talkUp()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return !state.messages.empty();
+}
+
 QStringList TextUI::menuRows()
 {
     std::lock_guard<std::mutex> lock(mutex);
@@ -1226,7 +1246,7 @@ u32 TextUI::version(u32& popups)
 void TextUI::choose(int index)
 {
     if (!state.menu.valid || index < 0 || index >= (int)state.menu.items.size() || !presses.empty()) return;
-    if (fieldPopups.on() && !state.starter.valid && !state.intro.valid)
+    if (ownAnswers() && !state.starter.valid && (!state.intro.valid || state.look))
     {
         // the field popups: walk the game's cursor there one press at a time, checking where it is
         // after each (a press made while the menu was still settling was lost: Yes taken for No), then A
@@ -1446,7 +1466,7 @@ bool TextUI::clickAt(int x, int y)
     for (int i = 0; i < (int)rowRects.size(); i++)
         if (rowRects[i].contains(x, y))
         {
-            if ((int)state.menu.items.size() > state.menu.rows && state.menu.rows > 0)
+            if (((int)state.menu.items.size() > state.menu.rows && state.menu.rows > 0) || rowsHidden())
             {
                 // a list longer than its window: a drag scrolls it, a tap (on release) picks
                 menuPress = MenuPress();
@@ -1454,6 +1474,7 @@ bool TextUI::clickAt(int x, int y)
                 menuPress.index = state.menu.top + i;
                 menuPress.start = QPointF(x, y);
                 menuPress.startTop = state.menu.top;
+                menuPress.middle = middleRow();
                 menuPress.pitch = std::max<qreal>(1, rowRects[i].height());
                 menuWalk = -1; menuPickA = false;
                 return true;
@@ -1510,8 +1531,8 @@ void TextUI::drag(int x, int y)
         qreal dy = y - menuPress.start.y();
         if (!menuPress.dragged && std::abs(dy) < std::max<qreal>(8, menuPress.pitch * 0.4)) return;
         menuPress.dragged = true;
-        int top = menuPress.startTop - (int)std::lround(dy / menuPress.pitch);   // finger up = later rows
-        int walk = menuCursorFor(top);
+        const int rows = -(int)std::lround(dy / menuPress.pitch);   // finger up = later rows
+        const int walk = rowsHidden() ? menuWalkTo(menuPress.middle, rows) : menuCursorFor(menuPress.startTop + rows);
         if (walk >= 0) menuWalk = walk;
         return;
     }
@@ -1564,6 +1585,11 @@ void TextUI::release(int x, int y)
 void TextUI::wheel(int steps)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    if (state.menu.valid && rowsHidden())
+    {
+        menuWalk = menuWalkTo(menuWalk >= 0 ? menuWalk : middleRow(), steps);
+        return;
+    }
     if (state.menu.valid && (int)state.menu.items.size() > state.menu.rows && !state.shopList.valid && !state.bag.valid)
     {
         int base = menuWalk >= 0 ? std::clamp(menuWalk - (steps > 0 ? state.menu.rows - 1 : 0), 0, (int)state.menu.items.size() - 1)
@@ -1626,6 +1652,12 @@ bool TextUI::key(int digit)
 // --- drawing: the game's white text windows, redrawn at window resolution ----------------
 
 // an item's facts and words from the game data reader (GameData.h: battle_data.tsv I lines)
+QString TextUI::itemName(int item)
+{
+    const std::optional<Item> it = itemOf(item);
+    return it ? it->name : QString("Item %1").arg(item);
+}
+
 std::optional<TextUI::Item> TextUI::itemOf(int item)
 {
     DuoItemFacts f;
@@ -2142,6 +2174,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     if (state.bag.valid) paintBag(p, winW, winH, unit);
     if (state.shop.valid && state.shopList.valid) paintShop(p, winW, winH, unit);
     p.setFont(font);
+    if (state.look) { paintLook(p); p.restore(); return; }
 
     paintMessages(p, winW, winH, font);
     if (state.intro.valid) paintIntroButtons(p, winW, winH);
@@ -2152,7 +2185,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     if (popupPlace)   // the item card, the notes (FieldPopups.h; the app's own with the setting off too)
         popupCardRect = fieldPopups.paintCards(p, QRectF(0, 0, winW, winH), QSizeF(paintW, paintH), messageRects,
                                [](int item) { return GameData::ItemIcon(item); },
-                               [](int item) { const std::optional<Item> it = itemOf(item); return it ? it->name : QString("Item %1").arg(item); });
+                               itemName);
     if (state.menu.valid && duoPopups)
     {
         // the game's Yes / No and lists as Duotone popups; the rows' rects take the taps as before

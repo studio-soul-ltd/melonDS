@@ -238,7 +238,13 @@ private:
     const char* id;
     const bool afterMessages;
 };
-using TeamPreviewScreen = WholePageScreen<TeamPreview>;
+class TeamPreviewScreen : public WholePageScreen<TeamPreview>
+{
+public:
+    using WholePageScreen::WholePageScreen;
+    void paint(QPainter& p, const AppView& v) override;
+    bool animating() override;
+};
 // (its two columns scroll on a phone)
 class NewGameScreen : public WholePageScreen<NewGameSetup>
 {

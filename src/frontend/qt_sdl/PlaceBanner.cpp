@@ -180,8 +180,8 @@ void PlaceBanner::awaitTitle(int zone)
 bool PlaceBanner::stepHeld(const Frame& f)
 {
     if (held.zone < 0) return false;
-    // a battle, a menu screen, another map or a choice: the card isn't wanted any more
-    if (!on || !f.field || f.choiceUp || !f.playerState || Rd16(nowNds, f.playerState) != held.zone) { held = Held(); return false; }
+    // a battle, a menu screen, another map, a choice or a talk: the card isn't wanted any more
+    if (!on || !f.field || f.choiceUp || f.talkUp || !f.playerState || Rd16(nowNds, f.playerState) != held.zone) { held = Held(); return false; }
     if (!partyKnown(f) && --held.frames > 0) return false;
     const Held h = held;
     held = Held();
@@ -249,8 +249,9 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     {
         // (counted only while the map's place-name work is idle: after a door the band comes once
         // the field has faded in, which takes longer than walking over a border; and not during a
-        // scene that hides place names: back in another place at its end, the notice is dropped)
-        if (!f.field || !w || gameState != 0 || namesHidden) pendingFrames = 0;
+        // scene that hides place names: back in another place at its end, the notice is dropped; nor
+        // during a talk, which would cut it)
+        if (!f.field || !w || gameState != 0 || namesHidden || f.talkUp) pendingFrames = 0;
         else if (++pendingFrames > 150)
         {
             pendingFrames = 0;
@@ -264,6 +265,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     }
     // a choice is up (Frame::choiceUp): ours never covers it, it just goes
     if (cur.valid && f.field && f.choiceUp) { cur.valid = false; cutForChoice++; changed = true; }
+    if (cur.valid && f.field && f.talkUp) { cur.valid = false; cutForTalk++; changed = true; }
     if (!on && cur.valid) { cur.valid = false; changed = true; }
     if (!f.field && cur.valid) { cur.valid = false; changed = true; }   // a battle / a menu screen / leaving the map
     if (cur.valid && elapsed() > (cur.kind == KDungeon ? CardOutAt + CardOut : outAt + LetterOut) + 0.05) { cur.valid = false; changed = true; }
@@ -482,6 +484,7 @@ QJsonObject PlaceBanner::state() const
                   {"toast", toastClock.isValid()}, {"toast_text", toastName + " -> " + toastPlace}, {"toast_count", toastCount},
                   {"phone", phone}, {"rosa", rosa}, {"own", ownTrigger}, {"names_hidden", namesHidden}, {"hidden_frames", hiddenFrames},
                   {"cut_for_choice", cutForChoice},
+                  {"cut_for_talk", cutForTalk},
                   {"paint_ms", QJsonObject{{"lettering", avgPaint(PaintedLettering)}, {"season", avgPaint(PaintedSeason)}, {"dungeon", avgPaint(PaintedDungeon)},
                                           {"lettering_max", paintMax[PaintedLettering]}, {"season_max", paintMax[PaintedSeason]},
                                           {"n", QJsonArray{paintN[PaintedLettering], paintN[PaintedSeason], paintN[PaintedDungeon]}},

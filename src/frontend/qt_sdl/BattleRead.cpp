@@ -211,6 +211,13 @@ void BattlePanel::readMon(NDS* nds, u32 p, Mon& m) const
     for (int k = 0; k < 7; k++) { u8 v = Rd8(nds, rec + RecStages + k); m.stages[k] = v <= 12 ? v : 6; }
 }
 
+// The Pokemon of the battle record `p` is an Egg (its party Pokemon's record says so: the battle's own doesn't).
+static bool IsEgg(NDS* nds, u32 p)
+{
+    DuoMon record;
+    return GameData::Record(nds, Rd32(nds, p), record) && record.egg;
+}
+
 void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
 {
     // each side's party balls (the sideways battle screen): the BattleParty members in order
@@ -227,7 +234,7 @@ void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
                 if (p < 0x02000000 || p >= 0x02400000 || !ValidRecord(nds, p + RecStartFromSpecies, ram.engineMons)) continue;
                 const u32 rec = p + RecStartFromSpecies;
                 const u8 st = Rd8(nds, rec + RecStatus);
-                s.balls[side][k++] = Rd16(nds, rec + 4) == 0 ? 2 : (st >= 1 && st <= 5) ? u8(0x10 | st) : 1;
+                s.balls[side][k++] = Rd16(nds, rec + 4) == 0 || IsEgg(nds, p) ? 2 : (st >= 1 && st <= 5) ? u8(0x10 | st) : 1;
             }
         }
     };

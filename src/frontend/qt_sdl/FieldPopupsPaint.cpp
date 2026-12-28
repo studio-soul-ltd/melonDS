@@ -132,12 +132,7 @@ std::vector<QRectF> FieldPopups::paintMenu(QPainter& p, const QRectF& area, QSiz
     {
         rects = paintAsk(p, area, full, m, msgs, bianca, isRosa);
         p.restore();
-        std::lock_guard<std::mutex> g(lock);
-        lastRects = rects;
-        lastCursor = m.cursor - m.top;
-        lastPaintMs = RealMs();
-        rectsFresh = true;
-        lastKind = "bianca_ask";
+        menuDrawn(rects, "bianca_ask", m.cursor - m.top, false);
         return rects;
     }
     if (IsYesNo(m.items))
@@ -272,39 +267,82 @@ std::vector<QRectF> FieldPopups::paintMenu(QPainter& p, const QRectF& area, QSiz
     }
     p.restore();
     notePaint(IsYesNo(m.items) ? 3 : 4, tm.nsecsElapsed() / 1e6);
+    menuDrawn(rects, IsYesNo(m.items) ? "yesno" : "list", m.cursor - m.top, false);
+    return rects;
+}
+
+// ---- what both looks' paints share: what is up, and the record of what was drawn
+
+FieldPopups::Up FieldPopups::cardsUp(qint64 now)
+{
+    std::lock_guard<std::mutex> g(lock);
+    Up up;
+    up.rosa = rosa;
+    up.card = card;
+    // the note's time starts at its first whole paint over the map (it waits meanwhile; one
+    // that waited too long, or is over, is dropped first)
+    dropStaleNote(now);
+    if (!noteHidden())
+    {
+        if (note.on && !note.startMs && !PartialPaintOn()) note.startMs = now;
+        up.note = note;
+    }
+    const Card& c = up.card;
+    const Note& n = up.note;
+    up.cardUp = enabled && c.item && (c.on ? c.messageSeen : (c.endMs > c.startMs && now - c.endMs < FadeOutMs));
+    up.noteUp = n.on && n.startMs;
+    if (up.cardUp) up.cardAlpha = FadeAlpha(now, c.startMs, c.on ? 0 : c.endMs);
+    if (up.noteUp) up.noteAlpha = std::min(FadeAlpha(now, n.startMs, 0), std::clamp<qreal>(1 - qreal(now - n.startMs - NoteTime(n.app)) / FadeOutMs, 0, 1));
+    return up;
+}
+
+void FieldPopups::cardsDrawn(QPainter& p, const Up& up, const QRectF& drawn, qreal noteHigh, bool moves)
+{
+    std::lock_guard<std::mutex> g(lock);
+    if (PartialPaintOn()) return;   // (a part of the picture: nothing to record)
+    if (up.noteUp && note.startMs == up.note.startMs) note.height = noteHigh;
+    const bool vis = !drawn.isEmpty();
+    paintedKey = (up.cardUp ? up.card.startMs : 0) * 3 + (up.noteUp ? up.note.startMs * 7 + 1 : 0);
+    const QSize sz0 = p.device() ? QSize(p.device()->width(), p.device()->height()) : QSize();
+    // the last rect stays the one to clear once the cards have gone (one more paint, then
+    // animating() stops); a picture of another size with nothing on it (a screenshot) leaves
+    // the window's record alone
+    if (!vis && sz0 != paintedDev) return;
+    if (vis || paintedVisible)
+    {
+        QRect dev = vis ? p.worldTransform().mapRect(drawn).toAlignedRect().adjusted(-2, -2, 2, 2) : QRect();
+        if (p.device()) dev &= QRect(0, 0, p.device()->width(), p.device()->height());
+        const QSize sz = p.device() ? QSize(p.device()->width(), p.device()->height()) : QSize();
+        paintedRect = sz == paintedDev ? (vis ? paintedRect.united(dev) : paintedRect) : dev;
+        if (vis && !paintedVisible) paintedRect = dev;   // (a new card: its own rect)
+        paintedDev = sz;
+    }
+    paintedVisible = vis;
+    paintedStill = !moves && up.cardAlpha >= 1;
+}
+
+void FieldPopups::menuDrawn(const std::vector<QRectF>& rects, const char* kind, int cursor, bool inWindow)
+{
     std::lock_guard<std::mutex> g(lock);
     lastRects = rects;
-    lastCursor = m.cursor - m.top;
+    lastCursor = cursor;
     lastPaintMs = RealMs();
-    rectsFresh = true;
-    lastKind = IsYesNo(m.items) ? "yesno" : "list";
-    return rects;
+    rectsFresh = !inWindow;
+    lastInLook = inWindow;   // (only the new look draws in the window's own coordinates)
+    lastKind = kind;
 }
 
 QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
                                const std::function<QImage(int)>& icon, const std::function<QString(int)>& name)
 {
     QRectF cardRect;
-    Card cd;
-    Note nt;
-    bool isRosa;
     const qint64 now = clock.nowMs();
-    {
-        std::lock_guard<std::mutex> g(lock);
-        cd = card;
-        // the note's time starts at its first whole paint over the map (it waits meanwhile; one
-        // that waited too long, or is over, is dropped first)
-        dropStaleNote(now);
-        if (!noteHidden())
-        {
-            if (note.on && !note.startMs && !PartialPaintOn()) note.startMs = now;
-            nt = note;
-        }
-        isRosa = rosa;
-    }
+    const Up up = cardsUp(now);
+    const Card& cd = up.card;
+    const Note& nt = up.note;
     const bool phone = Phone();
     const qreal u = Unit(full, phone);
-    const MenuStyle::Theme t = MenuStyle::ForPlayer(isRosa);
+    const MenuStyle::Theme t = MenuStyle::ForPlayer(up.rosa);
     const MenuStyle::Canvas c = PopupCanvas(area, u, phone);
     qreal bandTop, bandBottom;
     bool msgTop, msgBottom;
@@ -315,17 +353,15 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
     QRectF drawn;   // what this paint covers (logical): animRect()
 
     // ---- the item card: shown once its message is up, out when the message closes
-    const bool cardUp = enabled && cd.item && (cd.on ? cd.messageSeen : (cd.endMs > cd.startMs && now - cd.endMs < FadeOutMs));
-    if (cardUp)
+    if (up.cardUp)
     {
-        const qreal a = FadeAlpha(now, cd.startMs, cd.on ? 0 : cd.endMs);
         const qreal w = std::min((phone ? 520 : 460) * u, area.width() - 24 * u), h = (phone ? 140 : 132) * u;
         qreal y = msgTop ? bandTop + 40 * u : area.top() + 140 * u;
         if (msgBottom && y + h > bandBottom - 24 * u) y = std::max(area.top() + 12 * u, bandBottom - 24 * u - h);
         const QRectF r(area.center().x() - w / 2, y, w, h);
         cardRect = r;
         p.save();
-        p.setOpacity(a);
+        p.setOpacity(up.cardAlpha);
         QElapsedTimer tm;
         tm.start();
         // the glow's rays, turning slowly. They fade out at 0.62 of the old 280-unit radius, so
@@ -471,11 +507,9 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
     }
 
     // ---- the Pocket Dimension's note: a Pokemon went to the PC instead (PocketWarnings.h)
-    const bool noteShown = nt.on && nt.startMs;
     qreal noteHeight = 0;
-    if (noteShown)
+    if (up.noteUp)
     {
-        const qreal a = std::min(FadeAlpha(now, nt.startMs, 0), std::clamp<qreal>(1 - qreal(now - nt.startMs - NoteTime(nt.app)) / FadeOutMs, 0, 1));
         const qreal w = std::min((phone ? 560 : 480) * u, area.width() - 24 * u), pad = 20 * u;
         Font(p, 15 * u);
         const qreal lineH = p.fontMetrics().boundingRect(QRectF(0, 0, w - 2 * pad, 1e5).toRect(), Qt::TextWordWrap, nt.line).height();
@@ -486,7 +520,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         const QRectF r(area.center().x() - w / 2, y, w, h);
         drawn |= r.adjusted(-30 * u, -20 * u, 30 * u, 40 * u);
         p.save();
-        p.setOpacity(a);
+        p.setOpacity(up.noteAlpha);
         MenuStyle::Panel(p, c, r, t);
         Font(p, 12 * u);
         p.setPen(PanelStyle::Duo::Amber);
@@ -497,28 +531,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         p.restore();
     }
     p.restore();
-    {
-        std::lock_guard<std::mutex> g(lock);
-        if (PartialPaintOn()) return cardRect;   // (a part of the picture: nothing to record)
-        if (noteShown && note.startMs == nt.startMs) note.height = noteHeight;
-        const bool vis = !drawn.isEmpty();
-        paintedKey = (cardUp ? cd.startMs : 0) * 3 + (noteShown ? nt.startMs * 7 + 1 : 0);
-        const QSize sz0 = p.device() ? QSize(p.device()->width(), p.device()->height()) : QSize();
-        // the last rect stays the one to clear once the cards have gone (one more paint, then
-        // animating() stops); a picture of another size with nothing on it (a screenshot) leaves
-        // the window's record alone
-        if (!vis && sz0 != paintedDev) return cardRect;
-        if (vis || paintedVisible)
-        {
-            QRect dev = vis ? p.worldTransform().mapRect(drawn).toAlignedRect().adjusted(-2, -2, 2, 2) : QRect();
-            if (p.device()) dev &= QRect(0, 0, p.device()->width(), p.device()->height());
-            const QSize sz = p.device() ? QSize(p.device()->width(), p.device()->height()) : QSize();
-            paintedRect = sz == paintedDev ? (vis ? paintedRect.united(dev) : paintedRect) : dev;
-            if (vis && !paintedVisible) paintedRect = dev;   // (a new card: its own rect)
-            paintedDev = sz;
-        }
-        paintedVisible = vis;
-    }
+    cardsDrawn(p, up, drawn, noteHeight, true);
     return cardRect;
 }
 

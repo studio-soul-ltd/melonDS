@@ -216,6 +216,11 @@ bool CatchCardScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
     return false;   // (a cover: nobody behind is asked; the mask as left goes to the game)
 }
 
+// --- Pick four ---------------------------------------------------------------------------------
+
+void TeamPreviewScreen::paint(QPainter& p, const AppView& v) { page.paint(p, v.winW, v.winH, v.asWindow(), v.game.rosa); }
+bool TeamPreviewScreen::animating() { return page.moving(); }
+
 // --- the new-game page ---------------------------------------------------------------------------
 
 void NewGameScreen::drag(QPoint at) { page.drag(at.x(), at.y()); }

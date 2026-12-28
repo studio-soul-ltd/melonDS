@@ -9,6 +9,10 @@ set(SOURCES_QT_SDL
     AppShell.cpp
     StatTraining.cpp
     TeamPreview.cpp
+    TeamPreviewLook.cpp
+    LeaderStage.cpp
+    PlacePicture.cpp
+    PlaceWorld.cpp
     PickLesson.cpp
     AffixLines.cpp
     AffixRead.cpp
@@ -59,6 +63,8 @@ set(SOURCES_QT_SDL
     RunCard.cpp
     RunCardLook.cpp
     RunLook.cpp
+    CameraBar.cpp
+    CameraBarLook.cpp
     FollowerCard.cpp
     MegaCutIn.cpp
     MegaCutInPaint.cpp
@@ -74,6 +80,8 @@ set(SOURCES_QT_SDL
     LoadingScreen.cpp
     VsPrompt.cpp
     VsPromptLook.cpp
+    SpeechLook.cpp
+    FieldPopupsLook.cpp
     CoopWait.cpp
     LevelUpCard.cpp
     CardParts.cpp
@@ -228,6 +236,7 @@ set(SOURCES_QT_SDL
     TextUI.cpp
     TextUINaming.cpp
     TextUIMessages.cpp
+    TextUILookView.cpp
     TextUIIntro.cpp
     TextUIStarter.cpp
     TextUIStarterLook.cpp
@@ -236,6 +245,7 @@ set(SOURCES_QT_SDL
     PhoneNameCard.cpp
     FieldPopups.cpp
     FieldPopupsPaint.cpp
+    FieldPopupsLookView.cpp
     IronMusic.cpp
     RecorderSound.cpp
     TimeStretch.cpp
@@ -286,6 +296,7 @@ set(SOURCES_QT_SDL
     IslandView.cpp
     CartLease.cpp
     OffscreenGl.cpp
+    LaterPicture.cpp
     OffscreenView.cpp
     OpeningScreen.cpp
     OpeningScreenPaint.cpp
@@ -1099,6 +1110,30 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-caughtlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-caughtlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the talk, the answers, the cards and the notes on the map (tests/FieldPopupsLookTests.cpp; the same make target)
+    add_executable(duotone-popupslook-tests EXCLUDE_FROM_ALL tests/FieldPopupsLookTests.cpp FieldPopupsLook.cpp SpeechLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp
+                   PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-popupslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-popupslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the bar where a phone's camera is (tests/CameraBarLookTests.cpp; the same make target)
+    add_executable(duotone-camerabarlook-tests EXCLUDE_FROM_ALL tests/CameraBarLookTests.cpp CameraBarLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-camerabarlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-camerabarlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and Pick four's team preview (tests/TeamPreviewLookTests.cpp; the same make target)
+    add_executable(duotone-previewlook-tests EXCLUDE_FROM_ALL tests/TeamPreviewLookTests.cpp TeamPreviewLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-previewlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-previewlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and how the 3D place behind it gets its size and is read back (tests/PlacePictureTests.cpp; the same make target)
+    add_executable(duotone-placepicture-tests EXCLUDE_FROM_ALL tests/PlacePictureTests.cpp LaterPicture.cpp OffscreenGl.cpp)
+    target_include_directories(duotone-placepicture-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-placepicture-tests PRIVATE ${QT_LINK_LIBS})
+    # ... and the world effects on it (tests/PlaceWorldTests.cpp; the same make target)
+    add_executable(duotone-placeworld-tests EXCLUDE_FROM_ALL tests/PlaceWorldTests.cpp PlaceWorld.cpp OffscreenGl.cpp "${CMAKE_SOURCE_DIR}/src/GPU3D_OpenGL_WorldText.cpp")
+    target_compile_definitions(duotone-placeworld-tests PRIVATE OGLRENDERER_ENABLED MELONDS_GL_HEADER="frontend/glad/glad.h")
+    target_include_directories(duotone-placeworld-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-placeworld-tests PRIVATE ${QT_LINK_LIBS})
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)

@@ -15,7 +15,8 @@
         at the right (phone: the name at the top beside L, the season at the bottom beside the
         right-hand buttons). Out at 3.0 s. The pill / the NEW line (tierRect) opens the route
         Pokedex (P on a desk).
-        A choice that takes input (Frame::choiceUp) cuts it: ours never covers one.
+        A choice that takes input (Frame::choiceUp) or a talk / sign box (Frame::talkUp) cuts it:
+        ours never covers one.
     Generated dungeons (Floccesy Woods, the Rift Grotto) keep their centred title card. In co-op
     a small toast when the partner reaches another place on their own (at most once every 10 s).
     After a quick start (Continue) in a new season: a season card.
@@ -109,6 +110,9 @@ public:
         // cards, Bianca's question; our menu screens, the tier deck, the shop, the bag, our panels).
         // Ours never covers one: it just goes (2026-12-04)
         bool choiceUp = false;
+        // a talk's or a sign's box is up: ours goes too (it stood over a box at the top), and a NEW
+        // notice waits until it has closed (2026-12-28)
+        bool talkUp = false;
         // a scene hides place names (GameFacts::placeNamesHidden): a banner of ours already up goes,
         // none starts (a pending notice waits; one whose place the scene left is dropped)
         bool namesHidden = false;
@@ -190,6 +194,7 @@ private:
     Shown cur;
     BannerClock clock;        // started with ours
     int cutForChoice = 0;       // cut by a choice (Frame::choiceUp; tests)
+    int cutForTalk = 0;         // cut by a talk or a sign (Frame::talkUp; tests)
     double outAt = 2.82;        // when ours slides out (s; earlier when the game's band is cut short)
     bool ownTrigger = false;
     int hiddenFrames = 0;

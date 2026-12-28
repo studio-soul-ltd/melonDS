@@ -38,6 +38,7 @@
 #include "MenuDebugCorner.h"
 #include "MenuGadgets.h"
 #include "MenuIcons.h"
+#include "CameraBar.h"
 #include "MenuXMenuLook.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -665,7 +666,9 @@ private:
         const XMenuLook::Prompts prompts{UiPrompts(hint, accountPicked() ? Tips{open, {{UiButton::Right}, "BACK"}, leave} : Tips{{{UiButton::Up, UiButton::Down}, "CHOOSE"}, open, leave}),
                                          UiPrompts(hint, {{{UiButton::Select}, ""}}), UiPrompts(hint, {{{UiButton::L}, ""}})};
         UiPage page(p, c.room(XMenuLook::Low), *look, data.rosa, targets, keep);
-        XMenuLook::Paint(page, view(c.viewers), prompts, host.listSlide());
+        XMenuView shown = view(c.viewers);
+        shown.moneyAlone = !c.viewers && CameraBar::Shows(c.screen.size());   // (a video hasn't the bar)
+        XMenuLook::Paint(page, shown, prompts, host.listSlide());
         // (where the list stands once it is in: the camera makes room for that)
         if (keep) host.setListRect(XMenuLook::ListAt(page), c.safe.left());
     }

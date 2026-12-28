@@ -55,6 +55,7 @@
 #include "OpeningScreen.h"
 #include "VsPrompt.h"
 #include "PocketCard.h"
+#include "CameraBar.h"
 #include "RunCard.h"
 #include "FollowerCard.h"
 #include "MegaCutIn.h"
@@ -421,7 +422,7 @@ private:
     AppDsLayout dsShown;      // setDsLayout
 
     StatTraining training;               // EV mini-games (outside battle)
-    TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
+    TeamPreview teamPreview{animClock};  // Pick four's team preview (a Leader battle on the engine, before it starts)
     // the save's play bits asked for (the pick-four question answered, Settings' "Show the pick-four
     // tutorial again"), written in frame() on the emulator thread: their one writer
     NewGameSetup::PlayBitWrites playBits;
@@ -516,6 +517,7 @@ public:
     // tests (control port account): AccountPage::act
     QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
+    QString cameraBarAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return cameraBar.act(a); }
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
     void riftDay(std::optional<melonDS::u32> day) { std::lock_guard<ShellMutex> lock(mutex); rift.setTestDay(day); }
@@ -774,6 +776,7 @@ private:
     NewGameScreen newGameScreen{newGame, "new_game", false};
     MenusScreen menusScreen{menus};
     EditorBannerScreen editorBanner{*this};
+    CameraBar cameraBar{{&titleScreen, &opening, &loadingScreen}};   // a phone's camera band (CameraBar.h)
     // Back to front (design section 4's order, its numbers): drawing walks it back to front, every
     // input front to back (AppScreen.h). The one exception is written: the touch screen's band
     // (10b) is tapped in front of the text box though its frame (2) is drawn at the back (D6).
@@ -819,6 +822,7 @@ private:
         &keys,                // 26e the keyboard that slides up over whichever page asked for it (takes every tap while up)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
+        &cameraBar,           // 29 the bar where a phone's camera is (draw only)
     };
     // The floor (Q1 a, 2026-12-08; the written exception next to D6): these back places are drawn
     // under every cover, as they always were, though a cover hides everything else behind it.
@@ -829,7 +833,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&affixBanner, &loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys, &cameraBar};
 };
 
 #endif

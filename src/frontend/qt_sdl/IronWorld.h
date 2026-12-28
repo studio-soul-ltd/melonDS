@@ -23,6 +23,7 @@
 #include <array>
 #include <atomic>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,7 @@
 
 namespace melonDS { class NDS; }
 class CartLease;
+struct PlaceLook;
 
 class IronWorld
 {
@@ -52,6 +54,10 @@ public:
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
     void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
+
+    // The same effects for a place of the game's drawn by the app itself (PlaceWorld.h): `zone` as it looks now, in clear
+    // weather, at the player's strength. Null: they are off, this renderer has none, or they change nothing there
+    std::shared_ptr<const PlaceLook> lookAt(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 playerState, int zone);
 
     // Control state "world": strength, drawn (the last picture went through the pass), pictures (the
     // frames so far whose picture did), kind, zone, area, part, weather,

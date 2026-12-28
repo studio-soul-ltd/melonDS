@@ -303,7 +303,8 @@ bool FieldPopups::animating() const
     const bool noteMoving = noteShows && (!note.startMs || !paintedVisible || noteAge(now) < FadeInMs || noteAge(now) >= NoteTime(note.app));
     const bool visible = cardShown || cardFading || noteShows;
     if (laterNote && !noteUp(now)) return true;     // (the paint that puts it up)
-    return cardShown || cardFading || noteMoving || (paintedVisible && !visible);
+    const bool cardMoves = cardShown && !(paintedStill && paintedKey == cardsKey(now));
+    return cardMoves || cardFading || noteMoving || (paintedVisible && !visible);
 }
 
 QRect FieldPopups::animRect(int w, int h) const
@@ -319,6 +320,7 @@ QJsonObject FieldPopups::state() const
     QJsonObject o;
     o["on"] = enabled.load();
     o["menu"] = lastKind;
+    o["look"] = lastInLook;
     o["sideways"] = yesNoSideways.load();
     QJsonArray rs;
     for (const QRectF& r : lastRects) rs.append(QJsonArray{r.x(), r.y(), r.width(), r.height()});

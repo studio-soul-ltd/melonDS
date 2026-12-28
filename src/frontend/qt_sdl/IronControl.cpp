@@ -1876,6 +1876,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.vsPromptAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+        else if (cmd == "camera_bar")   // tests: the bar where a phone's camera is (CameraBar.h): {"act": "battery", "percent", "charging"}
+        {
+            const QString err = inst->appShell.cameraBarAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "run_card")   // a dungeon run's card (RunCard.h): {"act": "open" | "close" | "preview"}
         {
             const QString err = inst->appShell.runCardAct(c);
@@ -2001,7 +2006,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             TouchControls::ScreenInsets in;
             in.left = c["left"].toDouble(); in.top = c["top"].toDouble(); in.right = c["right"].toDouble();
             in.bottom = c["bottom"].toDouble(); in.corner = c["corner"].toDouble();
-            QMetaObject::invokeMethod(inst->getMainWindow(), [in]() { TouchControls::SetInsets(in); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, in]() { TouchControls::SetInsets(in); inst->appShell.repaint(); }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
         else if (cmd == "naming_pad")   // tests: controller buttons for the name keyboard (pressed in turn, 3 frames each)

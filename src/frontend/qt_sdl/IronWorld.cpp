@@ -18,6 +18,7 @@
 #include "IRONEFFX_reader.h"
 #include "NDS.h"
 #include "NDSCart.h"
+#include "PlaceWorld.h"
 #include "PokeSprite.h"
 
 namespace Effx = IronMailbox::Effx;
@@ -60,6 +61,31 @@ std::string TestDefines()
 {
     const std::string value = " duo_values[" + std::to_string(GridValue) + "].";
     return "#define duo_grid" + value + "x\n#define duo_marks" + value + "y\n#define duo_noise_alone" + value + "z\n#define duo_lights_alone" + value + "w\n";
+}
+
+// A room's lights and what burns in it now, as the shader has them.
+void PutLights(const RoomLights::Room& room, const Values& values, const PartWeights& parts, const Sky& sun, melonDS::WorldLook& look)
+{
+    const float slant = Get(values, "room", "slant"), south = Get(values, "room", "south");
+    look.NumLights = int(room.lights.size());
+    for (size_t i = 0; i < room.lights.size(); i++)
+    {
+        RoomLights::Numbers n = RoomLights::NumbersOf(room.lights[i], slant, south);
+        if (room.lights[i].beyond) n[3][3] *= 1 + SunsDoor * room.lights[i].into[0] * sun.side * sun.up;
+        std::memcpy(look.Lights[i], n.data(), sizeof n);
+    }
+    for (const RoomLights::Lamp& lamp : room.lamps)
+    {
+        const RoomLights::LampNumbers n = RoomLights::NumbersOf(lamp, parts);
+        if (n[1][3] > 0) std::memcpy(look.Lamps[look.NumLamps++], n.data(), sizeof n);     // (out at this hour: not there)
+    }
+}
+
+void PutValues(const Values& values, melonDS::WorldLook& look)
+{
+    look.NumValues = Slots;
+    for (int s = 0; s < Slots; s++)
+        for (int c = 0; c < 4; c++) look.Values[s][c] = values[s][c];
 }
 }
 
@@ -172,19 +198,7 @@ void IronWorld::lightRoom(NDS* nds, const PartWeights& parts, const Sky& sun, me
     look.Standing = !(room.lights.empty() && room.lamps.empty()) && (lit || shaded);
     if (shaded) shadeRoom(parts, sun, look.Shadows);
     if (!lit) return;
-    const float slant = Get(shown, "room", "slant"), south = Get(shown, "room", "south");
-    look.NumLights = int(room.lights.size());
-    for (size_t i = 0; i < room.lights.size(); i++)
-    {
-        RoomLights::Numbers n = RoomLights::NumbersOf(room.lights[i], slant, south);
-        if (room.lights[i].beyond) n[3][3] *= 1 + SunsDoor * room.lights[i].into[0] * sun.side * sun.up;
-        std::memcpy(look.Lights[i], n.data(), sizeof n);
-    }
-    for (const RoomLights::Lamp& lamp : room.lamps)
-    {
-        const RoomLights::LampNumbers n = RoomLights::NumbersOf(lamp, parts);
-        if (n[1][3] > 0) std::memcpy(look.Lamps[look.NumLamps++], n.data(), sizeof n);     // (out at this hour: not there)
-    }
+    PutLights(room, shown, parts, sun, look);
     if (Get(shown, "sky", "there") > 0) lookOut(nds, look);
 }
 
@@ -417,9 +431,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.Sun = sky.up * std::min(Get(shown, "sun", "dark") / ShadowsUp, 1.0f);
         look.SunFall[0] = sky.side * Get(shown, "sun", "long");
         look.SunFall[1] = Get(shown, "sun", "south");
-        look.NumValues = Slots;
-        for (int s = 0; s < Slots; s++)
-            for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
+        PutValues(shown, look);
         // (by the game's frames, as what they lie on moves; the stars and the wind by the overlay clock: at any speed of the game they are as calm)
         static const int twinkle = ParamNamed("sky.twinkle");
         const float real = clock.isValid() ? std::min(float(clock.elapsed()) / 1000.0f, 0.1f) : 0;
@@ -446,6 +458,32 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     nds->GPU.GPU3D.IronKeepSent = look.Sun > 0 || look.Shadows.Any();
     renderer.SetWorldTimed(timed);
     renderer.SetWorldLook(look);
+}
+
+std::shared_ptr<const PlaceLook> IronWorld::lookAt(NDS* nds, const std::string& shaderDir, u32 playerState, int zone)
+{
+    const Strengths strong = strengthsNow();
+    if (strong[Whole] == Off || !nds->GPU.GetRenderer3D().HasWorldPass() || shaderDir.empty() || !InMainRam(playerState)) return nullptr;
+    readFiles(shaderDir);
+    readRom(nds);
+    if (source.empty()) return nullptr;
+    const Season season = Season(Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3);
+    const std::array<int, 24> hours = hoursNow(nds, season);
+    const int minute = minuteNow(nds);
+    const PartWeights parts = PartsAt(hours, minute);
+    const Kind kind = zone >= 0 && zone < int(kinds.size()) ? kinds[zone] : Indoors;
+    const Values values = looks.at(kind, zone, parts, Clear, strong, looks.cloudsOf(season, dayNow(nds)));
+    if (values == Neutral()) return nullptr;
+
+    auto place = std::make_shared<PlaceLook>();
+    place->source = source;
+    place->look.On = true;
+    place->look.Glow = Glows(values);
+    PutValues(values, place->look);
+    for (const Param& p : Params())
+        for (int i = p.at; p.rate && i < p.at + p.size; i++) place->runs.push_back({p.slot, i, values[p.slot][i]});
+    if (Lit(values)) PutLights(rooms.of(zone, blocksOf(nds, zone)), values, parts, SkyAt(hours, minute), place->look);
+    return place;
 }
 
 // The look on its way to `wanted`: there at once through a door, or after a while without the map.

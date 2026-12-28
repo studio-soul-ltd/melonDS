@@ -219,6 +219,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
         teamPreview.load(romDir);
+        teamPreview.setStage(inst ? &inst->cartLease : nullptr, QString::fromStdString(IronFx::ShaderDir()), routeDex.playerState(nds), &world);
         if (teamPreview.update(nds, playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) stateVersion++;
         if (teamPreview.takeLessonAnswered()) playBits.ask(NewGameSetup::PickFourTaught, true);
         // the play bits asked for, into the settings' story variable (the save keeps them at its next
@@ -464,6 +465,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.levelCap = facts.levelCap;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
+        bf.talkUp = textUI.talkUp();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
         playerFree = bf.field && !facts.fieldEvent && !bf.choiceUp && !placeBanner.animating();
@@ -561,6 +563,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         {
             battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
             coopWait.setPartner(QString::fromStdString(cs.peers[0].name), cs.peers[0].model);
+            teamPreview.setPartnerModel(cs.peers[0].model);
         }
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
@@ -1216,6 +1219,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
     o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
+    o["camera_bar"] = cameraBar.state();   // the bar where a phone's camera is (CameraBar.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
@@ -1298,7 +1302,7 @@ QJsonObject AppShell::controlState(NDS* nds)
             QJsonArray lw;
             for (qreal w : m.lineW) lw.append(std::round(w * 10) / 10);
             boxes.append(QJsonObject{{"box", rf(m.box)}, {"game", rf(m.game)}, {"font_px", m.fontPx}, {"line_h", std::round(m.lineH * 10) / 10},
-                                     {"line_w", lw}, {"style", m.style}, {"text", m.text}, {"more", m.more}});
+                                     {"line_w", lw}, {"style", m.style}, {"text", m.text}, {"more", m.more}, {"look", m.look}});
         }
         o["text_boxes"] = boxes;
     }
