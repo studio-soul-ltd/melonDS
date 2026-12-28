@@ -41,11 +41,12 @@ void OutfitCoop::step(NDS* nds, bool hasOutfits, u32 playerState, CoopSession& c
 {
 #ifdef IRON_COOP
     if (wait-- > 0) return;
-    if (Wardrobe::Busy(nds)) return;   // (being written or loaded: the next frame's)
+    const u32 party = GameRam::Party(nds, playerState);
+    if (hasOutfits && (!party || Wardrobe::Busy(nds))) return;   // (no save loaded, or being written: what we said stays)
     wait = FramesBetween;
 
     std::vector<u8> ours;
-    if (const u32 party = GameRam::Party(nds, playerState); hasOutfits && party)
+    if (hasOutfits)
         if (const auto wardrobe = Wardrobe::Read(nds)) ours = Wardrobe::EntriesOf(*wardrobe, PartyPids(nds, party));
 
     // (the friend's as a wardrobe of its own, the rest of it free: what the engine's duo_outfit_find reads)
