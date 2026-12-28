@@ -215,17 +215,15 @@ void DrawFoot(UiPainter& page, const TownMapView& v, const Places& at)
 
 // ---- where all of it stands ----------------------------------------------------------------------------
 TownMapLook::Places::Places(int high)
-    : low(high < PixelCanvas::High), window(Margin, Margin, PixelCanvas::Wide - 2 * Margin, high - 2 * Margin)
+    : low(high < PixelCanvas::High), foot(high - 136),
+      window(Margin, Margin, PixelCanvas::Wide - 2 * Margin, high - 2 * Margin),
+      card(QPoint(1130, low ? 128 : 148), QPoint(1130 + 712 - 1, foot - 20 - 1)),
+      map(Left, card.y() + 2, 1024, UnovaMap::H * Dot), legend(Left, map.y() + map.height() + 8, 1024, 104)
 {
-    foot = high - 136;
-    const int top = low ? 128 : 148, end = foot - 20;
-    card = QRect(1130, top, 712, end - top);
-    map = QRect(Left, top + 2, 1024, UnovaMap::H * Dot);
-    legend = QRect(Left, map.y() + map.height() + 8, 1024, 104);
     if (!low) return;
     // whole pixels of the close-up; what is over goes to the strip
     constexpr int Strip = 72, Close = 2 * Dot;
-    const int room = end - 2 - map.y();
+    const int room = foot - 20 - 2 - map.y();
     map.setHeight(std::min(map.height(), (room - Strip) / Close * Close));
     legend = QRect(Left, map.y() + map.height(), map.width(), room - map.height());
 }

@@ -51,8 +51,8 @@ struct Places
 {
     explicit Places(int high);
     bool low;
-    QRect window, map, legend, card;
     int foot;                             // where the bar begins
+    QRect window, card, map, legend;
     QSize seen(bool closeUp) const;       // how many of the map's pixels are in view
 };
 // The map under a finger or the mouse: where they pulled it to. It moves both ways and stays where it is let go, so it
