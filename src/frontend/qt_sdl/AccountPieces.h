@@ -30,8 +30,8 @@ public:
     static AccountPieces Of(const QString& names);            // "all", or names with commas; one it doesn't know is left out
 
     bool has(AccountPiece p) const { return bits & (1u << int(p)); }
-    // Players may be asked to connect: not before what the first page promises is there
-    bool enough() const { return has(AccountPiece::Gifts) && has(AccountPiece::Receive) && has(AccountPiece::PlayData); }
+    // Players may be asked to connect: there is something to connect for
+    bool any() const { return bits != 0; }
 
 private:
     unsigned bits = 0;

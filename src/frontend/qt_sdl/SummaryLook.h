@@ -18,6 +18,7 @@
 #include <QString>
 
 #include "MonShapes.h"
+#include "MonTables.h"
 #include "PageScroll.h"
 #include "UiPrompts.h"
 #include "UiScroll.h"
@@ -29,8 +30,7 @@ struct SummaryView
     // The left column
     MonFigure figure;
     MonPlate plate;
-    QString ability, abilityWords, item, itemWords;   // item empty: it holds none
-    QImage itemPicture;
+    MonStrips strips;
     struct Place { bool there = false, egg = false; QImage picture; };
     std::array<Place, 6> party;
     int shown = 0, count = 0;              // the party's place on show, of so many
@@ -44,7 +44,7 @@ struct SummaryView
     bool phone = false;                    // a phone's page, all of it far enough apart for a finger: Paint and PaintPhone say it themselves
 
     // Info
-    struct Fact { QString label, value = {}; UiInk ink = UiInks::Soft; QString more = {}; std::array<QImage, 2> signs = {}; };
+    using Fact = MonFact;
     std::vector<Fact> facts, exp;          // ten, and two over the bar
     QString cap, until;                    // empty: no level cap
     int expNow = 0, expMost = 1;
@@ -68,12 +68,7 @@ struct SummaryView
     bool change = false;                   // the button to the Moves page beside it
 
     // Affixes, prefixes first
-    struct Affix
-    {
-        bool prefix = true;
-        QString name, often, text, split;
-        QString plain, numbers, numbersSplit;   // the words it has either way: their room is kept
-    };
+    using Affix = MonAffix;
     std::vector<Affix> affixes;
 };
 

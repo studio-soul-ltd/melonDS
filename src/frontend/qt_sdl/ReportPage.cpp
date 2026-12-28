@@ -218,6 +218,7 @@ void ReportPage::sent(bool ok, const QString& message, const QString& id)
         // next start, card 0jvmiu0o F2)
         CrashGuard::ClearPending(folder.toStdString());
         setState(State::Sent);
+        emit reported(id);
         return;
     }
     failure = message;
@@ -433,6 +434,7 @@ void ReportOffers::showNext()
     }
     current = waiting.dequeue();
     auto* page = new ReportPage(current->folder, current->kind, dataDir, fontDir, win);
+    connect(page, &ReportPage::reported, this, &ReportOffers::reported);
     connect(page, &ReportPage::closed, this, [this] {
         const std::function<void()> then = std::move(current->then);
         current.reset();

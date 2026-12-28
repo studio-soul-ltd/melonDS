@@ -28,7 +28,7 @@ QString OneLine(QString s)
 
 Account::Account(Parts parts, QObject* parent)
     : QObject(parent), address(std::move(parts.address)), marks(std::move(parts.marks)), browse(std::move(parts.browse)), vault(std::move(parts.keys)),
-      service(address.service, parts.limitMs), fetchMs(parts.fetchMs), limitMs(parts.limitMs)
+      service(address.service, parts.limitMs), fetchMs(parts.fetchMs), limitMs(parts.limitMs), quietAgainMs(parts.quietAgainMs)
 {
     now.questionsDone = marks->questionsDone();   // (the X menu's button shows it before anyone has asked the store)
     now.thanksGiven = marks->thanksGiven();
@@ -80,6 +80,9 @@ void Account::forget(Ended why)
     vault.forget();
     marks->setQuestionsDone(false);
     marks->setThanksGiven(false);
+    marks->setPlayDataDay({});
+    marks->setTeamSent({});
+    unseen = quiet ? why : Ended::No;
     View v;
     v.ended = why;
     show(v);
@@ -99,12 +102,19 @@ void Account::connected(const AccountService::Me& me, View next)
 void Account::visit()
 {
     here([this] {
-        const Phase p = now.phase;
-        if (p == Phase::Busy || p == Phase::Waiting || now.changing) return;
-        busy(Doing::Visiting);
-        if (session.isEmpty()) readStore();
-        else askMe();
+        quiet = false;
+        startVisit();
     });
+}
+
+void Account::startVisit()
+{
+    const Phase p = now.phase;
+    if (p == Phase::Busy || p == Phase::Waiting || now.changing) return;
+    visitedAt.start();
+    busy(Doing::Visiting);
+    if (session.isEmpty()) readStore();
+    else askMe();
 }
 
 void Account::readStore()
@@ -114,7 +124,13 @@ void Account::readStore()
         if (reads != mine) return;
         reads++;
         unreadable = stored.unreadable;
-        if (!Session(stored.session)) { show(View()); return; }
+        if (!Session(stored.session))
+        {
+            View v;
+            v.ended = std::exchange(unseen, Ended::No);
+            show(v);
+            return;
+        }
         session = stored.session;
         kept = true;
         askMe();
@@ -144,6 +160,8 @@ void Account::connectAccount()
         if (!session.isEmpty() || (now.phase != Phase::NotConnected && now.phase != Phase::Failed)) return;
         // (the store didn't answer: there may be a session in it, whose place a new one would take)
         if (now.phase == Phase::Failed && doing == Doing::Visiting) { visit(); return; }
+        quiet = false;
+        unseen = Ended::No;
         busy(Doing::SigningIn);
         service.startSignin([this](const auto& a) { signinStarted(a); });
     });
@@ -272,6 +290,46 @@ void Account::leave()
         else if (a.kind == AccountService::Kind::SignedOut) forget(Ended::SignedOut);
         else failed();
     });
+}
+
+// ---- for the errands ------------------------------------------------------------------------------
+
+Account::Line Account::line(Switch needs)
+{
+    using Way = Line::Way;
+    if (!now.questionsDone) return {};
+    const auto ask = [this] {
+        quiet = true;
+        startVisit();
+        return Line{Way::Later, {}};
+    };
+    switch (now.phase)
+    {
+    case Phase::Busy: case Phase::Waiting: return {Way::Later, {}};
+    case Phase::Connected:
+        if (now.changing) return {Way::Later, {}};
+        if (now.on[needs]) return {Way::Open, session};
+        return {};
+    case Phase::NotConnected: return visitedAt.isValid() ? Line{} : ask();
+    case Phase::Failed: break;
+    }
+    if (doing != Doing::Visiting) return {};
+    return visitedAt.elapsed() >= quietAgainMs ? ask() : Line{Way::Later, {}};
+}
+
+void Account::over(const QByteArray& which)
+{
+    // (a request of the account's own is under way: it finds out itself)
+    if (now.phase != Phase::Connected || now.changing || which != session) return;
+    forget(Ended::SignedOut);
+    unseen = Ended::SignedOut;
+}
+
+void Account::lookAgain(const QByteArray& which)
+{
+    if (now.phase != Phase::Connected || now.changing || which != session) return;
+    quiet = true;
+    startVisit();
 }
 
 void Account::setQuestionsDone()
