@@ -18,6 +18,7 @@ set(SOURCES_QT_SDL
     PokeSprite.cpp
     OutfitDraw.cpp
     OutfitPolygons.cpp
+    BattleLayers.cpp
     BattleSprites.cpp
     BattleOutfits.cpp
     Wardrobe.cpp
@@ -36,9 +37,13 @@ set(SOURCES_QT_SDL
     FollowerCard.cpp
     MegaCutIn.cpp
     MegaCutInPaint.cpp
+    FollowerCoop.cpp
     RunLink.cpp
     RiftLink.cpp
     FollowerLink.cpp
+    BoardsFeed.cpp
+    LiveBoards.cpp
+    ServiceAddress.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp
@@ -66,6 +71,8 @@ set(SOURCES_QT_SDL
     UiText.cpp
     UiPainter.cpp
     UiPage.cpp
+    UiScroll.cpp
+    MovingParts.cpp
     UiPrompts.cpp
     UiKeySheet.cpp
     MenuXMenuLook.cpp
@@ -103,6 +110,7 @@ set(SOURCES_QT_SDL
     MoveOfferScreen.cpp
     Moves.cpp
     MovesHome.cpp
+    PartyInPlay.cpp
     MovesPage.cpp
     MovesPagePaint.cpp
     MovesRom.cpp
@@ -169,6 +177,7 @@ set(SOURCES_QT_SDL
     IronDebug.cpp
     CrashGuard.cpp
     CrashNow.cpp
+    ScrollTestPage.cpp
     CrashModules.cpp
     CrashSignals.cpp
     CrashWrite.cpp
@@ -244,6 +253,9 @@ set(SOURCES_QT_SDL
     Platform_AAC.cpp
     QPathInput.h
     SaveManager.cpp
+    SaveFile.cpp
+    SaveNews.cpp
+    SaveQuestion.cpp
     CameraManager.cpp
     AboutDialog.cpp
     AboutDialog.h
@@ -265,6 +277,12 @@ set(SOURCES_QT_SDL
 
     LANDialog.cpp
     NetplayDialog.cpp
+    # Duotone: the player's account (Duotone docs/ACCOUNT_CLIENT.md; the key store is each system's own, below)
+    Account.cpp
+    AccountAddress.cpp
+    AccountMarks.cpp
+    AccountService.cpp
+    AccountVault.cpp
     MenuBagPaint.cpp
     MenuShopPaint.cpp
     MenuOptionsPaint.cpp
@@ -283,7 +301,7 @@ set(SOURCES_QT_SDL
 option(IRON_RELEASE "Duotone player build: no control port, test tools, save states or cheats" OFF)
 if (IRON_RELEASE)
     # (and the crash reports' crash_now switch: a player's app has no way to crash itself)
-    list(REMOVE_ITEM SOURCES_QT_SDL IronControl.cpp CrashNow.cpp)
+    list(REMOVE_ITEM SOURCES_QT_SDL IronControl.cpp CrashNow.cpp ScrollTestPage.cpp)
 endif()
 
 # Duotone: the app's version (emulator/android/build.sh and the release scripts: DUOTONE_VERSION
@@ -299,6 +317,19 @@ execute_process(COMMAND git rev-parse --short=12 HEAD WORKING_DIRECTORY "${CMAKE
 if(NOT DUOTONE_FORK_REV)
     set(DUOTONE_FORK_REV "unknown")
 endif()
+
+if (ANDROID)
+    set(ACCOUNT_KEYS AccountKeysAndroid.cpp)
+elseif (WIN32)
+    set(ACCOUNT_KEYS AccountKeysWin.cpp)
+    set(ACCOUNT_KEYS_LIBS advapi32)
+elseif (APPLE)
+    set(ACCOUNT_KEYS AccountKeysMac.cpp)
+    set(ACCOUNT_KEYS_LIBS "-framework Security" "-framework CoreFoundation")
+else()
+    set(ACCOUNT_KEYS AccountKeysLinux.cpp)
+endif()
+list(APPEND SOURCES_QT_SDL ${ACCOUNT_KEYS})
 
 option(USE_QT6 "Use Qt 6 instead of Qt 5" ON)
 
@@ -475,7 +506,7 @@ if (ANDROID)
 else()
     target_link_libraries(melonDS PRIVATE PkgConfig::SDL2 PkgConfig::LibArchive PkgConfig::Zstd PkgConfig::Faad)
 endif()
-target_link_libraries(melonDS PRIVATE ${QT_LINK_LIBS} ${CMAKE_DL_LIBS})
+target_link_libraries(melonDS PRIVATE ${QT_LINK_LIBS} ${CMAKE_DL_LIBS} ${ACCOUNT_KEYS_LIBS})
 
 target_compile_definitions(melonDS PRIVATE DUOTONE_APP_VERSION="${DUOTONE_VERSION_NAME}" DUOTONE_FORK_REV="${DUOTONE_FORK_REV}")
 
@@ -502,6 +533,16 @@ if (NOT ANDROID)
     target_include_directories(duotone-report-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 0 QT_CORE_LIB)   # (QtCore only: ReportPrivacy's regular expressions)
     target_link_libraries(duotone-report-tests PRIVATE ${QT_CORE_LIB})
+endif()
+
+# Duotone: the account (tests/AccountTests.cpp), against the real service's code (Duotone's tools/sync/standin) and one that
+# goes wrong on purpose. Not built by default (Duotone: make emulator-account-test)
+if (NOT ANDROID)
+    add_executable(duotone-account-tests EXCLUDE_FROM_ALL
+        tests/AccountTests.cpp Account.cpp AccountAddress.cpp AccountService.cpp AccountVault.cpp ${ACCOUNT_KEYS})
+    target_include_directories(duotone-account-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(duotone-account-tests PRIVATE DUOTONE_APP_VERSION="${DUOTONE_VERSION_NAME}")
+    target_link_libraries(duotone-account-tests PRIVATE ${QT_LINK_LIBS} ${ACCOUNT_KEYS_LIBS})
 endif()
 
 if (IRON_RELEASE)
@@ -562,11 +603,13 @@ set(DUOTONE_ENGINE_LIBS "${IRON_ENGINE_LIB}")
 if (WIN32)
     list(APPEND DUOTONE_ENGINE_LIBS ws2_32 userenv ntdll bcrypt advapi32 kernel32 dbghelp synchronization iphlpapi)
 endif()
-# The app takes them by name, here, before its other libraries: through a target CMake puts them after
-# melonDS's own ws2_32, and the exe then starts but its Rust code's first call into Windows' sockets
-# (a co-op game shared on the Wi-Fi) jumps to an address nobody filled in (2026-12-27).
+# The app takes them by name: the engine library must stand before the app's own ws2_32 (further down) and
+# before what the other libraries bring with them. Through a target CMake puts it after those, and on Windows the
+# exe then starts but crashes at its Rust code's first call into the sockets (a co-op game shared on the Wi-Fi;
+# 2026-12-27). Likely two import libraries for one DLL; not proven.
 target_link_libraries(melonDS PRIVATE ${DUOTONE_ENGINE_LIBS})
-# Everything else that links the engine library (the look's unit tests) links this target
+# Everything else that links the engine library (the look's unit tests) links this target. On Windows not for a
+# program that names ws2_32 itself or uses the engine's sockets: it would meet the same crash
 add_library(duotone-engine INTERFACE)
 target_link_libraries(duotone-engine INTERFACE ${DUOTONE_ENGINE_LIBS})
 if (NOT IRON_RELEASE)   # (a player build reads <data folder>/engine-data: no path of this Mac in it)
@@ -613,6 +656,13 @@ if (NOT ANDROID)
     target_include_directories(duotone-keybindings-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-keybindings-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # the gates' live lines: asking our service, and what is kept (tests/BoardsFeedTests.cpp: BoardsFeed.cpp
+    # with a service and a setting of the test's; Duotone: make emulator-boards-test)
+    add_executable(duotone-boardsfeed-tests EXCLUDE_FROM_ALL tests/BoardsFeedTests.cpp tests/PlatformStubs.cpp BoardsFeed.cpp ServiceAddress.cpp Config.cpp KeyBindings.cpp SettingsFile.cpp)
+    target_include_directories(duotone-boardsfeed-tests PRIVATE $<TARGET_PROPERTY:melonDS,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(duotone-boardsfeed-tests PRIVATE $<TARGET_PROPERTY:melonDS,COMPILE_DEFINITIONS>)
+    # (the engine by name, with what Rust needs of Windows, as the app takes it: DUOTONE_ENGINE_LIBS above)
+    target_link_libraries(duotone-boardsfeed-tests PRIVATE ${QT_LINK_LIBS} ${DUOTONE_ENGINE_LIBS})
     # the new look's pieces, each alone (Duotone docs/UI_LOOK_BUILD.md; Duotone: make emulator-look-test):
     # the game's screen parts as QImages (tests/RomArtTests.cpp: RomArt.cpp and the engine library)
     add_executable(duotone-romart-tests EXCLUDE_FROM_ALL tests/RomArtTests.cpp RomArt.cpp)
@@ -623,7 +673,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-pixelcanvas-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-pixelcanvas-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... what screens draw with (tests/UiPainterTests.cpp)
-    add_executable(duotone-uipainter-tests EXCLUDE_FROM_ALL tests/UiPainterTests.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp)
+    add_executable(duotone-uipainter-tests EXCLUDE_FROM_ALL tests/UiPainterTests.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp)
     target_include_directories(duotone-uipainter-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-uipainter-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     target_compile_definitions(duotone-uipainter-tests PRIVATE DUO_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -632,11 +682,11 @@ if (NOT ANDROID)
     target_include_directories(duotone-uiprompts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-uiprompts-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the keyboard that slides up (tests/UiKeySheetTests.cpp)
-    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-uikeysheet-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-uikeysheet-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the X menu's page (tests/MenuXMenuLookTests.cpp)
-    add_executable(duotone-xmenulook-tests EXCLUDE_FROM_ALL tests/MenuXMenuLookTests.cpp MenuXMenuLook.cpp SaveAge.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-xmenulook-tests EXCLUDE_FROM_ALL tests/MenuXMenuLookTests.cpp MenuXMenuLook.cpp SaveAge.cpp UiPrompts.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-xmenulook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-xmenulook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
@@ -644,6 +694,14 @@ if (NOT ANDROID)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)
     target_include_directories(duotone-affixlines-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-affixlines-tests PRIVATE ${QT_CORE_LIB})
+    # the player's save file on the disk, what is said when it can't be written, and the question at the end
+    # (tests/SaveFileTests.cpp: SaveFile, SaveManager, SaveNews and SaveQuestion, QtWidgets; Duotone: make
+    # emulator-savefile-test)
+    add_executable(duotone-savefile-tests EXCLUDE_FROM_ALL tests/SaveFileTests.cpp SaveFile.cpp SaveManager.cpp SaveNews.cpp SaveAge.cpp SaveQuestion.cpp RunLock.cpp)
+    target_include_directories(duotone-savefile-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
+    list(GET QT_LINK_LIBS 2 QT_WIDGETS_LIB)
+    target_link_libraries(duotone-savefile-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} ${QT_WIDGETS_LIB})
     # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
@@ -652,6 +710,10 @@ if (NOT ANDROID)
     # Duotone: make emulator-coopfree-test)
     add_executable(duotone-coopfree-tests EXCLUDE_FROM_ALL tests/CoopFreeTests.cpp)
     target_include_directories(duotone-coopfree-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # full screen as a setting (tests/FullScreenTests.cpp: FullScreen.h alone; Duotone: make
+    # emulator-fullscreen-test)
+    add_executable(duotone-fullscreen-tests EXCLUDE_FROM_ALL tests/FullScreenTests.cpp)
+    target_include_directories(duotone-fullscreen-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # a tap meant for the message that has just gone (tests/MessageTapsTests.cpp: MessageTaps.h
     # alone; Duotone: make emulator-messagetaps-test)
     add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)
@@ -660,6 +722,11 @@ if (NOT ANDROID)
     # alone; Duotone: make emulator-buttonhold-test)
     add_executable(duotone-buttonhold-tests EXCLUDE_FROM_ALL tests/ButtonHoldTests.cpp)
     target_include_directories(duotone-buttonhold-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src")
+    # what a frame's snapshot of the battle starts as (tests/BattleStateTests.cpp: BattlePanel.h alone,
+    # QtGui; Duotone: make emulator-battlestate-test)
+    add_executable(duotone-battlestate-tests EXCLUDE_FROM_ALL tests/BattleStateTests.cpp)
+    target_include_directories(duotone-battlestate-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-battlestate-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
     # the menus' kept pictures (tests/MenuPicturesTests.cpp: MenuPictures.cpp alone, QtGui;
     # Duotone: make emulator-pictures-test)
     add_executable(duotone-pictures-tests EXCLUDE_FROM_ALL tests/MenuPicturesTests.cpp MenuPictures.cpp)

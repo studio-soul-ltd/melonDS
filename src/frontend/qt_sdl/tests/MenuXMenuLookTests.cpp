@@ -88,7 +88,7 @@ XMenuView view()
 struct Drawn { QImage picture; UiTargets targets; };
 
 // a window or a phone: its screen's pixels, how many a window unit is, where the menu may be
-struct Glass { QSize pixels; qreal density; QRectF room; };
+struct Glass { QSize pixels; qreal density; UiRoom room; };
 
 Drawn paint(const XMenuView& v, const Glass& on, qreal slide = 1, bool rosa = false)
 {
@@ -143,6 +143,77 @@ void taps()
     check(paint(v).targets.rect("corner.button").isEmpty(), "no corner in a video");
 }
 
+// Phones and a tablet, each with a cutout and round corners and with neither (their clear areas: TouchControls::ContentArea)
+struct Phone { const char* name; Glass glass; bool larger; };
+const std::vector<Phone>& phones()
+{
+    static const std::vector<Phone> all = {
+        {"2340 x 1080", {{2340, 1080}, 3, UiRoom::Phone({54, 17.21, 702.9, 325.58}, XMenuLook::Low)}, true},
+        {"2340 x 1080, no cutout", {{2340, 1080}, 3, UiRoom::Phone({6, 6, 768, 348}, XMenuLook::Low)}, true},
+        {"2390 x 1100", {{2390, 1100}, 2.75, UiRoom::Phone({54, 17.21, 791.99, 365.58}, XMenuLook::Low)}, true},
+        {"3200 x 1440", {{3200, 1440}, 4, UiRoom::Phone({54, 17.21, 722.9, 325.58}, XMenuLook::Low)}, true},
+        {"3200 x 1440, no cutout", {{3200, 1440}, 4, UiRoom::Phone({6, 6, 788, 348}, XMenuLook::Low)}, true},
+        {"2520 x 1080", {{2520, 1080}, 3, UiRoom::Phone({54, 17.21, 762.9, 325.58}, XMenuLook::Low)}, true},
+        {"1920 x 1080, no cutout", {{1920, 1080}, 3, UiRoom::Phone({6, 6, 628, 348}, XMenuLook::Low)}, false},
+        {"2560 x 1440, no cutout", {{2560, 1440}, 4, UiRoom::Phone({6, 6, 628, 348}, XMenuLook::Low)}, false},
+        {"2133 x 1200, no cutout", {{2133, 1200}, 3, UiRoom::Phone({6, 6, 699, 388}, XMenuLook::Low)}, false},
+        {"1920 x 1080", {{1920, 1080}, 3, UiRoom::Phone({54, 17.21, 562.9, 325.58}, XMenuLook::Low)}, false},
+        {"a 4:3 tablet", {{2048, 1536}, 2, UiRoom::Phone({54, 17.21, 946.9, 733.58}, XMenuLook::Low)}, false},
+        {"a 4:3 tablet, no cutout", {{2048, 1536}, 2, UiRoom::Phone({6, 6, 1012, 756}, XMenuLook::Low)}, false}};
+    return all;
+}
+
+// On a phone all is larger where there is room for it, and stands as in the approved picture: whole, in order, apart
+void onPhones()
+{
+    XMenuView v = view();
+    for (const Phone& phone : phones())
+        for (bool open : {false, true})
+        {
+            v.cornerOpen = open;
+            const Glass& glass = phone.glass;
+            Glass before = glass;
+            before.room.low = PixelCanvas::High;
+            MenuPictures::ClearThisThread();
+            const UiTargets at = paint(v, glass).targets;
+            const qreal kept = qreal(MenuPictures::ThisThread().bytes) / (4 * glass.room.at.width() * glass.room.at.height() * glass.density * glass.density);
+            const UiTargets was = paint(v, before).targets;
+            const std::string where = std::string(phone.name) + (open ? ", corner open: " : ": ");
+            check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+            check(kept <= PixelCanvas::MostCovered, where + std::to_string(kept) + " of its clear area is kept");
+            const QRectF list = at.rect("xmenu.list");
+            check(glass.room.at.contains(list), where + "the list is whole");
+            qreal end = list.top();
+            for (const XMenuView::Row& row : v.rows)
+            {
+                const QRectF r = at.rect("xmenu." + row.key), old = was.rect("xmenu." + row.key);
+                check(list.contains(r) && r.top() > end, where + row.key.toStdString() + " in the list, under the one before");
+                check(phone.larger ? r.height() > old.height() * 1.1 && r.width() > old.width() * 1.15 : r == old, where + row.key.toStdString() + (phone.larger ? " is larger" : " is as it was"));
+                end = r.bottom();
+            }
+            for (const XMenuView::Button& b : v.buttons)
+            {
+                const QRectF r = at.rect("xmenu." + b.key);
+                check(list.contains(r) && r.top() > end && r.height() >= was.rect("xmenu." + b.key).height(), where + b.key.toStdString() + " under the rows");
+            }
+            for (const char* name : {"corner.button", "corner.card", "corner.send", "corner.save", "corner.log"})
+            {
+                const QRectF r = at.rect(name);
+                if (!open && QString(name) != "corner.button") check(r.isEmpty(), where + name + " isn't there");
+                else check(!r.isEmpty() && glass.room.at.contains(r) && r.right() < list.left(), where + name + " is whole, beside the list");
+            }
+            check(std::fabs(at.rect("corner.button").top() - list.top()) < 1, where + "the corner's top is the list's");
+        }
+    // what the game refused still covers no row and no button
+    v.cornerOpen = false;
+    const Glass& low = phones().front().glass;
+    const Drawn quiet = paint(v, low);
+    v.message = "The game didn't take that (reason 12).";
+    const QRect said = changed(quiet.picture, paint(v, low).picture);
+    const auto inPixels = [&](const char* name) { const QRectF r = quiet.targets.rect(name); return QRectF(r.topLeft() * low.density, r.size() * low.density); };
+    check(!said.isNull() && inPixels("xmenu.list").contains(said) && !inPixels("xmenu.options").intersects(said) && !inPixels("xmenu.coop").intersects(said), "low: the refusal lies between the rows and the buttons");
+}
+
 // What one paint keeps, with everything open: within what a screen may (PixelCanvas.h)
 void kept()
 {
@@ -159,23 +230,24 @@ void kept()
 
 void moves()
 {
-    XMenuView v = view(), next = v;
-    next.picked = 2;
-    const Drawn a = paint(v), b = paint(next);
-    const QRect r = changed(a.picture, b.picture);
-    const QRectF rows = a.targets.rect("xmenu.pokemon") | a.targets.rect("xmenu.bag");
-    check(!r.isNull() && rows.toAlignedRect().contains(r), "a move changes the two rows alone");
-    next.picked = int(v.rows.size()) + 1;
-    check(changed(a.picture, paint(next).picture).bottom() >= int(a.targets.rect("xmenu.coop").top()), "Duotone's own can be picked");
-
+    const XMenuView v = view();
+    const Drawn a = paint(v);
     const Drawn half = paint(v, {1920, 1080}, 0.5), out = paint(v, {1920, 1080}, 0);
     check(half.targets.rect("xmenu.pokedex").x() > a.targets.rect("xmenu.pokedex").x(), "sliding in, a row is felt where it is");
     check(out.targets.rect("xmenu.list").x() >= 1920 && changed(out.picture, paint([&] { XMenuView none = v; none.corner = false; return none; }(), {1920, 1080}, 0).picture).isNull(),
           "before it slides in nothing is there");
 
+    if (!art().whole()) return;   // (the stand-in plates look the same picked or not: main says so)
+    XMenuView next = v;
+    next.picked = 2;
+    const QRect r = changed(a.picture, paint(next).picture);
+    const QRectF rows = a.targets.rect("xmenu.pokemon") | a.targets.rect("xmenu.bag");
+    check(!r.isNull() && rows.toAlignedRect().contains(r), "a move changes the two rows alone");
+    next.picked = int(v.rows.size()) + 1;
+    check(changed(a.picture, paint(next).picture).bottom() >= int(a.targets.rect("xmenu.coop").top()), "Duotone's own can be picked");
     XMenuView coop = v;
     coop.coop = true;
-    check(!changed(a.picture, paint(coop).picture).isNull() || !art().whole(), "a co-op room shows on the bar");
+    check(!changed(a.picture, paint(coop).picture).isNull(), "a co-op room shows on the bar");
     check(!changed(a.picture, paint(v, {1920, 1080}, 1, true).picture).isNull(), "Rosa's is pink");
 }
 
@@ -222,7 +294,7 @@ void saves()
                   && f.setFileTime(QDateTime::currentDateTime().addSecs(-secondsAgo), QFileDevice::FileModificationTime), "a save is written");
     };
     SaveAge age;
-    check(!age.of(path.toStdString()).game, "no file: no game");
+    check(!age.of(path.toStdString()).game && age.of(path.toStdString()).known, "no file: no game, never saved");
     write(0, 0, 7200);
     check(!age.of(path.toStdString()).game, "a save the game has only set up holds none");
     write('\xFF', 0, 7100);
@@ -243,12 +315,12 @@ void saves()
     write(0, 0x19404, 600);
     const auto readable = [&](bool on) { check(QFile::setPermissions(path, on ? QFile::ReadOwner | QFile::WriteOwner : QFile::Permissions()), "its permissions"); };
     readable(false);
-    check(age.of(path.toStdString()).game, "can't be opened now: it held a game when it was last read");
+    check(age.of(path.toStdString()).game && age.of(path.toStdString()).known, "can't be opened now: it held a game when it was last read");
     SaveAge fresh;
-    check(!fresh.of(path.toStdString()).game, "... never read: nothing is said");
+    check(!fresh.of(path.toStdString()).game && !fresh.of(path.toStdString()).known, "... never read: nothing is said");
     readable(true);
     s = fresh.of(path.toStdString());
-    check(s.game && s.minutes == 10, "... and it's asked again, not remembered as empty");
+    check(s.game && s.known && s.minutes == 10, "... and it's asked again, not remembered as empty");
 #endif
 }
 }
@@ -257,7 +329,9 @@ int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
+    if (!art().whole()) printf("without DUO_ROM: what only the game's own art shows is not checked\n");
     taps();
+    onPhones();
     kept();
     moves();
     facts();
@@ -268,10 +342,7 @@ int main(int argc, char** argv)
         XMenuView v = view();
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
         check(paint(v).picture.save(dir + "/xmenu.png"), "the picture is saved");
-        // a phone of 2340 x 1080, density 3, with the lead's cutout (48 units) and round corners (57):
-        // in its clear area (TouchControls::ContentArea), and in all of it but the cutout
-        check(paint(v, Glass{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)}).picture.save(dir + "/xmenu-phone-clear.png"), "a phone's");
-        check(paint(v, Glass{{2340, 1080}, 3, QRectF(48, 0, 732, 360)}).picture.save(dir + "/xmenu-phone-full.png"), "a phone's, all of it");
+        for (const Phone& phone : phones()) check(paint(v, phone.glass).picture.save(dir + "/xmenu-phone-" + QString(phone.name).remove(' ') + ".png"), "a phone's");
         v.message = "The game didn't take that (reason 12).";
         check(paint(v).picture.save(dir + "/xmenu-refused.png"), "the refusal's");
         v.message.clear();

@@ -49,6 +49,7 @@
 #include "FreeBIOS.h"
 #include "main.h"
 #include "SaveAge.h"
+#include "SaveFile.h"
 #include "UiLook.h"
 #include "IronEngine.h"   // Duotone: Forget (a deleted NDS's Battle link)
 
@@ -706,7 +707,7 @@ std::string EmuInstance::getEffectiveFirmwareSavePath()
 // OR the path to the wi-fi settings.
 void EmuInstance::initFirmwareSaveManager() noexcept
 {
-    firmwareSave = std::make_unique<SaveManager>(getEffectiveFirmwareSavePath() + instanceFileSuffix());
+    firmwareSave = std::make_unique<SaveManager>(getEffectiveFirmwareSavePath() + instanceFileSuffix(), SaveFile::Kind::Other);
 }
 
 std::string EmuInstance::getSavestateName(int slot)
@@ -1970,6 +1971,14 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     std::string origsav = ironSlotChosen ? savname + instanceFileSuffix() : savname;
     savname += instanceFileSuffix();
 
+    // a write of this file that didn't end, ended before it is read (SaveFile.h)
+    const SaveFile::Finished ended = SaveFile(QString::fromStdString(savname), SaveManager::RescueFolder()).finish();
+    if (ended.left != SaveFile::Left::Nothing)
+    {
+        static const char* const left[] = {"", "completed from its rescue", "still can't be written: the game goes on from its rescue",
+                                           "holds another save than its rescue, which was put aside", "has a rescue that can't be used now"};
+        printf("Duotone: save file %s %s\n", savname.c_str(), left[int(ended.left)]);
+    }
     FileHandle* sav = Platform::OpenFile(savname, FileMode::Read);
     bool fromOrigin = false;   // Duotone: started from another window's save (its store comes too)
     if (!sav && ironSlotChosen)
@@ -2007,6 +2016,13 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         savedata = std::make_unique<u8[]>(savelen);
         FileRead(savedata.get(), savelen, 1, sav);
         CloseFile(sav);
+    }
+    if (ended.left == SaveFile::Left::Waiting)
+    {
+        // the newer save, not the file's: the player goes on from where they were
+        savelen = u32(ended.newer.size());
+        savedata = std::make_unique<u8[]>(savelen);
+        memcpy(savedata.get(), ended.newer.constData(), savelen);
     }
     // Duotone: the store file beside the save it will be written to (PocketKeeper.h); a save
     // started from the first window's brings that save's store under this window's names
@@ -2077,6 +2093,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
 
     cartType = 0;
     ndsSave = std::make_unique<SaveManager>(savname);
+    if (ended.left == SaveFile::Left::Waiting) ndsSave->Resume(ended.newer);
 
     return true; // success
 }
@@ -2197,7 +2214,7 @@ bool EmuInstance::loadGBAROM(QStringList filepath, QString& errorstr)
     if (emuIsActive())
     {
         nds->SetGBACart(std::move(cart));
-        gbaSave = std::make_unique<SaveManager>(savname);
+        gbaSave = std::make_unique<SaveManager>(savname, SaveFile::Kind::Other);
     }
     else
     {

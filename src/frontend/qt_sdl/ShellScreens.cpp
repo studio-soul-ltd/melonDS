@@ -8,6 +8,7 @@
 #include "BattlePanel.h"
 #include "BiancaLesson.h"
 #include "CaughtScreen.h"
+#include "IronCoop.h"
 #include "MenuScreens.h"
 #include "NewGameSetup.h"
 #include "PlaceBanner.h"
@@ -170,7 +171,8 @@ void TrainingScreen::fingers(const std::vector<std::pair<int, QPointF>>& down) {
 bool TrainingScreen::buttons(const AppFrame& f, u32& mask, const AppButtons&)
 {
     const bool was = training.active();
-    const bool up = training.update(f.nds, mask, f.game.inBattle, !(f.game.gameSettings & NewGameSetup::NoAffixes));
+    const bool up = training.update(f.nds, mask, f.game.inBattle, {routeDex.playerState(f.nds), coop.partyStamp(f.nds)},
+                                    !(f.game.gameSettings & NewGameSetup::NoAffixes));
     if (up || was) host.redraw();   // animated: redraw every frame (and once as it closes)
     return up;
 }
@@ -227,6 +229,7 @@ bool MenusScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
 }
 
 bool MenusScreen::stick(float x, float y) { return menus.stick(x, y); }
+bool MenusScreen::scrollStick(float y) { return menus.scrollStick(y); }
 
 bool MenusGhostScreen::visible() const { return menus.ghostShown() && !menus.shown(); }
 void MenusGhostScreen::paint(QPainter& p, const AppView& v) { menus.paint(p, v.winW, v.winH, false, v.forViewers()); }

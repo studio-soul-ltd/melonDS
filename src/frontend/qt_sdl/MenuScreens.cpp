@@ -27,6 +27,7 @@
 #include <QElapsedTimer>
 #include "MenuScroll.h"
 #include "MenuPictures.h"
+#include "MovingParts.h"
 #include "IronDebug.h"
 #include <QConicalGradient>
 #include <cmath>
@@ -186,38 +187,13 @@ SelectionLook& Selection()
     return look;
 }
 
-namespace
-{
-// SelectionRecordBegin / End: the picture being recorded (null = not recording) and what was drawn
-struct SelectionRecord { const QPaintDevice* target = nullptr; QRect rect; bool unknown = false; };
-thread_local SelectionRecord Record;
-}
-
-void SelectionRecordBegin(const QPaintDevice* target) { Record = SelectionRecord{target, QRect(), false}; }
-
-QRect SelectionRecordEnd()
-{
-    const QRect r = Record.unknown ? QRect() : Record.rect;
-    Record = SelectionRecord();
-    return r;
-}
-
 void DrawSelection(QPainter& p, const QPainterPath& path, qreal rim, const Theme& t, bool glow)
 {
     const SelectionLook& look = Selection();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    Selection().drawnAt = now;
-    if (Record.target)
-    {
-        if (p.device() != Record.target) Record.unknown = true;   // (a layer put on later: its place isn't known here)
-        else
-        {
-            // only the rim turns (the glow under it never changes): its stroke is half outside the
-            // path; + 2 px for antialiasing
-            const qreal m = rim / 2;
-            Record.rect |= p.worldTransform().mapRect(path.boundingRect().adjusted(-m, -m, m, m)).toAlignedRect().adjusted(-2, -2, 2, 2);
-        }
-    }
+    // only the rim turns (the glow under it never changes): its stroke is half outside the path
+    const qreal m = rim / 2;
+    if (look.animated) MovingParts::Note(p, path.boundingRect().adjusted(-m, -m, m, m));
     // the player's colours (deep = their dark tone), or the game's steel blue (Classic)
     const QColor you = look.classic ? t.selectionRim : t.you;
     const QColor light = look.classic ? t.selectionPale : t.youLight;
@@ -1158,11 +1134,21 @@ QJsonObject MenuScreens::storeChange(const QJsonObject& change)
     return keeper ? keeper->pcChange(change) : MenuHost::storeChange(change);
 }
 
+// One of the game's events runs on the map: a menu, a script, a save
+static bool fieldEventRuns(NDS* nds, u32 playerState)
+{
+    if (!MenuReader::ram(playerState)) return false;
+    const u32 gd = playerState - 0x114, gsys = gd - 0xB0;   // (GameData, the game system: AppShell's touch-screen close reads the same)
+    if (le32(&nds->MainRAM[(gsys + 0x1C) & nds->MainRAMMask]) != gd) return false;
+    return le32(&nds->MainRAM[(gsys + 0x18) & nds->MainRAMMask]) != 0 || nds->MainRAM[(gsys + 0x35) & nds->MainRAMMask] != 0;
+}
+
 bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
 {
     // (a screen no longer drawn once this frame is read is told)
     const std::vector<Menu*> before = drawnNow();
     const bool changed = updateScreens(nds, field, playerState);
+    if (pressed != screen || !shown()) dropTouch();   // (the game changed the page under a finger: lifted later, it is no tap on this one if it comes back)
     tellHidden(before);
     return changed;
 }
@@ -1310,14 +1296,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
                                  || screenId == ScreenDex;
         if (done == ask && pending.cmd == CmdClose && onFieldMenu && closeHold < CloseHoldMax)
         {
-            bool running = false;
-            if (MenuReader::ram(playerState))
-            {
-                const u32 gd = playerState - 0x114, gsys = gd - 0xB0;   // (GameData, the game system: AppShell's touch-screen close reads the same)
-                if (le32(&nds->MainRAM[(gsys + 0x1C) & nds->MainRAMMask]) == gd)
-                    running = le32(&nds->MainRAM[(gsys + 0x18) & nds->MainRAMMask]) != 0 || nds->MainRAM[(gsys + 0x35) & nds->MainRAMMask] != 0;
-            }
-            if (running) { closeHold++; holdClose = true; }
+            if (fieldEventRuns(nds, playerState)) { closeHold++; holdClose = true; }
         }
         if (done == ask && !holdClose)
         {
@@ -1356,7 +1335,9 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         phase = Hidden;
         ver++;
     }
-    if (phase == Waiting && st == StateIdle && stillFrames > 30) { phase = Hidden; ver++; }
+    // the answer is carried out: the menu asks nothing more. Some end on the map with the game's side still "busy"
+    // (Save, an item used from the Bag): over once no event of the game's runs there
+    if (phase == Waiting && stillFrames > 30 && (st == StateIdle || (!gameScreenUp && !fieldEventRuns(nds, playerState)))) { phase = Hidden; ver++; }
     if (gameScreenUp && st == StateIdle && stillFrames > 30) { gameScreenUp = false; touchWant = -1; }
     if (phase != Shown && phase != Waiting && !gameScreenUp) screen = phase == Hidden ? nullptr : screen;
     updateSlide();
@@ -1418,6 +1399,8 @@ bool MenuScreens::stick(float x, float y)
 {
     return shown() && !pending.on && screen->stick(*this, x, y);
 }
+
+bool MenuScreens::scrollStick(float y) { return shown() && !pending.on && screen->scrollStick(*this, y); }
 
 void MenuScreens::forgetGame()
 {
@@ -1621,6 +1604,7 @@ QString MenuScreens::act(const QJsonObject& args)
     if (a == "townmap_screen" && !shown()) { TownMap::SetWanted(args["on"].toBool(true)); return {}; }   // our Town Map on / off (with nothing up: the Y button's test)
     if (a == "pan") { panOn = args["on"].toBool(true); return {}; }   // the camera pan on / off (tests)
     if (a == "cgear") return openCGear() ? QString() : QString("the C-Gear's page can't open now");
+    if (a == "scroll_page") return openLocal(99) ? QString() : QString("the page can't open now");   // (ScrollTestPage.cpp)
     if (!shown()) return "no menu screen of ours is up";
     if (pending.on) return "an answer is on its way";
     if (a == "close") { close(); return {}; }

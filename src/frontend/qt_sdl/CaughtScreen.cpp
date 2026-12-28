@@ -13,6 +13,7 @@
 #include "AffixScreens.h"
 #include "AffixStats.h"
 #include "GameData.h"
+#include "IronEngine.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "TextUI.h"
@@ -149,7 +150,22 @@ bool CaughtScreen::readMon(NDS* nds, u32 at, Mon& m) const
     if (!affixesOn) m.rarity = d.rarity = d.prefix_count = d.suffix_count = 0;   // (as the summary, AffixScreens.cpp)
     m.record = d;
     m.affixes = AffixRead::Of(d);
+    sayMewsMove(nds, m);
     return m.species > 0;
+}
+
+// The words of "Taught by Mew" on a catch: the move, and the one of its own that made room for it
+void CaughtScreen::sayMewsMove(NDS* nds, Mon& m) const
+{
+    for (AffixLines::Line& line : m.affixes)
+    {
+        if (!line.taught) continue;
+        const QString learned = GameData::MoveNamed(line.taught);
+        const int gone = IronEngine::MadeRoom(nds, m.record.pid);
+        m.mewsMove = gone ? QString("Mew taught it %1 in place of %2. %2 is on its Moves page.").arg(learned, GameData::MoveNamed(gone))
+                          : QString("Mew taught it %1.").arg(learned);
+        line.plain.text = line.numbered.text = m.mewsMove;
+    }
 }
 
 // The battle's BtlSetup: the heap block named "btl_setup.c" in use (its data 0x18 after the name,
@@ -581,6 +597,8 @@ QJsonObject CaughtScreen::state() const
     o["level"] = mon.level;
     o["nature"] = NatureName(mon.nature);
     o["rarity"] = mon.rarity;
+    o["moves"] = QJsonArray{mon.moves[0], mon.moves[1], mon.moves[2], mon.moves[3]};
+    o["mews_move"] = mon.mewsMove;
     o["new"] = isNew;
     o["to_pc"] = partyBefore >= 6 && goes != PocketWarnings::Goes::Store;
     o["to_store"] = partyBefore >= 6 && goes == PocketWarnings::Goes::Store;   // the Pocket Dimension's store takes it

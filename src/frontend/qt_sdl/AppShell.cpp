@@ -54,6 +54,7 @@ void MenuPokedexCryResult(bool ok);
 #include "MenuIcons.h"
 #include "MenuGadgets.h"
 #include "MenuPictures.h"
+#include "MovingParts.h"
 #include "EmuInstance.h"
 #include "main.h"
 #include "Window.h"
@@ -84,6 +85,7 @@ void AppShell::forgetGameLocked()
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     rift.forgetGame();   // the day's Rift: its asks (RiftLink.h)
+    followerCoop.forgetGame();   // whether it has followers (FollowerCoop.h)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
     menus.forgetGame();   // the dressing room: its Undo is the game's before
@@ -118,7 +120,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     IronFx::Tick();   // the screen effects' clock: one emulated frame
     MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
-    playerFree = false;
+    const bool freeLastFrame = std::exchange(playerFree, false);
     if (inst)
     {
         std::lock_guard<ShellMutex> lock(mutex);    // (a click writes the config and stateVersion under it)
@@ -128,6 +130,18 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             textUI.popups().appNote(EffectsStepDown::NoteTitle(), EffectsStepDown::NoteLine());
             QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
             stateVersion++;
+        }
+        if (inst->ndsSave)
+        {
+            const double now = animClock.nowMs() / 1000.0;
+            saveNews.aside(SaveFile::TakeAside());
+            auto note = saveNews.frame(inst->ndsSave->Id, inst->ndsSave->trouble(), now);
+            if (!note) note = saveNews.asideNote(freeLastFrame, now);
+            if (note)
+            {
+                textUI.popups().appNote(note->title, note->line);
+                stateVersion++;
+            }
         }
     }
     world.setTimed(effectsStepDown.watching());
@@ -220,7 +234,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.load(romDir);
         // the Options screen (MenuOptions.cpp) changes Duotone's settings with this page's code
         if (!MenuOptionsBridge::change)
+        {
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+            MenuOptionsBridge::fullScreen = [this] { return fullScreen; };
+            MenuOptionsBridge::fullScreenKey = [this] { return controlHint(KeyBindings::Buttons + HK_FullscreenToggle).name; };
+        }
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (inst && !keyBindingsLinked)
         {
@@ -259,9 +277,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setPocket(inst ? &inst->pocket : nullptr);   // (the PC page's Store mode)
         menus.setCart(inst ? &inst->cartLease : nullptr);   // (the PC's island reads the cart through it)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
-        {   // (Save: what the Pocket Dimension waits for, in its words)
+        {   // (Save: what the Pocket Dimension or the file waits for)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
-            menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)});
+            const SaveManager::Trouble t = inst && inst->ndsSave ? inst->ndsSave->trouble() : SaveManager::Trouble::Fine;
+            const SaveNews::Words w = SaveNews::OnSaveScreen({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)}, t);
+            menus.setSaveNote({w.line, w.detail});
         }
         {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
             const IronObjects::Save s = objects.save();
@@ -286,12 +306,13 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (const int cry = affixScreens.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the card's flip)
         // the Moves screen (Moves.h): the IRONMOVE mailbox's offers, the page's swaps, the skip hint
         moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
-        moves.step(nds, routeDex.playerState(nds));
+        moves.step(nds, {routeDex.playerState(nds), coop.partyStamp(nds)});
         // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine, the run
         // loot carried (finds in, the store's part out through the Pocket's store), and what a run
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
+        if (inst) liveBoards.step(nds, QString::fromStdString(inst->romFile()));   // the gates' live lines (LiveBoards.h)
         if (const auto find = followerFinds.step(nds, rift.day()))
         {
             if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
@@ -481,13 +502,13 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
     }
     {
-        // the animated selection (real time, a redraw per display refresh while one was drawn in
-        // the last 0.25 s; 30 a second until card fnv34toe): its own tick, so the OpenGL view
-        // repaints only the rim's rect (PartSelection). After 3/4 of a refresh, as the game's
+        // the animated selection and a scrolling page's arrow (real time, a redraw per display refresh while one
+        // was drawn in the last 0.25 s; 30 a second until card fnv34toe): their own tick, so the OpenGL view
+        // repaints only where they are (PartMoving). After 3/4 of a refresh, as the game's
         // frames come 15-18 ms apart (in fast forward PresentPacer.h still draws 60 a second)
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= qint64(PresentPacer::Period * 1000 * 3 / 4))
-        { selBumpAt = now; selTick++; }
+        if (MovingParts::Any() && now - movingBumpAt >= qint64(PresentPacer::Period * 1000 * 3 / 4))
+        { movingBumpAt = now; movingTick++; }
     }
     if (inst)   // the battle screen's >> : lit while the emulator runs fast (ours, the room's, a test's turbo)
     {
@@ -619,6 +640,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    followerCoop.step(nds, follower.gameSide(), coop);
     MenuOptionsBridge::followers = follower.known();
     noteAfterMessages();   // (what this frame brought up)
 }
@@ -876,6 +898,13 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
+    if (tab == 2 && row == SettingsPage::GameLiveBoardsRow)   // new lines on the gates' boards (BoardsFeed.h, LiveBoards.h read it)
+    {
+        cfg.SetBool("Duotone.LiveBoards", !cfg.GetBool("Duotone.LiveBoards"));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
     if (tab == 2 && row == SettingsPage::GameEngineRow)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
@@ -898,6 +927,12 @@ void AppShell::applySetting(int tab, int row, int dir)
         cfg.SetBool("Duotone.SkipTitle", !cfg.GetBool("Duotone.SkipTitle"));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
+        return;
+    }
+    if (row == SettingsPage::FullScreenRow)   // the window's to do, and to say when it has (setFullScreen; MainWindow::changeEvent keeps it)
+    {
+        MainWindow* win = inst->getMainWindow();
+        QMetaObject::invokeMethod(win, [win, on = !fullScreen] { win->setFullScreen(on); }, Qt::QueuedConnection);
         return;
     }
     if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong
@@ -1020,6 +1055,12 @@ bool AppShell::takeStick(float x, float y)
     return walk([&](AppScreen& s) { return s.stick(x, y); }).end == WalkEnd::Taken;
 }
 
+bool AppShell::takeScrollStick(float y)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return walk([&](AppScreen& s) { return s.scrollStick(y); }).end == WalkEnd::Taken;
+}
+
 AppShell::FieldInfo AppShell::fieldInfo(NDS* nds)
 {
     std::lock_guard<ShellMutex> lock(mutex);
@@ -1121,6 +1162,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["pocket_card"] = pocketCard.state();   // (PocketCard.h)
     o["run"] = runs.state();               // a dungeon run (RunLink.h)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
+    o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
@@ -1378,6 +1420,8 @@ bool AppShell::typing()
 bool AppShell::rawKey(int code, bool repeated)
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    // (every press comes here first. Shift, tapped while Backspace is held, doesn't end its repeats)
+    if (!repeated && !KeyBindings::IsModifier(code)) keyOwner = {};
     return walk([&](AppScreen& s) { return s.rawKey(code, repeated); }).end == WalkEnd::Taken;
 }
 
@@ -1393,8 +1437,21 @@ void AppShell::openPage(int hotkey)
     }
 }
 
-bool AppShell::typeKey(const QString& text, int qtKey)
+// A key held on does no more than its press did: the keys that close, choose and record. Not the arrows, nor
+// what writes into a text
+static bool OneStepAPress(int qtKey, bool typing)
 {
+    switch (qtKey)
+    {
+    case Qt::Key_Escape: case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_F9: case Qt::Key_F10: return true;
+    case Qt::Key_Space: return !typing;
+    default: return false;
+    }
+}
+
+bool AppShell::typeKey(const QString& text, int qtKey, bool repeated)
+{
+    if (repeated && OneStepAPress(qtKey, typing())) return false;
 #ifndef IRON_RELEASE   // (the player build: no recording or frame capture)
     if (qtKey == Qt::Key_F9)   // start / stop a video recording (IronControl::ToggleRecording)
     {
@@ -1417,7 +1474,13 @@ bool AppShell::typeKey(const QString& text, int qtKey)
     // key no screen uses must still reach the emulator, where the keyboard plays the DS buttons
     // (MainWindow::keyPressEvent stops at a true: Start on the title screen is a key), and
     // nothing behind it gets it.
-    const Walked w = walk([&](AppScreen& sc) { return sc.key(qtKey, text); });
+    const Walked w = walk([&](AppScreen& sc) {
+        const KeyOwner now = keyOwnerOf(sc);   // (before the key: it may close the page, or begin a text)
+        if (repeated && now != keyOwner) return false;
+        if (!sc.key(qtKey, text)) return false;
+        keyOwner = now;
+        return true;
+    });
     if (w.end != WalkEnd::Passed) took.key = w.by->name();
     return w.end == WalkEnd::Taken;
 }
@@ -1690,7 +1753,7 @@ QRect AppShell::pictureChanges(int w, int h)
     melonDS::u32 rest = stateVersion + textUI.version(popups);   // any one changing redraws
     for (const AppScreen* s : screens) rest += s->version();
     if (inst) rest += inst->controlHintTicks();   // (any screen may name a key or a button: controlHint)
-    pictureSeen = {rest, popups, selTick};
+    pictureSeen = {rest, popups, movingTick};
     const QRect whole(0, 0, w, h);
     static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;   // (the whole picture on every change)
     QRect area;
@@ -1698,25 +1761,25 @@ QRect AppShell::pictureChanges(int w, int h)
     changed(PartRest, whole);
     if (area == whole) return area;
     changed(PartPopups, textUI.popupRect(w, h));
-    changed(PartSelection, selRect);
+    changed(PartMoving, movingRect);
     return area & whole;
 }
 
 void AppShell::paintPicture(QPainter& p, int winW, int winH, bool part)
 {
-    // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the rim's here)
+    // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the moving parts' here)
     FieldPopups::SetPartialPaint(part);
     if (!part)
     {
-        MenuStyle::SelectionRecordBegin(p.device());
+        MovingParts::RecordBegin(p.device());
         std::lock_guard<ShellMutex> lock(mutex);
         pictureSlide = menus.listSlide();
     }
     paintWindow(p, winW, winH);   // (the emulator thread's own paint: directly, PaintRecord.h isn't needed)
-    const QRect rim = part ? QRect() : MenuStyle::SelectionRecordEnd();
+    const QRect moving = part ? QRect() : MovingParts::RecordEnd();
     FieldPopups::SetPartialPaint(false);
     std::lock_guard<ShellMutex> lock(mutex);
-    if (!part) selRect = rim;
+    if (!part) movingRect = moving;
     picturePainted = pictureSeen;
 }
 

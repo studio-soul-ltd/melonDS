@@ -8,10 +8,10 @@
 #include <cstring>
 
 #include <QJsonArray>
+#include <QLineF>
 
 #include "FieldPlace.h"
 #include "GameData.h"
-#include "IRONFOLW_reader.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
@@ -65,12 +65,15 @@ void FollowerCard::frame(const AppFrame& f)
     mailbox.step(f.nds, Folw::MagicA, Folw::Size, Folw::OffFrames, [&](u32 a) {
         return Rd32(f.nds, a + 4) == Folw::MagicB && Rd32(f.nds, a + Folw::OffVersion) == Folw::Version && Rd32(f.nds, a + Folw::OffSelf) == a;
     });
-    const bool before = talking, showed = visible();
+    const int before = with;
+    const bool showed = visible();
     if (!mailbox.running())   // (no field runs: a battle, a menu)
     {
-        talking = false;
+        with = WhoNobody;
         status = Folw::FollowerNobody;
-        tapped = false;
+        theirsStatus = Folw::TheirsNobody;
+        own.out = friends.out = false;
+        answers = asked = WhoNobody;
     }
     else
     {
@@ -85,15 +88,27 @@ void FollowerCard::frame(const AppFrame& f)
         talks = Rd16(f.nds, mailbox.box + Folw::OffTalks);
         doing = Rd8(f.nds, mailbox.box + Folw::OffDoing);
         searchTime = Rd16(f.nds, mailbox.box + Folw::OffSearchTime);
-        talking = Rd8(f.nds, mailbox.box + Folw::OffTalking) != 0;
-        auto tiles = [&](u32 i) { return float(s32(Rd32(f.nds, mailbox.box + Folw::OffPlace + 4 * i))) / TileUnits; };
-        east = tiles(0); up = tiles(1); south = tiles(2);
-        if (tapped) Wr32(f.nds, mailbox.box + Folw::OffTapAsked, Rd32(f.nds, mailbox.box + Folw::OffTapTaken) + 1);
-        tapped = false;
+        theirsStatus = Rd8(f.nds, mailbox.box + Folw::OffTheirsState);
+        answers = Rd8(f.nds, mailbox.box + Folw::OffAnswers);
+        with = Rd8(f.nds, mailbox.box + Folw::OffTalking);
+        talkSpecies = Rd16(f.nds, mailbox.box + Folw::OffTalkSpecies);
+        auto place = [&](bool out, u32 at) {
+            auto tiles = [&](u32 i) { return float(s32(Rd32(f.nds, mailbox.box + at + 4 * i))) / TileUnits; };
+            return OnMap{out, tiles(0), tiles(1), tiles(2)};
+        };
+        own = place(status == Folw::FollowerOut, Folw::OffPlace);
+        friends = place(theirsStatus == Folw::TheirsOut, Folw::OffTheirsPlace);
+        if (asked != WhoNobody)
+        {
+            Wr8(f.nds, mailbox.box + Folw::OffTapWho, u8(asked));
+            Wr32(f.nds, mailbox.box + Folw::OffTapAsked, Rd32(f.nds, mailbox.box + Folw::OffTapTaken) + 1);
+        }
+        asked = WhoNobody;
     }
     // (a form of its own, a Rotom's or a Deerling's, has no pictures: the first form's would be another Pokemon's face)
-    if (talking && !before) face = form == 0 ? Face(f.nds, species, feeling) : QImage();
-    if (talking != before || visible() != showed) { ver++; host.redraw(); }
+    if (with != WhoNobody && with != before)
+        face = Rd8(f.nds, mailbox.box + Folw::OffTalkForm) == 0 ? Face(f.nds, talkSpecies, feeling) : QImage();
+    if (with != before || visible() != showed) { ver++; host.redraw(); }
 }
 
 QString FollowerCard::called(melonDS::NDS* nds, u32 party) const
@@ -104,34 +119,45 @@ QString FollowerCard::called(melonDS::NDS* nds, u32 party) const
     return GameData::SpeciesName(species);
 }
 
-bool FollowerCard::tappable() const
+bool FollowerCard::tappable(const OnMap& one) const
 {
     const GameFacts& g = host.game();
-    const bool beside = std::abs(east) + std::abs(south) <= Beside;
-    return topAlone && mailbox.box && status == Folw::FollowerOut && beside && !talking &&
+    const bool beside = std::abs(one.east) + std::abs(one.south) <= Beside;
+    return topAlone && mailbox.box && one.out && beside && with == WhoNobody &&
            g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
 }
 
-QRectF FollowerCard::tapArea() const
+QRectF FollowerCard::tapArea(const OnMap& one) const
 {
-    if (!tappable() || !topScreen) return {};
+    if (!tappable(one) || !topScreen) return {};
     float x = 0, y = 0, size = 0;
-    FieldPlace::Place(east, south, up, host.topViewGiven(), x, y, size);
+    FieldPlace::Place(one.east, one.south, one.up, host.topViewGiven(), x, y, size);
     const qreal half = size / 2;   // (a square as high as a person: the big ones reach over it, a finger finds it)
     return topScreen->mapRect(QRectF(x - half, y - half, size, size));
 }
 
+FollowerCard::Who FollowerCard::tapped(QPoint at) const
+{
+    const QRectF mine = tapArea(own), theirs = tapArea(friends);
+    const bool onMine = mine.contains(at), onTheirs = theirs.contains(at);
+    if (onMine && onTheirs)
+    {
+        auto off = [&](const QRectF& r) { return QLineF(r.center(), at).length(); };
+        return off(theirs) < off(mine) ? WhoTheirs : WhoMine;
+    }
+    return onMine ? WhoMine : onTheirs ? WhoTheirs : WhoNobody;
+}
+
 bool FollowerCard::press(QPoint at)
 {
-    if (!tapArea().contains(at)) return false;
-    tapped = true;
-    return true;
+    asked = tapped(at);
+    return asked != WhoNobody;
 }
 
 void FollowerCard::paint(QPainter& p, const AppView& v)
 {
     if (v.keeps()) card = {};
-    if (!talking || face.isNull() || !host.overField()) return;
+    if (with == WhoNobody || face.isNull() || !host.overField()) return;
     const std::vector<TextUI::PaintedMessage> boxes = text.paintedMessages();
     if (boxes.empty()) return;
     const QRectF box = boxes.back().box;
@@ -148,8 +174,11 @@ void FollowerCard::paint(QPainter& p, const AppView& v)
 
 QJsonObject FollowerCard::state() const
 {
+    const bool talking = with != WhoNobody;
     return {{"known", known()}, {"state", status}, {"talking", talking}, {"species", species}, {"form", form}, {"feeling", feeling},
             {"personality", personality}, {"situation", situation}, {"line", line}, {"talks", talks},
-            {"portrait", talking && !face.isNull()}, {"card", talking ? Rect(card) : QJsonArray()}, {"tap", Rect(tapArea())},
-            {"doing", doing}, {"place", QJsonArray{east, south}}, {"search_time", searchTime}};
+            {"portrait", talking && !face.isNull()}, {"card", talking ? Rect(card) : QJsonArray()}, {"tap", Rect(tapArea(own))},
+            {"doing", doing}, {"place", QJsonArray{own.east, own.south}}, {"search_time", searchTime},
+            {"with", with}, {"talk_species", talkSpecies}, {"answers", answers},
+            {"theirs", QJsonObject{{"state", theirsStatus}, {"place", QJsonArray{friends.east, friends.south}}, {"tap", Rect(tapArea(friends))}}}};
 }

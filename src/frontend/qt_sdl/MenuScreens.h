@@ -50,6 +50,7 @@
 #include "AffixLines.h"
 #include "IRONMENU_reader.h"
 #include "MenuPad.h"
+#include "UiRoom.h"
 
 namespace melonDS { class NDS; }
 class Menu;
@@ -139,17 +140,9 @@ void SetSettingsPage(bool on);
 struct SelectionLook
 {
     bool animated = true, classic = false;
-    std::atomic<qint64> drawnAt{0};   // (ms) a selection was drawn: the panel keeps redrawing (~30 fps)
 };
 SelectionLook& Selection();
 void DrawSelection(QPainter& p, const QPainterPath& path, qreal rim, const Theme& t, bool glow = true);
-// Where the selections' running rims were drawn in one whole paint of the window's panel picture
-// (card i6jl46o1; AppShell::paintPicture): while only the rim moves, just that rect is repainted,
-// not the whole window. Only the rim: its glow never changes. Begin with the picture being
-// painted (this thread only); End = the device pixels the rims covered, empty when none was drawn
-// or one went into another picture (a layer: place unknown).
-void SelectionRecordBegin(const QPaintDevice* target);
-QRect SelectionRecordEnd();
 // the selected tile's fill (top -> bottom): the player's colour over charcoal, or the steel blue
 QLinearGradient SelectionFill(const QRectF& r, const Theme& t);
 // Black and White's neutrals (the X menu's crisp white / greys) and the game's red
@@ -173,6 +166,8 @@ struct Canvas
     QRectF screen;        // the whole window, cutout and corners included (full-bleed backgrounds)
     qreal size = 1;       // the desk's menu size (MenuSize(): 1 = fill the window; phones always 1)
     bool phone = false;
+    // a page in the new look: all of the window, or a phone's `safe`, there on as few rows as `low` (UiPage)
+    UiRoom room(int low = PixelCanvas::High) const { return phone ? UiRoom::Phone(safe, low) : UiRoom(window); }
     // this paint is a video's (AppAudience in AppScreen.h): leave out what is the player's alone
     // (the C-Gear's room and address rows); set by MenuScreens::paint
     bool viewers = false;
@@ -320,16 +315,16 @@ public:
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
     virtual std::string savePath() const = 0;
     virtual int saveSlot() const = 0;
-    // what the Pocket Dimension says while the game saves, under the Save screen's progress, in
-    // its words (PocketWarnings::SaveLine / SaveDetail: "Trying again…", "Waiting for room in a
-    // box"; line "" = nothing)
-    struct PocketSaveNote
+    // what the Save screen says about a save that waits (SaveNews::OnSaveScreen): for the Pocket Dimension
+    // while the game saves ("Trying again…", "Waiting for room in a box"), or the last one for its file;
+    // line "" = nothing
+    struct SaveNote
     {
         QString line, detail;
-        bool operator==(const PocketSaveNote& o) const { return line == o.line && detail == o.detail; }
-        bool operator!=(const PocketSaveNote& o) const { return !(*this == o); }
+        bool operator==(const SaveNote& o) const { return line == o.line && detail == o.detail; }
+        bool operator!=(const SaveNote& o) const { return !(*this == o); }
     };
-    virtual PocketSaveNote pocketSave() const { return {}; }
+    virtual SaveNote saveNote() const { return {}; }
     // the game's save as the ring of lights at the player's feet shows it (the game draws the ring
     // itself: Duotone's src/code/field/save_lights.cpp; IronObjects reads its numbers): known =
     // the game reports it (an older ROM doesn't); progress 0..1, never back while it runs, 1 once
@@ -478,6 +473,9 @@ public:
     // Emulator thread, every frame while shown: the analog stick (-1 .. 1, y down; 0, 0 at rest or
     // without one). true = this screen uses it itself, and it isn't turned into the D-pad.
     virtual bool stick(MenuHost& host, float x, float y) { (void)host; (void)x; (void)y; return false; }
+    // ... and the stick that doesn't walk: -1 up .. 1 down, 0 at rest (AppScreen::scrollStick). true = this
+    // screen scrolls with it; say so at rest too
+    virtual bool scrollStick(MenuHost& host, float y) { (void)host; (void)y; return false; }
     // control port: state.menus.screen (entries, focus, rects in window pixels ...) and menu_act
     virtual QJsonObject state() const = 0;
     virtual QString act(MenuHost& host, const QJsonObject& args) = 0;
@@ -528,6 +526,7 @@ public:
     void pad(melonDS::u32 mask);
     // Emulator thread, before pad(): the analog stick (Menu::stick); true = the screen up takes it
     bool stick(float x, float y);
+    bool scrollStick(float y);
     // every screen made so far is told (Menu::forgetGame, Menu::cartGoes)
     void forgetGame();
     void cartGoes();
@@ -551,6 +550,7 @@ public:
     void setCart(CartLease* c) { cart = c; }
     void lift(int x, int y);
     bool typeKey(const QString& text, int qtKey);
+    const void* page() const { return screen; }   // the one up (AppScreen::keyPage)
     bool numberKey(int digit);
     bool typing() const;
     // What AppShell does for us (taken once each): +1 show the touch screen (the game's own
@@ -614,9 +614,9 @@ public:
     int saveSlot() const override { return saveSlotNow; }
     // AppShell tells us (each frame): this window's save file and slot
     void setSave(const std::string& path, int slot) { if (path != saveFile) saveFile = path; saveSlotNow = slot; }
-    // AppShell tells us (each frame): the Pocket Dimension's note at a save (PocketWarnings.h)
-    void setPocketSave(const PocketSaveNote& n) { if (n != pocketNote) { pocketNote = n; ver++; } }
-    PocketSaveNote pocketSave() const override { return pocketNote; }
+    // AppShell tells us (each frame): what the Save screen says about a save that waits
+    void setSaveNote(const SaveNote& n) { if (n != waitingNote) { waitingNote = n; ver++; } }
+    SaveNote saveNote() const override { return waitingNote; }
     // AppShell tells us (each frame): the game's save lights (IronObjects::save)
     void setSaveLights(const SaveLights& s) { if (s != saveLightsNow) { saveLightsNow = s; ver++; } }
     SaveLights saveLights() const override { return saveLightsNow; }
@@ -756,7 +756,7 @@ private:
     void flushRamWrites(melonDS::NDS* nds);
     std::string saveFile;
     int saveSlotNow = 1;
-    PocketSaveNote pocketNote;
+    SaveNote waitingNote;
     SaveLights saveLightsNow;
     int levelCapNow = 0;
     AffixLines::Key affixKeyNow;

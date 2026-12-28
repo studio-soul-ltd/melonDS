@@ -18,10 +18,10 @@ SaveAge::Saved SaveAge::of(const std::string& save)
             date = written;
             game = HoldsGame(file);
         }
-        else if (save != path) return {};   // (another program holds it: asked again next time. A save read before keeps its game)
+        else if (save != path) return {false, false};   // (another program holds it: asked again next time. A save read before keeps its game)
     }
     const qint64 seconds = written.secsTo(QDateTime::currentDateTime());
-    return {game, seconds < -60 ? -1 : int(std::max<qint64>(0, seconds) / 60)};
+    return {game, true, seconds < -60 ? -1 : int(std::max<qint64>(0, seconds) / 60)};
 }
 
 bool SaveAge::HoldsGame(QIODevice& save)
@@ -35,6 +35,18 @@ bool SaveAge::HoldsGame(QIODevice& save)
         if (character != 0 && character != 0xFFFF) return true;
     }
     return false;
+}
+
+int SaveAge::Played(const QByteArray& save)
+{
+    constexpr qsizetype Player = 0x19400, Copy = 0x26000;   // (SaveSelect.h: +4 the name, +0x24 the hours, +0x26 the minutes)
+    for (const qsizetype at : {Player, Player + Copy})
+    {
+        if (save.size() < at + 0x28) break;
+        const auto u16At = [&](qsizetype i) { return quint8(save[at + i]) | quint8(save[at + i + 1]) << 8; };
+        if (const int first = u16At(4); first != 0 && first != 0xFFFF) return u16At(0x24) * 60 + quint8(save[at + 0x26]);
+    }
+    return -1;
 }
 
 QString SaveAge::Words(int minutes)

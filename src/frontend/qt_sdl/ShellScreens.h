@@ -18,6 +18,7 @@
 
 #include "AppScreen.h"
 
+class CoopSession;
 class TextUI;
 class PlaceBanner;
 class RouteDex;
@@ -152,7 +153,8 @@ private:
 class TrainingScreen : public AppScreen
 {
 public:
-    TrainingScreen(AppShellHost& host, StatTraining& training) : host(host), training(training) {}
+    TrainingScreen(AppShellHost& host, StatTraining& training, RouteDex& routeDex, CoopSession& coop)
+        : host(host), training(training), routeDex(routeDex), coop(coop) {}
     const char* name() const override { return "training"; }
     bool visible() const override;
     bool covers() const override { return true; }
@@ -164,6 +166,8 @@ public:
 private:
     AppShellHost& host;
     StatTraining& training;
+    RouteDex& routeDex;   // (where the field's player state is)
+    CoopSession& coop;    // (the game's stamp of the party is in its mailbox)
 };
 
 // 23: the catch card (CaughtScreen.h): a cover over the game's Pokedex page and name screen,
@@ -250,9 +254,11 @@ public:
     bool wheel(int steps) override;
     bool typing() const override;
     bool key(int qtKey, const QString& typed) override;
+    const void* keyPage() const override { return menus.page(); }   // (each of its pages by itself)
     bool numberKey(int digit) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool stick(float x, float y) override;
+    bool scrollStick(float y) override;
 
 private:
     MenuScreens& menus;

@@ -46,11 +46,13 @@ private:
     {
         int rarity = 0;            // 0 plain ... 4 Legendary
         std::vector<AffixLines::Line> affixes;   // prefixes first
+        QString taught;                          // the move Mew taught it
+        bool knows = false;                      // ... and it's one of its four (else it waits on the Moves page)
         QStringList names() const;               // ... without their grades
         QJsonObject json() const;
     };
     // What a use did, for the result card
-    struct Result { int item = 0; QString who; Affixed before, after; };
+    struct Result { int item = 0; QString who, moves; Affixed before, after; };   // moves: what became of its moves ("": nothing)
     // What became of an affix, from one side of the result card to the other
     enum class Change { None, Grade, Whole };   // Grade: the same one, stronger or weaker
     static Change Changed(const AffixLines::Line& line, const Affixed& other);
@@ -70,6 +72,8 @@ private:
     AffixLines::Key affixKey;
     mutable AffixLines::Asked asked;      // an affix of the result card's NOW side
     mutable std::vector<bool> cut;        // ... whose words, plain or in numbers, don't fit its row (tests)
+    struct TargetSeen { int slot = -1; bool words = false, affixes = false; QSize window; };
+    mutable TargetSeen target;            // the pick's card as it was last painted: all of its words fit, all of the affixes' names; the window's size (tests)
 };
 
 #endif

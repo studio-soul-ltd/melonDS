@@ -57,7 +57,9 @@
 #include "RunCard.h"
 #include "FollowerCard.h"
 #include "MegaCutIn.h"
+#include "FollowerCoop.h"
 #include "FollowerLink.h"
+#include "LiveBoards.h"
 #include "RiftLink.h"
 #include "RunLink.h"
 #include "CoopWait.h"
@@ -68,6 +70,7 @@
 #include "DirectMailbox.h"
 #include "ReportNote.h"
 #include "RoundMenu.h"
+#include "SaveNews.h"
 #include "SettingsPage.h"
 #include "KeyBindingsPage.h"
 #include "UiKeySheet.h"
@@ -141,6 +144,7 @@ public:
     // Emulator thread, each frame before the stick becomes the D-pad: true = a screen of ours takes it
     // as it is (AppScreen::stick). Asked at rest too (0, 0), so it knows when it was let go.
     bool takeStick(float x, float y);
+    bool takeScrollStick(float y);   // the same for the stick that doesn't walk (AppScreen::scrollStick)
     // the on-screen DS controls are hidden and not hit-tested: a choice screen, or a list played
     // by touch (Test battles: drag to scroll, tap, Close)
     bool hidesControls();
@@ -170,14 +174,15 @@ public:
     // date in parts (cards fqe2x193, i6jl46o1). Its version is one tick per part. PartRest is
     // everything without a rect of its own: a change there repaints the whole picture. Two parts
     // move by themselves and repaint only where they were drawn at the last whole paint: the field
-    // popups (the item card's rays, fades, the heal note's balls) and the animated selection's
-    // running rim (an idle battle menu otherwise rebuilt the whole window ~27 times a second).
+    // popups (the item card's rays, fades, the heal note's balls) and what says so as it is drawn
+    // (MovingParts.h: the animated selection's running rim, a scrolling page's arrow; an idle battle
+    // menu otherwise rebuilt the whole window ~27 times a second).
     // THE RULE: whatever changes over time (an animation, a note that times out) must make itself
     // redrawn: bump stateVersion (frame() / pictureChanges()), a screen's own version, or say so in
     // its animating(). Nothing redraws the whole picture on a timer, so a missing bump shows as a
-    // frozen picture (outside the rim's rect). IRON_NO_PANEL_PARTS=1 paints the whole picture on
+    // frozen picture (outside the moving parts' rect). IRON_NO_PANEL_PARTS=1 paints the whole picture on
     // every change: the A/B check when something looks frozen.
-    enum PicturePart { PartRest, PartPopups, PartSelection, PictureParts };
+    enum PicturePart { PartRest, PartPopups, PartMoving, PictureParts };
     using PictureTicks = std::array<melonDS::u32, PictureParts>;
     // Under one lock: the area of the w x h picture that changed since paintPicture last painted
     // it (device pixels): empty = nothing, QRect(0, 0, w, h) = all of it, else the changed parts'
@@ -234,7 +239,9 @@ public:
     bool typing();              // the keyboard writes text now (a name, a room code, a search)
     bool rawKey(int code, bool repeated);   // a key before its mapping (AppScreen::rawKey); true = taken
     void openPage(int hotkey);              // one of Duotone's pages by its hotkey (HK_RouteDex ...): opens or closes it
-    bool typeKey(const QString& text, int qtKey);   // the name screen, the co-op room code
+    // the name screen, the co-op room code, Esc; repeated: the key is still held. That is only for what took its press,
+    // never for a page or a text that came or was uncovered meanwhile; Esc, Enter and Space (not in a text) do one step a press
+    bool typeKey(const QString& text, int qtKey, bool repeated = false);
     // a frame capture (IronControl::Capture) finished: "Saved N frames" by the round button
     void noteFrames(bool ok, int frames, const std::string& dir);
     void namingPadTest(melonDS::u32 buttons) { textUI.namingPadTest(buttons); }   // tests (control port naming_pad)
@@ -277,6 +284,8 @@ private:
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
+    LiveBoards liveBoards;  // the gates' live lines (LiveBoards.h): the IRONBORD mailbox
+    FollowerCoop followerCoop;   // the players' followers between their games (FollowerCoop.h)
     FollowerLink followerFinds;  // what the follower Pokemon finds (FollowerLink.h): the IRONFIND mailbox, the rules
     RunLink runs;   // a dungeon run (RunLink.h): the IRONRUNS mailbox, the roll's draw, the run handed to the engine
     BattlePanel battle{*this, menus, {&moves.offer}};   // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus; its outside side panels, BattleSide.h)
@@ -297,9 +306,9 @@ private:
     bool affixSummaryWas = false, affixReopenTouch = false;
 private:
     std::string romDataDir;                 // the ROM's folder (item_icons/, icons/)
-    qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
-    melonDS::u32 selTick = 0;            // the animated selection's redraws (PartSelection)
-    QRect selRect;                       // where its rim was at the last whole paint (paintPicture; empty = unknown)
+    qint64 movingBumpAt = 0;             // (what moves by itself: the last redraw asked for, ms)
+    melonDS::u32 movingTick = 0;         // its redraws (PartMoving)
+    QRect movingRect;                    // where it was at the last whole paint (paintPicture; empty = unknown)
     qreal pictureSlide = 0;   // (tests: how far in the X menu's list is in the window's picture)
     PictureTicks pictureSeen{}, picturePainted{};   // (pictureChanges: the ticks it read last; the window's picture's)
 
@@ -357,6 +366,7 @@ private:
     std::string creditsRomDir;           // (battle_data.tsv's folder, for the page's data)
 
     melonDS::u32 stateVersion = 1;
+    bool fullScreen = false;    // (setFullScreen)
     bool pselBottom = false;             // showing the bottom screen for Bianca's starter scene
     bool pselWide = false;               // ... stretched to 16:9
     // the title screen (TitleScreen.h): the window shows its bottom screen (Black Kyurem, 3D)
@@ -411,7 +421,7 @@ private:
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
-    CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
+    CaughtScreen caught{animClock};   // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     RomBattleOutfits battleOutfits;      // what our Pokemon wear in battle (BattleOutfits.h)
     EvolvedOutfits evolvedOutfits;       // ... and after they evolve (DressingRoom.h)
 #ifndef IRON_RELEASE
@@ -472,6 +482,7 @@ public:
     // (only on the map with no event running: then X opens the game's menu; during a talk / a script
     // X keeps toggling the touch screen as before)
     bool menuWantsX() { std::lock_guard<ShellMutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
+    void setFullScreen(bool on) { std::lock_guard<ShellMutex> lock(mutex); fullScreen = on; stateVersion++; }   // the window fills the screen (the GUI thread, MainWindow::changeEvent)
     void repaint() { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; }   // control port ui_look: the overlays look different now
     QString menuAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return menus.act(a); }
     // the Moves screen (Moves.h): control port moves {"act": ...}
@@ -661,6 +672,14 @@ private:
     MessageTaps msgTaps;
     std::vector<AppScreen*> afterMessages;   // the screens up now that came after a message (noteAfterMessages)
     void noteAfterMessages();
+    struct KeyOwner
+    {
+        const void* page = nullptr;       // (AppScreen::keyPage)
+        bool typed = false;               // into a text of it
+        bool operator!=(const KeyOwner& o) const { return page != o.page || typed != o.typed; }
+    };
+    static KeyOwner keyOwnerOf(const AppScreen& s) { return {s.keyPage(), s.typing()}; }
+    KeyOwner keyOwner;                    // what took the last key's press (typeKey); no page: nothing of ours
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     struct { std::string press, wheel, key, buttons; } took;   // the screen that took the last of each ("" = none; buttons: the last held ones; state.input_took)
     // AppShellHost: what a screen may ask (the lock is held)
@@ -712,9 +731,10 @@ private:
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     IronWorld world{animClock};                      // the light and weather on the game's map (IronWorld.h)
     EffectsStepDown effectsStepDown;     // ... off by itself on a slow computer
+    SaveNews saveNews;                  // the save file can't be written: the note on the map
     bool playerFree = false;             // this frame the player walks: no battle, script, choice, menu or place banner
     ChampionScreen championFront{battle.championDemo(), true};
-    TrainingScreen trainingScreen{*this, training};
+    TrainingScreen trainingScreen{*this, training, routeDex, coop};
     AffixSummaryScreen affixSummary{*this, affixScreens};
     CatchCardScreen catchCard{caught, textUI};
     TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview", true};
