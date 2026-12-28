@@ -3120,7 +3120,7 @@ TextUI::NamingShown TextUI::namingShownNoLock() const
 {
     const Naming& nm = state.naming;
     if (!nm.valid) return {};
-    return {true, namingQuestion(), nm.codes, nm.max, nm.species, nm.gender, nm.rival};
+    return {true, namingQuestion(), nm.codes, nm.max, nm.species, nm.gender, nm.rival, keyboard.waits() || !taps.empty()};
 }
 
 TextUI::NamingShown TextUI::namingShown()

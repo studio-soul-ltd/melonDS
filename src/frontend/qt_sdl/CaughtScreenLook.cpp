@@ -88,8 +88,10 @@ void CaughtScreen::NewLook::nameScreenUp() { send(caught.earlyName); }
 void CaughtScreen::NewLook::frame()
 {
     choose();
-    if (caught.phase == Naming) heard = text.namingShown().name;
-    if (sent.frames < Unheard) sent.frames = heard == sent.name ? Unheard : sent.frames + 1;
+    const TextUI::NamingShown game = text.namingShown();
+    if (caught.phase == Naming) heard = game.name;
+    // (the same name with keys left isn't the answer: a letter typed and taken back at once is still to come)
+    if (sent.frames < Unheard) sent.frames = heard == sent.name && !game.keysLeft ? Unheard : sent.frames + 1;
     // A phone's keyboard, once the game's own screen is up: an open sheet has the buttons first, and until then the
     // caught screen presses A through the game's pages
     if (!art || !TouchControls::PhoneLayout() || !takesName()) return;

@@ -56,6 +56,7 @@ public:
     // emulator thread: what was typed -> taps on the game's keyboard (gamePage = the page it
     // shows; -1 = no name screen work found)
     void tapGame(int gamePage, std::deque<std::pair<int, int>>& taps);
+    bool waits() const { return !typed.empty(); }   // something typed is still to become a tap
 
     // the controller (emulator thread): takes the buttons it uses while the name screen is up
     void pad(melonDS::u32& mask, bool nameUp, int nameLen);

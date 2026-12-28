@@ -99,8 +99,9 @@ public:
     void namingFocusOK(bool pad);
     // The name screen as the new look shows it (NamingScreen.h): name = the game's codes, not look-alikes; gender -1:
     // not chosen in this run. With a painter set, it draws the whole screen in today's place, fades included: `paint`
-    // calls it with this object's lock held, so it calls nothing of this object's
-    struct NamingShown { bool up = false; QString question, name; int most = 0, species = 0, gender = -1; bool rival = false; };
+    // calls it with this object's lock held, so it calls nothing of this object's. keysLeft: the game hasn't typed
+    // everything yet, so `name` can still change
+    struct NamingShown { bool up = false; QString question, name; int most = 0, species = 0, gender = -1; bool rival = false, keysLeft = false; };
     using NamingPainter = std::function<void(QPainter& p, int winW, int winH, const NamingShown& shown)>;
     NamingShown namingShown();
     bool sceneFades();   // one scene is still becoming another (the text's own fades: PickFade)
