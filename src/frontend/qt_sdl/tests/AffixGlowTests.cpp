@@ -177,7 +177,7 @@ void Room()
     Check(stripes == 0, "... and is as see-through all along");
 }
 
-struct Tally { long pixels = 0; int covers = 0, off = 0, colours = 0, empty = 0, clipped = 0, before = 0; double slowest = 0; };
+struct Tally { long pixels = 0; int covers = 0, off = 0, colours = 0, empty = 0, clipped = 0, before = 0, gaps = 0; double slowest = 0; };
 void Look(const SpriteShape& shape, const AffixGlow::Moment& m, SpriteTrail& trail, Tally& t, const std::string& save)
 {
     static AffixGlow::Picture around, on;
@@ -186,20 +186,30 @@ void Look(const SpriteShape& shape, const AffixGlow::Moment& m, SpriteTrail& tra
     AffixGlow::Draw(shape, m, trail, own, around, on);
     t.slowest = std::max(t.slowest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
     t.colours += around.colours.size() > 31 || on.colours.size() > 31;
-    int pixels = 0;
-    for (int y = 0; y < SpriteShape::Side; y++)
-        for (int x = 0; x < SpriteShape::Side; x++)
+    int pixels = 0, foreign = 0, columns = 0, left = SpriteShape::Side, right = -1;
+    for (int x = 0; x < SpriteShape::Side; x++)
+    {
+        bool drawn = false;
+        for (int y = 0; y < SpriteShape::Side; y++)
         {
             const size_t i = size_t(SpriteShape::At(x, y));
             const auto seen = [&](const AffixGlow::Picture& p) { return (p.texels[i] & 31) && p.texels[i] >> 5; };
             const auto outside = [&](const AffixGlow::Picture& p) { return p.used.empty() || x < p.used.x0 || x > p.used.x1 || y < p.used.y0 || y > p.used.y1; };
             pixels += seen(around);
+            drawn = drawn || seen(around) || seen(on);
+            foreign += seen(on) && std::find(own.begin(), own.end(), on.colours[size_t(on.texels[i] & 31) - 1]) == own.end();
             t.covers += seen(around) && shape.in(int(i));
             t.off += seen(on) && !shape.in(int(i));
             t.clipped += (seen(around) && outside(around)) || (seen(on) && outside(on));
         }
+        if (!drawn) continue;
+        columns++;
+        left = std::min(left, x);
+        right = x;
+    }
+    t.gaps += columns && columns != right - left + 1;
     t.empty += !pixels;
-    t.before += !on.used.empty();
+    t.before += foreign > 0;     // (not only its own pixels moved aside, as Palkia's ripple does)
     t.pixels += pixels;
     if (!save.empty()) Save(around, on, shape, save + ".ppm");
 }
@@ -211,6 +221,7 @@ void Effects(const std::string& folder)
     int looks = 0;
     Tally auras, acts, bursts, entrances;
     std::string silent, small, behind;
+    int gaps = 0;
     const auto file = [&](const std::string& name) { return folder.empty() ? folder : folder + "/" + name; };
     for (int affix = 1; affix < 64; affix++)
     {
@@ -221,6 +232,7 @@ void Effects(const std::string& folder)
         const int frames = 240;     // 4 seconds
         for (int i = 0; i < frames; i++) Look(shape, {1000 + i / 60.0, affix, 1, -1, -1, 0, -1}, trail, t, i == 100 ? file("aura" + std::to_string(affix)) : "");
         if (t.empty > frames * 2 / 3) silent += " " + std::to_string(affix);
+        if (affix == LegendAuras::Reshiram) gaps = t.gaps;      // (its fire always has a lowest row)
         if (!t.before) behind += " " + std::to_string(affix);
         auras.covers += t.covers; auras.off += t.off; auras.colours += t.colours; auras.clipped += t.clipped; auras.slowest = std::max(auras.slowest, t.slowest);
         for (int i = 0; i < 78; i++) Look(shape, {1004 + i / 60.0, affix, 1, 9, i / 60.0, 0, -1}, trail, acts, i == 12 ? file("act" + std::to_string(affix)) : "");
@@ -237,6 +249,7 @@ void Effects(const std::string& folder)
     Check(looks == 24, "24 legendaries have a look");
     Check(silent.empty(), ("every aura shows most of the time" + silent).c_str());
     Check(behind == " " + std::to_string(LegendAuras::Dialga), ("every aura passes before the Pokemon too, but Dialga's, which stands behind:" + behind).c_str());
+    Check(gaps == 0, "a wall of fire has every column");
     Check(auras.covers == 0 && acts.covers == 0, "what goes round the Pokemon never covers it");
     Check(auras.off == 0 && acts.off == 0, "what goes on it stays on it");
     Check(!auras.colours && !acts.colours && !auras.clipped && !acts.clipped, "each picture has its colours and its pixels");
@@ -264,14 +277,21 @@ void Sizes()
     for (const auto& size : sizes)
     {
         shape.make(Sent(-95, -75, 1, size[0], size[1]).list, Oval(size[0], size[1]));
-        Tally t;
+        std::string nothing, wrong;
         for (int affix = 1; affix < 64; affix++)
         {
             if (!AffixLook::Of(affix)) continue;
             SpriteTrail trail;
+            Tally t;
+            for (int i = 0; i < 90; i++) Look(shape, {1000 + i / 30.0, affix, 1, 9, -1, 0, -1}, trail, t, "");
+            const int settled = t.pixels + t.before;    // (before the burst, which draws its own; a very wide Pokemon's ring only passes before it)
             for (int i = 0; i < 90; i++) Look(shape, {1000 + i / 30.0, affix, 1, i / 30.0, i / 30.0, 0, -1}, trail, t, "");
+            if (!settled) nothing += " " + std::to_string(affix);
+            if (t.covers || t.off || t.colours || t.clipped) wrong += " " + std::to_string(affix);
         }
-        Check(t.pixels && !t.covers && !t.off && !t.colours && !t.clipped, ("every aura on a Pokemon of " + std::to_string(size[0]) + " x " + std::to_string(size[1]) + " pixels").c_str());
+        const std::string of = " on a Pokemon of " + std::to_string(size[0]) + " x " + std::to_string(size[1]) + " pixels";
+        Check(nothing.empty(), ("every aura shows" + of + nothing).c_str());
+        Check(wrong.empty(), ("... within its bounds" + wrong).c_str());
     }
 }
 
