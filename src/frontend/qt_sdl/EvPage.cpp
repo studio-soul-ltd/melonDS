@@ -153,7 +153,8 @@ void EvPage::drew(const UiTargets& targets)
 
 QJsonObject EvPage::json() const
 {
-    QJsonArray stats, controls;
+    QJsonArray stats, controls, told;
+    for (const AffixLines::Line& line : affixes) told.append(AffixLines::Json(line.shown(true)));
     for (int stat = 0; stat < EvFacts::Stats; stat++)
     {
         const DuoEvRow& r = rows[stat];
@@ -163,5 +164,5 @@ QJsonObject EvPage::json() const
     }
     for (const Control& k : drawn) controls.append(QJsonObject{{"key", k.key}, {"rect", MenuGadgets::RectJson(k.at)}, {"enabled", k.on}});
     return {{"slot", slot}, {"readable", readable}, {"allowed", allowed}, {"ceiling", ceiling}, {"focus", Shown[focus]}, {"stats", stats},
-            {"hp", mon.hp}, {"says", says()}, {"refusal", refusal}, {"controls", controls}};
+            {"hp", mon.hp}, {"says", says()}, {"refusal", refusal}, {"controls", controls}, {"affix_lines", told}};
 }

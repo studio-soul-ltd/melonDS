@@ -136,6 +136,8 @@ public:
     // ("the Flying Veteran" matches "the %type% Veteran"); null when none.
     static std::optional<Affix> affixByName(const QString& name);
     static std::optional<Affix> affixOf(int id);   // none = an id the tables don't have
+    static constexpr int Mews = 50;                // the affix that teaches a move (src/affixes.json "mew": ids never change)
+    static QString NameOf(int id);                 // as the tables name it ("": they don't have it)
     // The tier word and colour Engine 9 uses everywhere (battle HP boxes, send-out messages):
     // 1 Trained = Duo Green, 2 Gifted = Duo Blue, 3 Champion = Duo Pink, 4 Legendary = Duo Amber.
     static QString TierName(int rarity);

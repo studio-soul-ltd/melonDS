@@ -25,6 +25,7 @@
 #include "BagShapesTests.h"
 #include "MenuPartyLook.h"
 #include "MenuPictures.h"
+#include "WordsWritten.h"
 
 namespace
 {
@@ -196,6 +197,14 @@ PartyView titled(PartyView v)
     return v;
 }
 
+// ... and a line break in what it does
+PartyView broken(PartyView v)
+{
+    for (PaperPart& p : v.paper)
+        if (p.affix >= 0) p.text[p.text.indexOf(' ', p.text.size() / 3)] = '\n';
+    return v;
+}
+
 PartyView giving(int count, int picked = 2)
 {
     PartyView v = heldItem();
@@ -247,6 +256,7 @@ std::map<std::string, PartyView> all()
                                               {"party-candy", candy()}, {"party-currency-done", done()}, {"party-numbers", numbers(2)}, {"party-numbers-eight", numbers(8)},
                                               {"party-rerolled-forgot", rerolled("It forgot Dazzling Gleam and learned Water Shuriken.")}, {"party-rerolled-waits", rerolled("It knows four moves, so Dazzling Gleam waits on its Moves page.")},
                                               {"party-numbers-titled", titled(numbers(8))}, {"party-rerolled-titled", titled(rerolled("It forgot Dazzling Gleam and learned Water Shuriken."))},
+                                              {"party-rerolled-broken", broken(titled(rerolled("It forgot Dazzling Gleam and learned Water Shuriken.")))},
                                               {"party-give", giving(6)}, {"party-give-many", giving(40)},
                                               {"party-give-none", giving(0)}, {"party-swap", swapping()}};
     PartyView ill = party(2);
@@ -475,6 +485,16 @@ void papers()
     }
     for (const auto& [name, v] : all())
         if (v.whole) check(PartyLook::Fits(page, art(), v.paper, false) && PartyLook::Fits(page, art(), v.paper, true), name + ": all of the paper has room");
+    // where no line is left for them the subtitles go beside the names, then the breaks go: every subtitle is written, and
+    // every word of what an affix does
+    for (const PartyView& v : {titled(numbers(8)), titled(rerolled("It forgot Dazzling Gleam and learned Water Shuriken.")), broken(titled(rerolled("It forgot Dazzling Gleam and learned Water Shuriken.")))})
+    {
+        const QStringList lines = wordsWritten([&] { paint(v); });
+        check(lines.count("Dialga's Champion") == 8, "eight subtitles are written, " + std::to_string(lines.count("Dialga's Champion")));
+        const QString all = lines.join(' ');
+        for (const PaperPart& one : v.paper)
+            if (one.affix >= 0) check(all.contains(QString(one.text).replace('\n', ' ')), one.words.toStdString() + ": all of its words are written");
+    }
     check(last > 608, "eight affixes take more than the right side");
     check(!PartyLook::Fits(page, art(), numbers(30).paper, false), "too many say so");
     paint(numbers(30));   // (and draw no further than the paper)

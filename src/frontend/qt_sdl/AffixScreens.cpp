@@ -115,6 +115,8 @@ std::optional<AffixScreens::Affix> AffixScreens::affixOf(int id)
                  GameData::Text(DUO_TEXT_AFFIX_TEXT, id), GameData::Text(DUO_TEXT_AFFIX_SUBTITLE, id)};
 }
 
+QString AffixScreens::NameOf(int id) { return GameData::Text(DUO_TEXT_AFFIX_NAME, id); }
+
 std::optional<AffixScreens::Affix> AffixScreens::affixByName(const QString& name)
 {
     for (int id : GameData::List(DUO_LIST_AFFIXES))

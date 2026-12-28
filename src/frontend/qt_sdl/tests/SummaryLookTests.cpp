@@ -30,7 +30,7 @@
 #include "MenuPictures.h"
 #include "SummaryLook.h"
 #include "SummarySteps.h"
-#include "TextAudit.h"
+#include "WordsWritten.h"
 
 namespace
 {
@@ -380,18 +380,7 @@ void facts()
     check(!changed(paint(moves()).picture, paint(moves(), {1920, 1080}, true).picture).isNull(), "Rosa's plate is hers");
 }
 
-QStringList written(const SummaryView& v)
-{
-    MenuPictures::ClearThisThread();   // (a kept piece writes nothing)
-    QJsonArray texts, targets;
-    {
-        const TextAudit listening(texts, targets);
-        paint(v);
-    }
-    QStringList all;
-    for (const QJsonValue& text : texts) all << text["t"].toString();
-    return all;
-}
+QStringList written(const SummaryView& v) { return wordsWritten([&] { paint(v); }); }
 
 void still()
 {

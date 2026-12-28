@@ -25,8 +25,8 @@
 #include "MenuPCLook.h"
 #include "MenuPictures.h"
 #include "PhoneGlasses.h"
-#include "TextAudit.h"
 #include "TouchControls.h"
+#include "WordsWritten.h"
 
 bool TouchControls::PhoneLayout() { return false; }
 
@@ -353,18 +353,7 @@ void affixes()
         }
 }
 
-QStringList written(const View& v, const Glass& on)
-{
-    MenuPictures::ClearThisThread();   // (a kept piece writes nothing)
-    QJsonArray texts, targets;
-    {
-        const TextAudit listening(texts, targets);
-        paint(v, on);
-    }
-    QStringList all;
-    for (const QJsonValue& text : texts) all << text["t"].toString();
-    return all;
-}
+QStringList written(const View& v, const Glass& on) { return wordsWritten([&] { paint(v, on); }); }
 
 // A text with line breaks of its own: as many lines as one of src/affixes.json may have
 void brokenLines()
@@ -385,7 +374,7 @@ void brokenLines()
             for (View::Affix& a : v.affixes) a.subtitle = "Dialga's Champion";
             const QStringList titled = written(v, on);
             const int subtitles = int(titled.count("Dialga's Champion"));
-            check(subtitles == count || (on.room.phone && subtitles == 0 && count > 2), where + "subtitles, " + std::to_string(subtitles));
+            check(subtitles == count, where + "subtitles, " + std::to_string(subtitles));
             check(titled.filter("...").isEmpty(), where + "nothing is cut under a subtitle");
         }
 }

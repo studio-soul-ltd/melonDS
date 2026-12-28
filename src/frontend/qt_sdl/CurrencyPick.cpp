@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "AffixRead.h"
+#include "AffixRoom.h"
 #include "AffixScreens.h"
 #include "DsRam.h"
 #include "IRONSAVE_reader.h"
@@ -29,7 +30,7 @@ namespace
 {
 // Every job's words (DRAFT: Playwright's to settle; settled, 2026-12-27: the Startled Heart's, and the
 // Fragments' for a full Pokemon and one that has it already).
-// %n = how many affixes it has, %who = the Pokemon, %r = its new rarity.
+// %n = how many affixes it has, %who = the Pokemon, %r = its new rarity, %affix = the affix the item puts on.
 struct JobWords
 {
     int job;
@@ -51,14 +52,16 @@ const JobWords Words[] = {
     {DUO_CURRENCY_STEP_LEGENDARY, "It becomes Legendary. It keeps its affixes and may gain more.", "Only a Champion Pokémon can take it.", "%who is now %r!"},
     {DUO_CURRENCY_RAISE_GRADE, "One of its affixes (%n now) becomes one grade stronger. Which one is luck.", "", "One of %who's affixes is stronger."},
     // (the Fragments: without room for theirs `says` tells which affix makes way first)
-    {DUO_CURRENCY_PUT_TIME, "It gets Touched by Dialga.", "It's Touched by Dialga already.", "%who is Touched by Dialga!"},
-    {DUO_CURRENCY_PUT_SPACE, "It gets Blessed by Palkia.", "It's Blessed by Palkia already.", "%who is Blessed by Palkia!"},
+    {DUO_CURRENCY_PUT_TIME, "It gets %affix.", "It's %affix already.", "%who is %affix!"},
+    {DUO_CURRENCY_PUT_SPACE, "It gets %affix.", "It's %affix already.", "%who is %affix!"},
 };
 const JobWords* WordsOf(int job)
 {
     for (const JobWords& w : Words) if (w.job == job) return &w;
     return nullptr;
 }
+// Its words with the affix it puts on named as the tables name it
+QString Said(int job, const char* words) { return QString(words).replace("%affix", AffixScreens::NameOf(duo_currency_puts(job))); }
 const char* const NotReady = "Duotone is still getting ready. Try again in a moment: nothing was used.";
 const char* const NoRarity = "No rarity";
 
@@ -172,7 +175,7 @@ QString CurrencyPick::whyNot(int code, const Affixed& mon) const
     case DUO_CURRENCY_AFFIXES_OFF: return "This game is played without affixes.";
     case DUO_CURRENCY_PLAIN: return "It has no rarity, so it has no affixes.";
     case DUO_CURRENCY_WRONG_RARITY:
-    case DUO_CURRENCY_HAS_IT: return w ? QString(w->needs) : QString();
+    case DUO_CURRENCY_HAS_IT: return w ? Said(job, w->needs) : QString();
     case DUO_CURRENCY_NO_AFFIX: return "It has no affix to change.";
     case DUO_CURRENCY_FULL: return QString("It's full: %1 is the most for %2.").arg(mon.affixes.size()).arg(tier);
     case DUO_CURRENCY_AT_FEWEST: return QString("It can't lose one: %1 is the fewest for %2.").arg(mon.affixes.size()).arg(tier);
@@ -188,17 +191,18 @@ QString CurrencyPick::says(int slot) const
     if (!able(slot)) return whyNot(slot >= 0 && slot < 6 ? verdicts[slot] : DUO_CURRENCY_NO_POKEMON, mon);
     const JobWords* w = WordsOf(job);
     if (!w) return {};
-    QString words = QString(w->does).replace("%n", QString::number(mon.affixes.size()));
+    QString words = Said(job, w->does).replace("%n", QString::number(mon.affixes.size()));
     // (which one goes is the engine's to say: DUO_CURRENCY_WAY_*)
     const int way = duo_currency_makes_way(job, &askedFor[size_t(slot) * GameRam::RecordBytes]);
     if (way == DUO_CURRENCY_WAY_FULL) words = "Its affixes are full. One is replaced at random.";
     if (way == DUO_CURRENCY_WAY_SIDE_FULL) words = "Four legendary affixes is the most. One of them is replaced at random.";
     if ((job == DUO_CURRENCY_PUT_TIME || job == DUO_CURRENCY_PUT_SPACE) && mon.rarity == 0) words += " It becomes Trained.";
-    if ((w->takes || way != DUO_CURRENCY_WAY_NONE) && mon.knows) words += QString(" Without Taught by Mew it forgets %1.").arg(mon.taught);
+    const QString mews = AffixScreens::NameOf(AffixScreens::Mews);
+    if ((w->takes || way != DUO_CURRENCY_WAY_NONE) && mon.knows) words += QString(" Without %1 it forgets %2.").arg(mews, mon.taught);
     // (Mew teaches a move of the affix's grade: a stronger one teaches another, also in place of one that waits)
     const bool mewCanRise = std::any_of(mon.affixes.begin(), mon.affixes.end(), [](const AffixLines::Line& l) { return l.taught && l.grade < l.grades; });
     if (job == DUO_CURRENCY_RAISE_GRADE && mewCanRise && !mon.taught.isEmpty())
-        words += QString(" If Taught by Mew gets stronger, another move takes %1's place.").arg(mon.taught);
+        words += QString(" If %1 gets stronger, another move takes %2's place.").arg(mews, mon.taught);
     return words;
 }
 
@@ -298,7 +302,7 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
 QString CurrencyPick::headline() const
 {
     const JobWords* w = WordsOf(job);
-    return w ? QString(w->done).replace("%who", result.who).replace("%r", AffixScreens::TierName(result.after.rarity)) : QString();
+    return w ? Said(job, w->done).replace("%who", result.who).replace("%r", AffixScreens::TierName(result.after.rarity)) : QString();
 }
 
 // ---- the new look: the words on its paper -----------------------------------------------------------
@@ -426,7 +430,6 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
             if (!now) continue;
             const QRectF room(cell.left(), name.bottom(), cell.width(), cell.bottom() - name.bottom());
             auto textOf = [](const AffixLines::Shown& a) { return a.split.isEmpty() ? a.text : QString("%1 (%2)").arg(a.text, a.split); };
-            auto wordsOf = [&](const AffixLines::Shown& a) { return a.subtitle.isEmpty() ? textOf(a) : a.subtitle + '\n' + textOf(a); };
             // the font for `words`, smaller until they fit; false: they don't, even so
             auto fit = [&](const QString& words) {
                 auto high = [&] { return p.fontMetrics().boundingRect(room.toRect(), Qt::TextWordWrap, words).height() > room.height(); };
@@ -434,11 +437,42 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
                 for (Font(p, c, size); size > 7.5 && high(); Font(p, c, size)) size -= 0.5;
                 return !high();
             };
-            if (keep) tooLong.push_back(!fit(wordsOf(mon.affixes[i].shown(false))) || !fit(wordsOf(mon.affixes[i].shown(true))));
+            // its words as they go under the name, and a subtitle that has to go beside it (AffixRoom.h)
+            struct Laid { AffixLines::Shown under; QString beside; bool fits; };
+            const qreal space = c.u(8);
+            auto lay = [&](const AffixLines::Shown& a, const AffixRoom& as) {
+                Laid laid{{a.name, textOf(a), {}, a.numbers, a.subtitle}, {}, false};
+                if (as.beside && !a.subtitle.isEmpty())
+                {
+                    Font(p, c, 13);
+                    const qreal after = p.fontMetrics().horizontalAdvance(a.name) + space;
+                    Font(p, c, 10);
+                    if (after + p.fontMetrics().horizontalAdvance(a.subtitle) <= name.width()) laid.beside = a.subtitle;
+                    laid.under.subtitle.clear();
+                }
+                if (as.unbroken) laid.under.text.replace('\n', ' ');
+                laid.fits = fit(laid.under.subtitle.isEmpty() ? laid.under.text : laid.under.subtitle + '\n' + laid.under.text);
+                return laid;
+            };
+            // (the painter's font is then the one it was laid in)
+            auto laidOf = [&](const AffixLines::Shown& a) {
+                const Laid laid = lay(a, {});
+                return AffixRoom::CanGive(a.subtitle, a.text) ? AffixRoom::GiveWay(laid, [&](const AffixRoom& step) { return lay(a, step); }) : laid;
+            };
+            if (keep) tooLong.push_back(!laidOf(mon.affixes[i].shown(false)).fits || !laidOf(mon.affixes[i].shown(true)).fits);
             if (!texts) continue;
-            fit(wordsOf(affix));
+            const Laid laid = laidOf(affix);
+            if (!laid.beside.isEmpty())
+            {
+                p.save();
+                Font(p, c, 13);
+                const qreal after = p.fontMetrics().horizontalAdvance(affix.name) + space;
+                Font(p, c, 10);
+                Text(p, name.adjusted(after, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, laid.beside, t.textDim);
+                p.restore();
+            }
             const auto high = [&](const QString& words) { return p.fontMetrics().boundingRect(room.toRect(), Qt::TextWordWrap, words).height(); };
-            AffixLines::PaintWords(room, {affix.name, textOf(affix), {}, affix.numbers, affix.subtitle}, high, [&](const QRectF& at, const QString& words, bool quiet) {
+            AffixLines::PaintWords(room, laid.under, high, [&](const QRectF& at, const QString& words, bool quiet) {
                 Text(p, at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, quiet || affix.subtitle.isEmpty() ? t.textDim : t.text);
             });
         }
