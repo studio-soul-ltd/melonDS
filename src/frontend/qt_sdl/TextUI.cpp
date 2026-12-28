@@ -2859,7 +2859,7 @@ TextUI::IntroInfo TextUI::introInfo()
     i.sel = state.intro.sel;
     i.who = state.intro.who;
     i.cmd = lastIntroCmd;
-    if (state.starter.valid) { i.choiceSet = state.starter.set; i.choiceSel = state.starter.sel; i.choiceStep = state.starter.step; i.choiceChosen = state.starter.chosen; i.choiceOpen = descOpen; }
+    if (state.starter.valid) { i.choiceSet = state.starter.set; i.choiceSel = state.starter.sel; i.choiceStep = state.starter.step; i.choiceChosen = state.starter.chosen; i.choiceOpen = descOpen; i.choiceNo = (state.starter.set ? state.starter.yesNo : starterYesNo) == 1; }
     if (rivalScene()) { i.rivalRect = rivalSprite; i.rivalScale = rivalScale; }
     i.dream = dreamScene();
     i.dreamTown = dream.hasTown();

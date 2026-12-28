@@ -126,7 +126,7 @@ public:
                        bool naming = false, rival = false; int species = 0; QString name;
                        QRectF done;                             // a phone's name card's Done as last painted (empty: none; tests)
                        // the starter's / the gift's choice screen (tests): set 0 starter / 1 gift, -1 none; sel = its cursor; step = the starter's psel step / the gift's phase
-                       int choiceSet = -1, choiceSel = 0, choiceStep = 0; bool choiceChosen = false, choiceOpen = false; };
+                       int choiceSet = -1, choiceSel = 0, choiceStep = 0; bool choiceChosen = false, choiceOpen = false, choiceNo = false; };   // (choiceNo: No is lit)
     IntroInfo introInfo();
     // emulator thread, after frame(): the touch the overlay wants on the bottom screen this
     // frame (name screen typing): 1 = press at x, y; 0 = release; -1 = leave it to the player
