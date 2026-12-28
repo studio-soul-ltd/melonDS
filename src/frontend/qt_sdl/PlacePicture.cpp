@@ -3,16 +3,15 @@
 */
 #include "PlacePicture.h"
 
-#include <algorithm>
-#include <cmath>
-
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 
 #include "DuoStrings.h"
+#include "LaterPicture.h"
 #include "OffscreenView.h"
+#include "PlaceSize.h"
 #include "Platform.h"
 #include "duo_engine.h"
 
@@ -20,19 +19,6 @@ namespace
 {
 using melonDS::Platform::Log;
 using melonDS::Platform::LogLevel;
-
-// A computer draws it up to this much finer than the window and brings it down on the graphics chip (no jagged
-// edges), as far as that stays within MostPixels. A picture may take a third of a frame (SlowMs): SlowPictures in a
-// row over that and it is drawn a step less fine, down to the window's own size. A machine that is too slow for
-// that too gets fewer pixels than the window has (Sharpness.h)
-#ifdef __ANDROID__
-const double Finer = 1.0;
-#else
-const double Finer = 2.0;
-#endif
-const double FinerAtLeast = 1.25;   // less than this only smears it
-const double MostPixels = 8.4e6, SlowMs = 5.5, FinerStep = 0.8;
-const int SlowPictures = 12;
 
 class PlaceGlView : public OffscreenView
 {
@@ -43,20 +29,23 @@ public:
 private:
     void tick() override;
     bool holds() const override { return place != nullptr; }
-    void freeGpu() override { duo_place_gl_free(place); }
-    void loseGpu() override { duo_place_gl_lost(place); }
+    void freeGpu() override { late.free(gl.context()); duo_place_gl_free(place); }
+    void loseGpu() override { late.lose(); drawn = {}; duo_place_gl_lost(place); }
     void freeHandles() override { duo_place_free(place); place = nullptr; }
     void load();
     void fail(const QString& why);
     void publish();
-    QSize finer(QSize size);
+    // the context current, all three
+    bool takeLate(QSize wanted);
+    void draw(const PlacePicture::Ask& ask);
+    void show(const QImage& image);
 
     std::shared_ptr<PlacePicture::Link> link;
     DuoPlace* place = nullptr;
     PlacePicture::Answer answer;
-    PlacePicture::Ask drawn;     // what the picture shows
-    double finest = Finer;       // lowered when pictures are slow
-    int slow = 0;
+    PlacePicture::Ask drawn;     // what the last picture drawn shows (it may still be on its way)
+    std::optional<PlaceSize> size;   // from the first picture on
+    LaterPicture late;
 };
 
 void PlaceGlView::publish()
@@ -83,20 +72,79 @@ void PlaceGlView::load()
     place = duo_place_load(link->rom, &ask, link->shaderDir.toUtf8().constData());
 }
 
-QSize PlaceGlView::finer(QSize size)
+void PlaceGlView::show(const QImage& image)
 {
-    const double most = std::min(std::sqrt(MostPixels / (double(size.width()) * size.height())), finest);
-    slow = most >= FinerAtLeast && answer.drawMs > SlowMs ? slow + 1 : 0;
-    if (slow < SlowPictures)
+    answer.image = image;
+    answer.pictures++;
+    answer.status = PlacePicture::Status::Ready;
+    publish();
+}
+
+// The picture on its way, if it has come. False: it hasn't yet, and the one that is up stays
+bool PlaceGlView::takeLate(QSize wanted)
+{
+    QElapsedTimer clock;
+    clock.start();
+    const LaterPicture::Next next = late.look(gl.context(), wanted);
+    if (next == LaterPicture::Next::Keep) return false;
+    const QImage image = next == LaterPicture::Next::Take ? late.take(gl.context()) : QImage();
+    if (image.isNull())
     {
-        answer.finer = most < FinerAtLeast ? 1 : most;
-        return answer.finer == 1 ? size : QSize(int(size.width() * most), int(size.height() * most));
+        drawn = {};   // (drawn once more, for the window as it is now)
+        if (next != LaterPicture::Next::Drop) Log(LogLevel::Warn, "Place: a picture never came; the chip is waited for from now on\n");
+        return true;
     }
-    finest = most * FinerStep;
-    slow = 0;
-    Log(LogLevel::Info, "Place: %.1f ms a picture (calls %.1f, chip %.1f, read %.1f) at %.2f times the window: less fine now\n",
-        answer.drawMs, answer.callsMs, answer.chipMs, answer.readMs, most);
-    return finer(size);
+    answer.readMs += double(clock.nsecsElapsed()) / 1.0e6;
+    answer.drawMs = answer.callsMs + answer.readMs;
+    answer.later++;
+    show(image);
+    return true;
+}
+
+void PlaceGlView::draw(const PlacePicture::Ask& ask)
+{
+    // (a camera that rests while nothing has been shown yet: the size is found first, and nobody sees it change)
+    if (!size) size.emplace(ask.finest);
+    if (ask.rested && answer.pictures) size->fix();
+    const bool judged = size->judging();
+    const QSize pixels = size->of(ask.pixels);
+    const DuoPlaceCamera camera{{ask.camera.eye[0], ask.camera.eye[1], ask.camera.eye[2]}, {ask.camera.look[0], ask.camera.look[1], ask.camera.look[2]}, ask.camera.fov};
+    QElapsedTimer clock;
+    clock.start();
+    const auto now = [&clock] { return double(clock.nsecsElapsed()) / 1.0e6; };
+    gl.bind(pixels);
+    if (duo_place_draw(place, &camera, ask.seconds, pixels.width(), pixels.height()) != 0) { fail("drawing: " + DuoLastError()); return; }
+    answer.callsMs = now();
+    answer.drawn = pixels;
+    answer.finer = size->finer(ask.pixels);
+    drawn = ask;
+    if (!judged && answer.pictures && late.possible(gl.context()))   // (the first one is waited for: no gap at the start)
+    {
+        gl.bringDown(ask.pixels);
+        if (late.send(gl.context(), ask.pixels))
+        {
+            answer.readMs = now() - answer.callsMs;
+            return;
+        }
+        gl.bind(pixels);
+    }
+    double finished = answer.callsMs;
+    if (judged)
+    {
+        gl.context()->functions()->glFinish();   // (reading it back waits all the same: this only tells the two apart)
+        finished = now();
+        answer.chipMs = finished - answer.callsMs;
+    }
+    const QImage image = gl.readBack(ask.pixels);
+    if (image.isNull()) { fail("reading the picture back"); return; }
+    answer.drawMs = now();
+    answer.readMs = answer.drawMs - finished;
+    if (judged && size->took(ask.pixels, answer.drawMs))
+        Log(LogLevel::Info, "Place: %.1f ms a picture (calls %.1f, chip %.1f, read %.1f) at %.2f times the window: less fine now\n",
+            size->median, answer.callsMs, answer.chipMs, answer.readMs, answer.finer);
+    answer.judgedMs = size->median;
+    if (ask.rested && !answer.pictures && size->judging()) return;
+    show(image);
 }
 
 void PlaceGlView::tick()
@@ -122,7 +170,9 @@ void PlaceGlView::tick()
         publish();
     }
     if (ask.pixels.isEmpty()) return;
-    if (gpuReady && answer.pictures && ask.pixels == drawn.pixels && ask.camera == drawn.camera && ask.seconds == drawn.seconds) return;
+    // the last picture drawn is of this very moment (`drawn` is forgotten where that picture was lost)
+    const auto same = [&] { return gpuReady && answer.pictures && ask.pixels == drawn.pixels && ask.camera == drawn.camera && ask.seconds == drawn.seconds; };
+    if (!late.pending() && same()) return;
 
     bool noGl = false;
     if (!contextReady(answer.gl, noGl))
@@ -141,29 +191,8 @@ void PlaceGlView::tick()
         gpuReady = true;
         Log(LogLevel::Info, "Place: OpenGL %s, ready\n", answer.gl.toUtf8().constData());
     }
-    const QSize shown = drawSize(ask.pixels, 0, answer.drawMs), size = finer(shown);
-    const DuoPlaceCamera camera{{ask.camera.eye[0], ask.camera.eye[1], ask.camera.eye[2]}, {ask.camera.look[0], ask.camera.look[1], ask.camera.look[2]}, ask.camera.fov};
-    QElapsedTimer clock;
-    clock.start();
-    const auto now = [&clock] { return double(clock.nsecsElapsed()) / 1.0e6; };
-    gl.bind(size);
-    const bool ok = duo_place_draw(place, &camera, ask.seconds, size.width(), size.height()) == 0;
-    const double called = now();
-    gl.context()->functions()->glFinish();   // (reading it back would wait for the chip all the same: this only tells the two apart)
-    const double finished = now();
-    const QImage image = gl.readBack(shown);
+    if ((!late.pending() || takeLate(ask.pixels)) && !same()) draw(ask);
     gl.done();
-    if (!ok || image.isNull()) { fail("drawing: " + DuoLastError()); return; }
-    answer.drawMs = now();
-    answer.callsMs = called;
-    answer.chipMs = finished - called;
-    answer.readMs = answer.drawMs - finished;
-    answer.image = image;
-    answer.drawn = size;
-    answer.pictures++;
-    answer.status = PlacePicture::Status::Ready;
-    drawn = ask;
-    publish();
 }
 }
 

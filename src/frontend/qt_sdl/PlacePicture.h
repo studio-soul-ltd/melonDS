@@ -65,7 +65,9 @@ struct Ask
 {
     QSize pixels;           // device pixels; empty = nothing painted yet, or no camera yet
     Camera camera;
+    double finest = 1;      // how much finer than that it may be drawn at first (PlaceSize.h)
     float seconds = 0;      // since the place appeared: its people and signs move by it
+    bool rested = false;    // the camera is there: from now on the picture's size stays (PlaceSize.h)
     bool stop = false;      // the view frees everything and deletes itself
 };
 
@@ -79,9 +81,11 @@ struct Answer
     int pictures = 0;       // drawn so far
     QSize drawn;            // the last one's size as OpenGL drew it
     double finer = 1;       // how much finer than the window that was
-    // The last one's cost on the GUI thread, and its parts: the draw calls made, the graphics chip at work, and
-    // bringing it down to the window's size and into main memory
+    // What the last one cost the GUI thread, and its parts: the draw calls made, and bringing it into main memory.
+    // While the size is being found the graphics chip is waited for as well: chipMs, from the last such picture
     double drawMs = 0, callsMs = 0, chipMs = 0, readMs = 0;
+    double judgedMs = 0;    // the median that settled the size; 0: not judged yet
+    int later = 0;          // pictures taken a tick later, without waiting (LaterPicture.h)
 };
 
 struct Link

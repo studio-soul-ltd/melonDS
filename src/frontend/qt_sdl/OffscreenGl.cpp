@@ -67,15 +67,22 @@ QImage OffscreenGl::readBack()
     return img;
 }
 
-QImage OffscreenGl::readBack(QSize size)
+void OffscreenGl::bringDown(QSize size)
 {
-    if (!fbo || fbo->size() == size) return readBack();
+    if (!fbo || fbo->size() == size) return;   // (the framebuffer drawn into is still bound)
     if (!smaller || smaller->size() != size)
     {
         delete smaller;
         smaller = new QOpenGLFramebufferObject(size);
     }
     QOpenGLFramebufferObject::blitFramebuffer(smaller, QRect(QPoint(), size), fbo, QRect(QPoint(), fbo->size()), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    smaller->bind();
+}
+
+QImage OffscreenGl::readBack(QSize size)
+{
+    if (!fbo || fbo->size() == size) return readBack();
+    bringDown(size);
     QImage img = smaller->toImage(true);
     smaller->release();
     return img;

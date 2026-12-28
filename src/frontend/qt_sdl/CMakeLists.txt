@@ -264,6 +264,7 @@ set(SOURCES_QT_SDL
     IslandView.cpp
     CartLease.cpp
     OffscreenGl.cpp
+    LaterPicture.cpp
     OffscreenView.cpp
     OpeningScreen.cpp
     OpeningScreenPaint.cpp
@@ -1026,6 +1027,10 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-previewlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-previewlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and how the 3D place behind it gets its size and is read back (tests/PlacePictureTests.cpp; the same make target)
+    add_executable(duotone-placepicture-tests EXCLUDE_FROM_ALL tests/PlacePictureTests.cpp LaterPicture.cpp OffscreenGl.cpp)
+    target_include_directories(duotone-placepicture-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-placepicture-tests PRIVATE ${QT_LINK_LIBS})
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)

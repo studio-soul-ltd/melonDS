@@ -52,6 +52,10 @@ const Spot* SpotOf(unsigned trainer)
     return nullptr;
 }
 
+// A computer may draw it this much finer than the window, for smooth edges; a phone starts at its window's own
+// size, not at the million pixels other views begin with there (Sharpness.h): the picture is this whole page
+constexpr double Finest = 2;
+
 // between the film's marks: slow at both ends
 double Ease(double k) { k = std::clamp(k, 0.0, 1.0); return k * k * (3 - 2 * k); }
 
@@ -180,8 +184,10 @@ QImage LeaderStage::picture(QSize pixels, bool phone, bool ask)
     if (ask && aimed)
     {
         link->ask.pixels = pixels;
+        link->ask.finest = phone ? 1 : Finest;
         link->ask.seconds = float(at);
         link->ask.camera = camera(phone, at);
+        link->ask.rested = at >= Rest;
     }
     return link->answer.image;
 }
@@ -190,7 +196,7 @@ QJsonObject LeaderStage::state() const
 {
     const PlacePicture::Answer a = answer();
     return {{"place", link ? PlacePicture::Name(a.status) : "none"}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures},
-            {"draw_ms", a.drawMs}, {"calls_ms", a.callsMs}, {"chip_ms", a.chipMs}, {"read_ms", a.readMs}, {"finer", a.finer},
+            {"draw_ms", a.drawMs}, {"calls_ms", a.callsMs}, {"chip_ms", a.chipMs}, {"read_ms", a.readMs}, {"judged_ms", a.judgedMs}, {"later", a.later}, {"finer", a.finer},
             {"met", a.subject ? QJsonValue(QJsonObject{{"x", a.subject->x}, {"z", a.subject->z}, {"floor", a.subject->floor}, {"away", a.subject->away}, {"up", a.subject->up}, {"somebody", a.subject->somebody}}) : QJsonValue()},
             {"drawn", QString("%1x%2").arg(a.drawn.width()).arg(a.drawn.height())}, {"settled", settled()}, {"rested", rested()}};
 }
