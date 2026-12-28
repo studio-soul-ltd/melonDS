@@ -76,6 +76,13 @@ set(SOURCES_QT_SDL
     DirectMailbox.cpp
     BattleRead.cpp
     BattlePanel.cpp
+    BattlePanelBoxes.cpp
+    BattlePanelDirect.cpp
+    BattlePanelInput.cpp
+    BattlePanelNumbers.cpp
+    BattlePanelSide.cpp
+    BattlePanelUpright.cpp
+    BattlePanelWide.cpp
     BattleApp.cpp
     ShellScreens.cpp
     TouchFrame.cpp
@@ -195,6 +202,9 @@ set(SOURCES_QT_SDL
     RouteDex.cpp
     RouteDexTier.cpp
     PlaceBanner.cpp
+    PlaceBannerDungeon.cpp
+    PlaceBannerLettering.cpp
+    PlaceBannerSeason.cpp
     OverlayClock.cpp
     TextUI.cpp
     TextUINaming.cpp
