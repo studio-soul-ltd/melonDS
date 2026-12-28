@@ -18,6 +18,8 @@
       - that more effects lie ahead, while the run has Rolls to come;
       - "Held until you win:" and the run loot held so far, or "Nothing yet." (Q12).
     A card too high for the window is drawn smaller, so it always fits whole.
+    In the new look (RunLook.h; UiLook) the columns have only the effects' names; the text of the picked one is in
+    a box under them: a tap on a name, or the D-pad, picks another.
     The card also opens by itself once when a Roll arrives (the run reached a Roll point while
     this app watched: RunLink::freshRolls), at the first free moment on the map (no event running,
     no season card, stat training or name screen). It closes by itself when the scene it opened
@@ -48,7 +50,10 @@
 #include <vector>
 
 #include "AppScreen.h"
+#include "MenuPad.h"
 #include "RunLink.h"
+#include "RunLook.h"
+#include "UiPage.h"
 
 class FieldPopups;
 
@@ -71,25 +76,23 @@ public:
     void paint(QPainter& p, const AppView& v) override;
     bool wantsPoint(QPoint at) const override { return cardUp() || hits.badge.contains(at); }
     bool press(QPoint at) override;   // the badge opens the card; on the card OK closes it, any other tap is taken
+    void drag(QPoint at) override;                 // (the new look's card: a tap counts when it is let go)
+    void release(QPoint at, bool lost) override;
     bool key(int qtKey, const QString& text) override;
 
     // control port: state.run_card {badge, card, mode ("run" | "payout" | "preview"), preview, title, note, effects [{list,
     // name, text, roll (its column), text_lines, name_lines}], heads [the columns' heads; none with one Roll],
     // more (more lie ahead: the line, or ""), fit (1, or how much smaller the card is drawn), held_title, held [lines] (the first section's),
-    // sections [{head, lines}], notes (the last few notes' lines), badge_rect, card_rect, ok}; act {"act": "open" | "close"}, and in a
+    // sections [{head, lines}], notes (the last few notes' lines), badge_rect, card_rect, ok,
+    // look (drawn in the new look), picked (its picked effect), rows [the effects' rects, when they can be picked]}; act {"act": "open" | "close"}, and in a
     // developer build {"act": "preview", "dungeon": id, "codes": [...] (four a Roll), "rolls": how many in all, "new": the
     // new ones' bits} (the card for any Rolls: the width check of every effect)
     QJsonObject state() const override;
     QString act(const QJsonObject& args) override;
 
 private:
-    // One effect as the card shows it.
-    struct Effect
-    {
-        QString list;   // "buff", "debuff", "neutral"
-        QString name, text;
-        int column;     // its Roll's place among those that brought effects
-    };
+    using Effect = RunLook::Effect;     // (column: its Roll's place among those that brought effects)
+    using Section = RunLook::Section;
     bool cardUp() const { return open; }
     bool badgeUp() const;
     bool freeOnMap() const;   // the player stands free on the map (a card may open by itself)
@@ -103,6 +106,8 @@ private:
     QString word(const char* key) const { return lines[key].toString(); }
     QSizeF paintCard(QPainter& p, const AppView& v);
     void paintBadge(QPainter& p, const AppView& v);
+    void paintLook(QPainter& p, const AppView& v, const RomArt& art);   // RunCardLook.cpp
+    void pick(int effect);
 
     AppShellHost& host;
     RunLink& link;
@@ -127,11 +132,6 @@ private:
     melonDS::u8 newRolls = 0;           // the Rolls marked new while the card is up: bit i = Roll i
     qreal fit = 1;                      // how much smaller than its full size the card was last drawn
     // the card's lower part: the run loot held (one section), or the payout's (by where it went)
-    struct Section
-    {
-        QString head;
-        QStringList lines;
-    };
     std::vector<Section> sections;
     QJsonObject lines;                  // the run's words (src/dungeons.json "lines"), the last run's
     QJsonObject materialNames;          // the Pocket's materials by id (the run view's)
@@ -142,6 +142,10 @@ private:
     // what the last window paint laid out (tests: the card's real width)
     std::vector<int> textLines, nameLines;
     struct Hits { QRect badge, card, ok; } hits, savedHits;
+    bool looks = false;        // the card was last drawn in the new look, and its targets
+    UiTargets targets;
+    int picked = 0;            // the effect whose text the new look shows
+    MenuPadRepeat pad;
     bool badgeShown = false;   // badgeUp() as last painted for (frame(): a change repaints)
 };
 

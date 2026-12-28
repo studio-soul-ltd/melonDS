@@ -1,0 +1,25 @@
+/*
+    Duotone: what the cards round a battle have in common in the new look (GPL-3.0, same as melonDS). Duotone
+    docs/UI_LOOK_BUILD.md. The level-up card, the move offer and the run card draw with these; every
+    rectangle is in grid pixels, `dot` of them to one of the game's.
+*/
+#ifndef CARDPARTS_H
+#define CARDPARTS_H
+
+#include <QRect>
+
+#include "UiPainter.h"
+
+namespace CardParts
+{
+constexpr QRect Inset(const QRect& r, int by, int dot) { return r.adjusted(by * dot, by * dot, -by * dot, -by * dot); }
+
+// Two tones, the upper half's and the lower's
+void Halves(UiPainter& ui, const QRect& r, int dot, QRgb high, QRgb low);
+// A plate with a point at each side, `cut` deep (the game's pixels): Learn, OK. tone: edge, rim, upper and lower half
+void PointedPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::Octagon& tone);
+// White paper in a black line, a grey ring outside `r`
+void Paper(UiPainter& ui, const QRect& r, int dot);
+}
+
+#endif

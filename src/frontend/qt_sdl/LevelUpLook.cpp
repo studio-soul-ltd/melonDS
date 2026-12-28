@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "CardParts.h"
 #include "UiText.h"
 
 // What only this card has: the bar, the ruled paper, a stat's plate
@@ -23,18 +24,11 @@ constexpr UiType Words = UiType::Body, Little = UiType::Note;
 
 // A place on the card, in the game's pixels from its corner
 constexpr QRect On(int x, int y, int w, int h) { return QRect(Card.x() + x * Dot, Card.y() + y * Dot, w * Dot, h * Dot); }
-constexpr QRect Inset(const QRect& r, int by) { return r.adjusted(by * Dot, by * Dot, -by * Dot, -by * Dot); }
+constexpr QRect Inset(const QRect& r, int by) { return CardParts::Inset(r, by, Dot); }
 
 constexpr int Wide = Card.width() / Dot, High = Card.height() / Dot, BarFoot = 24;
 constexpr const char* Labels[6] = {"HP", "ATK", "DEF", "SPA", "SPD", "SPE"};
 constexpr QRect Cell(int n) { return On(6 + 93 * (n % 3), 31 + 28 * (n / 3), 87, 24); }
-
-void Halves(UiPainter& ui, const QRect& r, QRgb high, QRgb low)
-{
-    const int half = r.height() / Dot / 2 * Dot;
-    ui.fill(QRect(r.x(), r.y(), r.width(), half), high);
-    ui.fill(QRect(r.x(), r.y() + half, r.width(), r.height() - half), low);
-}
 
 // What the page tells, at the bar's right end; gives back where it begins
 int Chip(UiPainter& ui, const QString& words, const UiColours::Octagon& you)
@@ -43,7 +37,7 @@ int Chip(UiPainter& ui, const QString& words, const UiColours::Octagon& you)
     const QRect r = On(Wide - 7 - wide, 4, wide, 19);
     ui.fill(r, you.layers[0]);
     ui.fill(Inset(r, 1), you.layers[1]);
-    Halves(ui, Inset(r, 2), you.layers[2], you.layers[3]);
+    CardParts::Halves(ui, Inset(r, 2), Dot, you.layers[2], you.layers[3]);
     ui.text(Inset(r, 2), words, LevelUpColours::Chip, Words, UiPainter::Centre);
     return r.x();
 }
@@ -51,7 +45,7 @@ int Chip(UiPainter& ui, const QString& words, const UiColours::Octagon& you)
 void Bar(UiPainter& ui, const View& v, bool rosa)
 {
     const UiColours::Stripe you = UiColours::StripeOf(rosa, true);
-    Halves(ui, On(2, 2, Wide - 4, 22), LevelUpColours::BarHigh, LevelUpColours::BarLow);
+    CardParts::Halves(ui, On(2, 2, Wide - 4, 22), Dot, LevelUpColours::BarHigh, LevelUpColours::BarLow);
     ui.fill(On(2, 2, Wide - 4, 1), you.light);
     ui.fill(On(2, 3, Wide - 4, 1), you.dark);
     ui.fill(On(2, BarFoot, Wide - 4, 1), UiColours::Black);
@@ -74,7 +68,7 @@ void Stat(UiPainter& ui, int n, const View& v, bool rosa)
     const QRect r = Cell(n), in = r.adjusted(7 * Dot, 0, -7 * Dot, 0);
     ui.fill(r, UiColours::Black);
     ui.fill(Inset(r, 1), gain > 0 && !v.totals ? you.light : LevelUpColours::Edge);
-    Halves(ui, Inset(r, 2), LevelUpColours::PlateHigh, LevelUpColours::PlateLow);
+    CardParts::Halves(ui, Inset(r, 2), Dot, LevelUpColours::PlateHigh, LevelUpColours::PlateLow);
     ui.fill(QRect(in.x(), r.y() + 10 * Dot, 3 * Dot, 3 * Dot), you.dark);
     ui.text(in.adjusted(6 * Dot, 0, 0, 0), Labels[n], UiInks::Ink, Words);
 

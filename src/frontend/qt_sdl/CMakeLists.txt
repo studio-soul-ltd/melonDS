@@ -55,6 +55,8 @@ set(SOURCES_QT_SDL
     PocketWarnings.cpp
     PocketCard.cpp
     RunCard.cpp
+    RunCardLook.cpp
+    RunLook.cpp
     FollowerCard.cpp
     FollowerCoop.cpp
     RunLink.cpp
@@ -69,6 +71,7 @@ set(SOURCES_QT_SDL
     VsPromptLook.cpp
     CoopWait.cpp
     LevelUpCard.cpp
+    CardParts.cpp
     LevelUpLook.cpp
     MoveButton.cpp
     StoryPages.cpp
@@ -1024,12 +1027,12 @@ if (NOT ANDROID)
     target_include_directories(duotone-vslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-vslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the level-up card (tests/LevelUpLookTests.cpp; the same make target)
-    add_executable(duotone-leveluplook-tests EXCLUDE_FROM_ALL tests/LevelUpLookTests.cpp LevelUpLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+    add_executable(duotone-leveluplook-tests EXCLUDE_FROM_ALL tests/LevelUpLookTests.cpp LevelUpLook.cpp CardParts.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-leveluplook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-leveluplook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the move offer's card (tests/MoveOfferLookTests.cpp; the same make target)
-    add_executable(duotone-offerlook-tests EXCLUDE_FROM_ALL tests/MoveOfferLookTests.cpp MoveOfferLook.cpp MoveButton.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+    add_executable(duotone-offerlook-tests EXCLUDE_FROM_ALL tests/MoveOfferLookTests.cpp MoveOfferLook.cpp CardParts.cpp MoveButton.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-offerlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-offerlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
@@ -1038,6 +1041,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-placelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-placelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the run card and its badge (tests/RunLookTests.cpp; the same make target)
+    add_executable(duotone-runlook-tests EXCLUDE_FROM_ALL tests/RunLookTests.cpp RunLook.cpp CardParts.cpp MoveButton.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-runlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-runlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)

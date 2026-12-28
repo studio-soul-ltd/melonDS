@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "CardParts.h"
 #include "MoveButton.h"
 #include "UiText.h"
 
@@ -10,8 +11,8 @@
 namespace OfferColours
 {
 constexpr QRgb Rim = 0xFF5A5A66, Leather = 0xFF3A2618, Diamond = 0xFF4A3020, HeadHigh = 0xFF000000, HeadLow = 0xFF181818, HeadLine = 0xFF303030,
-               PaperRing = 0xFF808080, Paper = 0xFFFBFBFB, NewTag = 0xFFA04810, ForgetTag = 0xFFD01818,
-               PlateRim = 0xFFCBCBCB, PlateHigh = 0xFF414141, PlateLow = 0xFF202020, Shut = 0x80000000;
+               NewTag = 0xFFA04810, ForgetTag = 0xFFD01818, Shut = 0x80000000;
+constexpr UiColours::Octagon Plate = {{0xFF000000, 0xFFCBCBCB, 0xFF414141, 0xFF202020}};
 constexpr UiInk Head = {0xFFF8F8F8, 0xFF181818}, Who = {0xFFA0A8B0, 0xFF303030}, Facts = {0xFF707880, 0xFFD0D8E0}, Forgotten = {0xFFC02818, 0xFFF0D0C8},
                 None = {0xFFA8A8B0, 0xFF303030};
 }
@@ -26,20 +27,13 @@ constexpr int Line = 15 * Dot, SignWide = 32 * Dot, SignHigh = 16 * Dot, TagHigh
 
 // (the game's pixels, from inside the card's edge and rim)
 constexpr QRect On(int x, int y, int w, int h) { return QRect((x + 2) * Dot, (y + 2) * Dot, w * Dot, h * Dot); }
-constexpr QRect Inset(const QRect& r, int by) { return r.adjusted(by * Dot, by * Dot, -by * Dot, -by * Dot); }
+constexpr QRect Inset(const QRect& r, int by) { return CardParts::Inset(r, by, Dot); }
 
 Places Laid(QSize size, int high, int paper, int moves, int step, QRect below, int idle, QRect learn, QRect skip)
 {
     Places at{size * Dot, QSize(126, high), On(0, 0, size.width() - 4, 16), On(3, paper, 253, 80), below, learn, skip, {}, idle * Dot};
     for (int n = 0; n < 4; n++) at.moves[n] = On(3 + 127 * (n % 2), moves + step * (n / 2), 126, high);
     return at;
-}
-
-void Halves(UiPainter& ui, const QRect& r, QRgb high, QRgb low)
-{
-    const int half = r.height() / Dot / 2 * Dot;
-    ui.fill(QRect(r.x(), r.y(), r.width(), half), high);
-    ui.fill(QRect(r.x(), r.y() + half, r.width(), r.height() - half), low);
 }
 
 void Leather(UiPainter& ui, const QRect& r)
@@ -51,13 +45,6 @@ void Leather(UiPainter& ui, const QRect& r)
     ui.picture(r.topLeft(), Dot, tile);
 }
 
-void Paper(UiPainter& ui, const QRect& r)
-{
-    ui.fill(Inset(r, -1), OfferColours::PaperRing);
-    ui.fill(r, UiColours::Black);
-    ui.fill(Inset(r, 1), OfferColours::Paper);
-}
-
 int TagWide(const UiPainter& ui, const QString& word) { return (ui.width(word, Capitals) + Dot - 1) / Dot * Dot + 6 * Dot; }
 void Tag(UiPainter& ui, QPoint at, const QString& word, QRgb colour)
 {
@@ -67,23 +54,10 @@ void Tag(UiPainter& ui, QPoint at, const QString& word, QRgb colour)
     ui.text(Inset(r, 1), word, UiInks::White, Capitals, UiPainter::Centre);
 }
 
-// Learn and Skip: a plate with a point at each side
+// Learn and Skip
 void Plate(UiPainter& ui, const QRect& r, const QString& word, int cut, bool lit, bool rosa, UiType type)
 {
-    const UiColours::Octagon you = UiColours::OctagonOf(UiState::Picked, rosa);
-    const auto layer = [&](int in, QRgb high, QRgb low) {
-        const QRect at = Inset(r, in);
-        const int rows = at.height() / Dot;
-        for (int y = 0; y < rows; y++)
-        {
-            const int start = cut * std::abs(2 * y + 1 - rows) / rows * Dot;
-            ui.fill(QRect(at.x() + start, at.y() + y * Dot, at.width() - 2 * start, Dot), y < rows / 2 ? high : low);
-        }
-    };
-    layer(0, UiColours::Black, UiColours::Black);
-    const QRgb rim = lit ? you.layers[1] : OfferColours::PlateRim;
-    layer(1, rim, rim);
-    layer(2, lit ? you.layers[2] : OfferColours::PlateHigh, lit ? you.layers[3] : OfferColours::PlateLow);
+    CardParts::PointedPlate(ui, r, Dot, cut, lit ? UiColours::OctagonOf(UiState::Picked, rosa) : OfferColours::Plate);
     ui.text(r, word, OfferColours::Head, type, UiPainter::Centre);
 }
 
@@ -133,7 +107,7 @@ Text TextFor(const UiPainter& ui, const QString& words, int wide)
 
 void Offered(UiPainter& ui, const QRect& box, const View& v)
 {
-    Paper(ui, box);
+    CardParts::Paper(ui, box, Dot);
     const Text about = TextFor(ui, v.about, box.width() - 10 * Dot);
     Lines at(box, Height({SignHigh, Line, about.high}));
     QRect first = at.next(SignHigh);
@@ -177,7 +151,7 @@ void Known(UiPainter& ui, const QRect& r, QSize size, const Move& m, bool picked
 
 void Below(UiPainter& ui, const QRect& box, const View& v, const Move* forgotten)
 {
-    Paper(ui, box);
+    CardParts::Paper(ui, box, Dot);
     const Text said = TextFor(ui, v.said, box.width() - 10 * Dot);
     Lines at(box, forgotten ? Height({SignHigh, Line, said.high}) : said.high);
     if (forgotten)
@@ -235,7 +209,7 @@ void Paint(UiPage& page, const View& v, bool rosa, QPoint at)
         ui.fill(Inset(card, 1), OfferColours::Rim);
         Leather(ui, Inset(card, 2));
         const QRect head = on.head.translated(at), words = head.adjusted(4 * Dot, 0, -4 * Dot, 0);
-        Halves(ui, head, OfferColours::HeadHigh, OfferColours::HeadLow);
+        CardParts::Halves(ui, head, Dot, OfferColours::HeadHigh, OfferColours::HeadLow);
         ui.fill(QRect(head.x(), head.y() + head.height(), head.width(), Dot), OfferColours::HeadLine);
         const int wide = ui.text(words, "Moves", OfferColours::Head, Capitals);
         ui.text(words.adjusted(wide + 8 * Dot, 0, 0, 0), "New move", UiInks::White, Words);

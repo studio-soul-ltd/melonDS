@@ -1,0 +1,41 @@
+#include "CardParts.h"
+
+#include <cstdlib>
+
+namespace CardColours
+{
+constexpr QRgb Ring = 0xFF808080, Paper = 0xFFFBFBFB;
+}
+
+namespace CardParts
+{
+void Halves(UiPainter& ui, const QRect& r, int dot, QRgb high, QRgb low)
+{
+    const int half = r.height() / dot / 2 * dot;
+    ui.fill(QRect(r.x(), r.y(), r.width(), half), high);
+    ui.fill(QRect(r.x(), r.y() + half, r.width(), r.height() - half), low);
+}
+
+void PointedPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::Octagon& tone)
+{
+    const auto layer = [&](int in, QRgb high, QRgb low) {
+        const QRect at = Inset(r, in, dot);
+        const int rows = at.height() / dot;
+        for (int y = 0; y < rows; y++)
+        {
+            const int start = cut * std::abs(2 * y + 1 - rows) / rows * dot;
+            ui.fill(QRect(at.x() + start, at.y() + y * dot, at.width() - 2 * start, dot), y < rows / 2 ? high : low);
+        }
+    };
+    layer(0, tone.layers[0], tone.layers[0]);
+    layer(1, tone.layers[1], tone.layers[1]);
+    layer(2, tone.layers[2], tone.layers[3]);
+}
+
+void Paper(UiPainter& ui, const QRect& r, int dot)
+{
+    ui.fill(Inset(r, -1, dot), CardColours::Ring);
+    ui.fill(r, UiColours::Black);
+    ui.fill(Inset(r, 1, dot), CardColours::Paper);
+}
+}
