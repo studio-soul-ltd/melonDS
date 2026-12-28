@@ -80,7 +80,8 @@ void AffixScreens::toStats()
     moveMode = markMode = false;
     placeKept = scroll.at();
     trip.go(summary.pos);
-    if (!trip.over()) steps.leave();
+    if (trip.over()) steps = {};   // (another Pokemon or back, still asked for: not behind the Stats page; its key is let go now)
+    else steps.leave();
 }
 
 QString AffixScreens::noteNow() const { return noteAt >= 0 && clock.elapsed() - noteAt < NoteMs ? note : QString(); }
