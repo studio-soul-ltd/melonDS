@@ -65,6 +65,16 @@ TextUI::PaintedMessage TextUI::paintedAs(const UiPage& page, const RomArt& art, 
     return pm;
 }
 
+UiRoom TextUI::phoneRoom() const { return UiRoom::Phone(TouchControls::ContentArea(paintW, paintH, 0), UiPage::Low); }
+
+// A phone's talk box is higher than today's: the opening's figures stand above it (IntroDream::standAbove)
+std::optional<qreal> TextUI::talkBoxTop(QPainter& p) const
+{
+    if (!state.look || !TouchControls::PhoneLayout()) return std::nullopt;
+    const UiPage page(p, phoneRoom(), *state.look, false);
+    return page.toWindow(SpeechLook::Box(false), UiPage::Foot).top();
+}
+
 // The painter is at the safe area's corner; the look's page is the whole window (a phone's: its own safe area),
 // so it is drawn from the window's corner and what is recorded goes back to the safe area's
 void TextUI::paintLook(QPainter& p)
@@ -75,7 +85,7 @@ void TextUI::paintLook(QPainter& p)
     const QRectF window(0, 0, paintW, paintH);
     // (in the opening the field popups haven't read the player yet)
     const bool rosa = state.intro.valid ? state.intro.sel == 1 : fieldPopups.playsRosa();
-    UiPage page(p, TouchControls::PhoneLayout() ? UiRoom::Phone(TouchControls::ContentArea(paintW, paintH, 0), UiPage::Low) : UiRoom(window), art, rosa);
+    UiPage page(p, TouchControls::PhoneLayout() ? phoneRoom() : UiRoom(window), art, rosa);
 
     FieldPopups::MenuView menu;
     if (state.menu.valid) menu = {QStringList(state.menu.items.begin(), state.menu.items.end()), state.menu.top, state.menu.rows, state.menu.cursor};
