@@ -384,11 +384,10 @@ std::vector<std::pair<QRectF, int>> BattlePanel::sideParts(const SideGeom& g) co
     }
     else if (sidePanel == Side::Mon)
     {
-        for (int i = 0; i < 6; i++) if (state.party[i].valid) hits.push_back({g.mons[i], SideMon + i});
+        for (int i = 0; i < 6; i++) if (state.party[i].valid && !state.party[i].egg) hits.push_back({g.mons[i], SideMon + i});
         if (sideMon >= 0 && !sideUseItem)
         {
-            const State::Card& cd = state.party[sideMon];
-            if (state.direct ? directMonOk(sideMon) : cd.valid && !cd.out && cd.m.hp > 0) hits.push_back({g.switchIn, SideSwitch});
+            if (state.direct ? directMonOk(sideMon) : state.party[sideMon].able()) hits.push_back({g.switchIn, SideSwitch});
             hits.push_back({g.summary, SideSummary});
             hits.push_back({g.back, SideBack});
         }
@@ -585,7 +584,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             const Mon& m = cd.m;
             const bool fainted = m.hp == 0, sel = i == sideMon;
             p.save();
-            if (fainted && !sideUseItem) p.setOpacity(p.opacity() * 0.5);
+            if (cd.egg || (fainted && !sideUseItem)) p.setOpacity(p.opacity() * 0.5);
             else if (picked && !sel) p.setOpacity(p.opacity() * 0.55);
             if (sel)
             {
@@ -601,7 +600,13 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             p.setPen(QPen(QColor(255, 255, 255, 64), 2 * k));
             p.setBrush(QColor(255, 255, 255, 16));
             p.drawEllipse(ic, 17 * k, 17 * k);
-            iconAt(GameData::MonIconSheet(m.species), ic, 34 * k, QRect(0, 0, 32, 32));
+            iconAt(GameData::MonIconSheet(cd.egg ? GameData::EggIcon(0) : m.species), ic, 34 * k, QRect(0, 0, 32, 32));
+            if (cd.egg)   // that it is one, and nothing else about it
+            {
+                WText(p, QRectF(r.x() + 54 * k, r.y() + 18 * k, r.width() - 64 * k, 18 * k), Qt::AlignLeft | Qt::AlignVCenter, "Egg", 16 * k, Duo::Text);
+                p.restore();
+                continue;
+            }
             const QString name = displayName(m.species, m.nick);
             WText(p, QRectF(r.x() + 54 * k, r.y() + 9 * k, r.width() - 64 * k, 18 * k), Qt::AlignLeft | Qt::AlignVCenter, name, 16 * k, Duo::Text);
             WText(p, QRectF(r.x() + 54 * k, r.y() + 27 * k, 80 * k, 15 * k), Qt::AlignLeft | Qt::AlignVCenter, QString("Lv%1").arg(m.level), 12 * k, Duo::Dim);
@@ -636,7 +641,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
         if (picked)
         {
             const State::Card& cd = state.party[sideMon];
-            const bool can = state.direct ? directMonOk(sideMon) : cd.valid && !cd.out && cd.m.hp > 0;
+            const bool can = state.direct ? directMonOk(sideMon) : cd.able();
             // who it replaces: the Pokemon choosing now (the game's party screen swaps that one)
             const QRectF box = g.box;
             WShape(p, RoundBox(box, 14 * k), tileBg, line, 2 * k, 0);

@@ -251,7 +251,13 @@ public:
         // the Bag / Pokemon panels (wide battle screen): our party in the game's party order (the
         // order its party screen shows), and the battle's bag by the panel's categories (0 Poke
         // Balls, 1 HP / PP, 2 Status, 3 Battle Items) in the game's own order (the bag's)
-        struct Card { bool valid = false, out = false; Mon m; };
+        struct Card
+        {
+            bool valid = false, out = false, egg = false;
+            Mon m;   // (an Egg's stays empty: its species is a secret)
+            // it could be sent in, by its own state (the direct controls ask the game too: directMonOk)
+            bool able() const { return valid && !egg && !out && m.hp > 0; }
+        };
         Card party[6];
         bool partyKnown = false, bagKnown = false;
         struct BagEntry { melonDS::u16 item = 0, count = 0; };
