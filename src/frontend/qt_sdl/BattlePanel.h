@@ -451,7 +451,7 @@ private:
     // The new look: the mouse resting on a Pokemon's bars opens its details, and leaving them closes those.
     // Only the bars count, never the details themselves, and what a tap or L opened is left alone.
     static constexpr int HoverOpenMs = 300, HoverCloseMs = 200;
-    struct BarsHover { QPoint at; int id = -1; qint64 since = 0; bool waiting = false; };   // id: whose bars (-1 nobody's); waiting: too short yet
+    struct BarsHover { QPoint at; bool here = false; int id = -1; qint64 since = 0; bool waiting = false; };   // here: the mouse is over the battle, at `at`; id: whose bars (-1 nobody's); waiting: too short yet
     BarsHover barsHover;
     bool detailsHovered = false;         // the mouse alone keeps the details open
     void hoverBars(int id);

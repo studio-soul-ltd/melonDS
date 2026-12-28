@@ -460,11 +460,15 @@ void BattlePanel::hoverBars(int id)
     barsHover.waiting = true;
 }
 
-void BattlePanel::hoverEnds() { hoverBars(-1); }
+void BattlePanel::hoverEnds()
+{
+    barsHover.here = false;
+    hoverBars(-1);
+}
 
 void BattlePanel::hoverTick()
 {
-    if (barsHover.id >= 0 && barsAt(barsHover.at) != barsHover.id) hoverBars(-1);   // (they went from under it)
+    if (barsHover.here) hoverBars(barsAt(barsHover.at));   // (under a resting mouse one goes and another comes in)
     if (!barsHover.waiting || host.clock().nowMs() - barsHover.since < (barsHover.id >= 0 ? HoverOpenMs : HoverCloseMs)) return;
     barsHover.waiting = false;
     if (affixPopup >= 0 && !detailsHovered) return;   // (a tap's or L's stay)

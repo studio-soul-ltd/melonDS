@@ -243,6 +243,7 @@ bool BattlePanel::tapAnywhere()
 bool BattlePanel::hover(QPoint at)
 {
     barsHover.at = at;
+    barsHover.here = true;
     hoverBars(barsAt(at));
     if (!menuUp() || state.mode != Moves || state.subMenu || sideUp() || driveHidden || movePress >= 0) return false;
     for (int i = 0; i < 4; i++)
