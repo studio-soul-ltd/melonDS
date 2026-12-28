@@ -178,6 +178,7 @@ private:
     static constexpr melonDS::u32 BoxRecord = 136;   // a Pokemon in a box, and the first part of one in the party
     void scan(melonDS::NDS* nds);
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, bool boxForm, Mon& out) const;
+    bool fill(DuoMon d, bool boxForm, Mon& out) const;
     bool readShown(melonDS::NDS* nds, melonDS::u32 work, melonDS::u32& record, Mon& out) const;
     QString speciesName(int sp) const;
     QString affixName(const Mon& m, int id) const;
@@ -271,6 +272,10 @@ public:
     // now, newest first (the Moves page's list: MovesRom::learnable)
     std::function<KeyBindings::Hint(int action)> controlHint;
     std::function<std::vector<MoveRow>(int species, int form, int level)> learnable;
+    // What the new look's Summary says of a Pokemon that is in no list yet (the caught page's Details), every tab but the
+    // affixes, which that page fills in by viewAffixes (their words can be its own)
+    SummaryView viewOf(const DuoMon& record, int moveFocus) const;
+    static void viewAffixes(SummaryView& v, const std::vector<AffixLines::Line>& lines, const AffixLines::Asked& asked);
 private:
     QRectF phoneButtons[3];                // Up, Down, B (window coordinates; empty = not painted)
     SummarySteps steps;                    // what a finger asked for last: another Pokemon, or back (pad() presses the game's keys for it)
@@ -380,10 +385,10 @@ private:
     void newPage();
     QPointF felt(QPointF at) const;        // a touch near enough to a small target counts as on it
     SummaryView view(bool buttons) const;
-    void viewColumn(SummaryView& v) const;
-    void viewInfo(SummaryView& v) const;
-    void viewMoves(SummaryView& v) const;
-    void viewAffixes(SummaryView& v) const;
+    std::vector<MoveRow> learnsOfMon(const Mon& m) const;   // but for the moves it knows
+    void viewColumn(SummaryView& v, const Mon& m) const;
+    void viewInfo(SummaryView& v, const Mon& m) const;
+    void viewMoves(SummaryView& v, const Mon& m, const std::vector<MoveRow>& learns, int moveFocus) const;
     std::vector<UiPrompt> prompts() const;
     struct Turn { qreal wide = 1, high = 1, up = 0; bool back = false; };   // up: 0 on the ground .. 1
     Turn turnNow() const;                  // the figure's, both looks
