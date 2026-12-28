@@ -153,7 +153,7 @@ Lesson lesson(int cursor = 0, bool rosa = false)
 Item found()
 {
     Item i;
-    i.words = {{{"Nate", UiInks::FoundName}, {" found a ", UiInks::Found}, {"Potion", UiInks::FoundName}, {"!", UiInks::Found}}};
+    i.words = {{{"Nate", UiInks::Found}, {" found a ", UiInks::Found}, {"Potion", UiInks::FoundName}, {"!", UiInks::Found}}};
     i.pocket = "MEDICINE";
     i.held = 12;
     i.icon = QImage(24, 24, QImage::Format_ARGB32_Premultiplied);

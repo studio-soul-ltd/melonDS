@@ -130,6 +130,7 @@ std::vector<QRectF> Paint(UiPage& page, const RomArt& art, const Lesson& v, cons
     static constexpr struct { const char* title; const char* words[2]; } Cards[] = {
         {"WATCH BIANCA", {"She catches one", "and shows you how."}}, {"I KNOW HOW", {"Skip her catch:", "just the tips."}}};
     constexpr int Wide = 536, Most = 672, Texts = 256;     // Texts: the card's foot, under its picture
+    constexpr int Margin = 12;                             // round Bianca, in her frame
     // the picture gives way where the window is low
     const int free = page.high() - clear.over - clear.under;
     const int high = Even(std::min(Most, free - 2 * 28));
@@ -146,18 +147,21 @@ std::vector<QRectF> Paint(UiPage& page, const RomArt& art, const Lesson& v, cons
             const QImage& img = n ? v.ball : v.bianca;
             if (!img.isNull())
             {
-                const int scale = std::max(1, std::min(well.width() / img.width(), (n ? 180 : well.height()) / img.height()));
+                const int scale = std::max(1, std::min(well.width() / img.width(), (n ? 180 : well.height() - 2 * Margin) / img.height()));
                 if (n) ui.icon(well.center(), scale, img);
-                else ui.standing(QPoint(well.center().x(), well.y() + well.height()), scale, img);
+                else ui.standing(QPoint(well.center().x(), well.y() + well.height() - Margin), scale, img);
             }
             const int foot = card.y() + high;
-            ui.text(QRect(card.x(), foot - Texts - 12, Wide, 72), Cards[n].title, UiInks::Button(UiState::Plain, true), UiType::Large, UiPainter::Centre);
+            ui.text(QRect(card.x(), foot - 232, Wide, 60), Cards[n].title, UiInks::Button(UiState::Plain, true), UiType::Large, UiPainter::Centre);
             for (int line = 0; line < 2; line++)
-                ui.text(QRect(card.x(), foot - 152 + 56 * line, Wide, 56), Cards[n].words[line], UiInks::LessonWords, UiType::Body, UiPainter::Centre);
+                ui.text(QRect(card.x(), foot - 152 + 56 * line, Wide, 60), Cards[n].words[line], UiInks::LessonWords, UiType::Large, UiPainter::Centre);
         }, UiPage::Top);
         rects.push_back(page.toWindow(card, UiPage::Top));
     }
-    if (!page.onPhone()) Keys(page, prompts, QRect(400, y + high + 4, 1120, UiPrompts::High), UiPainter::Centre, UiPage::Top);
+    if (page.onPhone()) return rects;
+    // at the right, as other questions have them; between the cards and a talk at the foot they stand in the middle
+    const QRect under(400, y + high + 4, clear.top() ? 1480 : 1120, UiPrompts::High);
+    Keys(page, prompts, under, clear.top() ? UiPainter::Right : UiPainter::Centre, UiPage::Top);
     return rects;
 }
 
