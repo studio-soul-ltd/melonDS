@@ -29,7 +29,9 @@ void EvPage::paint(const MonUse::Paint& on, const QRectF& body, const QString& w
 // The Pokemon and its six stats' EVs together
 void EvPage::paintMon(const MonUse::Paint& on, const QRectF& r, const QString& who) const
 {
-    auto& [p, c, t] = on;
+    QPainter& p = on.p;   // (plain names: the lambdas below take them)
+    const Canvas& c = on.c;
+    const Theme& t = on.t;
     MenuGadgets::Card(p, c, r, t);
     const qreal pad = c.u(14), w = r.width() - 2 * pad;
     const QRectF pic(r.center().x() - c.u(48), r.top() + c.u(14), c.u(96), c.u(96));
@@ -58,7 +60,9 @@ void EvPage::paintMon(const MonUse::Paint& on, const QRectF& r, const QString& w
 // ceiling), less and more
 void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::vector<Control>& controls) const
 {
-    auto& [p, c, t] = on;
+    QPainter& p = on.p;   // (plain names: the lambdas below take them)
+    const Canvas& c = on.c;
+    const Theme& t = on.t;
     const DuoEvRow& row = rows[stat];
     const bool focused = Shown[focus] == stat;
     QPainterPath path;
