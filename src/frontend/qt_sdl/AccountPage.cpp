@@ -8,6 +8,7 @@
 
 #include <QJsonArray>
 
+#include "AccountCards.h"
 #include "GameData.h"
 #include "MenuGadgets.h"
 #include "NDS.h"
@@ -28,10 +29,37 @@ constexpr const char* PageNames[] = {"checking", "age", "young", "offer", "brows
 
 AccountPage::AccountPage(AppShellHost& host) : host(host), flow(pieces, acts()) {}
 
-void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(AccountFlow::Paper)> paper)
+void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(AccountFlow::Paper)> paper, Locked locked)
 {
     account = std::move(theAccount);
     openPaper = std::move(paper);
+    AccountErrands::Parts parts;
+    parts.version = DUOTONE_APP_VERSION;
+    parts.draw = AccountCards::Draw;
+    parts.messages = [this, locked = std::move(locked)](std::vector<AccountMail::Message> waiting) {
+        locked([&] {
+            AccountMail now = mail;
+            now.messages = std::move(waiting);
+            setMail(std::move(now));
+        });
+    };
+    errands = std::make_unique<AccountErrands>(*account, pieces, std::move(parts));
+}
+
+void AccountPage::reportSent(const QString& id)
+{
+    if (errands) errands->reportSent(id);
+}
+
+void AccountPage::playing(const AccountTeam& team)
+{
+    if (errands) errands->playing(team);
+}
+
+bool AccountPage::wantsTeam() const
+{
+    if (!errands || !(pieces.has(AccountPiece::PlayData) || pieces.has(AccountPiece::SyncTeam))) return false;
+    return account->view().questionsDone;
 }
 
 const RomArt* AccountPage::look() const { return UiLook::For(UiLook::Screen::Account, TouchControls::PhoneLayout()); }
@@ -62,6 +90,7 @@ QString AccountPage::open(const QString& who, bool saves)
     for (int id : {AccountLook::SmallCandy, AccountLook::MasterBall}) pictures.items[id] = GameData::ItemIcon(id);
     trainer = who;
     flow.open(saves);
+    errands->opened();
     setMail(mail);   // (its words need the look's letters, which weren't there before)
     host.redraw();
     return {};
@@ -119,7 +148,7 @@ AccountFlow::Acts AccountPage::acts()
     a.thank = [this](bool balls) { give(balls); };
     a.seen = [this](const QString& id) {
         mail.messages.erase(std::remove_if(mail.messages.begin(), mail.messages.end(), [&](const auto& m) { return m.id == id; }), mail.messages.end());
-        if (messageSeen) messageSeen(id);
+        errands->seen(id);
     };
     return a;
 }

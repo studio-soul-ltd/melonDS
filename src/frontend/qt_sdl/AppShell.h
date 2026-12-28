@@ -74,6 +74,7 @@
 #include "KeyBindingsPage.h"
 #include "UiKeySheet.h"
 #include "AccountPage.h"
+#include "AccountTeamWatch.h"
 #include "CoopPage.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
@@ -283,6 +284,7 @@ private:
     // the Moves screen (Moves.h, docs/MOVES_SCREEN.md): move offers and changing moves any time
     // (two App screens in the list, 26b / 26c; while the battle panel shows the wide battle, its
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
+    AccountTeamWatch teamWatch;          // the team for the account's errands
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
     LiveBoards liveBoards;  // the gates' live lines (LiveBoards.h): the IRONBORD mailbox
@@ -495,8 +497,13 @@ public:
     void useAccount(std::unique_ptr<Account> account, std::function<void(AccountFlow::Paper)> openPaper)
     {
         std::lock_guard<ShellMutex> lock(mutex);
-        accountPage.use(std::move(account), std::move(openPaper));
+        accountPage.use(std::move(account), std::move(openPaper), [this](const std::function<void()>& what) {
+            std::lock_guard<ShellMutex> held(mutex);
+            what();
+        });
     }
+    // the report service has a report of the player's under this number (ReportOffers; GUI thread)
+    void accountReportSent(const QString& id) { std::lock_guard<ShellMutex> lock(mutex); accountPage.reportSent(id); }
     // tests (control port vs_prompt): VsPrompt::act
     QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
     // tests (control port account): AccountPage::act

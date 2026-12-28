@@ -16,12 +16,15 @@
 
 #include <array>
 #include <functional>
+#include <vector>
 
 #include <QByteArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QUrl>
+
+#include "AccountMail.h"
 
 class AccountService : public QObject
 {
@@ -53,6 +56,8 @@ public:
         Me me;
     };
     struct Deleted {};
+    struct Sent {};                         // the service has it
+    using Messages = std::vector<AccountMail::Message>;
 
     template <class Yes>
     struct Answer
@@ -74,6 +79,13 @@ public:
     void me(const QByteArray& session, Done<Me> done);
     void change(const QByteArray& session, Switch s, bool on, Done<Me> done);
     void disconnectAccount(const QByteArray& session, Done<Deleted> done);
+    // What the errands ask (AccountErrands.h). Each while its switch is on: the service refuses it otherwise
+    void reportIsMine(const QByteArray& session, const QString& report, Done<Sent> done);   // the report service's number
+    void messages(const QByteArray& session, Done<Messages> done);
+    void messageRead(const QByteArray& session, const QString& message, Done<Sent> done);
+    void playData(const QByteArray& session, const QJsonObject& entry, Done<Sent> done);
+    void putPicture(const QByteArray& session, int number, const QByteArray& png, Done<Sent> done);
+    void dropPictures(const QByteArray& session, int from, Done<Sent> done);                // that one and those after it
 
     // What is under way is dropped: its `done` never comes
     void drop();
@@ -81,7 +93,10 @@ public:
 private:
     // status 0 = no whole answer came; body {} when it has none
     using Heard = std::function<void(int status, const QJsonObject& body)>;
-    void ask(const QByteArray& method, const QString& path, const QByteArray& session, const QJsonObject& body, Heard heard);
+    struct Body { QByteArray type, bytes; };   // {}: none
+    void refuse(Done<Sent> done);              // not asked at all: this can't be
+    static Body Json(const QJsonObject& body);
+    void ask(const QByteArray& method, const QString& path, const QByteArray& session, const Body& body, Heard heard);
 
     QUrl service;
     int limitMs;

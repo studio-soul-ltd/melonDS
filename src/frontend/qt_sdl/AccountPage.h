@@ -1,9 +1,9 @@
 /*
     Duotone: the account pages, ACCOUNT SYNC, as an App screen (GPL-3.0, same as melonDS). Duotone docs/ACCOUNT_CLIENT.md.
 
-    It joins four parts and decides nothing itself: Account (who is connected), AccountFlow (which page, and what a tap
-    does), AccountPageLook (the paint), and the shell (taps, keys, buttons). Everything of the account happens because the
-    player asked for it here; the game never waits for it.
+    It joins five parts and decides nothing itself: Account (who is connected), AccountFlow (which page, and what a tap
+    does), AccountPageLook (the paint), AccountErrands (what the game sends and fetches on its own once the player has
+    switched it on here), and the shell (taps, keys, buttons). The game never waits for any of it.
 
     There is no old look: the page opens only in the new one (UiLook "account"), only where the build has the service's
     addresses, and in a player build only once one of the account's pieces exists (AccountPieces).
@@ -22,6 +22,7 @@
 
 #include "Account.h"
 #include "AccountDoor.h"
+#include "AccountErrands.h"
 #include "AccountFlow.h"
 #include "AppScreen.h"
 #include "RomArt.h"
@@ -32,8 +33,10 @@ public:
     explicit AccountPage(AppShellHost& host);
     const char* name() const override { return "account"; }
 
+    // Runs what it is given under the shell's lock (from the GUI thread, never with the lock held)
+    using Locked = std::function<void(const std::function<void()>&)>;
     // The account, if this build has one (GUI thread, once, before the game runs)
-    void use(std::unique_ptr<Account> theAccount, std::function<void(AccountFlow::Paper)> openPaper);
+    void use(std::unique_ptr<Account> theAccount, std::function<void(AccountFlow::Paper)> openPaper, Locked locked);
     // The thank-you, by the game's side (none: the ThankYou piece isn't there, and nobody asks). It answers from any
     // thread, once
     using Giver = std::function<void(bool balls, std::function<void(AccountFlow::Thanked)> done)>;
@@ -41,8 +44,11 @@ public:
 
     // What waits for the player, by the pieces that ask for it (Gifts, Messages; under the shell's lock)
     void setMail(AccountMail mail);
-    // A message was read and closed (it can be deleted at the service)
-    std::function<void(const QString& id)> messageSeen;
+    // What the game tells the errands (AccountErrands; nothing where the build has no account)
+    void reportSent(const QString& id);
+    void playing(const AccountTeam& team);
+    // Somebody may want the team: only then is the party read for it. It costs nothing, and asks no store and no network
+    bool wantsTeam() const;
 
     bool isOpen() const { return flow.isOpen(); }
     // The X menu's button to these pages. It asks neither the key store nor the service: until the player has opened the
@@ -82,6 +88,7 @@ private:
     AppShellHost& host;
     const AccountPieces pieces = AccountPieces::Here();
     std::unique_ptr<Account> account;
+    std::unique_ptr<AccountErrands> errands;   // (after the account: it goes first)
     std::function<void(AccountFlow::Paper)> openPaper;
     QString trainer;
     AccountFlow flow;

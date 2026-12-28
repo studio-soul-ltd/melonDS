@@ -1,0 +1,372 @@
+/*
+    Duotone: the tests of what the account sends and fetches on its own (AccountErrands.h; Duotone docs/ACCOUNT_CLIENT.md
+    "Errands"). GPL-3.0, like melonDS.
+
+      - who never connected, or hasn't answered the questions: the store isn't read and nothing is asked;
+      - each errand only with its own switch on, and only when its piece is there;
+      - nothing more than was agreed: the play data's fields are counted one by one;
+      - no internet, a full or broken service, a session that is over, a switch turned off in the middle.
+*/
+#include "AccountErrandsTests.h"
+
+#include <algorithm>
+
+#include <QJsonArray>
+
+#include "AccountErrands.h"
+#include "AccountServices.h"
+
+namespace
+{
+const QString Report = "20261228-101500-ab12cd", Message = QString(32, 'c');
+const QByteArray Mine = "POST /v1/reports/" + Report.toLatin1() + "/mine";
+
+const QByteArray& Png()   // the smallest there is
+{
+    static const QByteArray png = QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==");
+    return png;
+}
+
+AccountTeam TeamOf(int mons, int badges = 2)
+{
+    AccountTeam t;
+    for (int i = 0; i < mons; i++)
+    {
+        DuoMon m{};
+        m.species = uint16_t(504 + i); m.level = 20; m.ability = 50; m.nature = 3; m.item = 234;
+        m.moves[0] = 33; m.moves[1] = 45;
+        m.evs[1] = 12;
+        m.prefix_count = 1; m.prefixes[0] = 7;
+        t.mons.push_back(m);
+    }
+    t.badges = badges;
+    t.trainer = "Nate";
+    return t;
+}
+
+Reply Switches(bool on)
+{
+    return {200, json({{"name", "route19_runner"}, {"switches", QJsonObject{{"sync_team", on}, {"telemetry", on}, {"report_name", on}, {"may_message", on}}}})};
+}
+
+Reply Waiting(const QString& id = Message) { return {200, json({{"messages", QJsonArray{QJsonObject{{"id", id}, {"text", "Hello!"}, {"sent", 1798400000}}}}})}; }
+
+// The game's side of it: an account and its errands, every wait short
+struct Errands
+{
+    Game game;
+    std::vector<std::vector<AccountMail::Message>> shown;
+    std::atomic<int> drawn{0};
+    QDate today{2026, 12, 28};
+    std::unique_ptr<AccountErrands> run;
+
+    explicit Errands(const QString& service, const QString& pieces = "all") : game(service, 500), pieces(pieces) { start(); }
+    void start()
+    {
+        run.reset();
+        game.start();
+        AccountErrands::Parts p;
+        p.messages = [this](std::vector<AccountMail::Message> m) { shown.push_back(std::move(m)); };
+        p.draw = [this](const AccountTeam& team, const QString&) { drawn++; return std::vector<QByteArray>(team.mons.size() + 1, Png()); };
+        p.today = [this] { return today; };
+        p.version = "0.3.0";
+        p.reportAgainMs = p.teamStillMs = p.teamEveryMs = 50;
+        p.limitMs = 500;
+        run = std::make_unique<AccountErrands>(*game.account, AccountPieces::Of(pieces), std::move(p));
+    }
+    void connectedBefore(bool answered = true)
+    {
+        game.shelf->set(TokenA.toLatin1());
+        game.marks->questions = game.marks->thanks = answered;
+        start();   // (the account looks at the settings once, when the app starts)
+    }
+    // What waits on the page now
+    std::vector<AccountMail::Message> last() const { return shown.empty() ? std::vector<AccountMail::Message>{} : shown.back(); }
+    // Everything a game says, for a while
+    void play(const AccountTeam& team, int ms = 400)
+    {
+        for (int i = 0; i < ms / 20; i++) { run->playing(team); pass(20); }
+    }
+    bool playUntil(const AccountTeam& team, const std::function<bool()>& ready)
+    {
+        for (int i = 0; i < 300 && !ready(); i++) { run->playing(team); pass(20); }
+        return ready();
+    }
+    void everything()
+    {
+        run->reportSent(Report);
+        run->opened();
+        run->seen(Message);
+        play(TeamOf(3));
+    }
+
+private:
+    QString pieces;
+};
+
+void allGood(Broken& b)
+{
+    b.says["GET /v1/me"] = {Switches(true)};
+    b.says["GET /v1/messages"] = {Waiting()};
+    b.says["POST /v1/messages/" + Message.toLatin1() + "/read"] = {{204}};
+    b.says["POST /v1/telemetry"] = {{204}};
+    b.says[Mine] = {{204}};
+    for (int i = 0; i < 7; i++) b.says["PUT /v1/team/" + QByteArray::number(i)] = b.says["DELETE /v1/team/" + QByteArray::number(i)] = {{204}};
+}
+
+int pictures(const Broken& b)
+{
+    return int(std::count_if(b.heard.begin(), b.heard.end(), [](const QByteArray& h) { return h.startsWith("PUT /v1/team/") || h.startsWith("DELETE /v1/team/"); }));
+}
+
+// ---- who sends nothing ------------------------------------------------------------------------------
+
+void silence()
+{
+    {
+        Broken b;
+        allGood(b);
+        Errands e(b.url());
+        e.game.shelf->stuck = true;   // (a store that is read would show: the account would wait for it)
+        e.everything();
+        check(b.heard.empty() && e.game.view().phase == Phase::NotConnected && e.shown.empty() && !e.drawn, "errands: never connected: nothing is asked, read, shown or drawn");
+        e.game.shelf->stuck = false;
+    }
+    {
+        Broken b;
+        allGood(b);
+        Errands e(b.url());
+        e.connectedBefore(false);
+        e.everything();
+        check(b.heard.empty() && !e.drawn, "errands: the questions aren't answered: nothing is asked");
+    }
+    {
+        Broken b;
+        allGood(b);
+        b.says["GET /v1/me"] = {Switches(false)};
+        Errands e(b.url());
+        e.connectedBefore();
+        e.everything();
+        check(b.count("GET /v1/me") == 1 && b.heard.size() == 1 && !e.drawn, "errands: every switch off: only the switches are asked for, once");
+    }
+    {
+        Broken b;
+        allGood(b);
+        Errands e(b.url(), "");
+        e.connectedBefore();
+        e.everything();
+        check(b.heard.empty() && !e.drawn, "errands: no piece is there: nothing is asked");
+    }
+    struct Only { const char* piece; const char* asks; };
+    for (const Only& o : {Only{"report_name", "POST /v1/reports/"}, Only{"messages", "/v1/messages"}, Only{"play_data", "POST /v1/telemetry"}, Only{"sync_team", "/v1/team/"}})
+    {
+        Broken b;
+        allGood(b);
+        Errands e(b.url(), o.piece);
+        e.connectedBefore();
+        e.everything();
+        bool own = b.heard.size() > 1;
+        for (const QByteArray& h : b.heard) own = own && (h.startsWith("GET /v1/me ") || h.left(h.indexOf('\r')).contains(o.asks));
+        check(own, std::string("errands: only the piece ") + o.piece + ": only its own requests");
+    }
+}
+
+// ---- each one ---------------------------------------------------------------------------------------
+
+void aReport()
+{
+    Broken b;
+    allGood(b);
+    b.says[Mine] = {{503, "{\"error\": \"later\"}"}, {204}};
+    Errands e(b.url(), "report_name");
+    e.connectedBefore();
+    e.run->reportSent(Report);
+    check(until([&] { return b.count(Mine) == 2; }), "a report's name: the bot couldn't write it: asked once more");
+    pass(200);
+    check(b.count(Mine) == 2, "a report's name: ... and then no more");
+
+    b.says[Mine] = {{503, "{\"error\": \"later\"}"}};
+    e.run->reportSent(Report);
+    pass(400);
+    check(b.count(Mine) == 4, "a report's name: never written: twice in all");
+    e.run->reportSent("../me");
+    pass(100);
+    check(b.heard.size() == 5, "a report's name: something that is no number isn't asked");
+}
+
+void messages()
+{
+    Broken b;
+    allGood(b);
+    Errands e(b.url(), "messages");
+    e.connectedBefore();
+    pass(50);
+    check(b.heard.empty(), "messages: not before the pages are opened");
+    e.run->opened();
+    check(until([&] { return !e.shown.empty(); }) && e.last().size() == 1 && e.last()[0].text == "Hello!", "messages: opened: it is there");
+    const QByteArray told = "POST /v1/messages/" + Message.toLatin1() + "/read";
+    b.says[told] = {{503, {}}, {204}};
+    e.run->seen(Message);
+    check(until([&] { return b.count(told) == 1; }), "messages: closed: the service hears it");
+    pass(50);
+    e.run->opened();
+    check(until([&] { return b.count(told) == 2; }) && e.last().empty(), "messages: ... it didn't: a closed one isn't shown again, and it is told again");
+
+    b.says["GET /v1/messages"] = {Waiting(QString(32, 'd'))};
+    e.run->opened();
+    check(until([&] { return e.last().size() == 1; }), "messages: another one");
+    b.says["DELETE /v1/me"] = {{204}};
+    e.game->disconnectAccount();
+    e.game.comesTo(Phase::NotConnected);
+    check(until([&] { return e.last().empty(); }), "messages: disconnected: it goes");
+}
+
+void playData()
+{
+    Broken b;
+    allGood(b);
+    Errands e(b.url(), "play_data");
+    e.connectedBefore();
+    const QByteArray to = "POST /v1/telemetry";
+    e.play(TeamOf(3));
+    check(b.count(to) == 1, "play data: once a day");
+    const auto sent = std::find_if(b.heard.begin(), b.heard.end(), [&](const QByteArray& h) { return h.startsWith(to); });
+    if (sent != b.heard.end())
+    {
+        const QJsonObject o = QJsonDocument::fromJson(sent->mid(sent->indexOf("\r\n\r\n") + 4)).object();
+        check(o.keys() == QStringList({"badges", "team", "version"}), "play data: these fields and no other");
+        check(o["team"].toArray().size() == 3 && o["team"][0].toObject().keys() == QStringList({"ability", "affixes", "evs", "form", "item", "level", "moves", "nature", "species"}), "play data: a Pokemon's, these and no other");
+        check(!sent->contains("Nate"), "play data: no name");
+    }
+    e.start();
+    e.play(TeamOf(3));
+    check(b.count(to) == 1, "play data: the app starts again the same day: not again");
+    e.play(TeamOf(3, 3));
+    check(b.count(to) == 2, "play data: a badge won: at once");
+    e.play(TeamOf(3, 8));
+    e.play(TeamOf(3, 0));
+    check(b.count(to) == 2, "play data: another save's badges aren't won ones");
+    e.today = e.today.addDays(1);
+    e.play(TeamOf(3, 0));
+    check(b.count(to) == 3, "play data: the next day");
+}
+
+void theTeam()
+{
+    Broken b;
+    allGood(b);
+    Errands e(b.url(), "sync_team");
+    e.connectedBefore();
+    e.play(TeamOf(3), 600);
+    QStringList order;
+    for (const QByteArray& h : b.heard) if (h.contains("/v1/team/")) order << QString::fromLatin1(h.left(h.indexOf(" HTTP")));
+    check(order == QStringList({"PUT /v1/team/1", "PUT /v1/team/2", "PUT /v1/team/3", "PUT /v1/team/0", "DELETE /v1/team/4"}), "team: each one's, the whole team's, the places behind them: " + order.join(", ").toStdString());
+    check(e.drawn == 1 && !e.game.marks->team.isEmpty(), "team: drawn once, and remembered");
+    e.start();
+    e.play(TeamOf(3));
+    check(pictures(b) == 5, "team: the app starts again: the same team isn't sent again");
+    check(e.playUntil(TeamOf(6), [&] { return pictures(b) == 12; }), "team: another one: seven pictures");
+    e.play(TeamOf(6), 200);
+    check(pictures(b) == 12 && b.count("DELETE /v1/team/4") == 1, "team: ... six: nothing behind them");
+
+    b.says["PUT /v1/team/2"] = {{400, "{\"error\": \"no\"}"}};
+    check(e.playUntil(TeamOf(2), [&] { return pictures(b) == 14; }), "team: the service doesn't take one");
+    e.play(TeamOf(2));
+    check(pictures(b) == 14, "team: ... it isn't sent over and over");
+    b.says["PUT /v1/team/2"] = {{503, {}}, {204}};
+    check(e.playUntil(TeamOf(5), [&] { return b.count("DELETE /v1/team/6") == 1; }), "team: the service is away for a moment: later, all of it");
+}
+
+void signedOutMeanwhile()
+{
+    for (const char* piece : {"report_name", "messages", "play_data", "sync_team"})
+    {
+        Broken b;
+        allGood(b);
+        for (const char* what : {"GET /v1/messages", "POST /v1/telemetry", "PUT /v1/team/1"}) b.says[what] = {{401, SignedOut}};
+        b.says[Mine] = {{401, SignedOut}};
+        Errands e(b.url(), piece);
+        e.connectedBefore();
+        e.run->reportSent(Report);
+        e.run->opened();
+        check(e.playUntil(TeamOf(3), [&] { return b.heard.size() > 1 && e.game.view().phase == Phase::NotConnected; }) && e.game.isGone(), std::string("signed out elsewhere, heard by ") + piece + ": this device forgets it");
+        const size_t asked = b.heard.size();
+        e.everything();
+        check(b.heard.size() == asked, std::string("signed out elsewhere, heard by ") + piece + ": nothing more is asked");
+    }
+}
+
+// No internet, or a service that is down: the game goes on, and it isn't asked all the time
+void away()
+{
+    for (const auto& [name, reply] : std::vector<std::pair<std::string, Reply>>{{"down", {503, {}}}, {"silent", {200, {}, true}}, {"a hotel's page", {200, Html}}, {"a hotel's 401", {401, Html}}})
+    {
+        Broken b;
+        b.says["GET /v1/me"] = {reply};
+        Errands e(b.url());
+        e.connectedBefore();
+        e.everything();
+        e.play(TeamOf(3), 1200);
+        check(b.count("GET /v1/me") == 1 && b.heard.size() == 1, "service " + name + ": asked once, and nothing is sent");
+        check(e.game.shelf->get() == TokenA.toLatin1() && e.game.marks->questions, "service " + name + ": the connection is kept");
+    }
+    QString nobody;
+    { Broken gone; nobody = gone.url(); }
+    Errands e(nobody);
+    e.connectedBefore();
+    e.everything();
+    check(e.shown.empty() && !e.drawn && e.game.shelf->get() == TokenA.toLatin1(), "no internet: nothing is shown or drawn, the connection is kept");
+}
+}
+
+void errandsWithTrouble()
+{
+    silence();
+    aReport();
+    messages();
+    playData();
+    theTeam();
+    signedOutMeanwhile();
+    away();
+}
+
+void errandsAtTheService(const QString& script)
+{
+    StandIn service(script);
+    if (!service.runs()) return;
+    Browser browser;
+    Errands e(service.url());
+    e.game->connectAccount();
+    check(e.game.comesTo(Phase::Waiting) && !e.game.opened.empty(), "(waiting)");
+    browser.signin(e.game.opened.back(), "Authorize");
+    check(e.game.comesTo(Phase::Connected), "errands, service: connected");
+    e.game.marks->questions = e.game.marks->thanks = true;
+    e.start();
+    e.everything();
+    QJsonObject kept = service.kept();
+    check(kept["pictures"].toArray().isEmpty() && kept["teams"].toArray().isEmpty() && kept["wrote"].toArray().isEmpty(), "errands, service: every switch off: it gets nothing");
+
+    for (int i = 0; i < Account::Switches; i++)
+    {
+        e.game->change(Account::Switch(i), true);
+        check(until([&] { return e.game.view().on[i]; }), "(switch " + std::to_string(i) + ")");
+    }
+    service.leaveMessage("Hello from Playwright!");
+    e.run->reportSent(Report);
+    e.run->opened();
+    check(e.playUntil(TeamOf(3), [&] { return !e.game.marks->team.isEmpty() && !e.shown.empty(); }), "errands, service: the team is there, a message too");
+    kept = service.kept();
+    check(kept["pictures"].toArray().size() == 4, "errands, service: it took four pictures");
+    check(kept["teams"].toArray().size() == 1 && kept["teams"][0]["team"].toArray().size() == 3, "errands, service: it took the play data");
+    const QJsonArray wrote = kept["wrote"].toArray();
+    check(wrote.size() == 1 && wrote[0]["content"].toString().contains(Report) && wrote[0]["content"].toString().contains("190000000000000019"), "errands, service: the bot wrote whose report it is");
+    if (check(e.last().size() == 1 && e.last()[0].text == "Hello from Playwright!", "errands, service: the message's words"))
+    {
+        e.run->seen(e.last()[0].id);
+        check(until([&] { return service.kept()["messages"].toArray().isEmpty(); }), "errands, service: read: it is gone there");
+    }
+    e.game->change(Account::SyncTeam, false);
+    check(until([&] { return !e.game.view().on[Account::SyncTeam] && !e.game.view().changing; }) && service.kept()["pictures"].toArray().isEmpty(), "errands, service: SYNC MY TEAM off: the pictures are deleted there");
+    e.game->change(Account::SyncTeam, true);
+    check(until([&] { return e.game.view().on[Account::SyncTeam]; }) && e.playUntil(TeamOf(3), [&] { return service.kept()["pictures"].toArray().size() == 4; }), "errands, service: on again: sent again");
+}
