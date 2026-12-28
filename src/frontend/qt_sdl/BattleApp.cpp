@@ -157,9 +157,10 @@ bool BattlePanel::press(QPoint at)
     // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
     // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
     // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
-    if (!(state.mode == Targets && !targetsByCircle && !battleUpright) && pressHpBox(x, y)) return true;
+    if (!((lookShown ? onBoxes() : state.mode == Targets && !targetsByCircle) && !battleUpright) && pressHpBox(x, y)) return true;
     // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing is held
-    if (SpriteCredits::HoldEnabled() && topScreenShown && pressSprite(x, y)) return true;
+    // (the new look names them in the details)
+    if (!lookShown && SpriteCredits::HoldEnabled() && topScreenShown && pressSprite(x, y)) return true;
     return pressBattle(x, y);   // >>, A through messages, its buttons
 }
 
@@ -205,7 +206,7 @@ bool BattlePanel::wantsPoint(QPoint at) const
     if (hitFF(x, y)) return true;   // >> (also while a message is up)
     if (affixAsked.at(at) >= 0) return true;
     for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
-        if (r.contains(x, y) && affixInfo.count(id) && affixInfo.at(id).rarity > 0) return true;
+        if (r.contains(x, y) && hasDetails(id)) return true;
     if (state.mode == Hidden || overlayVisible || faintShown || state.subMenu) return false;
     for (int i = 0; i < 6; i++) if (hitButton(i, x, y)) return true;
     return hitBack(x, y) || hitShift(x, y) || hitMega(x, y) || nearBattleButton(x, y) >= 0;
@@ -264,7 +265,7 @@ bool BattlePanel::hidesControls(const AppView& v) const
 // sliding, an ability tab moving, the move description's ticker
 bool BattlePanel::animating()
 {
-    return msgFading || (flashOn && host.game().inBattle && (state.mode == Targets || state.mode == Moves)) || sideSliding || wideAnim
+    return msgFading || (flashOn && host.game().inBattle && (state.mode == Targets || state.mode == Moves || (lookShown && state.mode == Actions))) || sideSliding || wideAnim
         || (tickerRunning && host.game().inBattle && state.mode == Moves);
 }
 

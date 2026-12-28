@@ -85,13 +85,24 @@ std::vector<UiLine> ReachLines(const RomArt& art, const Move& move, int wide, Ui
     }
     return lines;
 }
+
+QStringList WordLines(const RomArt& art, const Where& where, const QString& words)
+{
+    return UiText::Wrap(art, words, (where.wide - 2 * Side - 4) * where.k, {UiType::Body.face, where.k});
+}
+int WordRows(const QStringList& lines, int least) { return std::max(least, int(lines.size())) * LineHigh + 2 + Above + Under; }
 }
 
-QRect PaintWords(UiPage& page, const RomArt& art, const Where& where, const QString& words, int shown, bool more)
+int WordsHigh(const RomArt& art, const Where& where, const QString& words, int least)
+{
+    return WordRows(WordLines(art, where, words), least) * where.k;
+}
+
+QRect PaintWords(UiPage& page, const RomArt& art, const Where& where, const QString& words, int shown, bool more, int least)
 {
     const UiType type{UiType::Body.face, where.k};
-    const QStringList lines = UiText::Wrap(art, words, (where.wide - 2 * Side - 4) * where.k, type);
-    const Box box(where, std::max(2, int(lines.size())) * LineHigh + 2 + Above + Under);
+    const QStringList lines = WordLines(art, where, words);
+    const Box box(where, WordRows(lines, least));
     // the lines as far as they are printed: what a break ate counts as a letter too
     QStringList now;
     for (int i = 0, from = 0; i < lines.size() && from < shown; from += lines[i].size() + 1, i++) now << lines[i].left(shown - from);

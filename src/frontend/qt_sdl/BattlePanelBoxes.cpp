@@ -539,8 +539,7 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
     const QRectF bar(in.x(), top.bottom() + 5 * k, in.width(), 10 * k);
     p.fillPath(RoundBox(bar, 5 * k), QColor(39, 45, 59));
     if (frac > 0) p.fillPath(RoundBox(QRectF(bar.x(), bar.y(), bar.width() * frac, bar.height()), 5 * k), HpColour(frac));
-    int slot = -1;
-    for (int s = 0; s < 4; s++) if (chosenMove && state.moves[s].id == chosenMove) slot = s;
+    const int slot = slotOf(chosenMove);
     const bool targetBox = mode == 1 || mode == 2 || mode == 4;
     // (on the move list: the described move's, on the foes it reaches)
     const int described = targetBox || ours ? -1 : describedMove();
@@ -702,15 +701,12 @@ void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
 // as the Bag / Pokemon panels), holds while the game's pop-up is up, out 200 ms; a second tab on a
 // side while one slides out goes above ours / below theirs. `ourBottom`: the text box's top.
 // Clipped to the battle area (a phone's cutout band and corners stay clear).
-void BattlePanel::paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal ourBottom)
+void BattlePanel::paintAbilityTabs(QPainter& p, const Dock& d, qreal foeTop, qreal ourBottom)
 {
     if (abilityTabs.empty()) return;
     const qreal k = d.k;
     const qint64 now = host.clock().nowMs();
     const qreal W = 312 * k, H = 64 * k, arrow = 20 * k, gap = 10 * k;
-    // the foe's: under their boxes (20 + 60), balls (+8 + 16) and the field strip (+10 + 22)
-    const bool strip = state.engine && (state.fieldAll[0] || state.fieldOurs[0] || state.fieldTheirs[0]);
-    const qreal foeTop = 20 + (HpBoxTall + 24) * hs + (strip ? 36 : 4) + 12;
     int stacked[2] = {};
     p.save();
     p.setRenderHint(QPainter::Antialiasing);

@@ -19,9 +19,10 @@ namespace BattleTextLook
 // Where a box stands: its bottom left corner, its width in the game's pixels, k grid pixels to one of them
 struct Where { QPoint foot; int wide, k; UiPlace place; };
 
-// The battle's words; `shown`: so many letters are printed yet. The box is made for all of them, two lines at least.
-// Seen as far as the painter's opacity says. All three give back where they stand
-QRect PaintWords(UiPage& page, const RomArt& art, const Where& where, const QString& words, int shown, bool more);
+// The battle's words; `shown`: so many letters are printed yet. The box is made for all of them, `least` lines at least
+// (a question has one). Seen as far as the painter's opacity says. All three give back where they stand
+QRect PaintWords(UiPage& page, const RomArt& art, const Where& where, const QString& words, int shown, bool more, int least = 2);
+int WordsHigh(const RomArt& art, const Where& where, const QString& words, int least = 2);   // how high that box is
 
 struct Move
 {

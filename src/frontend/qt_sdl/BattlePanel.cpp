@@ -354,6 +354,8 @@ void BattlePanel::beginPaint(const AppView& v)
     const QSize size(v.winW, v.winH);
     picture = v.picture;
     paintNow = size;
+    onPhone = v.phone;
+    if (picture == AppPicture::Window) lookShown = false;   // (paintLook)
     if (picture != AppPicture::Recording) paintWin = size;
     battleUpright = size.height() > size.width();   // (dock(): the battle UI across the lower part, big)
     for (auto& r : buttonRects) r = QRect();

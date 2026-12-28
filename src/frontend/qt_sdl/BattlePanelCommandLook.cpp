@@ -109,9 +109,9 @@ QRect Button(const Desk& desk, const QRect& r, int bracket, UiPlace place, Pictu
     const int over = BattleLook::BracketsOver(bracket);
     desk.page.piece(r.adjusted(-over, -over, over, over), key, [&](UiPainter& ui)
     {
-        if (use == Use::Greyed) Greyed(ui, desk.art, r, draw);
+        if (use == Use::Greyed || use == Use::GreyedPicked) Greyed(ui, desk.art, r, draw);
         else draw(ui);
-        if (use == Use::Picked) BattleLook::Brackets(ui, r, bracket, desk.rosa);
+        if (use == Use::Picked || use == Use::GreyedPicked) BattleLook::Brackets(ui, r, bracket, desk.rosa);
     }, place);
     return r;
 }
@@ -292,7 +292,7 @@ void ChoiceWords(const Pen& pen, int wide, const Choice& choice)
     const int k = pen.k;
     const UiType type{UiType::Body.face, k};
     const auto row = [&](int y, int high) { return QRect(pen.at.x(), pen.at.y() + y * k, wide * k, high * k); };
-    if (!choice.most)
+    if (!choice.most && choice.does.isEmpty())
     {
         const bool none = choice.words.isEmpty();
         pen.ui.text(row(0, Row::High), none ? QStringLiteral("-") : choice.words, none ? CommandColours::NoMove : BattleLook::White, type, UiPainter::Centre);
@@ -300,6 +300,11 @@ void ChoiceWords(const Pen& pen, int wide, const Choice& choice)
     }
     constexpr int Gap = 7, IconWide = 32, IconTop = 18, IconHigh = 16;
     pen.ui.text(row(3, 16), choice.words, BattleLook::White, type, UiPainter::Centre);
+    if (!choice.does.isEmpty())
+    {
+        pen.ui.text(row(IconTop, IconHigh), choice.does, BattleLook::White, type, UiPainter::Centre);
+        return;
+    }
     const QString pp = QStringLiteral("PP"), left = QStringLiteral("%1/%2").arg(choice.pp).arg(choice.most);
     const int ppWide = pen.ui.width(pp, type), all = (IconWide + 2 * Gap) * k + ppWide + pen.ui.width(left, type);
     int x = pen.at.x() + (wide * k - all) / 2;
@@ -313,7 +318,7 @@ void ChoiceWords(const Pen& pen, int wide, const Choice& choice)
 
 QRect PaintBig(const Desk& desk, const Big& big, Use use)
 {
-    const QRect r = Octagon::At.translated(desk.by);
+    const QRect r = BigPlace(desk);
     PictureKey key("battle.big");
     key << big.kind << big.name << big.on << big.picture.cacheKey();
     return Button(desk, r, OnComputer, desk.place, key, use, [&](UiPainter& ui)
@@ -341,6 +346,18 @@ QRect PaintBig(const Desk& desk, const Big& big, Use use)
         case Big::GiveUp: Label(ui, QPoint(middle - 25 * 6 / 2, r.y() + 160), 6, RunLabel); break;
         }
     });
+}
+
+QRect BigPlace(const Desk& desk) { return Octagon::At.translated(desk.by); }
+
+QPolygonF BigShape(const QRectF& r)
+{
+    QPolygonF shape;
+    const Shape rows = Octagon::Spans();
+    const auto at = [&](int x, int y) { return QPointF(r.x() + r.width() * x / Octagon::Wide, r.y() + r.height() * y / Octagon::High); };
+    for (int y = 1; y < Octagon::High - 1; y++) shape << at(rows[y].from, y);
+    for (int y = Octagon::High - 2; y > 0; y--) shape << at(rows[y].to + 1, y);
+    return shape;
 }
 
 QRect PaintStrip(const Desk& desk, Strip strip, Use use)
@@ -388,7 +405,7 @@ QRect PaintChoice(const Desk& desk, const Row& row, const Choice& choice, Use us
 {
     const QRect r(row.at, QSize(row.wide, Row::High) * row.k);
     PictureKey key("battle.choice");
-    key << row.k << choice.words << choice.type << choice.pp << choice.most;
+    key << row.k << choice.words << choice.type << choice.pp << choice.most << choice.does;
     return Button(desk, r, row.k, row.place, key, choice.words.isEmpty() ? Use::Greyed : use, [&](UiPainter& ui)
     {
         const Pen pen{ui, r.topLeft(), row.k};

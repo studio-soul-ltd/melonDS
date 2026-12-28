@@ -83,6 +83,7 @@ set(SOURCES_QT_SDL
     BattlePanelInput.cpp
     BattlePanelNumbers.cpp
     BattlePanelSide.cpp
+    BattlePanelLook.cpp
     BattlePanelTextLook.cpp
     BattlePanelUpright.cpp
     BattlePanelWide.cpp

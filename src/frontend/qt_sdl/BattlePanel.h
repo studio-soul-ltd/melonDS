@@ -55,6 +55,7 @@
 #include "LevelUpCard.h"
 #include "BattleDraw.h"
 #include "BattleLayers.h"
+#include "BattlePanelBoxesLook.h"
 #include "DirectMailbox.h"
 #include "PanelStyle.h"
 #include "GameFacts.h"
@@ -155,7 +156,7 @@ public:
 
 private:
     bool keyBattle(int digit);               // numberKey(): a number key in battle
-    bool walksAffixes() const { return host.game().inBattle && !affixInfo.empty() && !state.subMenu && !overlayVisible; }
+    bool walksAffixes() const { return host.game().inBattle && (lookShown || !affixInfo.empty()) && !state.subMenu && !overlayVisible; }
     void padAffixWalk(melonDS::u32& mask);   // buttons(): L walks the affix pop-ups
     void padTapA(melonDS::u32& mask);        // buttons(): a tap's A press for the game
     void battleButtons(melonDS::u32 pressed, melonDS::u32& mask);   // buttons()'s last piece: the battle's buttons
@@ -187,9 +188,13 @@ public:
     struct Move { melonDS::u16 id = 0; melonDS::u8 pp = 0, maxPP = 0; bool locked = false; };   // locked: can't be picked this turn (co-op picker)
     struct Mon { bool valid = false; melonDS::u16 species = 0, hp = 0, maxHP = 0; melonDS::u8 level = 0, status = 0; melonDS::u16 nick[11] = {};
                  melonDS::u8 types[2] = {0xFF, 0xFF}; melonDS::u8 stages[7] = {6, 6, 6, 6, 6, 6, 6};   // battle types; Atk Def SpA SpD Spe Acc Eva, 6 = no change
-                 melonDS::u8 id = 0xFF, rarity = 0;
+                 melonDS::u8 id = 0xFF, rarity = 0;   // its ID in the battle (BattleMon +0x19); Engine 9: 1 Trained .. 4 Legendary
                  bool synced = false;   // level sync: above its player's level cap, battling at the cap (the HP box's "Synced" mark)
-                 melonDS::u32 ptr = 0; };   // ptr: its BattleMon (direct battle controls)   // its ID in the battle (BattleMon +0x19); Engine 9: 1 Trained .. 4 Legendary
+                 melonDS::u32 ptr = 0;   // its BattleMon (direct battle controls)
+                 // the new look's boxes and details (applyOwn): 0 male, 1 female, 2 none; its level before the sync (0: it battles at its own);
+                 // percent of the way to its next level
+                 melonDS::u8 gender = 2, real = 0, exp = 0, form = 0;
+                 bool shiny = false; };
     // Engine 7: one of our moves against one Pokemon on the field, from the engine (panel slot
     // order as State::targets). flags: 1 damage known, 2 the move reaches it, 4 the lowest roll
     // KOs, 8 the highest does, 16 fixed damage, 32 effectiveness known (eff4: x4 units, 16 = x4,
@@ -231,6 +236,7 @@ public:
         bool canShift = false;              // a triple's left / right Pokemon: the move list has Shift (to the centre)
         bool canMega = false;               // the move list has Mega: the engine runs the battle, the chooser holds its own
                                             // Mega Stone, isn't Mega yet, and no Mega Evolution was used this battle
+        melonDS::u16 megaStone = 0;         // the stone it holds then (an item)
         bool megaOn = false;                // Mega picked: it goes to the engine with the next move
         bool showMessage = false;           // the game's message box is up
         bool ballOut = false;               // a thrown Poke Ball is on the field (ballMessage): its OBJs shown
@@ -419,6 +425,10 @@ private:
     std::string syncedJson;
     int syncedRefresh = 0;
     void applySynced(melonDS::NDS* nds, State& s);
+    void applyOwn(melonDS::NDS* nds, State& s);
+    static constexpr melonDS::u32 FieldExp = 8, FieldForm = 0x141;   // in a BattleMon: its EXP as the battle goes, its form
+    struct OwnRecord { melonDS::u16 species = 0; melonDS::u8 gender = 2, level = 0; bool shiny = false; };
+    std::map<int, OwnRecord> ownRecords;   // by its ID in the battle
     static const QString SyncedWord;   // the mark's word (a BattleDraw::Chip)
     // Engine 9: a tap on an HP box with a rarity (or L, walking the Pokemon with one) opens its
     // affix pop-up: the tier, and the affixes the player may see (ours all, a foe's once shown)
@@ -480,10 +490,35 @@ private:
     };
     Dock dockWide(int winW, int winH) const;
     void paintBattleWide(QPainter& p, int winW, int winH);
+    // --- the same screen in Black 2's own look (UiLook; BattlePanelLook.cpp): it draws the parts of BattlePanel*Look.h
+    // from the same state, and fills the same tap areas and drawn parts, so every input works as it does above
+    void paintLook(QPainter& p, const RomArt& art, const Dock& d);
+    struct LookPen;                      // what one paint of it draws with, and where everything stands
+    void lookSide(LookPen& pen, bool ours);      // its HP boxes, its party's balls
+    BattleBoxesLook::Box lookBox(int target, bool ours);
+    void lookField(LookPen& pen);
+    void lookWords(LookPen& pen);        // the text box: a message, a question, the held move
+    void lookHeldMove(LookPen& pen, int held);
+    void lookCommand(LookPen& pen);      // FIGHT!, the strips, Run or Back
+    void lookMoves(LookPen& pen);
+    void lookGiveUp(LookPen& pen);
+    void lookTargets(LookPen& pen);
+    void lookBack(LookPen& pen);         // Back's sign, in Run's place
+    void lookFast(LookPen& pen);         // fast forward, and why it can't be used
+    void lookDetails(LookPen& pen);      // of the box that was tapped
+    bool ballPicked() const { return directBallItem >= 0 && directBallItem < state.dbagCount; }   // a target for a Poke Ball
+    bool onBoxes() const { return state.mode == Targets && (!targetsByCircle || state.triple); }  // the targets are the HP boxes
+    // A tap on its HP box opens its details: in the new look every Pokemon's, else those of one with a rarity
+    bool hasDetails(int id) const { const auto a = affixInfo.find(id); return lookShown || (a != affixInfo.end() && a->second.rarity > 0); }
+    int chooserSlot() const              // the Pokemon choosing now
+    { return ram.tagLayout ? ram.tagSelf : (state.triple && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1); }
+    int slotOf(melonDS::u16 move) const; // its row in the move list, -1 none
+    bool onPhone = false;                // this paint is a phone's (AppView::phone)
+    bool lookShown = false;              // the window shows the new look: every HP box opens its details, any tap closes them
     // one HP box (wide): name, level, tier word, status, HP bar (+ the chosen move's damage range
     // flashing on it), our HP in numbers, stat stage chips; `target` = a target screen's box
     // (taller: effectiveness and range), glow = can be picked
-    struct HitInfo { bool shown = false; QString eff, pct; QColor effCol; qreal lo = 0, hi = 0; bool range = false; };
+    struct HitInfo { bool shown = false; QString eff, pct; QColor effCol; qreal lo = 0, hi = 0; bool range = false; int times4 = -1; };
     HitInfo hitInfo(int slot, int target) const;   // move slot x panel target slot: what the panel may show
     void paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int t, bool ours, int mode);
     void paintBalls(QPainter& p, const Dock& d, const QRectF& row, int side);
@@ -493,7 +528,7 @@ private:
     // last showed) and the action buttons (dimmed to 0.25 while a message is up)
     qreal msgAlpha = 0, btnAlpha = 1;
     bool msgFading = false;
-    QString msgText;
+    QString msgText, msgWhole;   // as printed so far, and all of it
     // their ramps on the overlay clock (OverlayClock::Ramp; msgTop's too) and when a message was last seen (ms)
     OverlayClock::Ramp msgFade, btnFade{1}, topSlide;
     qint64 msgSeen = 0;
@@ -636,6 +671,7 @@ private:
     qint64 tickerStart = 0;              // (overlay clock ms)
     bool tickerRunning = false;          // pictureChanges() keeps changing while it scrolls
     melonDS::u16 chosenMove = 0;         // last move picked through the panel (for its targets)
+    static std::pair<int, int> typesOf(const Mon& m);   // -1: not known
     int effectiveness(int moveType, const Mon& target) const;   // x4 units: 0, 1 (1/4), 2, 4, 8, 16; -1 unknown
     // Mega Evolution's screen effect (IronFx.h): the field Pokemon's forms last frame (a Mega
     // form appearing = the swap), the one whose stone is reacting (waits for its swap)
@@ -686,7 +722,7 @@ private:
     void watchAbilityTabs(melonDS::NDS* nds, const State& s);
     BattleLayers::FoeLayer foeLayer = BattleLayers::FoeLayer::Empty;   // what the game has on BG3 this frame
     bool foeLayerHidden = false;           // ... and whether it is kept from the screen
-    void paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal ourBottom);
+    void paintAbilityTabs(QPainter& p, const Dock& d, qreal foeTop, qreal ourBottom);
     bool wideAnim = false;                 // an ability tab is moving: keep redrawing
     // Tests (control ability_tab {show, hold}): abShow >= 0 = every tab drawn that far in (0..1:
     // stills of the slide), abHold = tabs stay until the battle ends (also IRON_ABILITY_HOLD=1)

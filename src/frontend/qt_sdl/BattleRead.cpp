@@ -454,17 +454,19 @@ void BattlePanel::handle(int r)
     }
 }
 
-int BattlePanel::effectiveness(int moveType, const Mon& target) const
+std::pair<int, int> BattlePanel::typesOf(const Mon& m)
 {
     // the types it has in battle (the record), else its species' types
     // (the game data reader's Y and C lines: GameData.h)
-    std::pair<int, int> types(target.types[0], target.types[1]);
-    if (types.first > 17)
-    {
-        DuoSpeciesFacts sp;
-        if (!duo_data_species(u16(target.species), &sp)) return -1;
-        types = {sp.types[0], sp.types[1]};
-    }
+    if (m.types[0] <= 17) return {m.types[0], m.types[1]};
+    DuoSpeciesFacts sp;
+    if (!duo_data_species(u16(m.species), &sp)) return {-1, -1};
+    return {sp.types[0], sp.types[1]};
+}
+
+int BattlePanel::effectiveness(int moveType, const Mon& target) const
+{
+    const std::pair<int, int> types = typesOf(target);
     if (moveType < 0 || moveType > 17 || types.first < 0) return -1;
     const int a = duo_data_effectiveness(u8(moveType), u8(types.first));
     const int b = (types.second == types.first || types.second > 17 || types.second < 0) ? 4 : duo_data_effectiveness(u8(moveType), u8(types.second));
@@ -1147,13 +1149,14 @@ BattlePanel::State BattlePanel::read(NDS* nds)
             {
                 u32 bm = rec - RecStartFromSpecies, pk = Rd32(nds, bm);
                 if (DuoMon pm; GameData::Record(nds, pk, pm)) item = pm.item;
-                form = Rd8(nds, bm + 0x141);   // (BattleMon +0x141: the form; Mega = the stone's form)
+                form = Rd8(nds, bm + FieldForm);   // (Mega = the stone's form)
             }
             u16 megaSpecies = 0;
             u8 megaForm = 0;
             const bool stone = item > 0 && item <= 0xFFFF && duo_data_mega(u16(item), &megaSpecies, &megaForm);
             s.canMega = s.mode == Moves && !s.triple && !megaUsed && ram.engineMons && IronEngine::HasKeyStone(nds)
                         && stone && megaSpecies == int(fieldSpecies) && form != megaForm;
+            s.megaStone = s.canMega ? u16(item) : 0;
             s.megaOn = megaOn && s.canMega;
             // Engine 7: the panel's numbers follow the Mega button as it is toggled (Mega
             // Evolution happens before any move): told to the engine every frame while we pick
@@ -1236,6 +1239,7 @@ QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
     applyEngine(nds, s);   // Engine 7: the engine's numbers for this choice (battles on the engine)
     applyAffixes(nds, s);  // Engine 9: tier words (HP boxes, send-out messages)
     applySynced(nds, s);   // level sync: the "Synced" mark on the HP boxes
+    applyOwn(nds, s);
     readStage(nds, s);     // ... and what their effects need to know (AffixStage.h)
     champDemoFrame(nds, s); // Bianca's demo catch: the Champion Purrloin's show (BiancaLesson.h)
     creditSpritesNext.clear();   // the sprites a hold can credit (SpriteCredits.h)

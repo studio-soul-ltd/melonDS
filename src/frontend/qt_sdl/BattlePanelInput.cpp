@@ -398,8 +398,7 @@ bool BattlePanel::pressHpBox(int x, int y)
 {
     for (const auto& [r, id, ours] : hpBoxRects)
     {
-        auto it = affixInfo.find(id);
-        if (!r.contains(x, y) || it == affixInfo.end() || it->second.rarity <= 0) continue;
+        if (!r.contains(x, y) || !hasDetails(id)) continue;
         openAffixPopup(affixPopup == id ? -1 : id);
         affixPopupOurs = ours;
         host.redraw();
@@ -521,7 +520,7 @@ void BattlePanel::padAffixWalk(u32& mask)
         {
             std::vector<int> ids;
             for (const Mon& m : state.targets)
-                if (m.valid && affixInfo.count(m.id) && affixInfo.at(m.id).rarity > 0) ids.push_back(m.id);
+                if (m.valid && hasDetails(m.id)) ids.push_back(m.id);
             auto at = std::find(ids.begin(), ids.end(), affixPopup);
             openAffixPopup(ids.empty() ? -1 : at == ids.end() ? ids.front() : (at + 1 == ids.end() ? -1 : *(at + 1)));
             affixPopupOurs = false;
