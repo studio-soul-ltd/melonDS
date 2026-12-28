@@ -402,7 +402,7 @@ private:
     void paintMessages(QPainter& p, int winW, int winH, const QFont& font);
     // The same, the answers and the field popups in the new look (TextUILookView.cpp)
     void paintLook(QPainter& p);
-    SpeechLook::Placed paintSpeech(UiPage& page, const RomArt& art, const Message& m);
+    SpeechLook::Placed paintSpeech(UiPage& page, const RomArt& art, const Message& m, bool tail);
     PaintedMessage paintedAs(const UiPage& page, const RomArt& art, const Message& m, const SpeechLook::Placed& at) const;
     bool rowsHidden() const;                     // some of the game's rows had no room
     int middleRow() const;                       // the item in the middle of those that had

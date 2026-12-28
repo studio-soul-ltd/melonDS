@@ -23,7 +23,8 @@ constexpr int LowerHalf = 12;          // a window from this row of tiles on is 
 constexpr int PokeBall = 4;            // the item in the middle of Bianca's second card
 }
 
-SpeechLook::Placed TextUI::paintSpeech(UiPage& page, const RomArt& art, const Message& m)
+// tail: whether it may point at who speaks (not under Bianca's two cards, which stand where it would)
+SpeechLook::Placed TextUI::paintSpeech(UiPage& page, const RomArt& art, const Message& m, bool tail)
 {
     SpeechLook::View v;
     for (const Line& line : m.lines)
@@ -36,7 +37,7 @@ SpeechLook::Placed TextUI::paintSpeech(UiPage& page, const RomArt& art, const Me
     v.kind = m.style == Sign ? SpeechLook::Kind::Sign : SpeechLook::Kind::Talk;
     v.scrolled = m.scrollPx;
     v.more = m.more && !state.menu.valid;
-    if (m.style == Speech && state.tail && !shopTalkNow) v.speaker = paintW * *state.tail / 256.0;
+    if (tail && m.style == Speech && state.tail && !shopTalkNow) v.speaker = paintW * *state.tail / 256.0;
     return SpeechLook::Paint(page, art, v);
 }
 
@@ -75,7 +76,8 @@ void TextUI::paintLook(QPainter& p)
 
     FieldPopups::MenuView menu;
     if (state.menu.valid) menu = {QStringList(state.menu.items.begin(), state.menu.items.end()), state.menu.top, state.menu.rows, state.menu.cursor};
-    if (FieldPopups::IsYesNo(menu.items) && fieldPopups.asksBianca()) FieldPopupsLook::Dim(page);
+    const bool biancasCards = FieldPopups::IsYesNo(menu.items) && fieldPopups.asksBianca();
+    if (biancasCards) FieldPopupsLook::Dim(page);
 
     FieldPopupsLook::Clear clear;
     UiLine found;                      // what the item's window says in a talk's place
@@ -92,7 +94,7 @@ void TextUI::paintLook(QPainter& p)
             }
             continue;
         }
-        const SpeechLook::Placed at = paintSpeech(page, art, m);
+        const SpeechLook::Placed at = paintSpeech(page, art, m, !biancasCards);
         clear.add(at);
         paintedNow.push_back(paintedAs(page, art, m, at));
         messageRects.push_back(paintedNow.back().box);

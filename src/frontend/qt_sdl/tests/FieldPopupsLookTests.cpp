@@ -184,7 +184,7 @@ std::vector<std::pair<std::string, Scene>> scenes()
             {"sign", {sign()}}, {"yesno", {talk(), yesNo()}}, {"yesno-top", {talk(true), yesNo(1)}}, {"yesno-sign", {sign(), yesNo()}}, {"yesno-alone", {{}, yesNo()}},
             {"yesno-by-tail", {talk(false, 1800), yesNo()}}, {"list", {talk(), list(4, 0, 4, 2)}}, {"list-top", {talk(true), list(5, 0, 5, 0)}},
             {"list-long", {talk(), list(20, 6, 8, 13)}}, {"list-long-top", {talk(true), list(20, 0, 8, 0)}}, {"list-wide", {talk(), wide}},
-            {"lesson", {talk(), {}, lesson()}}, {"lesson-top", {talk(true), {}, lesson(1)}}, {"item", {{}, {}, {}, found()}},
+            {"lesson", {talk(false, {}), {}, lesson()}}, {"lesson-top", {talk(true, {}), {}, lesson(1)}}, {"item", {{}, {}, {}, found()}},
             {"item-talk", {talk(), {}, {}, found()}}, {"item-key", {{}, {}, {}, key}}, {"item-long", {{}, {}, {}, wordy}},
             {"note", {{}, {}, {}, {}, Told}}, {"note-top", {talk(true), {}, {}, {}, Told}}, {"note-long", {{}, {}, {}, {}, Note{"", Longest + ' ' + Longest}}}};
 }
