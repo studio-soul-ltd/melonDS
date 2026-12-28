@@ -440,7 +440,7 @@ void MenuOptions::pad(MenuHost& h, const MenuPad& p)
     const int n = int(rs.size());
     if (n == 0) return;
     focus = std::clamp(focus, 0, look ? n - 1 : n);   // n = the Close button (desk)
-    if (p.dy && focus < n && !sc.visible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); sc.show(focus); h.redraw(); return; }   // (a drag left it out of view)
+    if (p.dy && focus < n && !sc.staysVisible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); sc.show(focus); h.redraw(); return; }   // (a drag left it out of view; not one the list is still on its way to)
     if (p.dy) { focus = std::clamp(focus + p.dy, 0, lastFocus(n)); if (focus < n) sc.show(focus); h.redraw(); return; }
     if (focus == n) { if (p.a) h.answer(CmdOptionsBack); return; }
     const Row& r = rs[focus];
