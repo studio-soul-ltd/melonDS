@@ -8,6 +8,7 @@
     Prints each failure and "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
 */
 #include <cstdio>
+#include <set>
 #include <string>
 
 #include <QGuiApplication>
@@ -17,7 +18,9 @@
 
 #include "MoveOfferLook.h"
 #include "MenuPictures.h"
+#include "MoveButton.h"
 #include "PhoneGlasses.h"
+#include "TextAudit.h"
 #include "TouchControls.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -142,6 +145,83 @@ void looks()
               glass.name + ": what it keeps is within what a screen may");
     }
 }
+
+// Is `c` one of the two colours of a button's middle?
+bool middle(QRgb c, MoveButton::Ground ground)
+{
+    const auto coloursOf = [](MoveButton::Ground g) {
+        const QImage button = MoveButton::Picture(0, g, {126, 36});
+        std::set<QRgb> colours;
+        for (int n = 0; n < 9; n++) colours.insert(button.pixel(63 + n % 3, 18 + n / 3));
+        return colours;
+    };
+    static const std::set<QRgb> plain = coloursOf(MoveButton::Ground::Plain), nate = coloursOf(MoveButton::Ground::Nate);
+    return (ground == MoveButton::Ground::Plain ? plain : nate).count(c);
+}
+
+// What a button says is free is its middle and nothing of its ends, and all of it
+void room()
+{
+    for (const bool phone : {false, true})
+    {
+        const QSize size = MoveOfferLook::PlacesOf(phone).button;
+        const QImage button = MoveButton::Picture(0, MoveButton::Ground::Plain, size);
+        for (int first = 4; first < size.height() - 4; first++)
+            for (int last = first; last < size.height() - 4; last++)
+            {
+                const QRect in = MoveButton::Inside(size, first, last);
+                const auto free = [&](int x) {
+                    for (int y = first; y <= last; y++)
+                        if (!middle(button.pixel(x, y), MoveButton::Ground::Plain)) return false;
+                    return true;
+                };
+                bool all = !in.isEmpty();
+                for (int x = in.left(); x <= in.right(); x++) all = all && free(x);
+                check(all && !free(in.left() - 1) && !free(in.right() + 1), "a button's room from row " + std::to_string(first) + " to " + std::to_string(last));
+            }
+    }
+}
+
+// The longest name: whole wherever it is written, and on its button clear of the leaning ends (the ROM's letters: others are wider)
+void fits()
+{
+    if (!art().whole()) return;
+    for (const Glass& glass : {WindowGlass({1920, 1080}), Glass{"a phone, a pixel for a pixel", {1920, 1080}, 1, UiRoom::Phone(QRectF(0, 0, 1920, 1080))}})
+        for (const int picked : {-1, 1})
+        {
+            MoveOfferLook::View v = longest(offer().about);
+            v.picked = picked;
+            v.cursor = false;
+            const std::string name = glass.name + (picked < 0 ? ", none picked" : ", picked");
+            QJsonArray texts, targets;
+            {
+                TextAudit audit(texts, targets);
+                paint(v, glass);
+            }
+            int whole = 0;
+            for (const QJsonValue& t : texts)
+            {
+                const QString said = t["t"].toString();
+                check(!said.contains(QChar(0x2026)), name + ": every word fits: " + said.toStdString());
+                whole += said == v.offered.name;
+            }
+            check(whole == (picked < 0 ? 2 : 3), name + ": the name is whole each time it is written alone");
+
+            const Drawn with = paint(v, glass);
+            v.known[1].name = " ";
+            const QImage without = paint(v, glass).picture;
+            const QRect button = with.targets.rect(MoveOfferLook::MoveTarget(1)).toRect();
+            int letters = 0, astray = 0;
+            for (int y = button.top(); y <= button.bottom(); y++)
+                for (int x = button.left(); x <= button.right(); x++)
+                {
+                    if (with.picture.pixel(x, y) == without.pixel(x, y)) continue;
+                    letters++;
+                    astray += !middle(without.pixel(x, y), picked < 0 ? MoveButton::Ground::Plain : MoveButton::Ground::Nate);
+                }
+            check(letters > 0 && astray == 0, name + ": the name stays on its button's middle (" + std::to_string(astray) + " of its pixels don't)");
+        }
+}
 }
 
 int main(int argc, char** argv)
@@ -150,6 +230,8 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     taps();
     looks();
+    room();
+    fits();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones
     {
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");

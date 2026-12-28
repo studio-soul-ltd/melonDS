@@ -36,6 +36,8 @@ MoveButtonColours::Ends EndsOf(int type)
 
 // Where a row begins: out to a point near the top, then slowly back in; the right end is the same upside down
 int Start(int y) { return y < 10 ? 12 - y : y < 14 ? 2 : 2 + (y - 12) / 2; }
+int Last(QSize size, int y) { return size.width() - 1 - Start(size.height() - 1 - y); }
+constexpr int EndColumns = 9;   // an end's, from its edge to the middle
 }
 
 QImage Picture(int type, Ground ground, QSize size)
@@ -43,22 +45,33 @@ QImage Picture(int type, Ground ground, QSize size)
     const MoveButtonColours::Ends c = EndsOf(type);
     const MoveButtonColours::Middle& in = MoveButtonColours::Grounds[int(ground)];
     const QRgb rows[] = {UiColours::Black, UiColours::Black, c.mid, UiColours::Black},
-               columns[] = {UiColours::Black, c.dark, c.mid, UiColours::Black, c.mid, c.bright, c.bright, c.shade, UiColours::Black};
+               columns[EndColumns] = {UiColours::Black, c.dark, c.mid, UiColours::Black, c.mid, c.bright, c.bright, c.shade, UiColours::Black};
     QImage img(size, QImage::Format_ARGB32_Premultiplied);
     img.fill(0);
     for (int y = 0; y < size.height(); y++)
     {
-        const int from = Start(y), to = size.width() - 1 - Start(size.height() - 1 - y), edge = std::min(y, size.height() - 1 - y);
+        const int from = Start(y), to = Last(size, y), edge = std::min(y, size.height() - 1 - y);
         for (int x = from; x <= to; x++)
         {
             const int side = std::min(x - from, to - x);
             img.setPixel(x, y, edge < int(std::size(rows)) && side >= 3 ? rows[edge]
-                               : side < int(std::size(columns))         ? columns[side]
+                               : side < EndColumns                      ? columns[side]
                                : x % 3 && y % 3                         ? in.dot
                                                                         : in.fill);
         }
     }
     return img;
+}
+
+QRect Inside(QSize size, int first, int last)
+{
+    int from = 0, to = size.width() - 1;
+    for (int y = first; y <= last; y++)
+    {
+        from = std::max(from, Start(y) + EndColumns);
+        to = std::min(to, Last(size, y) - EndColumns);
+    }
+    return QRect(from, first, to - from + 1, last - first + 1);
 }
 
 void Cursor(UiPainter& ui, const QRect& button, int dot, bool rosa)

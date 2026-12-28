@@ -20,6 +20,7 @@
 #include "MenuPictures.h"
 #include "MovesLook.h"
 #include "PhoneGlasses.h"
+#include "TextAudit.h"
 #include "TouchControls.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -231,6 +232,30 @@ void looks()
     }
 }
 
+// The longest name: whole wherever the page writes it (the ROM's letters: others are wider)
+void fits()
+{
+    if (!art().whole()) return;
+    for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(UiPage::Low).front()})
+    {
+        const MovesLook::View v = longest(places().known[0]->words);
+        QJsonArray texts, targets;
+        {
+            TextAudit audit(texts, targets);
+            paint(v, glass);
+        }
+        const QString name = v.known[1]->name;
+        int whole = 0;
+        for (const QJsonValue& t : texts)
+        {
+            const QString said = t["t"].toString();
+            check(!said.contains(QChar(0x2026)), glass.name + ": every word fits: " + said.toStdString());
+            whole += said == name || said == name + "!";
+        }
+        check(whole == 3, glass.name + ": the name is whole on its place, in the list and over its words");
+    }
+}
+
 void pictures(const QString& dir)
 {
     const QString about = qEnvironmentVariable("DUO_LONGEST_MOVE", places().known[0]->words);   // (the longest text of the game's data)
@@ -252,6 +277,7 @@ int main(int argc, char** argv)
     taps();
     bar();
     looks();
+    fits();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));   // to look at beside the approved ones
     for (const QJsonValue& m : art().report()["mistakes"].toArray()) check(!art().whole(), "asked for as it can't be: " + m.toString().toStdString());
     printf("%d checks, %d failed\n", g_checks, g_failed);

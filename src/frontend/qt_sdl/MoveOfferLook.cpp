@@ -22,7 +22,7 @@ namespace
 {
 constexpr int Dot = 3, Gap = 4;   // Gap: between a line's parts, the game's pixels
 constexpr UiType Words = UiType::Body;
-constexpr int Line = 15 * Dot, SignWide = 32 * Dot, SignHigh = 16 * Dot, Slant = 14 * Dot;   // Slant: a button's pointed end
+constexpr int Line = 15 * Dot, SignWide = 32 * Dot, SignHigh = 16 * Dot;
 
 // (the game's pixels, from inside the card's edge and rim)
 constexpr QRect On(int x, int y, int w, int h) { return QRect((x + 2) * Dot, (y + 2) * Dot, w * Dot, h * Dot); }
@@ -118,6 +118,22 @@ void Offered(UiPainter& ui, const QRect& box, const View& v)
     ui.paragraph(at.next(about.high), v.about, UiInks::Ink, about.type, about.gap);
 }
 
+// A move's name on its button, `Line` high from y on: in the button's middle, a long one as far aside as the leaning
+// ends ask, and in the smaller letters when the others don't fit between them
+void KnownName(UiPainter& ui, const QRect& button, QSize size, int y, const QString& name)
+{
+    const auto room = [&](UiType type) {
+        const int high = UiText::High(type), from = y - button.y() + (Line - high) / 2;
+        const QRect free = MoveButton::Inside(size, from / Dot, (from + high - 1) / Dot);
+        return QRect(button.x() + free.x() * Dot, y, free.width() * Dot, Line);
+    };
+    const UiType type = ui.width(name, Words) <= room(Words).width() ? Words : UiType::Note;
+    const QRect in = room(type);
+    const int wide = ui.width(name, type), end = in.x() + in.width(), middle = button.x() + (button.width() - wide) / 2,
+              x = std::max(in.x(), std::min(middle, end - wide));   // (the last letter's shadow fills the gap after it)
+    ui.text(QRect(x, y, end - x, Line), name, UiInks::White, type);
+}
+
 void Known(UiPainter& ui, const QRect& r, QSize size, const Move& m, bool picked, bool rosa)
 {
     const bool free = m.name.isEmpty();
@@ -133,8 +149,7 @@ void Known(UiPainter& ui, const QRect& r, QSize size, const Move& m, bool picked
     if (free) { ui.text(r, "-", OfferColours::None, Words, UiPainter::Centre); return; }
 
     const int high = Line + SignHigh, gap = size.height() > 36 ? Dot : 0, top = r.y() + (r.height() - high - gap) / Dot / 2 * Dot;
-    const QRect name(r.x() + Slant, top, r.width() - 2 * Slant, Line);
-    ui.text(name, m.name, UiInks::White, ui.width(m.name, Words) <= name.width() ? Words : UiType::Note, UiPainter::Centre);
+    KnownName(ui, r, size, top, m.name);
     const int y = top + Line + gap;
     if (picked)
     {

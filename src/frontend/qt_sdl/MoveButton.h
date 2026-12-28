@@ -18,6 +18,9 @@ namespace MoveButton
 enum class Ground { Plain, Nate, Rosa };   // the dotted middle: grey, or the player's when it is picked
 // size: the game's pixels, 36 high on a computer, 45 on a phone. type: the game's order (GameData)
 QImage Picture(int type, Ground ground, QSize size);
+// The middle's part that is free from row `first` to row `last` (the game's pixels in the button): the ends lean,
+// so words high in the button have their room further left than words low in it
+QRect Inside(QSize size, int first, int last);
 // The cursor round a button (grid pixels): four corners in the player's colour, at the game's pixel `dot`
 void Cursor(UiPainter& ui, const QRect& button, int dot, bool rosa);
 constexpr int CursorOut = 4;   // the game's pixels it reaches beyond the button
