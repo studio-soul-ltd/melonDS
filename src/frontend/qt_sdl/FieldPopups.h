@@ -111,6 +111,7 @@ public:
     // Screen.cpp: the paint on this thread is such a part (a picture of only that rect): it
     // records nothing (the rect, what was shown)
     static void SetPartialPaint(bool on);
+    static bool PartialPaintOn();
     bool horizontalYesNo() const { return yesNoSideways.load(); }   // phone: Left / Right walk it
     static bool IsYesNo(const QStringList& items);
     void shiftRects(QPointF d) { std::lock_guard<std::mutex> g(lock); if (rectsFresh) for (QRectF& r : lastRects) r.translate(d); rectsFresh = false; }   // TextUI: safe area -> window
