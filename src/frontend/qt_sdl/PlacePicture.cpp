@@ -8,6 +8,8 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
 
 #include "DuoStrings.h"
 #include "OffscreenView.h"
@@ -20,15 +22,17 @@ using melonDS::Platform::Log;
 using melonDS::Platform::LogLevel;
 
 // A computer draws it up to this much finer than the window and brings it down on the graphics chip (no jagged
-// edges), as far as that stays within MostPixels and a picture takes no longer than SlowMs
+// edges), as far as that stays within MostPixels. A picture may take a third of a frame (SlowMs): SlowPictures in a
+// row over that and it is drawn a step less fine, down to the window's own size. A machine that is too slow for
+// that too gets fewer pixels than the window has (Sharpness.h)
 #ifdef __ANDROID__
 const double Finer = 1.0;
 #else
 const double Finer = 2.0;
 #endif
 const double FinerAtLeast = 1.25;   // less than this only smears it
-const double MostPixels = 8.4e6, SlowMs = 12;
-const int SlowPictures = 20;        // so many slow ones in a row: at the window's own size from then on
+const double MostPixels = 8.4e6, SlowMs = 5.5, FinerStep = 0.8;
+const int SlowPictures = 12;
 
 class PlaceGlView : public OffscreenView
 {
@@ -51,6 +55,7 @@ private:
     DuoPlace* place = nullptr;
     PlacePicture::Answer answer;
     PlacePicture::Ask drawn;     // what the picture shows
+    double finest = Finer;       // lowered when pictures are slow
     int slow = 0;
 };
 
@@ -72,16 +77,26 @@ void PlaceGlView::fail(const QString& why)
 void PlaceGlView::load()
 {
     const PlacePicture::Where& w = link->where;
-    const DuoPlaceAsk ask{w.zone, w.season, w.light.isEmpty() ? nullptr : w.light.constData(), w.flags.data(), int(w.flags.size())};
+    DuoPlaceMeeting meeting{};
+    if (w.meeting) meeting = {w.meeting->x, w.meeting->z, w.meeting->facing, w.meeting->trainer, w.meeting->visitor, w.meeting->hour};
+    const DuoPlaceAsk ask{w.zone, w.season, w.light.isEmpty() ? nullptr : w.light.constData(), w.flags.data(), int(w.flags.size()), w.meeting ? &meeting : nullptr};
     place = duo_place_load(link->rom, &ask, link->shaderDir.toUtf8().constData());
 }
 
 QSize PlaceGlView::finer(QSize size)
 {
-    if (slow >= SlowPictures) return size;
-    slow = answer.drawMs > SlowMs ? slow + 1 : 0;
-    const double by = std::min(std::sqrt(MostPixels / (double(size.width()) * size.height())), Finer);
-    return by < FinerAtLeast ? size : QSize(int(size.width() * by), int(size.height() * by));
+    const double most = std::min(std::sqrt(MostPixels / (double(size.width()) * size.height())), finest);
+    slow = most >= FinerAtLeast && answer.drawMs > SlowMs ? slow + 1 : 0;
+    if (slow < SlowPictures)
+    {
+        answer.finer = most < FinerAtLeast ? 1 : most;
+        return answer.finer == 1 ? size : QSize(int(size.width() * most), int(size.height() * most));
+    }
+    finest = most * FinerStep;
+    slow = 0;
+    Log(LogLevel::Info, "Place: %.1f ms a picture (calls %.1f, chip %.1f, read %.1f) at %.2f times the window: less fine now\n",
+        answer.drawMs, answer.callsMs, answer.chipMs, answer.readMs, most);
+    return finer(size);
 }
 
 void PlaceGlView::tick()
@@ -98,6 +113,13 @@ void PlaceGlView::tick()
     {
         if (status < 0) fail("loading: " + QString::fromUtf8(DuoTake(duo_place_error(place))));
         return;
+    }
+    if (link->where.meeting && !answer.subject)
+    {
+        DuoPlaceSubject s{};
+        if (duo_place_subject(place, &s) != 0) { fail("whom the player faces: " + DuoLastError()); return; }
+        answer.subject = PlacePicture::Subject{s.x, s.z, s.floor, s.away, s.up, s.somebody != 0};
+        publish();
     }
     if (ask.pixels.isEmpty()) return;
     if (gpuReady && answer.pictures && ask.pixels == drawn.pixels && ask.camera == drawn.camera && ask.seconds == drawn.seconds) return;
@@ -123,12 +145,19 @@ void PlaceGlView::tick()
     const DuoPlaceCamera camera{{ask.camera.eye[0], ask.camera.eye[1], ask.camera.eye[2]}, {ask.camera.look[0], ask.camera.look[1], ask.camera.look[2]}, ask.camera.fov};
     QElapsedTimer clock;
     clock.start();
+    const auto now = [&clock] { return double(clock.nsecsElapsed()) / 1.0e6; };
     gl.bind(size);
     const bool ok = duo_place_draw(place, &camera, ask.seconds, size.width(), size.height()) == 0;
+    const double called = now();
+    gl.context()->functions()->glFinish();   // (reading it back would wait for the chip all the same: this only tells the two apart)
+    const double finished = now();
     const QImage image = gl.readBack(shown);
     gl.done();
     if (!ok || image.isNull()) { fail("drawing: " + DuoLastError()); return; }
-    answer.drawMs = double(clock.nsecsElapsed()) / 1.0e6;
+    answer.drawMs = now();
+    answer.callsMs = called;
+    answer.chipMs = finished - called;
+    answer.readMs = answer.drawMs - finished;
     answer.image = image;
     answer.drawn = size;
     answer.pictures++;

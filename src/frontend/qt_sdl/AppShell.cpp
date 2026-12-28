@@ -215,7 +215,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
         teamPreview.load(romDir);
-        teamPreview.setStage(inst ? &inst->cartLease : nullptr, QString::fromStdString(IronFx::ShaderDir()));
+        teamPreview.setStage(inst ? &inst->cartLease : nullptr, QString::fromStdString(IronFx::ShaderDir()), routeDex.playerState(nds));
         if (teamPreview.update(nds, playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) stateVersion++;
         if (teamPreview.takeLessonAnswered()) playBits.ask(NewGameSetup::PickFourTaught, true);
         // the play bits asked for, into the settings' story variable (the save keeps them at its next
@@ -557,6 +557,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         {
             battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
             coopWait.setPartner(QString::fromStdString(cs.peers[0].name), cs.peers[0].model);
+            teamPreview.setPartnerModel(cs.peers[0].model);
         }
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));

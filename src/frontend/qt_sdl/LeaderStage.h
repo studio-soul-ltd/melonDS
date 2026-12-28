@@ -1,5 +1,5 @@
 /*
-    Duotone: the Leader in their Gym, behind Pick four in the new look (GPL-3.0, same as melonDS). Duotone's
+    Duotone: the Leader in their Gym, or any other trainer where the player meets them, behind Pick four in the new look (GPL-3.0, same as melonDS). Duotone's
     docs/EMULATOR_BATTLE_UI.md "The place behind the team preview".
 
     Which place stands behind which battle and in which colours its window is (Look), and the film: about a
@@ -18,11 +18,12 @@
 #include <QString>
 
 #include "OverlayClock.h"
+#include "types.h"
 #include "UiText.h"
 
 class CartLease;
 namespace melonDS { class NDS; }
-namespace PlacePicture { struct Link; struct Answer; struct Camera; }
+namespace PlacePicture { struct Link; struct Answer; struct Camera; struct Subject; struct Where; }
 
 class LeaderStage
 {
@@ -39,10 +40,22 @@ public:
     };
     static const Look& LookOf(unsigned trainer);
 
+    // How the camera finds whom the player battles: their tile, the floor's height there (tiles), how far under the
+    // floor it looks (further down = they stand higher in the picture), its angle, and how far from them and how
+    // high over the floor it is
+    struct Shot
+    {
+        float x = 0, z = 0, floor = 0;
+        float down = -1.5f, fov = 45, phoneLift = 0, phoneFov = 45;
+        float away = 13.4f, up = 4.6f;
+    };
+
     explicit LeaderStage(const OverlayClock& c) : clock(c) {}
     ~LeaderStage() { close(); }
-    // Emulator thread, when the preview comes up: starts the film, and reading the place if there is one
-    void open(CartLease* cart, melonDS::NDS* nds, unsigned trainer, const QString& shaderDir);
+    // Emulator thread, when the preview comes up: starts the film, and reading the place. A Leader has their Gym;
+    // for anyone else it is where the player stands (`playerState`: RouteDex::playerState; 0: no place).
+    // `visitor`: another player's overworld model, who is met in the trainer's stead; -1 none
+    void open(CartLease* cart, melonDS::NDS* nds, melonDS::u32 playerState, unsigned trainer, int visitor, const QString& shaderDir);
     void close();
 
     bool moving() const { return opened; }   // (the sway never ends)
@@ -65,7 +78,8 @@ private:
     PlacePicture::Camera camera(bool phone, double at) const;
 
     std::shared_ptr<PlacePicture::Link> link;
-    unsigned trainer = 0;
+    Shot shot;
+    bool aimed = false;              // `shot` is known (a meeting's only once its place is read)
     bool opened = false;
     OverlayClock::Timer clock;       // (a video's film runs at the game's speed)
     mutable qint64 startedMs = -1;   // the film's start on `clock`; -1: it waits for the place

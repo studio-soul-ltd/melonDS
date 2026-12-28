@@ -46,7 +46,10 @@ public:
     // Once: the game data reader's tables (GameData::Open: names, types, items, trainers, icons).
     void load(const std::string& romDir);
     // Emulator thread, before update(): what the new look reads the Leader's Gym with (LeaderStage.h)
-    void setStage(CartLease* cart, const QString& shaderDir) { stageCart = cart; stageShaders = shaderDir; }
+    // (`playerState`: RouteDex::playerState)
+    void setStage(CartLease* cart, const QString& shaderDir, melonDS::u32 playerState) { stageCart = cart; stageShaders = shaderDir; stagePlayer = playerState; }
+    // The co-op partner's overworld model: who stands there in a VS battle
+    void setPartnerModel(int model) { partnerModel = model; }
     // Emulator thread, every frame: reads the engine's preview. true = what shows changed.
     // `taught` = this save has answered Pick four's question (NewGameSetup::PickFourTaught): a
     // new screen with more than four to choose from asks it otherwise.
@@ -136,6 +139,8 @@ private:
     // ---- the new look's: the Leader in their Gym behind the window ----
     CartLease* stageCart = nullptr;
     QString stageShaders;
+    melonDS::u32 stagePlayer = 0;
+    int partnerModel = 0;
     LeaderStage stage;
 
     // ---- the layout, in window pixels (set by paint) ----

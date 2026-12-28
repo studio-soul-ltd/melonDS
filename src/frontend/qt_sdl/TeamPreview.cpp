@@ -57,6 +57,9 @@ void TeamPreview::reset()
     pressTarget = HitNone;
 }
 
+// the overworld model of a VS partner who hasn't said theirs yet: Nate
+constexpr int OtherPlayer = 231;
+
 bool TeamPreview::update(NDS* n, bool taught)
 {
     nds = n;
@@ -71,7 +74,11 @@ bool TeamPreview::update(NDS* n, bool taught)
         reset();
         lesson.open(!taught && int(info.ourCount) > need(),
                     PickLesson::Counts{leads(), need(), int(info.ourCount), int(info.theirCount)});
-        if (UiLook::For(UiLook::Screen::Preview, PhoneLayoutTP())) stage.open(stageCart, nds, info.trainer, stageShaders);
+        if (UiLook::For(UiLook::Screen::Preview, PhoneLayoutTP()))
+        {
+            const int visitor = info.title.isEmpty() ? -1 : partnerModel ? partnerModel : OtherPlayer;   // (VS only)
+            stage.open(stageCart, nds, stagePlayer, info.trainer, visitor, stageShaders);
+        }
         ver++;
         return true;
     }

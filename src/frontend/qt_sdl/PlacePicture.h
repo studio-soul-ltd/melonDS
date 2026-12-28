@@ -12,6 +12,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QImage>
@@ -27,12 +28,28 @@ namespace PlacePicture
 enum class Status { Loading, Ready, Failed };
 const char* Name(Status s);
 
+// The player's moment before a battle (duo_engine.h, DuoPlaceMeeting)
+struct Meeting
+{
+    int x = 0, z = 0, facing = 0;        // their tile; 0 up, 1 down, 2 left, 3 right
+    int trainer = 0, visitor = -1;       // visitor: another player's overworld model
+    int hour = 12;
+};
+
+// Whom they face, and from where a camera sees them (duo_engine.h, DuoPlaceSubject)
+struct Subject
+{
+    float x = 0, z = 0, floor = 0, away = 0, up = 0;
+    bool somebody = false;
+};
+
 // Which place, and when: what duo_place_load is asked for
 struct Where
 {
     int zone = 0, season = 0;
     QByteArray light;                    // outside: the sky; empty in a room
     std::vector<quint16> flags;          // the story flags that are set
+    std::optional<Meeting> meeting = {}; // the map round the player instead of the zone alone (its hour is the light)
 };
 
 // In tiles: east, up, south; the view across the height in degrees
@@ -46,7 +63,7 @@ struct Camera
 // What the page wants to see
 struct Ask
 {
-    QSize pixels;           // device pixels; empty = nothing painted yet
+    QSize pixels;           // device pixels; empty = nothing painted yet, or no camera yet
     Camera camera;
     float seconds = 0;      // since the place appeared: its people and signs move by it
     bool stop = false;      // the view frees everything and deletes itself
@@ -57,10 +74,14 @@ struct Answer
 {
     Status status = Status::Loading;
     QString error, gl;
+    std::optional<Subject> subject;   // a meeting's, once it is read (before the first picture: the camera needs it)
     QImage image;           // empty until the first one
     int pictures = 0;       // drawn so far
     QSize drawn;            // the last one's size as OpenGL drew it
-    double drawMs = 0;      // the last one's: drawing and reading it back
+    double finer = 1;       // how much finer than the window that was
+    // The last one's cost on the GUI thread, and its parts: the draw calls made, the graphics chip at work, and
+    // bringing it down to the window's size and into main memory
+    double drawMs = 0, callsMs = 0, chipMs = 0, readMs = 0;
 };
 
 struct Link
