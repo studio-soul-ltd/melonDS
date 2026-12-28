@@ -427,10 +427,10 @@ void TabPills(UiPainter& ui, Tab tab)
 void DrawHead(UiPainter& ui, const SummaryView& v, const UiPrompts& tips)
 {
     HeadLine(ui);
-    tips.draw(ui, v.buttons ? Tips.adjusted(0, 0, ButtonAt(0).x() - 16 - Tips.x() - Tips.width(), 0) : Tips);
+    tips.draw(ui, v.buttons ? Tips.adjusted(0, 0, ButtonAt(v.alone ? 2 : 0).x() - 16 - Tips.x() - Tips.width(), 0) : Tips);
     TabPills(ui, v.tab);
     constexpr const char* Signs[] = {"sign.up", "sign.down", "sign.back"};
-    for (int i = 0; i < 3 && v.buttons; i++) ui.octagon(ButtonAt(i), 9, i == v.held ? UiState::Picked : UiState::Plain, Signs[i]);
+    for (int i = v.alone ? 2 : 0; i < 3 && v.buttons; i++) ui.octagon(ButtonAt(i), 9, i == v.held ? UiState::Picked : UiState::Plain, Signs[i]);
 }
 
 void DrawFoot(UiPainter& ui, const SummaryView& v, int top)
@@ -493,7 +493,7 @@ void SummaryLook::Paint(UiPage& page, const RomArt& art, bool rosa, SummaryView 
             draw(ui);
         });
     };
-    piece(Head, PictureKey("summary.head") << v.tab << v.buttons << v.held << tips.key(), [&](UiPainter& ui) { DrawHead(ui, v, tips); });
+    piece(Head, PictureKey("summary.head") << v.tab << v.buttons << v.alone << v.held << tips.key(), [&](UiPainter& ui) { DrawHead(ui, v, tips); });
     PictureKey column("summary.column");
     AddColumn(column, v);
     piece(Left, column, [&](UiPainter& ui) { DrawColumn(ui, v); });
@@ -507,8 +507,7 @@ void SummaryLook::Paint(UiPage& page, const RomArt& art, bool rosa, SummaryView 
     TouchTabs(touch);
     if (v.buttons)
     {
-        page.touch("summary.up", ButtonAt(0));
-        page.touch("summary.down", ButtonAt(1));
+        if (!v.alone) { page.touch("summary.up", ButtonAt(0)); page.touch("summary.down", ButtonAt(1)); }
         page.touch("summary.back", ButtonAt(2));
     }
     page.touch("summary.card", Column);
@@ -537,8 +536,8 @@ void DrawPhoneHead(UiPainter& ui, const SummaryView& v)
         return;
     }
     constexpr const char* Signs[] = {"sign.up", "sign.down"};
-    for (int i = 0; i < 2; i++) ui.octagon(StepAt(i), 9, i == v.held ? UiState::Picked : UiState::Plain, Signs[i]);
-    ui.text(QRect(684, 72, 430, Line), v.place, Dim, UiType::Note);
+    for (int i = 0; i < 2 && !v.alone; i++) ui.octagon(StepAt(i), 9, i == v.held ? UiState::Picked : UiState::Plain, Signs[i]);
+    ui.text(v.alone ? QRect(480, 72, 634, Line) : QRect(684, 72, 430, Line), v.place, Dim, UiType::Note);
 }
 }
 
@@ -563,7 +562,7 @@ QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, boo
 
     page.back(UiColours::Black);
     PictureKey head("summary.phone.head");
-    head << v.tab << v.held << v.shown << v.place;
+    head << v.tab << v.held << v.shown << v.place << v.alone;
     AddParty(head, v);
     on.head(head, [&](UiPainter& ui) { DrawPhoneHead(ui, v); });
     const QRect change(1592, on.bottom() + 8, 256, 76), said = on.said().adjusted(0, 0, v.change ? -292 : 0, 0);
@@ -587,7 +586,10 @@ QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, boo
 
     TouchTabs([&](const QString& name, const QRect& r) { on.fixed(name, r); });
     on.fixed("summary.back", ButtonAt(2));
-    if (!v.place.isEmpty()) { on.fixed("summary.up", StepAt(0)); on.fixed("summary.down", StepAt(1)); }
+    if (!v.place.isEmpty())
+    {
+        if (!v.alone) { on.fixed("summary.up", StepAt(0)); on.fixed("summary.down", StepAt(1)); }
+    }
     else
         for (int i = 0; i < int(v.party.size()); i++)
             if (v.party[i].there) on.fixed(QString("summary.party.%1").arg(i), Circle(i));
