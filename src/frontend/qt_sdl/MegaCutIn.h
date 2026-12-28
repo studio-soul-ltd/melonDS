@@ -53,7 +53,8 @@ public:
     bool hover(QPoint at) override;
     bool tapAnywhere() override;
     // control port state.mega_cut_in: known (this battle has the scene), shown, scene, frame, scenes (how many were drawn), glow,
-    // part (the game's), in_game, skippable, skipping, skip_button (window pixels, or null)
+    // part (the game's), in_game, skippable, skipping, trainer (of the last cut-in: "ours", "foe" or null),
+    // skip_button (window pixels, or null)
     QJsonObject state() const override;
 
     // A trainer: the tiles and the palette of the VS picture in that archive, and how it is shown
@@ -62,7 +63,7 @@ public:
 private:
     void endGlow();
     void lookInRom(const AppFrame& f);
-    void makePicture(const AppFrame& f);
+    void findTrainer(const AppFrame& f);
     bool skippable() const { return scene && !skipping && canSkip; }
     qreal buttonShows() const;   // 0..1
     void showButton() { buttonUntil = lasted + ButtonFrames; }

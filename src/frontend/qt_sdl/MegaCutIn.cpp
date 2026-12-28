@@ -98,10 +98,14 @@ void MegaCutIn::lookInRom(const AppFrame& f)
     built = archive && PokeSprite::NarcMemberAt(archive, size, SceneScript, script);
 }
 
-void MegaCutIn::makePicture(const AppFrame& f)
+// The trainer of the Pokemon in the cut-in, and their picture. Looked at in each of its frames: a save state may
+// be from the middle of the other side's.
+void MegaCutIn::findTrainer(const AppFrame& f)
 {
     const bool ours = (Rd8(f.nds, watch.box + Mega::OffPosition) & 1) == 0;
-    trainer = !ours ? &Foe : f.game.rosa ? &Rosa : &Nate;
+    const Trainer* now = !ours ? &Foe : f.game.rosa ? &Rosa : &Nate;
+    if (now == trainer) return;
+    trainer = now;
     picture = ours ? VsPicture(f.nds, *trainer) : QImage();
 }
 
@@ -123,8 +127,7 @@ void MegaCutIn::frame(const AppFrame& f)
     const auto asks = [&](u32 a) { return Rd8(f.nds, a + Mega::OffPart) == Mega::MegaCutIn && Rd16(f.nds, a + Mega::OffCutInFrames) == 0; };
     const u32 asking = watch.step(f.nds, Mega::MagicA, Mega::Size, live, asks);
     part = watch.box ? Rd8(f.nds, watch.box + Mega::OffPart) : 0;
-    // (without being asked: a save state from the middle of the cut-in, answered before it was made)
-    if (asking || (part == Mega::MegaCutIn && !trainer)) makePicture(f);
+    if (part == Mega::MegaCutIn) findTrainer(f);
     if (asking)
     {
         Wr16(f.nds, asking + Mega::OffCutInFrames, Frames);
@@ -228,5 +231,6 @@ QJsonObject MegaCutIn::state() const
 {
     return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}, {"glow", glow},
             {"part", part}, {"in_game", built}, {"skippable", skippable()}, {"skipping", skipping},
+            {"trainer", !trainer ? QJsonValue() : QJsonValue(trainer == &Foe ? "foe" : "ours")},
             {"skip_button", skipRect.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray{skipRect.x(), skipRect.y(), skipRect.width(), skipRect.height()})}};
 }
