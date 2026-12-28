@@ -650,6 +650,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     MenuOptionsBridge::followers = follower.known();
     outfitCoop.step(nds, battlePicture->hasOutfits(), routeDex.playerState(nds), coop);
     MenuOptionsBridge::outfits = battlePicture->hasOutfits();
+    MenuOptionsBridge::megaScene = megaCutIn.inGame();
     noteAfterMessages();   // (what this frame brought up)
 }
 
@@ -922,6 +923,13 @@ void AppShell::applySetting(int tab, int row, int dir)
     if (tab == 2 && row == SettingsPage::GameLiveBoardsRow)   // new lines on the gates' boards (BoardsFeed.h, LiveBoards.h read it)
     {
         cfg.SetBool("Duotone.LiveBoards", !cfg.GetBool("Duotone.LiveBoards"));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
+    if (tab == 2 && row == SettingsPage::GameMegaSceneRow)   // Mega Evolution's scene (MegaCutIn.h tells the game each frame of a battle)
+    {
+        cfg.SetBool("Duotone.MegaScene", !cfg.GetBool("Duotone.MegaScene"));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;
@@ -1202,6 +1210,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
+    o["mega_cut_in"] = megaCutIn.state();   // (MegaCutIn.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:
     // no App screen took it); the tap tests of the list's order (tools/debug/app_order.py)

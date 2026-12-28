@@ -57,6 +57,7 @@
 #include "PocketCard.h"
 #include "RunCard.h"
 #include "FollowerCard.h"
+#include "MegaCutIn.h"
 #include "FollowerCoop.h"
 #include "OutfitCoop.h"
 #include "FollowerLink.h"
@@ -754,6 +755,7 @@ private:
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
     RunCard runCard{*this, runs, textUI.popups()};   // a dungeon run's card and badge (RunCard.h)
+    MegaCutIn megaCutIn{*this};                     // the trainer's cut-in as a Pokemon Mega Evolves (MegaCutIn.h)
     FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
@@ -789,6 +791,7 @@ private:
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
         &placeBannerScreen,   // 11 the place banner, the season card
         &runCard,             // 11a a dungeon run's badge and card (in front of the battle panel and the text box)
+        &megaCutIn,           // 11b the trainer's cut-in of a Mega Evolution, and its Skip
         &testQuick,           // 13 a test battle's quick bar
         &reportNote,          // 14 "Report saved" (draw only)
         &roundMenu,           // 15 the round button and its menu
@@ -823,7 +826,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&affixBanner, &loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &keys};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys};
 };
 
 #endif

@@ -21,6 +21,8 @@ extern std::function<void(int tab, int row, int dir)> change;
 extern bool followers;
 // This game has outfits (BattlePicture::hasOutfits): the page has whose are shown. As `followers`.
 extern bool outfits;
+// This game was built with Mega Evolution's scene (MegaCutIn::inGame): the same way.
+extern bool megaScene;
 // The window of the game whose settings `change` changes fills the screen; the name of the key or button
 // that switches it ("" when it has none). Set by AppShell with `change`.
 extern std::function<bool()> fullScreen;

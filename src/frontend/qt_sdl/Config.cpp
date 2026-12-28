@@ -141,6 +141,7 @@ DefaultList<bool> DefaultBools =
     {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
     {"Duotone.SkipTitle", true},
     {"Duotone.LiveBoards", true},   // Duotone: new lines for the gates' electric boards from our service (BoardsFeed.h; Settings page, Game)
+    {"Duotone.MegaScene", true},   // Duotone: Mega Evolution's scene in a battle (MegaCutIn.h; Options, Battle); off = the game's own change of form
     {"Duotone.SpriteCredits", true},   // Duotone: hold a Pokemon's sprite to see who made it (Settings page, Game)
     {"Duotone.FieldPopups", true},   // Duotone: the map's Yes / No, lists, item card, heal note in our look (Settings page, Game)
     {"Duotone.DirectBattle", true},   // Duotone: the battle panel's choices go straight into the battle (Settings page)
