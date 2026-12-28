@@ -52,11 +52,11 @@ public:
     QJsonArray state() const;
 
 private:
-    // a prop's picture in our texture memory, and its colours
-    struct Kept { qint64 key = 0; std::vector<melonDS::u16> colours; melonDS::u32 used = 0; };
+    // a prop's picture in our texture memory, in blocks of this many pixels a side, and its colours
+    struct Kept { qint64 key = 0; int blocks = 1; std::vector<melonDS::u16> colours; melonDS::u32 used = 0; };
     // the sprite last seen in a texture slot
     struct Seen { int cellsFile = -1; PokeSprite::Which which; OutfitPolygons::Cells cells; };
-    struct Shown { BattleSprites::Sprite sprite; PokeSprite::Which which; int flipFrame = 0; std::vector<OutfitDraw::Placed> placed; std::vector<melonDS::AddedQuad> quads; };
+    struct Shown { BattleSprites::Sprite sprite; PokeSprite::Which which; int flipFrame = 0, blocks = 1; std::vector<OutfitDraw::Placed> placed; std::vector<melonDS::AddedQuad> quads; };
     using Slot = melonDS::AddedPolygons::TextureSlot;
     static constexpr melonDS::u32 PictureSide = 64, PictureBytes = PictureSide * PictureSide;
 
@@ -71,8 +71,10 @@ private:
     // Our party's Pokemon with this PID; of several, the one of the sprite's species.
     Ours ourMember(melonDS::u32 pid, int species);
     int flipFrame(int slot);
+    // The side of the blocks the sprite is drawn in (SpriteMosaic.h).
+    int blocksOf(const BattleSprites::Sprite& sprite, const OutfitPolygons::Parts& body) const;
     // The picture's place in texture memory (-1: too big, or no room).
-    int keep(const QImage& picture, Slot& to);
+    int keep(const QImage& picture, int blocks, Slot& to);
 
     melonDS::NDS* nds = nullptr;
     bool battle = false;

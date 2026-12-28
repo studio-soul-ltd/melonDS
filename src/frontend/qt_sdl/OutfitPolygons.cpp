@@ -51,6 +51,8 @@ OutfitPolygons::Parts PartsOf(SpritePolygons::List polygons, const OutfitPolygon
     {
         const auto sheet = SpritePolygons::SheetToClip(*polygon);
         if (!sheet) continue;
+        const auto& rect = polygon->TexRect;
+        out.pieces.push_back({int(rect[0] / TexelUnit), int(rect[1] / TexelUnit), int(rect[2] / TexelUnit), int(rect[3] / TexelUnit)});
         // (two cells may show the same picture: a part for each, only one of them may have the point)
         for (size_t cell = 0; cell < cells.size(); cell++)
             for (const PokeSprite::CellPicture& picture : cells[cell])

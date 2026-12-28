@@ -8,9 +8,11 @@
 #include <cmath>
 #include <cstdio>
 #include <set>
+#include <string>
 #include <deque>
 
 #include "OutfitPolygons.h"
+#include "SpriteMosaic.h"
 
 using namespace melonDS;
 
@@ -187,6 +189,38 @@ void NoRoom()
     OutfitPolygons::Dress(picture.find(Cells).body, {Prop(0, 0, 0, OutfitDraw::Over)}, [](const auto&) { return OutfitPolygons::Picture(); }, ids, quads);
     Check(quads.empty(), "a prop without room for its picture is left out");
 }
+
+// A sheet with an outlined shape at its left in blocks of `side`, begun again every 32 pixels as the game
+// does, and the same shape, sharp, further right.
+const int SharpFrom = 128;
+std::vector<u8> SheetInBlocks(int side)
+{
+    std::vector<u8> sheet(SpriteMosaic::SheetBytes);
+    for (int y = 0; y < SpriteMosaic::SheetHeight; y++)
+        for (int x = 0; x < SpriteMosaic::SheetWidth; x++)
+        {
+            const int block = x < SharpFrom ? x % 32 / side + x / 32 * 32 : x;
+            sheet[size_t(y * SpriteMosaic::SheetWidth + x) / 2] |= u8(block % 3 << (x % 2 * 4));
+        }
+    return sheet;
+}
+
+void TheMosaic()
+{
+    const std::vector<SpriteMosaic::Piece> shown = {{0, 0, 64, 64}, {64, 32, 128, 64}}, sharp = {{SharpFrom, 0, 256, 64}};
+    for (int strength = 0; strength <= 8; strength++)
+    {
+        const std::string at = " at strength " + std::to_string(strength);
+        Check(SpriteMosaic::BlockSide(SheetInBlocks(1).data(), shown, strength) == 1, ("a sharp picture" + at).c_str());
+        if (strength > 1) Check(SpriteMosaic::BlockSide(SheetInBlocks(strength).data(), shown, strength) == strength, ("blocks on the way up" + at).c_str());
+        if (strength < 8) Check(SpriteMosaic::BlockSide(SheetInBlocks(strength + 2).data(), shown, strength) == strength + 2, ("blocks on the way down" + at).c_str());
+        Check(SpriteMosaic::BlockSide(SheetInBlocks(4).data(), sharp, strength) == 1, ("only what is shown is looked at" + at).c_str());
+    }
+    Check(SpriteMosaic::BlockSide(SheetInBlocks(4).data(), {}, 4) == 1, "nothing shown is no blocks");
+    Check(SpriteMosaic::Shown(7, 1, 10) == 7, "blocks of one pixel change nothing");
+    Check(SpriteMosaic::Shown(4, 4, 10) == 6 && SpriteMosaic::Shown(7, 4, 10) == 6, "a block shows its middle pixel");
+    Check(SpriteMosaic::Shown(8, 4, 10) == 9, "and one that is cut off, the last there is");
+}
 }  // namespace
 
 int main()
@@ -198,6 +232,7 @@ int main()
     TheOrder();
     TwoSeeThrough();
     NoRoom();
+    TheMosaic();
     std::printf("%d failed\n", failed);
     return failed;
 }

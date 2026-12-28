@@ -17,6 +17,7 @@
 #include "AddedPolygons.h"
 #include "OutfitDraw.h"
 #include "PokeSprite.h"
+#include "SpriteMosaic.h"
 #include "SpritePolygons.h"
 
 class OutfitPolygons
@@ -29,6 +30,7 @@ public:
     {
         PokeSprite::Pose pose;          // the cells shown, the nearest first; each `at` leaves the cell's pixels as they are
         std::vector<ToClip> toClip;     // one per part of the pose
+        std::vector<SpriteMosaic::Piece> pieces;    // of the sheet, those they show
         const melonDS::Polygon* like = nullptr;     // one of them (null: none in the picture)
         melonDS::u32 first = 0, last = 0;           // where they are in the picture's list
         melonDS::s32 nearest = 0, farthest = 0;     // in its depth buffer

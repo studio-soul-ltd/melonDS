@@ -11,6 +11,7 @@
 #include "GameData.h"
 #include "IRONFLIP_reader.h"
 #include "NDS.h"
+#include "SpriteMosaic.h"
 #include "Wardrobe.h"
 
 using namespace melonDS;
@@ -102,14 +103,14 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
 
     OutfitPolygons::Sprite found = OutfitPolygons::Find(gpu3d.RenderPolygonRAM.data(), gpu3d.RenderNumPolygons, sprite.texture, sprite.palette, known.cells);
     if (!found.body.like) return;
-    Shown now{sprite, known.which, flipFrame(sprite.slot), {}, {}};
+    Shown now{sprite, known.which, flipFrame(sprite.slot), blocksOf(sprite, found.body), {}, {}};
     const OutfitDraw::Side side{known.which.species, known.which.form, known.which.back};
     const auto place = [&](OutfitPolygons::Parts& parts) {
         parts.pose.flipFrame = now.flipFrame;
         return outfits.place(parts.pose, side, *outfit);
     };
     const auto texture = [&](const OutfitDraw::Placed& p, int& at) {
-        at = keep(p.picture, TextureOf(to));
+        at = keep(p.picture, now.blocks, TextureOf(to));
         return at < 0 ? 0 : (OurTextureAt + u32(at) * PictureBytes) >> 3 | Side64 | EightBitColours | FirstClear;
     };
 
@@ -189,13 +190,22 @@ int BattleOutfits::flipFrame(int slot)
     return flipMailbox && u32(slot) < Flip::ShownCount ? Rd16(nds, flipMailbox + Flip::OffShown + 2 * u32(slot)) : 0;
 }
 
-int BattleOutfits::keep(const QImage& picture, Slot& to)
+int BattleOutfits::blocksOf(const BattleSprites::Sprite& sprite, const OutfitPolygons::Parts& body) const
+{
+    // (see-through from the first step to the last, which has no strength left)
+    if (!body.like->Translucent) return 1;
+    std::array<u8, SpriteMosaic::SheetBytes> sheet;
+    for (u32 i = 0; i < sheet.size(); i++) sheet[i] = nds->GPU.ReadVRAM_Texture<u8>(sprite.texture + i);
+    return SpriteMosaic::BlockSide(sheet.data(), body.pieces, sprite.mosaic);
+}
+
+int BattleOutfits::keep(const QImage& picture, int blocks, Slot& to)
 {
     const qint64 key = picture.cacheKey();
     size_t at = 0;
     for (size_t i = 0; i < kept.size(); i++)
     {
-        if (kept[i].key == key)
+        if (kept[i].key == key && kept[i].blocks == blocks)
         {
             kept[i].used = pictures;
             to.Used = std::max(to.Used, u32(i + 1) * PictureBytes);
@@ -206,13 +216,13 @@ int BattleOutfits::keep(const QImage& picture, Slot& to)
     Kept& place = kept[at];
     if (place.used == pictures || picture.width() > int(PictureSide) || picture.height() > int(PictureSide)) return -1;
 
-    place = {key, {}, pictures};
+    place = {key, blocks, {}, pictures};
     u8* texels = to.Texels + at * PictureBytes;
     std::fill_n(texels, PictureBytes, u8(0));
     for (int y = 0; y < picture.height(); y++)
         for (int x = 0; x < picture.width(); x++)
         {
-            const QRgb pixel = picture.pixel(x, y);
+            const QRgb pixel = picture.pixel(SpriteMosaic::Shown(x, blocks, picture.width()), SpriteMosaic::Shown(y, blocks, picture.height()));
             if (!qAlpha(pixel)) continue;
             const u16 colour = Colour555(pixel);
             auto known = std::find(place.colours.begin(), place.colours.end(), colour);
@@ -235,13 +245,13 @@ QJsonArray BattleOutfits::state() const
         QJsonArray props;
         for (const OutfitDraw::Placed& p : s.placed)
         {
-            const auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.key == p.picture.cacheKey(); });
+            const auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.key == p.picture.cacheKey() && k.blocks == s.blocks; });
             const int texture = it == kept.end() ? 0 : int(OurTextureAt + u32(it - kept.begin()) * PictureBytes);
             props.append(QJsonObject{{"prop", p.prop}, {"layer", int(p.layer)}, {"texture", texture}});
         }
         out.append(QJsonObject{{"position", s.sprite.position}, {"slot", s.sprite.slot}, {"species", s.which.species},
                                {"form", s.which.form}, {"side", s.which.back ? "back" : "front"}, {"flip_frame", s.flipFrame},
-                               {"fade", s.sprite.fade}, {"props", props}, {"quads", int(s.quads.size())}});
+                               {"fade", s.sprite.fade}, {"blocks", s.blocks}, {"props", props}, {"quads", int(s.quads.size())}});
     }
     return out;
 }
