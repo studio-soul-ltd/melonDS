@@ -33,6 +33,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <chrono>
+#include <cstring>
 #include <deque>
 #include <functional>
 #include <array>
@@ -53,6 +54,7 @@
 #include "BiancaLesson.h"
 #include "LevelUpCard.h"
 #include "BattleDraw.h"
+#include "BattleLayers.h"
 #include "DirectMailbox.h"
 #include "PanelStyle.h"
 #include "GameFacts.h"
@@ -199,6 +201,19 @@ public:
     static QString engineTag(const EngineCell& c);   // the words for a cell: "x2 31-37%", "breaks sub", "blocked" ...
     struct State
     {
+        // A frame's snapshot begun: zeros, the padding too, so states compare with memcmp (differs), then the
+        // two members that start as something else. A new member starts as 0, or is put back here too.
+        // (Not from the defaults below: cursor, which read() always sets, and Mon's and EngineCell's own,
+        // which a whole new Mon or cell takes and nothing reads before its valid / flags are set)
+        void clear()
+        {
+            std::memset(static_cast<void*>(this), 0, sizeof(*this));
+            messagePrinted = -1;   // the whole message, unless the game's printer says how much
+            etherMember = -1;      // no Ether's list: only the direct controls set it, and they can be off
+        }
+        // move `slot` of the list can be picked now: there, and refused by neither the game nor the engine
+        // (the one rule for the highlight, a tap and a key, with the direct controls on or off)
+        bool canUse(int slot) const { return mode == Moves && slot >= 0 && slot < 4 && moves[slot].id && !moves[slot].locked; }
         bool inBattle = false;
         Mode mode = Hidden;
         melonDS::u32 screen = 0, sub = 0;   // active battle-UI handler and its sub-state
@@ -211,7 +226,7 @@ public:
         Mon targets[6];
         bool allowed[6];                    // targets the chosen move can go to
         bool triple = false;                // a triple battle: three per side (Targets6 slots)
-        bool noTargets = false;             // we have one Pokemon on the field (a single battle, one shared with a partner):
+        bool noTargets = false;             // one place a side in use (a fainted Pokemon still counts: a double stays one):
                                             // no target screen follows a move
         bool canShift = false;              // a triple's left / right Pokemon: the move list has Shift (to the centre)
         bool canMega = false;               // the move list has Mega: the engine runs the battle, the chooser holds its own
@@ -247,15 +262,17 @@ public:
         // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): the game's question for this
         // Pokemon, from src/code/ai/direct.cpp's IRONDIRC mailbox; the panel answers it
         bool direct = false;
-        bool canSwitch = true, canRun = true, struggle = false, canBall = false, bagReady = false;
+        bool canSwitch = false, canRun = false, struggle = false, canBall = false, bagReady = false;
         melonDS::u8 ballFoes = 0;           // with the bag: bit p = the foe at battle position p may take a ball
         // Back on a later Pokemon's Fight / Bag / Pokemon / Run (a double / triple): the previous
         // Pokemon's choice taken back (direct.cpp's canBack, read with direct controls on or off:
-        // the game's own Run button is Back there); pokeIdx = the game's procPokeIdx (-1 unknown)
+        // the game's own Run button is Back there); pokeIdx = the game's procPokeIdx, read on the
+        // action menu only: 0 = the turn's first Pokemon, or not read (a move sent from the move list is
+        // noted with that 0, and Back takes its Mega Evolution back by the note: never -1)
         bool canBack = false;
-        int pokeIdx = -1;
+        int pokeIdx = 0;
         bool runAsks = false;               // Run gives the battle up (a facility: Battle Subway, World Tournament): asked first (Mode GiveUp)
-        int canBag = 1;                     // 0 no (Sky Drop...), 1 the panel's bag, 2 the game's own bag screen
+        int canBag = 0;                     // 0 no (Sky Drop...), 1 the panel's bag, 2 the game's own bag screen
         melonDS::u8 partyFlags[6] = {};     // battle order: bit 0 alive, 1 on the field, 2 called in this turn
         bool replace = false;               // a replacement (a faint, U-turn...): the Pokemon panel picks who comes in
         int replCount = 0, replPicked = 0;  // positions needing someone, picked so far
@@ -656,9 +673,10 @@ private:
     bool megaOn = false;                 // the Mega button is on (sent with the next move picked)
     // --- the ability tabs (2026-12-03, the lead: the game's own "X's Ability" pop-up replaced).
     // The game draws its pop-up on the top screen's BG2 (ours: map rows 14-17, slid in by BG2HOFS
-    // 144 -> 0) and BG3 (the foe's: rows 6-9, BG3HOFS 368 -> 0), nothing else on those layers in a
-    // battle (found 2026-12-03 in a test window, control gpu2d's scroll / used). On the engine both
-    // layers are hidden and ours is drawn: shown while the game's tab is on screen. Which Pokemon:
+    // 144 -> 0) and BG3 (the foe's: rows 6-9, BG3HOFS 368 -> 0; found 2026-12-03 in a test window,
+    // control gpu2d's scroll / used). BG3 has other uses too: BattleLayers.h. On the engine both layers
+    // are hidden, a move's background excepted, and ours is drawn: shown while the game's tab is on
+    // screen. Which Pokemon:
     // the IDs of the 0x57 AbilityPopupIn commands in the queues the emulator hands the game
     // (IronEngine::TakeAbilityPopups), taken in order per side as the game's tabs come up.
     struct AbilityTab { int side = 0; QString who, ability; qint64 inMs = 0, outMs = 0; qreal lift = 0; };   // lift: ours, its top in canvas units above the bottom edge (only rises while up)
@@ -666,6 +684,8 @@ private:
     std::deque<unsigned char> popupQueue;  // 0x57 IDs not shown yet
     bool gameTabUp[2] = {};                // the game's tab on screen last frame (0 ours, 1 the foe's)
     void watchAbilityTabs(melonDS::NDS* nds, const State& s);
+    BattleLayers::FoeLayer foeLayer = BattleLayers::FoeLayer::Empty;   // what the game has on BG3 this frame
+    bool foeLayerHidden = false;           // ... and whether it is kept from the screen
     void paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal ourBottom);
     bool wideAnim = false;                 // an ability tab is moving: keep redrawing
     // Tests (control ability_tab {show, hold}): abShow >= 0 = every tab drawn that far in (0..1:

@@ -24,6 +24,7 @@ struct CoopRunHere;
 struct CoopRunOrders;
 struct CoopHost;
 struct CoopFinder;
+struct CoopFollower;
 
 class CoopSession
 {
@@ -97,6 +98,12 @@ public:
     // `out` when not in a room.
 #ifdef IRON_COOP
     bool runFrame(const CoopRunHere* here, CoopRunOrders& out);
+    // The players' follower Pokemon (docs/FOLLOWERS_PLAN.md "Built: co-op"; coop.h coop_follower_frame): FollowerCoop's
+    // frame, once per emulated frame, also in battles and menus. mine: null = our game has none. theirs: the friend's, all 0
+    // = in its ball, or nobody's.
+    void followerFrame(const CoopFollower* mine, CoopFollower& theirs);
+    // every frame: A would start a talk with a follower now, so it isn't a wave at the partner behind it
+    void setFollowerAnswers(bool answers) { std::lock_guard<std::mutex> lock(mutex); followerAnswers = answers; }
 #endif
 
     // Engine 5 (docs/BATTLE_ENGINE.md "Engine 5"): battles together and VS battles on the Host's
@@ -274,6 +281,7 @@ private:
     // one player per dungeon (dungeonGate): what the game last said, the last ask answered, and
     // whether the game's mailbox fed the client this frame (else frame() keeps it answering)
     melonDS::u16 dungeonHeld = 0, dungeonAnswered = 0;
+    bool followerAnswers = false;  // (setFollowerAnswers)
     int learnSpecies = 0;          // our move offer for the partner (setLearning; sent by frame)
     std::string learnName;
     Lesson lesson = Lesson::None;  // the tutorial our player is in (setLesson; sent by frame)

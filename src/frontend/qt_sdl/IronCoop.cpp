@@ -511,6 +511,13 @@ bool CoopSession::runFrame(const CoopRunHere* here, CoopRunOrders& out)
     std::lock_guard<std::mutex> lock(mutex);
     return client && coop_run_frame(client, here, &out);
 }
+
+void CoopSession::followerFrame(const CoopFollower* mine, CoopFollower& theirs)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    coop_follower_frame(client, mine);
+    coop_peer_follower(client, 0, &theirs);   // (all 0 without a client, or a friend)
+}
 #endif
 
 // Where the partner's character stands relative to ours, from both characters' world positions
@@ -960,12 +967,12 @@ void CoopSession::frame(NDS* nds, u32 playerState)
         while (coop_next_chat(client, &from, name, sizeof name, text, sizeof text)) toast(text);
     }
 
-    // Waving: A pressed while standing still, facing the partner on the next tile
+    // Waving: A pressed while standing still, facing the partner on the next tile (a follower there answers first)
     bool aDown = !(nds->KeyInput & 1);   // KeyInput is active low, bit 0 = A
     bool aPressed = aDown && !lastA;
     lastA = aDown;
     if (waveCooldown > 0) waveCooldown--;
-    if (aPressed && waveCooldown == 0 && playerActor && lastGait == 0 && InRAM(playerState))
+    if (aPressed && !followerAnswers && waveCooldown == 0 && playerActor && lastGait == 0 && InRAM(playerState))
     {
         static const int stepX[4] = {0, 0, -1, 1}, stepZ[4] = {-1, 1, 0, 0};   // up, down, left, right
         int face = lastFacing & 3;

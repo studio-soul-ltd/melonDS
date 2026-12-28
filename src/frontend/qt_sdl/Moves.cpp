@@ -17,13 +17,13 @@ Moves::Moves(AppShellHost& host, std::function<bool()> battleShows) : offer(host
     link.setEnabled(qEnvironmentVariableIntValue("IRON_NO_MOVES_SCREEN") != 1);
 }
 
-void Moves::step(NDS* nds, u32 playerState)
+void Moves::step(NDS* nds, const PartyInPlay& inPlay)
 {
     if (!nds) return;
     rom.load(nds);
     link.step(nds);
-    offer.step(nds, playerState);
-    page.step(nds, link.open());
+    offer.step(nds, inPlay.playerState);
+    page.step(nds, inPlay, link.open());
 }
 
 QJsonObject Moves::state() const

@@ -439,7 +439,7 @@ void BattlePanel::handle(int r)
     }
     else
     {
-        if (state.mode != Moves || !state.moves[r].id) return;
+        if (!state.canUse(r)) return;   // (a greyed one too: the game may take what the engine refuses)
         lastMove[state.chooser & 3] = r;
         chosenMove = state.moves[r].id;
         const bool mega = megaOn && state.canMega;
@@ -498,10 +498,8 @@ void BattlePanel::runScript(EmuInstance* inst, NDS* nds)
 
 bool BattlePanel::hideGameUI(NDS* nds, bool inBattle, bool ballOut)
 {
-    // POWCNT1 bit 15: engine A drives the top screen (see GPU::AssignFramebuffers)
-    bool aOnTop = nds->PowerControl9 & (1 << 15);
-    GPU2D::Unit& top = aOnTop ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
-    GPU2D::Unit& bottom = aOnTop ? nds->GPU.GPU2D_B : nds->GPU.GPU2D_A;
+    GPU2D::Unit& top = BattleLayers::Top(nds);
+    GPU2D::Unit& bottom = top.Num == 0 ? nds->GPU.GPU2D_B : nds->GPU.GPU2D_A;
     // A thrown Poke Ball (2026-12-03, the lead: "the Pokemon on the floor after the throwing
     // animation goes away"): once it has swallowed the Pokemon and closed, Black 2 draws the ball
     // falling, shaking and its shadow as top-screen OBJs (32 x 32, palettes 10 / 11, seen in OAM
@@ -509,10 +507,14 @@ bool BattlePanel::hideGameUI(NDS* nds, bool inBattle, bool ballOut)
     // (the game's HP boxes) hid the ball with them, so while a ball is out the layer stays on and
     // only palettes 0-7 are left out: the HP boxes' (one per Pokemon, 0-3 in a double; a triple's
     // six stay under 8).
-    // (on the engine the game's ability pop-ups too: BG2 / BG3, ours are drawn: abilityTabs)
-    const u32 hide = inBattle ? (HideInBattle & ~(ballOut ? LayerOBJ : 0u)) | (abilityTabsOn ? LayerBG2 | LayerBG3 : 0u) : 0u;
+    // On the engine the game's ability pop-ups and level-up stats go too (BG2, BG3; ours are drawn), but not a
+    // move's own background, which is on BG3 as well.
+    const u32 boxes = HideInBattle & ~(ballOut ? LayerOBJ : 0u);
+    const u32 popups = foeLayer == BattleLayers::FoeLayer::MoveBackground ? LayerBG2 : LayerBG2 | LayerBG3;
+    const u32 hide = inBattle ? boxes | (abilityTabsOn ? popups : 0u) : 0u;
     top.HideLayers = (top.HideLayers & ~(HideInBattle | LayerBG2 | LayerBG3)) | hide;
     top.HideObjPalettes = inBattle && ballOut ? 0x00FF : 0;
+    foeLayerHidden = hide & LayerBG3;
     bottom.HideLayers &= ~(HideInBattle | LayerBG2 | LayerBG3);
     bottom.HideObjPalettes = 0;
     return top.DispCnt & LayerBG1;   // the game's own setting, before our mask
@@ -1019,8 +1021,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
 {
     ram.found = locate(nds);
     State s;
-    std::memset(&s, 0, sizeof(s));      // zeroed padding, so states compare with memcmp
-    s.messagePrinted = -1;              // (the whole message unless a printer says otherwise: memset made it 0)
+    s.clear();
     if (ram.found)
     {
         s.screen = Rd32(nds, ram.slot);
@@ -1114,7 +1115,9 @@ BattlePanel::State BattlePanel::read(NDS* nds)
             if (s.screen == HandlerMain) s.mode = Actions;
             else if (s.screen == HandlerMoves && s.sub == SubTarget) s.mode = Targets;
             else if (s.screen == HandlerMoves) s.mode = Moves;
-            s.noTargets = ram.singleBattle;
+            // (not ram.singleBattle: beside a partner we choose for one Pokemon and there still
+            // is a choice of foes; until 2026-12-28 the game took the move's own target there)
+            s.noTargets = !s.triple && s.targets[0].valid + s.targets[1].valid <= 1 && s.targets[2].valid + s.targets[3].valid <= 1;
             if (directOn) directState(nds, s);   // the panel's own screens answer the game directly
             // Back on a later Pokemon's menu (a double / triple; docs/BATTLE_PANEL_DIRECT.md "Back"):
             // direct.cpp publishes the game's verdict with the question whether direct controls are
@@ -1174,6 +1177,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
     // a thrown Poke Ball on the field (the throw's message or "Gotcha!"): it lands and shakes as
     // OBJs (msgTop, hideGameUI), so those stay drawn while the game's HP boxes are hidden
     s.ballOut = (s.inBattle || s.battleLoaded) && s.messageLen > 0 && ballMessage(MessageTextOf(s, true));
+    foeLayer = s.inBattle || s.battleLoaded ? BattleLayers::OnFoeLayer(nds, foeLayer) : BattleLayers::FoeLayer::Empty;
     abilityTabsOn = (s.inBattle || s.battleLoaded) && ram.engineMons;
     bool gameMessageOn = hideGameUI(nds, s.inBattle || s.battleLoaded, s.ballOut);
     watchAbilityTabs(nds, s);
@@ -1294,7 +1298,7 @@ void BattlePanel::store(const State& s)
 // (after the text overlay's rects: AppShell::frame calls it there)
 bool BattlePanel::levelUpFrame(NDS* nds, const State& s)
 {
-    return levelUp.frame(nds, s.inBattle || s.battleLoaded, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0,
+    return levelUp.frame(nds, s.inBattle || s.battleLoaded, foeLayer == BattleLayers::FoeLayer::LevelStats, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0,
                          !(host.game().gameSettings & NewGameSetup::NoAffixes), inst ? inst->getInstanceID() : 0);
 }
 
