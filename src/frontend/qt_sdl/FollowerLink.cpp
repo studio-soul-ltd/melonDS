@@ -5,8 +5,10 @@
 
 #include <QJsonArray>
 
-#include "GameData.h"
 #include "NDS.h"
+#include "PropNames.h"
+#include "RunLink.h"
+#include "Wardrobe.h"
 #include "duo_engine.h"
 
 using melonDS::u8;
@@ -40,13 +42,13 @@ template <size_t N> QJsonObject FindAt(const std::array<u8, N>& from, u32 at)
 }
 }
 
-QString FollowerLink::Find::note() const
+QString FollowerLink::Find::note(melonDS::NDS* nds) const
 {
     if (outcome == Mb::OutcomeFull) return "Your Bag is full!";
-    return QString("+%1 %2").arg(count).arg(GameData::ItemName(item));
+    return QString("+%1 %2").arg(count).arg(PropNames::OfFind(nds, item));
 }
 
-std::optional<FollowerLink::Find> FollowerLink::step(melonDS::NDS* nds, u32 today)
+std::optional<FollowerLink::Find> FollowerLink::step(melonDS::NDS* nds, u32 today, const RunLink& runs)
 {
     const auto live = [&](u32 a) {
         return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
@@ -72,7 +74,9 @@ std::optional<FollowerLink::Find> FollowerLink::step(melonDS::NDS* nds, u32 toda
     Copy(nds, box, game);
     Copy(nds, record, kept);
     u8 answer[Ans::Size];
-    if (duo_follower_next(game.data(), kept.data(), today, now != Now::No, answer))
+    const auto wardrobe = Wardrobe::Read(nds);
+    const auto run = runs.record(nds);
+    if (duo_follower_next(game.data(), kept.data(), wardrobe ? wardrobe->data() : nullptr, run ? run->data() : nullptr, today, now != Now::No, answer))
         for (u32 i = 0; i < Ans::Size; i++) Wr8(nds, box + Mb::OffAnswer + i, game[Mb::OffAnswer + i] = answer[i]);
 
     if (!fresh || game[Mb::OffOutcome] == Mb::OutcomeGone) return std::nullopt;

@@ -31,6 +31,7 @@ set(SOURCES_QT_SDL
     BattleOutfits.cpp
     Wardrobe.cpp
     DressingRoom.cpp
+    PropNames.cpp
     DressingInterface.cpp
     DressedFigure.cpp
     RoomPicture.cpp
