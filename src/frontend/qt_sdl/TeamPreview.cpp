@@ -307,7 +307,7 @@ void TeamPreview::act(int t)
 
 void TeamPreview::press(int x, int y)
 {
-    if (lesson.up()) { lesson.press(x, y); pressTarget = HitLesson; return; }
+    if (lesson.up() && stage.settled()) { lesson.press(x, y); pressTarget = HitLesson; return; }
     pressTarget = hit(x, y);
 }
 
@@ -576,7 +576,6 @@ void TeamPreview::paint(QPainter& p, int winW, int winH, bool keepRects, bool ro
     if (keepRects)
     {
         paintScreen(p, winW, winH, true, rosa);
-        if (stage.settled()) lesson.paint(p, spots(), winW, winH);
         return;
     }
     // (the layout of this picture is drawn, then the window's tap areas are put back)
@@ -584,7 +583,6 @@ void TeamPreview::paint(QPainter& p, int winW, int winH, bool keepRects, bool ro
     std::copy(theirRects, theirRects + 6, t); std::copy(ourRects, ourRects + 6, o);
     const qreal sc = scale; const bool up = upright;
     paintScreen(p, winW, winH, false, rosa);
-    if (stage.settled()) lesson.paint(p, spots(), winW, winH, false);
     std::copy(t, t + 6, theirRects); std::copy(o, o + 6, ourRects);
     autoRect = a; confirmRect = c; cardRect = cr; scale = sc; upright = up;
 }
@@ -647,7 +645,6 @@ void TeamPreview::paintLook(QPainter& p, int winW, int winH, const RomArt& art, 
         p.drawImage(whole, place, QRectF(QPointF((place.width() - part.width()) / 2, (place.height() - part.height()) / 2), part));
     }
     Paint(page, art, v);
-    p.restore();
 
     const Layout l = LayoutOf(page);
     const auto at = [&](const QRect& r) { return page.toWindow(r, UiPage::Foot); };
@@ -660,6 +657,13 @@ void TeamPreview::paintLook(QPainter& p, int winW, int winH, const RomArt& art, 
     confirmRect = at(l.battle);
     cardRect = at(l.window);
     scale = page.unit() * PixelCanvas::Wide / LandW;
+    if (lesson.up() && stage.settled())
+    {
+        const PickLesson::Says w = lesson.says();
+        const LessonButtons to = PaintLesson(page, art, v, {w.step, w.steps, w.title, w.body, w.left, w.right, w.small, w.focus});
+        if (keepRects) lesson.placed(to.left, to.right, spots());
+    }
+    p.restore();
 }
 
 void TeamPreview::paintScreen(QPainter& p, int winW, int winH, bool keepRects, bool rosa)
@@ -740,6 +744,7 @@ void TeamPreview::paintScreen(QPainter& p, int winW, int winH, bool keepRects, b
     if (info.lastSend == 0 && !info.error.isEmpty())
         Text(p, QRectF(cardRect.x(), cardRect.bottom() - 16 * s, cardRect.width(), 14 * s), Qt::AlignCenter, "Not taken: " + info.error, 9, s, Duo::Pink);
     p.restore();
+    lesson.paint(p, spots(), winW, winH, keepRects);
 }
 
 QJsonObject TeamPreview::state() const

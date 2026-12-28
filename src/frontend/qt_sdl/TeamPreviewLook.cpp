@@ -192,6 +192,33 @@ Layout LayoutOf(const UiPage& page)
     return l;
 }
 
+namespace
+{
+void Piece(UiPage& page, const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw, QPointF shift = {}, UiPlace place = UiPage::Foot)
+{
+    page.piece(r, key, [&](UiPainter& ui) { UiPainter dots = ui.at(Dot); draw(dots); }, place, shift);
+}
+
+void TheirPiece(UiPage& page, const Layout& l, const View& v, size_t i, QPointF shift = {})
+{
+    const Mon& m = v.theirs[i];
+    Piece(page, l.theirs[i], PictureKey("preview.their") << v.look->lower << m.species << m.name << m.level << m.gender, [&](UiPainter& ui) { Theirs(ui, l.theirs[i], m, *v.look); }, shift);
+}
+
+void OurPiece(UiPage& page, const Layout& l, const View& v, size_t i, QPointF shift = {})
+{
+    const Mon& m = v.ours[i];
+    // (the icon stands two rows over its card)
+    Piece(page, l.ours[i].adjusted(0, -2 * Dot, 0, 0), PictureKey("preview.our") << l.side << m.held << m.species << m.name << m.level << m.gender << m.item << m.hp << m.most << m.order << m.lead << m.faded,
+          [&](UiPainter& ui) { OurCard(ui, l.ours[i], m, v.rosa, l.side); }, shift);
+}
+
+void CursorPiece(UiPage& page, const QRect& on, const PictureKey& key, bool rosa, UiPlace place = UiPage::Foot, QPointF shift = {})
+{
+    Piece(page, on.adjusted(-4 * Dot, -4 * Dot, 4 * Dot, 4 * Dot), key, [&](UiPainter& ui) { Corners(ui, on, Picked(rosa).upper); }, shift, place);
+}
+}
+
 void Ground(UiPage& page, const View& v)
 {
     page.back(Dark(v.look->window(), 0.2));
@@ -204,7 +231,7 @@ void Paint(UiPage& page, const RomArt& art, const View& v)
     const LeaderStage::Look& look = *v.look;
     const QPointF shift(0, v.away * (l.window.height() + 64 * Dot + 60));
     const auto piece = [&](const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw) {
-        page.piece(r, key, [&](UiPainter& ui) { UiPainter dots = ui.at(Dot); draw(dots); }, UiPage::Foot, shift);
+        Piece(page, r, key, draw, shift);
     };
 
     piece(l.window, PictureKey("preview.window") << look.window() << look.badge << l.side << l.window.width() << v.title << v.headline, [&](UiPainter& ui) {
@@ -221,18 +248,8 @@ void Paint(UiPage& page, const RomArt& art, const View& v)
         ui.text(l.theirHeading, "THEIR TEAM", look.heading);
         ui.text(l.ourHeading, "YOUR TEAM", Yours);
     });
-    for (size_t i = 0; i < v.theirs.size() && i < 6; i++)
-    {
-        const Mon& m = v.theirs[i];
-        piece(l.theirs[i], PictureKey("preview.their") << look.lower << m.species << m.name << m.level << m.gender, [&](UiPainter& ui) { Theirs(ui, l.theirs[i], m, look); });
-    }
-    for (size_t i = 0; i < v.ours.size() && i < 6; i++)
-    {
-        const Mon& m = v.ours[i];
-        // (the icon stands two rows over its card)
-        piece(l.ours[i].adjusted(0, -2 * Dot, 0, 0), PictureKey("preview.our") << l.side << m.held << m.species << m.name << m.level << m.gender << m.item << m.hp << m.most << m.order << m.lead << m.faded,
-              [&](UiPainter& ui) { OurCard(ui, l.ours[i], m, v.rosa, l.side); });
-    }
+    for (size_t i = 0; i < v.theirs.size() && i < 6; i++) TheirPiece(page, l, v, i, shift);
+    for (size_t i = 0; i < v.ours.size() && i < 6; i++) OurPiece(page, l, v, i, shift);
     if (look.portrait)
         piece(l.portrait, PictureKey("preview.portrait") << look.badge << l.portrait.width(), [&](UiPainter& ui) {
             const int wide = l.portrait.width() / Dot;
@@ -254,10 +271,64 @@ void Paint(UiPage& page, const RomArt& art, const View& v)
             for (int n = 0; n < signs; n++) ui.picture(QPoint(box.x() + (signs == 1 ? 23 : 5 + 36 * n) * Dot, box.y() + 5 * Dot), Dot, m.types[size_t(n)], QRect(0, 0, 32, 16));
         });
     }
-    if (v.cursor >= 0)
+    if (v.cursor >= 0) CursorPiece(page, l.control(v.cursor), PictureKey("preview.cursor") << v.cursor, v.rosa, UiPage::Foot, shift);
+}
+
+LessonButtons PaintLesson(UiPage& page, const RomArt& art, const View& v, const Lesson& lesson)
+{
+    const Layout l = LayoutOf(page);
+    const LeaderStage::Look& look = *v.look;
+    const bool asks = !lesson.step;
+    // (in the game's pixels) under the band 26 rows in; a line of words every 13; a phone's buttons for a finger
+    constexpr int Line = 13, Skip = 56, Next = 128, Ask = 372, Edge = 12, Gap = 8;
+    const int high = page.onPhone() ? 30 : 26, words = asks ? Ask - 2 * Edge : l.window.width() / Dot - 2 * Edge - Skip - Next - 2 * Gap;
+    const int lines = int(UiText::Wrap(art, lesson.body, words * Dot, UiType::Body).size());
+
+    page.back(UiColours::Shade);
+    QRect box, left, right, title, body, small;
+    UiPlace place = UiPage::Foot;
+    if (asks)
     {
-        const QRect on = l.control(v.cursor);
-        piece(on.adjusted(-4 * Dot, -4 * Dot, 4 * Dot, 4 * Dot), PictureKey("preview.cursor") << v.cursor, [&](UiPainter& ui) { Corners(ui, on, Picked(v.rosa).upper); });
+        const int all = 26 + 5 + 18 + lines * Line + 8 + high + 6 + Line + 10;
+        box = QRect((PixelCanvas::Wide / Dot - Ask) / 2 * Dot, (page.high() / Dot - all) / 2 * Dot, Ask * Dot, all * Dot);
+        place = UiPage::Top;   // (the middle of the rows this page has, counted from its top)
+        const auto at = [&](int x, int y, int w, int h) { return Dots(x, y, w, h).translated(box.topLeft()); };
+        const int each = (words - Gap) / 2, buttons = 26 + 5 + 18 + lines * Line + 8;
+        title = at(Edge, 31, words, 15);
+        body = at(Edge, 49, words, lines * Line + 2);
+        left = at(Edge, buttons, each, high);
+        right = at(Edge + each + Gap, buttons, each, high);
+        small = at(Edge, buttons + high + 6, words, 15);
     }
+    else
+    {
+        const int all = 26 + 6 + high + 10;
+        box = QRect(l.window.x(), l.window.y() - (6 + all) * Dot, l.window.width(), all * Dot);
+        const auto at = [&](int x, int y, int w, int h) { return Dots(x, y, w, h).translated(box.topLeft()); };
+        const int end = box.width() / Dot - Edge;
+        body = at(Edge, 26 + 6 + (high - lines * Line) / 2, words, lines * Line + 2);
+        left = at(end - Next - Gap - Skip, 32, Skip, high);
+        right = at(end - Next, 32, Next, high);
+        // what it is about, as bright as before
+        for (size_t i = 0; lesson.step == 1 && i < v.theirs.size() && i < 6; i++) TheirPiece(page, l, v, i);
+        for (size_t i = 0; lesson.step > 1 && i < v.ours.size() && i < 6; i++)
+            if (lesson.step == 2 || (lesson.step == 3 ? v.ours[i].lead : v.ours[i].order && !v.ours[i].lead)) OurPiece(page, l, v, i);
+    }
+    Piece(page, box, PictureKey("preview.lesson") << look.window() << lesson.step << lesson.title << lesson.body << lesson.left << lesson.right << box.width() << high, [&](UiPainter& ui) {
+        Window(ui, box, look);
+        const QRect band(box.x() + 10 * Dot, box.y() + 5 * Dot, box.width() - 20 * Dot, UiText::High(UiType::Body));
+        if (asks)
+        {
+            ui.text(band, "BEFORE YOU PICK", look.name);
+            ui.text(title, lesson.title, look.heading);
+            ui.text(small, lesson.small, NoItem);
+        }
+        else ui.text(band, UiLine{{QString("%1 / %2   ").arg(lesson.step).arg(lesson.steps), look.name}, {lesson.title, UiInk{White.letter, look.name.shadow}}});
+        ui.paragraph(body, lesson.body, White, UiType::Body, Line * Dot - UiText::High(UiType::Body));
+        Press(ui, left, lesson.left, Grey, White, 6);
+        Press(ui, right, lesson.right, Green, Go, 6);
+    }, {}, place);
+    if (lesson.picked >= 0) CursorPiece(page, lesson.picked ? right : left, PictureKey("preview.lesson.cursor") << lesson.step << lesson.picked, v.rosa, place);
+    return {page.toWindow(left, place), page.toWindow(right, place)};
 }
 }

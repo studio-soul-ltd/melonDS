@@ -51,6 +51,16 @@ struct View
     qreal away = 0;                           // LeaderStage::away
 };
 
+// Pick four's question, or a step of its tutorial, over the page (PickLesson has the words and the input)
+struct Lesson
+{
+    int step = 0, steps = 0;                  // 0: the question
+    QString title, body, left, right;         // left, right: its two buttons
+    QString small;                            // the question's: under the buttons
+    int picked = -1;                          // 0 the left button, 1 the right; -1 none shows
+};
+struct LessonButtons { QRectF left, right; };   // in the window
+
 // Where everything is, on the page's grid (at its foot, in the middle)
 struct Layout
 {
@@ -69,6 +79,9 @@ Layout LayoutOf(const UiPage& page);
 // The drawn ground, where the Gym can't be shown (yet)
 void Ground(UiPage& page, const View& v);
 void Paint(UiPage& page, const RomArt& art, const View& v);
+// Over what Paint drew: all of it dimmed but the cards the step is about. The question stands in the middle, a step
+// over the page's window: the same place for all four, and never on a card
+LessonButtons PaintLesson(UiPage& page, const RomArt& art, const View& v, const Lesson& lesson);
 }
 
 #endif

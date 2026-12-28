@@ -4,6 +4,8 @@
       - every card and button has its place to tap, inside the window at every size, none over another;
       - what is picked, where the cursor is and whether BATTLE! can be pressed all show;
       - the window comes from below the screen;
+      - "Played VGC-style battles before?" and the tutorial's steps over it: their two buttons can be tapped, a step
+        never stands on a card, what it is about stays bright and the rest is dimmed;
       - what it keeps is within what a screen may, with the longest names too.
 
         cmake --build <build> --target duotone-previewlook-tests && [DUO_ROM=<ROM>] <build>/duotone-previewlook-tests
@@ -98,12 +100,46 @@ View picked()
     return v;
 }
 
-// The page, and where a control of it is in the window (as TeamPreview::paintLook asks)
-struct Drawn { QImage picture; std::array<QRectF, 14> controls; };
-
-Drawn paint(const View& v, const Glass& on = WindowGlass({1920, 1080}))
+// PickLesson's words, the longest it has (the game's own four of six)
+Lesson lesson(int step)
 {
-    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    Lesson l;
+    l.step = step;
+    l.steps = 4;
+    l.left = step ? "Skip" : "No, show me";
+    l.right = !step ? "Yes, I know it" : step < 4 ? "Next" : "Got it, let me pick";
+    const char* const titles[] = {"Played VGC-style battles before?", "You see their whole team", "You bring 4 of your 6", "Your first two picks lead", "Picks 3 and 4 wait on the bench"};
+    const char* const bodies[] = {
+        "This battle works like VGC: both sides see each other's six, and each brings four.",
+        "You see all three of theirs, and they see yours. Neither side sees which three the other brings.",
+        "Tap to pick, and tap again to put one back.",
+        "They start on the field.",
+        "Switch them in during the battle. The three you leave behind sit this one out."};
+    l.title = titles[step];
+    l.body = bodies[step];
+    if (!step) l.small = "Asked once. Settings > Game can show the tutorial again.";
+    return l;
+}
+
+// What a step shows picked: the first four, the first two leading
+View example(int step)
+{
+    View v = view();
+    v.cursor = -1;
+    for (int i = 0; i < (step == 3 ? 2 : step == 4 ? 4 : 0); i++)
+    {
+        v.ours[size_t(i)].order = i + 1;
+        v.ours[size_t(i)].lead = i < 2;
+    }
+    return v;
+}
+
+// The page, and where a control of it is in the window (as TeamPreview::paintLook asks)
+struct Drawn { QImage picture; std::array<QRectF, 14> controls; LessonButtons lesson; qreal finger = 0; };
+
+Drawn paint(const View& v, const Glass& on = WindowGlass({1920, 1080}), const Lesson* over = nullptr)
+{
+    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}, {}, 0};
     d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
@@ -111,6 +147,8 @@ Drawn paint(const View& v, const Glass& on = WindowGlass({1920, 1080}))
     Paint(page, art(), v);
     const Layout l = LayoutOf(page);
     for (int i = 0; i < 14; i++) d.controls[size_t(i)] = page.toWindow(l.control(i), UiPage::Foot);
+    d.finger = page.toWindow(QRect(0, 0, 1, page.finger()), UiPage::Top).height();
+    if (over) d.lesson = PaintLesson(page, art(), v, *over);
     return d;
 }
 
@@ -161,6 +199,49 @@ void looks()
               glass.name + ": what it keeps is within what a screen may");
     }
 }
+
+// The middle of a card, as it is on the screen
+QImage middle(const Drawn& d, const Glass& glass, int control)
+{
+    const QRectF r = d.controls[size_t(control)];
+    const qreal by = glass.density;
+    return d.picture.copy(QRectF(r.x() * by, r.y() * by, r.width() * by, r.height() * by).toRect().adjusted(20, 20, -20, -20)   /* (inside its corners) */);
+}
+
+void lessons()
+{
+    for (const Glass& glass : AllGlasses(Rows))
+        for (int step = 0; step <= 4; step++)
+        {
+            const std::string at = glass.name + ": step " + std::to_string(step) + ": ";
+            Lesson says = lesson(step);
+            const View v = example(step);
+            const Drawn plain = paint(v, glass), d = paint(v, glass, &says);
+            const QRectF left = d.lesson.left, right = d.lesson.right;
+            check(!left.isEmpty() && !right.isEmpty() && glass.room.at.contains(left) && glass.room.at.contains(right), at + "both buttons inside the window");
+            check(!left.intersects(right), at + "the buttons apart");
+            if (glass.room.phone) check(std::min(left.height(), right.height()) >= d.finger, at + "tall enough for a finger");
+            for (int i = 0; step && i < 12; i++)
+            {
+                check(!d.controls[size_t(i)].intersects(left) && !d.controls[size_t(i)].intersects(right), at + "not on a card: " + std::to_string(i));
+                const int mine = i - Ours;   // (its place in our row)
+                const bool about = step == 1 ? mine < 0 : step == 2 ? mine >= 0 : step == 3 ? mine >= 0 && mine < 2 : mine >= 2 && mine < 4;
+                if (art().whole()) check((middle(d, glass, i) == middle(plain, glass, i)) == about, at + (about ? "bright: " : "dimmed: ") + std::to_string(i));
+            }
+            for (int on = 0; on < 2; on++)
+            {
+                says.picked = on;
+                check(paint(v, glass, &says).picture != d.picture, at + "where the cursor is shows: " + std::to_string(on));
+            }
+            MenuPictures::ClearThisThread();
+            paint(v, glass, &says);
+            const MenuPictures::Counts c = MenuPictures::ThisThread();
+            // (a 21:9 phone's page has more pixels than the design)
+            const QSizeF clear = glass.room.at.size() * glass.density;
+            const qreal screens = qreal(c.bytes) / (4 * std::max(qreal(PixelCanvas::Wide * PixelCanvas::High), clear.width() * clear.height()));
+            check(c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, at + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
+        }
+}
 }
 
 int main(int argc, char** argv)
@@ -169,6 +250,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     taps();
     looks();
+    lessons();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))
     {
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
@@ -176,6 +258,15 @@ int main(int argc, char** argv)
         check(paint(view(QString(12, 'W')), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-phone.png"), "the phone's is saved");
         check(paint(picked()).picture.save(dir + "/preview-picked.png"), "the picture with four picked is saved");
         check(paint(picked(), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-picked-phone.png"), "the phone's with four picked is saved");
+        for (int step = 0; step <= 4; step++)
+            for (const bool phone : {false, true})
+            {
+                Lesson says = lesson(step);
+                if (!step) says.picked = 0;
+                const Glass glass = phone ? PhoneGlasses(Rows).front() : WindowGlass({1920, 1080});
+                const QString name = (step ? QString("/preview-step-%1").arg(step) : QString("/preview-question")) + (phone ? "-phone.png" : ".png");
+                check(paint(example(step), glass, &says).picture.save(dir + name), "the lesson's picture is saved");
+            }
     }
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be");
     printf("%d checks, %d failed\n", g_checks, g_failed);
