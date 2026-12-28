@@ -62,6 +62,7 @@
 #include "OutfitDraw.h"
 #include "PageScroll.h"
 #include "PokeSprite.h"
+#include "StatsTrip.h"
 #include "SummarySteps.h"
 #include "UiPage.h"
 #include "UiScroll.h"
@@ -74,7 +75,7 @@ struct UiPrompt;
 class AffixScreens
 {
 public:
-    explicit AffixScreens(const OverlayClock& c) : clock(c) {}
+    AffixScreens(const OverlayClock& c, StatsTrip& t) : clock(c), trip(t) {}
     // One affix as battle_data.tsv's A lines give it (src/affixes.json).
     struct Affix { int id = 0; bool prefix = true; QString weight, name, text; };
 
@@ -111,6 +112,7 @@ public:
     // switch the tabs and Y flips the Pokemon over (all three taken from the game); everything else
     // stays the game's. Returns the mask.
     melonDS::u32 pad(melonDS::u32 mask);
+    melonDS::u32 leavingKey(melonDS::u32 mask);   // ... with the B that leaves the summary in it, until it is gone
     // keepRects false: a picture of another size (screenshot, recorder): tap areas stay the window's
     void paint(QPainter& p, int winW, int winH, bool keepRects = true);
     // A touch / click (window coordinates): the tabs, the Pokemon (flips it). true = taken.
@@ -264,6 +266,7 @@ private:
 public:
     static bool Phone();
     bool phoneSummary() const { return Phone() && summaryShown(); }
+    bool onTheWay() const { return trip.moves(); }   // to the Stats page, or back from it (StatsTrip.h)
     // The summary card's "Change moves": the Moves page (MovesPage.h) for the record at `record`,
     // party place `slot` (AppShell sets it: its Moves page's ask())
     std::function<void(melonDS::u32, int)> movesPage;
@@ -289,8 +292,18 @@ private:
     int moveFocus = 0, grab = -1, markFocus = 0;
     bool moveMode = false, markMode = false;
     QRectF moveRects[4], markRects[6], stripRects[6], swapButton, detailRect, cardRect;   // (window; empty = not painted)
+    // The new look's CHANGE by the EVs: the Stats page, and back here (StatsTrip.h)
+    StatsTrip& trip;
+    QRectF evsButton;                      // (window; empty = not painted)
+    bool ownParty = false;                 // the list is the player's own party
+    bool standing = false;                 // the game's summary is gone: its last picture, until the Stats page shows
+    qreal placeKept = 0;                   // how far down the page was
+    bool noteIsWhy = false;                // the note says why the Stats page doesn't open
+    bool hasEvsButton() const;
+    QString whyNoStats() const;            // empty: it opens
+    void toStats();
     QRectF changeButton;   // "Change moves": the Moves page (movesPage) for a party Pokemon (window; empty = not painted)
-    // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card, 3 a marking), a
+    // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card, 3 a marking, 4 the EVs' CHANGE), a
     // drag (a move held and moved)
     struct Touch { bool on = false; QPointF at; qint64 ms = 0; int kind = 0, index = -1, over = -1; bool dragging = false; };   // (ms: holdClock)
     Touch touch;

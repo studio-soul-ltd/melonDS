@@ -5,7 +5,7 @@
     The paint alone. AffixScreens keeps the data, the input and the state, and SummaryView.cpp says here what to
     show. What can be tapped goes to the page: "summary.tab.info", ".moves", ".affixes"; "summary.card" (the left
     column: a swipe) and in it "summary.figure" and "summary.party.<n>"; where the summary has buttons of its own
-    "summary.up", ".down", ".back"; on their tabs "summary.mark.<n>", "summary.move.<n>", "summary.words",
+    "summary.up", ".down", ".back"; on their tabs "summary.mark.<n>", "summary.evs" (CHANGE), "summary.move.<n>", "summary.words",
     "summary.change" and "summary.affix.<n>".
 */
 #ifndef SUMMARYLOOK_H
@@ -53,6 +53,7 @@ struct SummaryView
     std::array<Stat, 6> stats;             // HP first
     int hp = 0, maxHp = 1;
     QString evs, ivs;
+    enum class Evs { None, Shut, Open, Pressed } evsChange = Evs::None;   // CHANGE beside them, to the Stats page. Shut: grey, a tap says why. Pressed: lit until the page shows
     int markings = 0, mark = -1;           // the bits that are on; the one picked
     int ribbons = 0;
 
@@ -64,7 +65,7 @@ struct SummaryView
     struct Learn { QString name, when; QImage sign; };
     std::vector<Learn> learns;             // the first ones
     int learnsMore = 0;                    // how many there are besides
-    QString said;                          // the white box
+    QString said;                          // the white box; on Info a phone's alone, while there is something to say
     bool change = false;                   // the button to the Moves page beside it
 
     // Affixes, prefixes first

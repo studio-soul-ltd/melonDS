@@ -279,7 +279,8 @@ public:
 
 private:
     // declared first: the screens below hold references to them
-    MenuScreens menus;                   // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
+    StatsTrip statsTrip;                 // from the summary to the Stats page and back: the two below (StatsTrip.h)
+    MenuScreens menus{statsTrip};        // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
     // the Moves screen (Moves.h, docs/MOVES_SCREEN.md): move offers and changing moves any time
     // (two App screens in the list, 26b / 26c; while the battle panel shows the wide battle, its
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
@@ -429,7 +430,7 @@ private:
 #endif
     AffixLines::Key affixKeyNow;         // the affix numbers' key this frame; every screen with affixes is told when it changes
     void readAffixKey();                 // (shell lock held)
-    AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
+    AffixScreens affixScreens{animClock, statsTrip};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
     // throughout: paintAs, paintShot, paintTouchPicture): what the paint is (picture, audience;

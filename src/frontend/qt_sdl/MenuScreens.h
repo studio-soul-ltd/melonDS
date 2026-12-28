@@ -50,6 +50,7 @@
 #include "AffixLines.h"
 #include "IRONMENU_reader.h"
 #include "MenuPad.h"
+#include "StatsTrip.h"
 #include "UiRoom.h"
 
 namespace melonDS { class NDS; }
@@ -263,6 +264,8 @@ public:
     virtual AppShellHost* shell() { return nullptr; }
     virtual bool isUp(const Menu& page) const { (void)page; return false; }   // this page shows now, no other over it (UiKeySheet::open's `still`)
     KeyBindings::Hint controlHint(int action);   // what to press for an action: the shell's answer
+    // from the summary to the Stats page and back (StatsTrip.h)
+    virtual StatsTrip& statsTrip() = 0;
     // the route Pokedex's data (zones, wild tables, seen areas: RouteDex.h), for our own pages
     virtual RouteDex* routeDex() { return nullptr; }
     virtual Menu* screenOf(melonDS::u16 id) = 0;   // this window's own screen of that number, up or not (made on first use); null: not ours
@@ -429,6 +432,8 @@ public:
     // The screen comes up (a new question attached): reset what needs resetting (the focus stays
     // where the player left it within a session)
     virtual void opened() {}
+    // Emulator thread: the game asks for this screen (a new question), before its first read()
+    virtual void askedFor(MenuHost& host) { (void)host; }
     // Emulator thread, every frame while the screen is up, after read(): things that need the host
     // without the player doing anything (a redraw when what it shows changed, a tap for the game)
     virtual void tick(MenuHost& host) { (void)host; }
@@ -509,7 +514,7 @@ struct MenuRegistrar
 class MenuScreens : public MenuHost
 {
 public:
-    MenuScreens();
+    explicit MenuScreens(StatsTrip& trip);
     ~MenuScreens() override;
 
     // <ROM dir> (build/): icons, the font
@@ -582,7 +587,7 @@ public:
 
     // MenuHost
     void answer(melonDS::u16 cmd, melonDS::u32 a0, melonDS::u32 a1, melonDS::u32 a2) override;
-    void close() override { answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
+    void close() override { trip.close(); answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
     void showGameScreen() override { gameScreenNext = true; }
     void openDuotonePage(int page) override { pendingPage = page; }
     const MenuStyle::Theme& theme() const override { return themeShown; }
@@ -592,6 +597,7 @@ public:
     AppShellHost* shell() override { return inShell; }
     bool isUp(const Menu& page) const override { return shown() && screen == &page; }
     void setShell(AppShellHost* s) { inShell = s; }   // (AppShell, once)
+    StatsTrip& statsTrip() override { return trip; }
     RouteDex* routeDex() override { return dex; }
     Menu* screenOf(melonDS::u16 id) override { return screenFor(id); }
     QJsonObject storeHead() override;
@@ -698,6 +704,13 @@ private:
     void write16(melonDS::NDS* nds, melonDS::u32 off, melonDS::u16 v);
     Menu* screenFor(melonDS::u16 id);
 
+    // the buttons, taps and keys are the screen's: no answer on its way, and it isn't only standing there
+    bool takesInput() const { return !pending.on && !trip.moves(); }
+    // the summary up now was opened from our party screen, which waits for it to end
+    StatsTrip::Door summaryDoor(bool field) const;
+    void askOverSummary(melonDS::NDS* nds, bool field);
+
+    StatsTrip& trip;
     bool enabled = true;
     melonDS::u32 box = 0;                // the live mailbox (0 = not found)
     int scanWait = 0;

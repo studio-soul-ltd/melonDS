@@ -8,6 +8,7 @@
       - a screen that comes up in front is no reason to hide anything from the one behind it;
       - a direction that comes in pulses (the stick) is held through the gaps, also when the screen goes in one;
       - what a screen eats the game doesn't get after it has gone, until it is let go; the rest it does;
+      - while a page only stands there until the next one comes, all that is down is nobody's, on that one too;
       - what is pressed while the emulator is paused is no screen's; what was held before it is as it was.
 
         cmake --build <build> --target duotone-buttonhold-tests && <build>/duotone-buttonhold-tests
@@ -55,6 +56,21 @@ void Frame(ButtonHold& hold, std::initializer_list<Screen*> screens, u32 down, u
 
 int main()
 {
+    {
+        ButtonHold hold;
+        Screen page{true}, next{true};
+        Frame(hold, {&page}, B);
+        hold.begin(B | A, 0);
+        hold.nobodys();
+        hold.reach(&page);
+        check(hold.held() == 0 && hold.pressed() == 0 && hold.leftOver() == (A | B), "a page that only stands there gets no button");
+        hold.end(&page);
+        Frame(hold, {&next}, B | A | Down);
+        check(next.held == Down && next.pressed == Down, "... nor does the next one, until it is let go");
+        Frame(hold, {&next}, 0);
+        Frame(hold, {&next}, A);
+        check(next.pressed == A, "... and pressed again it is the next one's");
+    }
     {
         ButtonHold hold;
         Screen page{true}, menu{true};

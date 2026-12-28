@@ -685,7 +685,7 @@ std::vector<MenuScreenInfo>& MenuRegistry()
 }
 
 // ---- the framework ---------------------------------------------------------------------------
-MenuScreens::MenuScreens()
+MenuScreens::MenuScreens(StatsTrip& trip) : trip(trip)
 {
     // a test window may turn our screens off (the game's own menus: the fallback, checked by
     // tools/debug/menus.py); the player's setting is Duotone.MenuScreens (AppShell)
@@ -1148,10 +1148,34 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
 {
     // (a screen no longer drawn once this frame is read is told)
     const std::vector<Menu*> before = drawnNow();
+    if (!field) trip.end();
+    if (trip.step())   // (the game never took the answer that leads back: the page is the player's again)
+    {
+        if (pending.on && box) write32(nds, OffAnswer, 0);
+        if (box && le16(mb + OffCmd) == CmdPartyStats) write16(nds, OffCmd, CmdPartyLeave);   // (askOverSummary's, never taken)
+        pending.on = false;
+        asks.sent = 0;
+        closeHold = 0;
+        ver++;
+    }
     const bool changed = updateScreens(nds, field, playerState);
     if (pressed != screen || !shown()) dropTouch();   // (the game changed the page under a finger: lifted later, it is no tap on this one if it comes back)
+    trip.setDoor(summaryDoor(field));
+    askOverSummary(nds, field);
     tellHidden(before);
     return changed;
+}
+
+// The summary's CHANGE: the game asks the party's question while the summary runs. Once: `cmd` shuts the door
+void MenuScreens::askOverSummary(NDS* nds, bool field)
+{
+    if (trip.leaving() && trip.over() && summaryDoor(field).open) write16(nds, OffCmd, CmdPartyStats);
+}
+
+StatsTrip::Door MenuScreens::summaryDoor(bool field) const
+{
+    const bool live = enabled && field && !local && box && le32(mb + OffSelf) == box;
+    return live && le16(mb + OffScreen) == ScreenParty && le16(mb + OffState) == StateBusy ? SummaryDoor(mb) : StatsTrip::Door();
 }
 
 bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
@@ -1241,6 +1265,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         if (!under.empty()) { screen = under.front().first; screenId = under.front().second; under.clear(); }
         MenuReader asking(nds, mb + OffData, levelCapNow);
         asking.asked = true;
+        if (s) s->askedFor(*this);
         if (s && s->read(asking))
         {
             write32(nds, OffAttach, ask);
@@ -1259,6 +1284,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         {
             write32(nds, OffAttach, ~ask);
             asks.declined = ask;
+            trip.end();
         }
     }
     // the game shows our screen and waits
@@ -1295,7 +1321,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         const bool onFieldMenu = screenId == ScreenXMenu || screenId == ScreenBag || screenId == ScreenParty
                                  || screenId == ScreenOptions || screenId == ScreenCard || screenId == ScreenSave
                                  || screenId == ScreenDex;
-        if (done == ask && pending.cmd == CmdClose && onFieldMenu && closeHold < CloseHoldMax)
+        if (done == ask && pending.cmd == CmdClose && onFieldMenu && (trip.closing() || closeHold < CloseHoldMax))
         {
             if (fieldEventRuns(nds, playerState)) { closeHold++; holdClose = true; }
         }
@@ -1305,6 +1331,8 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
             const u16 cmd = pending.cmd;
             pending.on = false;
             phase = cmd == CmdClose ? Hidden : Waiting;
+            if (cmd == CmdClose) trip.end();
+            else if (cmd == CmdPartyLeave) trip.taken();
             if (cmd == CmdClose) closedFrames = 0;
             else if (pendingPage >= 0) closedFrames = -90;   // (a page of ours once the game is back on the map: the Pal Pad's door)
             if (cmd != CmdClose && gameScreenNext) { gameScreenUp = true; touchWant = +1; }
@@ -1398,14 +1426,15 @@ MenuPad MenuPadRepeat::step(u32 mask)
 
 bool MenuScreens::stick(float x, float y)
 {
-    return shown() && !pending.on && screen->stick(*this, x, y);
+    return shown() && takesInput() && screen->stick(*this, x, y);
 }
 
-bool MenuScreens::scrollStick(float y) { return shown() && !pending.on && screen->scrollStick(*this, y); }
+bool MenuScreens::scrollStick(float y) { return shown() && takesInput() && screen->scrollStick(*this, y); }
 
 void MenuScreens::forgetGame()
 {
     for (auto& [id, s] : screens) s->forgetGame();
+    trip.end();
     asks = {};
     // (what was on its way to the game before: an answer, bytes for its memory)
     pending = {};
@@ -1422,7 +1451,7 @@ void MenuScreens::cartGoes()
 void MenuScreens::pad(u32 mask)
 {
     const MenuPad p = padRepeat.step(mask);
-    if (!shown() || pending.on) return;
+    if (!shown() || !takesInput()) return;
     if (p.any()) screen->pad(*this, p);
 }
 
@@ -1494,7 +1523,7 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool vi
 
 void MenuScreens::press(int x, int y)
 {
-    if (!shown()) return;
+    if (!shown() || trip.moves()) return;
     dropTouch();
     pressed = screen;
     pressAt = QPointF(x, y);
@@ -1504,25 +1533,25 @@ void MenuScreens::press(int x, int y)
 void MenuScreens::lift(int x, int y)
 {
     if (!pressed) return;
-    if (pressed != screen || !shown() || x < 0 || y < 0 || pending.on) return dropTouch();   // (a lost touch; an answer already on its way)
+    if (pressed != screen || !shown() || x < 0 || y < 0 || !takesInput()) return dropTouch();   // (a lost touch; an answer already on its way)
     pressed = nullptr;
     screen->lift(*this, pressAt, QPointF(x, y));
 }
 
 void MenuScreens::drag(int x, int y)
 {
-    if (shown() && pressed == screen) screen->drag(*this, pressAt, QPointF(x, y));
+    if (shown() && !trip.moves() && pressed == screen) screen->drag(*this, pressAt, QPointF(x, y));
 }
 
 void MenuScreens::wheel(int steps)
 {
-    if (shown()) screen->wheel(*this, steps);
+    if (shown() && !trip.moves()) screen->wheel(*this, steps);
 }
 
 bool MenuScreens::typeKey(const QString& text, int qtKey)
 {
     if (!shown()) return false;
-    if (pending.on) return true;
+    if (!takesInput()) return true;
     return screen->key(*this, qtKey, text);
 }
 
@@ -1531,7 +1560,7 @@ bool MenuScreens::typing() const { return shown() && screen->typing(); }
 bool MenuScreens::numberKey(int digit)
 {
     if (!shown()) return false;
-    if (pending.on) return true;
+    if (!takesInput()) return true;
     return screen->numberKey(*this, digit);
 }
 
@@ -1565,6 +1594,10 @@ QJsonObject MenuScreens::state() const
         // on a computer (Android's window is painted on the GUI thread: not counted here)
         const MenuPictures::Counts pc = MenuPictures::ThisThread();
         o["pictures"] = QJsonObject{{"made", double(pc.made)}, {"copied", double(pc.copied)}, {"direct", double(pc.direct)}, {"stale", double(pc.stale)}, {"empty", double(pc.empty)}, {"kept", pc.kept}, {"bytes", double(pc.bytes)}, {"check", pc.check}};
+    }
+    {   // (tests: how long each way took, and the frames neither page showed)
+        const auto way = [](const StatsTrip::Way& w) { return QJsonObject{{"frames", w.frames}, {"bare", w.bare}}; };
+        o["stats_trip"] = QJsonObject{{"phase", trip.name()}, {"slot", trip.slot()}, {"door", trip.door().open}, {"over", trip.over()}, {"there", way(trip.wayThere())}, {"back", way(trip.wayBack())}, {"given_up", trip.timeouts()}};
     }
     o["game_screen"] = gameScreenUp;
     o["rosa"] = rosa;
@@ -1607,7 +1640,7 @@ QString MenuScreens::act(const QJsonObject& args)
     if (a == "cgear") return openCGear() ? QString() : QString("the C-Gear's page can't open now");
     if (a == "scroll_page") return openLocal(99) ? QString() : QString("the page can't open now");   // (ScrollTestPage.cpp)
     if (!shown()) return "no menu screen of ours is up";
-    if (pending.on) return "an answer is on its way";
+    if (!takesInput()) return "an answer is on its way";
     if (a == "close") { close(); return {}; }
     return screen->act(*this, args);
 }

@@ -34,6 +34,8 @@ public:
     std::optional<MonUse::Command> press(const QString& key);
     QString keyAt(QPointF from, QPointF to) const;   // "" = no control there
     void refused(int why);
+    // Why a party Pokemon's EVs can't be changed; empty: they can. `mayChange`: as for read
+    static QString WhyNot(bool egg, bool mayChange);
 
     // The page inside `body`; `who`: the Pokemon's name
     void paint(const MonUse::Paint& on, const QRectF& body, const QString& who, bool keepRects);
