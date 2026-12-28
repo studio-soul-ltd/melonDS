@@ -278,7 +278,7 @@ void MovesPage::addState(QJsonObject& o) const
     o["ask"] = askLine();   // (the question's words; empty: none)
     o["ask_row"] = askRow;
     o["ask_on_learn"] = askOnLearn;
-    o["too_soon"] = tooSoon();   // (an A now does nothing: DoublePressMs)
+    if (isOpen) o["too_soon"] = tooSoon();   // (an A now does nothing: DoublePressMs; shut, the offer's own stays)
     o["scroll"] = list.json()["pos"];
     o["toast"] = toast;
     o["writes"] = writes;
