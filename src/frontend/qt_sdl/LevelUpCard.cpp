@@ -258,7 +258,8 @@ QJsonObject LevelUpCard::state() const
     for (int i = 0; i < 6; i++) { before.append(card.before[i]); after.append(card.after[i]); }
     return QJsonObject{{"page", pageNow}, {"queued", int(queue.size())}, {"box_open", boxOpen},
                        {"species", card.species}, {"from", card.from}, {"to", card.to}, {"before", before}, {"after", after},
-                       {"shown", shownT}};
+                       {"shown", shownT},
+                       {"look", UiLook::For(UiLook::Screen::LevelUp, TouchControls::PhoneLayout()) != nullptr}};
 }
 
 QString LevelUpCard::act(MenuHost&, const QJsonObject& args)
