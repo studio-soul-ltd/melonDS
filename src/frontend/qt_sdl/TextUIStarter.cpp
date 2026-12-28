@@ -18,6 +18,8 @@
 #include "MenuScreens.h"
 #include "TextUI.h"
 #include "TextUIShared.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace TextUIShared;
@@ -31,7 +33,7 @@ using namespace TextUIShared;
 namespace
 {
 const u32 PselStep = 0x0C, PselGraphic = 0x14, PselMain = 0x38, PselCursor = 0x224;
-const u32 PselChoose = 4, PselAsk = 11, PselNo = 12, PselAfterYes = 14;   // No: 12, 13, 3, then 4
+const u32 PselNo = 12, PselAfterYes = 14;   // No: 12, 13, 3, then 4
 struct StarterInfo { const char* file; const char* name; const char* type; QColor band; };
 const StarterInfo Starters[3] = {
     {"snivy", "Snivy", "Grass", QColor(64, 158, 72)},
@@ -245,6 +247,41 @@ bool TextUI::readStarter(NDS* nds, Starter& st)
     return true;
 }
 
+// Confirmed (Yes): the picked one hops and wiggles for a moment (HappySecs), happy to come along. Seconds since then
+double TextUI::starterHappyFor(long long now)
+{
+    if (!state.starter.chosen) happyStartMs = 0;
+    else if (!happyStartMs) happyStartMs = now;
+    return happyStartMs ? (now - happyStartMs) / 1000.0 : 1e9;
+}
+
+// The idle loops' clock (1/60 s steps from when the screen opened): each Pokemon's frame, a little out
+// of step with the others, so the three don't bob together. starterNextMs = the next frame
+// change of any of them (version() asks for a redraw then, not every frame)
+std::array<int, 3> TextUI::starterFramesAt(long long now, bool first)
+{
+    if (first || starterLoopMs == 0) starterLoopMs = now;
+    const long long loopT = (now - starterLoopMs) * 60 / 1000;
+    std::array<int, 3> loopFrame{};
+    long long nextStep = LLONG_MAX;
+    for (int i = 0; i < 3; i++)
+    {
+        if (starterFrames[i].size() < 2 || starterTotal[i] <= 0) continue;
+        long long r = (loopT + i * 23) % starterTotal[i];
+        int f = int(starterDur[i].size()) - 1;
+        long long left = 1;
+        for (size_t j = 0; j < starterDur[i].size(); j++)
+        {
+            if (r < starterDur[i][j]) { f = int(j); left = starterDur[i][j] - r; break; }
+            r -= starterDur[i][j];
+        }
+        loopFrame[i] = std::clamp(f, 0, int(starterFrames[i].size()) - 1);
+        nextStep = std::min(nextStep, loopT + left);
+    }
+    starterNextMs = nextStep == LLONG_MAX ? 0 : starterLoopMs + (nextStep * 1000 + 59) / 60;
+    return loopFrame;
+}
+
 void TextUI::paintStarter(QPainter& p, int winW, int winH)
 {
     const Starter& st = state.starter;
@@ -258,6 +295,7 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
     p.setRenderHint(QPainter::TextAntialiasing, fontFamily.isEmpty());
     // the pictures: their battle sprites, rendered from the ROM (renderRomPictures)
     loadStarterImages(st.set);
+    if (const RomArt* art = UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout())) return paintStarterLook(p, winW, winH, *art);
     const StarterInfo* set = st.set ? Partners : Starters;
 
     const bool pre = st.step < (int)PselChoose && !st.chosen;
@@ -294,35 +332,10 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
         ease(starterTint[i], tT[i], kt, 0.4);
     }
     ease(descRoom, cardOn ? 1.0 : 0.0, k, 0.002);
-    // confirmed (Yes): the picked one hops and wiggles for a moment, happy to come along
-    if (!st.chosen) happyStartMs = 0;
-    else if (!happyStartMs) happyStartMs = now;
-    const double happyT = happyStartMs ? (now - happyStartMs) / 1000.0 : 1e9;
+    const double happyT = starterHappyFor(now);
     const bool happy = happyT < HappySecs;
     starterAnimating = moving || happy;
-    // the idle loops' clock (1/60 s steps from when the screen opened); each Pokemon a little out
-    // of step with the others, so the three don't bob together. starterNextMs = the next frame
-    // change of any of them (version() asks for a redraw then, not every frame)
-    if (first || starterLoopMs == 0) starterLoopMs = now;
-    const long long loopT = (now - starterLoopMs) * 60 / 1000;
-    int loopFrame[3] = {0, 0, 0};
-    long long nextStep = LLONG_MAX;
-    for (int i = 0; i < 3; i++)
-    {
-        if (starterFrames[i].size() < 2 || starterTotal[i] <= 0) continue;
-        const long long t = (loopT + i * 23) % starterTotal[i];
-        long long r = t;
-        int f = int(starterDur[i].size()) - 1;
-        long long left = 1;
-        for (size_t j = 0; j < starterDur[i].size(); j++)
-        {
-            if (r < starterDur[i][j]) { f = int(j); left = starterDur[i][j] - r; break; }
-            r -= starterDur[i][j];
-        }
-        loopFrame[i] = std::clamp(f, 0, int(starterFrames[i].size()) - 1);
-        nextStep = std::min(nextStep, loopT + left);
-    }
-    starterNextMs = nextStep == LLONG_MAX ? 0 : starterLoopMs + (nextStep * 1000 + 59) / 60;
+    const std::array<int, 3> loopFrame = starterFramesAt(now, first);
     const QColor bandHi = QColor((int)starterTint[0], (int)starterTint[1], (int)starterTint[2]);
     const QColor bandMid = bandHi.darker(122);
 

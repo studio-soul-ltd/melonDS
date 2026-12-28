@@ -156,6 +156,7 @@ set(SOURCES_QT_SDL
     CurrencyPick.cpp
     MoveOfferLink.cpp
     MoveOfferLook.cpp
+    StarterLook.cpp
     MoveOfferPaint.cpp
     MoveOfferScreen.cpp
     Moves.cpp
@@ -229,6 +230,7 @@ set(SOURCES_QT_SDL
     TextUIMessages.cpp
     TextUIIntro.cpp
     TextUIStarter.cpp
+    TextUIStarterLook.cpp
     IntroDream.cpp
     NameKeyboard.cpp
     PhoneNameCard.cpp
@@ -1067,6 +1069,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-offerlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-offerlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the starter choice (tests/StarterLookTests.cpp; the same make target)
+    add_executable(duotone-starterlook-tests EXCLUDE_FROM_ALL tests/StarterLookTests.cpp StarterLook.cpp CardParts.cpp MoveButton.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-starterlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-starterlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the place names, dungeon titles and season cards (tests/PlaceLookTests.cpp; the same make target)
     add_executable(duotone-placelook-tests EXCLUDE_FROM_ALL tests/PlaceLookTests.cpp PlaceLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)

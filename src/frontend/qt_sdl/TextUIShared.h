@@ -53,6 +53,9 @@ inline bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
     return false;
 }
 
+// The starter screen's steps (TextUIStarter.cpp) both looks ask for: choosing, and Yes or No
+inline const u32 PselChoose = 4, PselAsk = 11;
+
 // A species' name from the reader's tables, `fallback` when they don't have it.
 inline QString SpeciesOr(int species, const QString& fallback)
 {

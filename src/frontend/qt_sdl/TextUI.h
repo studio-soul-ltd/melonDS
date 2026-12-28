@@ -32,6 +32,7 @@
 
 #include "IntroDream.h"
 #include "NameKeyboard.h"
+#include "StarterLook.h"
 
 #include "types.h"
 #include "FieldPopups.h"
@@ -340,6 +341,7 @@ private:
     bool pselBacking = false;                     // No was picked: on the way back to the choice
     bool pselOpening = false;                     // the game's opening (Bianca, on the bottom screen) is running
 public:
+    std::function<KeyBindings::Hint(int action)> controlHint;   // set once by the shell: what to press for an action (the new look)
     bool starterOpening() { std::lock_guard<std::mutex> lock(mutex); return pselOpening; }
 private:
     bool readStarter(melonDS::NDS* nds, Starter& st);
@@ -348,6 +350,11 @@ private:
     void loadStarterImages(int set);
     int starterImgSet = -1;
     void paintStarter(QPainter& p, int winW, int winH);
+    double starterHappyFor(long long now);
+    std::array<int, 3> starterFramesAt(long long now, bool first);
+    void paintStarterLook(QPainter& p, int winW, int winH, const RomArt& art);   // the new look (TextUIStarterLook.cpp)
+    StarterLook::Motion starterMotion;           // painting thread: the new look's way from one state to the next
+    int starterShownSel = 0;                     // ... and whose words it last had: MORE shuts when it moves on
     double starterW[3] = {1, 1, 1}, starterScale[3] = {1, 1, 1}, starterAlpha[3] = {1, 1, 1}, starterTint[3] = {34, 88, 170};
     long long starterLastMs = 0;
     bool starterAnimating = false;
@@ -371,7 +378,7 @@ private:
     int starterTotal[3] = {0, 0, 0};
     long long starterLoopMs = 0;                  // painting thread: when the screen opened (the loops' clock)
     long long starterNextMs = 0;                  // the next frame change of any loop: version() changes then (0 = not shown)
-    std::vector<std::pair<QRectF, int>> starterRects;   // window coordinates: 0-2 panels, 10 Yes, 11 No
+    std::vector<std::pair<QRectF, int>> starterRects;   // window coordinates: 0-2 panels, 10 Yes, 11 No, 20 the description's button, 30 nothing (the new look's window)
     QImage checkerCache;                          // painting thread: the checkered panel, drawn once per window size
     long long genderLastMs = 0;
     bool genderAnimating = false;                 // a fade is running: version() keeps changing
