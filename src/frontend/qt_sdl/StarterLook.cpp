@@ -194,18 +194,20 @@ void PaintPanels(QPainter& p, const Scene& s, const View& v)
 class Outline
 {
 public:
+    static constexpr int Joint = 4;   // the slant between the box and the part that rises, left of that
     Outline(const Sizes& z, int wide, int rise, bool tab) : wide(wide), column(wide - z.column), from(wide - z.tabFrom), to(wide - z.tabTo), tab(tab ? z.tab : 0), rise(rise), box(this->tab + rise), high(box + BoxHigh) {}
 
-    QImage picture() const
+    // Its rows from `first` up to `end`
+    QImage picture(int first, int end) const
     {
-        QImage img(wide, high, QImage::Format_ARGB32_Premultiplied);
+        QImage img(wide, end - first, QImage::Format_ARGB32_Premultiplied);
         img.fill(0);
-        for (int y = 0; y < high; y++)
+        for (int y = first; y < end; y++)
         {
             const qreal t = qreal(std::max(0, y - tab)) / (high - tab - 1);
             const auto mix = [t](int a, int b) { return qRound(a + (b - a) * t); };
             const QRgb face = qRgb(mix(qRed(C::PaperTop), qRed(C::PaperFoot)), mix(qGreen(C::PaperTop), qGreen(C::PaperFoot)), mix(qBlue(C::PaperTop), qBlue(C::PaperFoot)));
-            QRgb* row = reinterpret_cast<QRgb*>(img.scanLine(y));
+            QRgb* row = reinterpret_cast<QRgb*>(img.scanLine(y - first));
             for (int x = 0; x < wide; x++)
                 if (inside(x, y)) row[x] = edge(x, y) ? C::Edge : below(x, y) ? C::Under : above(x, y) ? C::Lit : face;
         }
@@ -219,7 +221,7 @@ private:
         if (y >= box) return x + (y - box) >= Cut;
         if (y >= tab && x >= column) return rise < Cut || (x - column) + (y - tab) >= Cut;
         if (y < tab && x >= from && x <= to) return (x - from) + y >= 4 && (to - x) + y >= 4;
-        const int inner = std::min(4, rise);
+        const int inner = std::min(Joint, rise);
         if (y >= box - inner && x >= column - inner && x < column) return (column - x) + (box - y) <= inner;
         if (y < tab - 2 || y >= tab) return false;
         return (x < from && (from - x) + (tab - y) <= 2) || (x > to && (x - to) + (tab - y) <= 2);
@@ -285,8 +287,11 @@ void PaintWords(UiPainter& ui, const Places& at, const View& v)
     if (v.answer != Answer::None)
     {
         const QString one = v.question.join(' ');
-        const bool fits = ui.width(one, type) <= wide;
-        for (int i = 0; i < (fits ? 1 : v.question.size()); i++) ui.text(LineAt(x, at.box + z.wordsY + i * z.wordsStep, wide, z.words), fits ? one : v.question[i], UiInks::Speech, type);
+        const QStringList lines = ui.width(one, type) <= wide ? QStringList{one} : v.question;
+        // (a narrow phone hasn't the room for the longer half: both a size down)
+        const bool fit = std::all_of(lines.begin(), lines.end(), [&](const QString& line) { return ui.width(line, type) <= wide; });
+        const UiType letters{0, fit ? z.words : z.words - 1};
+        for (int i = 0; i < lines.size(); i++) ui.text(LineAt(x, at.box + z.wordsY + i * z.wordsStep, wide, letters.scale), lines[i], UiInks::Speech, letters);
         return;
     }
     const Mon& mon = v.mons[v.moment.shown];
@@ -527,9 +532,13 @@ void Paint(QPainter& p, UiPage& page, const View& v, bool rosa, QSizeF glass, co
     const bool words = v.received.isEmpty(), tab = words && choosing;
     const int rise = tab ? qRound(v.moment.open * at.z.rise) : 0, top = at.box - Dot * ((tab ? at.z.tab : 0) + rise);
     const QRect window(at.x, top, at.wide * Dot, at.box - top + BoxHigh * Dot);
-    page.piece(window, PictureKey("starter.window") << at.wide << rise << tab, [&](UiPainter& ui) { ui.picture(window.topLeft(), Dot, Outline(at.z, at.wide, rise, tab).picture()); });
-    page.touch(PaperTarget, window);
     const QRect box(at.x, at.box, at.wide * Dot, BoxHigh * Dot);
+    // (in two pieces: beside the part that rises there is nothing to keep)
+    const Outline shape(at.z, at.wide, rise, tab);
+    const int over = (at.box - top) / Dot, beside = (at.wide - at.z.column - Outline::Joint) * Dot;
+    page.piece(box, PictureKey("starter.box") << at.wide << rise << tab, [&](UiPainter& ui) { ui.picture(box.topLeft(), Dot, shape.picture(over, over + BoxHigh)); });
+    if (over) page.piece(QRect(window.topLeft(), box.topRight()).adjusted(beside, 0, 0, -1), PictureKey("starter.raised") << at.wide << rise, [&](UiPainter& ui) { ui.picture(window.topLeft(), Dot, shape.picture(0, over)); });
+    page.touch(PaperTarget, window);
     if (!words)
     {
         page.piece(box, PictureKey("starter.received") << v.received, [&](UiPainter& ui) {

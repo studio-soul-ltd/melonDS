@@ -156,11 +156,20 @@ void DrawSlots(UiPainter& ui, const Places& at, const View& v, bool rosa)
     }
 }
 
+// A move's name in its column: a longer one in the small letters, one too long for those too on two lines of them
+void DrawName(UiPainter& ui, const QRect& value, const QString& name, UiInk ink)
+{
+    constexpr int FineLine = 20;
+    if (std::min(ui.width(name, UiType::Note), ui.width(name, Fine)) <= value.width()) { Fitting(ui, value, UiLine{{name, ink}}); return; }
+    const QStringList lines = ui.lines(name, value.width(), Fine);
+    for (int i = 0; i < 2; i++) ui.text(QRect(value.x(), value.y() - 6 + i * FineLine, value.width(), FineLine), i ? QStringList(lines.mid(1)).join(' ') : lines[0], ink, Fine);
+}
+
 // The place's move, and beside it the one the list has for it
 void DrawNumbers(UiPainter& ui, const QRect& at, const View& v)
 {
     constexpr const char* Names[] = {"Move", "Type", "Power", "Accuracy", "PP", "Priority", "Target"};
-    constexpr int Rows = 7, RowHigh = 46, Type = 1;
+    constexpr int Rows = 7, RowHigh = 46, Name = 0, Type = 1;
     ui.table(at, Labels, {16, 0});
     const std::optional<Move>& old = v.known[v.slot];
     std::vector<const Move*> moves;
@@ -183,8 +192,9 @@ void DrawNumbers(UiPainter& ui, const QRect& at, const View& v)
                 ui.picture(value.topLeft() + QPoint(76, -2), 2, m.kind);
                 continue;
             }
-            const QString words[] = {m.name, {}, m.power, m.accuracy, QString::number(m.maxPp), m.priority, m.target};
-            Fitting(ui, value, UiLine{{words[i], i || !two ? UiInks::Soft : k ? UiInks::Name : OldName}});
+            if (i == Name) { DrawName(ui, value, m.name, !two ? UiInks::Soft : k ? UiInks::Name : OldName); continue; }
+            const QString words[] = {{}, {}, m.power, m.accuracy, QString::number(m.maxPp), m.priority, m.target};
+            Fitting(ui, value, UiLine{{words[i], UiInks::Soft}});
         }
     }
     if (two) ui.fill(QRect(column + half, at.y() + 22, 2, Rows * RowHigh - 2), UiColours::Divider);
@@ -247,7 +257,8 @@ void DrawRows(UiPainter& ui, const Places& at, const View& v, bool rosa)
         else RowLine(ui, paper.x(), r.y() + r.height() - 2, wide);
         const int middle = r.y() + (r.height() - Line) / 2;
         ui.picture(QPoint(list.x() + 18, middle + 2), 2, row.known ? Faded(row.move.type) : row.move.type);
-        ui.text(QRect(column + 18, middle, 240, Line), row.move.name, row.known ? KnownName : UiInks::Soft, UiType::Note);
+        // (as far as a power of three figures begins)
+        Fitting(ui, QRect(column + 18, middle, 212, Line), UiLine{{row.move.name, row.known ? KnownName : UiInks::Soft}});
         if (!row.known) ui.text(QRect(column + 214, middle + 6, 52, 18), row.move.power, Earlier, Fine, UiPainter::Right);
         ui.text(QRect(column + 270, middle + 6, list.x() + list.width() - 20 - column - 270, 18), row.known ? QString("Knows it") : row.when, WhenInk(row), Fine, UiPainter::Right);
     }

@@ -11,6 +11,7 @@
 #include <string>
 #include <utility>
 
+#include <QColor>
 #include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
@@ -48,6 +49,15 @@ QImage block(int wide, int high, QRgb colour)
     return img;
 }
 
+// (light above, dark below: a hop shows though the window hides its feet)
+QImage figure(int wide, int high, QRgb colour)
+{
+    QImage img = block(wide, high, colour);
+    for (int y = high / 2; y < high; y++)
+        for (int x = 0; x < wide; x++) img.setPixel(x, y, QColor(colour).darker().rgb());
+    return img;
+}
+
 struct Drawn { QImage picture; UiTargets targets; qreal finger = 0; };   // finger: the least a phone's button measures
 
 // (blocks for the pictures: none of the game's art in here)
@@ -55,7 +65,7 @@ StarterLook::Mon mon(StarterLook::Theme theme, const QString& name, const QStrin
 {
     const QImage type = block(32, 16, colour);
     StarterLook::Mon m{theme, name, role, kind, after, {{{"Tackle", 0}, {"Tail Whip", 0}, {"Water Gun", 10}, {}}}, {}, {"Torrent", "Water moves hit harder at low HP."}, {"Shell Armor", "Hidden: can't be hit critically."}, {55, 55, 45, 63, 45, 45}};
-    m.stages = {{name, "", block(50, 56, colour), {type}}, {"Dewott", "Lv 17", block(60, 70, colour), {type}}, {"Samurott", "Lv 36", block(90, 84, colour), {type, type}}};
+    m.stages = {{name, "", figure(50, 56, colour), {type}}, {"Dewott", "Lv 17", block(60, 70, colour), {type}}, {"Samurott", "Lv 36", block(90, 84, colour), {type, type}}};
     return m;
 }
 
@@ -80,7 +90,7 @@ StarterLook::View asking(int picked, StarterLook::Answer lit = StarterLook::Answ
     StarterLook::View v = choosing(picked, false, gift);
     v.goal.asking = true;
     v.answer = lit;
-    v.question = gift == Gift::Starter ? QStringList{"Is it this one", "you want?"} : QStringList{QString("So you want %1?").arg(v.mons[picked].name), "Does that sound right to you?"};
+    v.question = gift == Gift::Starter ? QStringList{"Is it this one", "you want?"} : QStringList{QString("So you'd like %1?").arg(v.mons[picked].name), "Does that sound good to you?"};
     return v;
 }
 
@@ -102,7 +112,7 @@ Drawn paint(StarterLook::View v, const Glass& on = WindowGlass({1920, 1080}), bo
     d.picture.fill(0xFFFF00FF);
     QPainter p(&d.picture);
     UiPage page(p, on.room, art(), rosa, d.targets, true);
-    d.finger = UiTargets::Least * page.finger() * page.unit();
+    d.finger = page.finger() * page.unit();
     StarterLook::Paint(p, page, v, rosa, on.window().size(), [](int) { KeyBindings::Hint h; h.name = "J"; return h; });
     return d;
 }
@@ -122,7 +132,10 @@ void taps()
         for (const Gift gift : {Gift::Starter, Gift::Partner})
             for (int picked = 0; picked < 3; picked++)
             {
-                const Drawn now = paint(choosing(picked, false, gift), glass), more = paint(choosing(picked, true, gift), glass), question = paint(asking(picked, Answer::Yes, gift), glass);
+                const Drawn now = paint(choosing(picked, false, gift), glass), more = paint(choosing(picked, true, gift), glass);
+                const auto before = art().report()["mistakes"].toArray().size();
+                const Drawn question = paint(asking(picked, Answer::Yes, gift), glass);
+                check(!art().whole() || art().report()["mistakes"].toArray().size() == before, glass.name + ": the question fits beside its answers");
                 const UiTargets &shut = now.targets, &open = more.targets, &asked = question.targets;
                 for (int i = 0; i < 3; i++)
                 {
