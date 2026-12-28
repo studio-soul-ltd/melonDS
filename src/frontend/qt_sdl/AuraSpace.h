@@ -75,8 +75,8 @@ private:
     const SpriteShape& m;
     Rgb shade;
     std::vector<Pixel> pixels;
-    int sheet = 0, sheets = 0;      // the one being made (0: none), and how many so far
     std::vector<Made> made;         // each piece's pixels go up to the next one's first
+    int sheet = 0, sheets = 0;      // the one being made (0: none), and how many so far
 };
 
 #endif

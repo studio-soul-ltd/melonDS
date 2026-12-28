@@ -12,7 +12,6 @@ constexpr double Distance = 170;    // from the eye to the Pokemon, in its pixel
 constexpr double Tilt = .30;        // the eye looks down: something nearer stands so much lower in the picture
 constexpr double WidestRing = 60;   // where `away` is 1
 constexpr double Darkest = .55;     // how much of the dark a piece takes on there
-
 constexpr double NextTo = 1.5;      // so near in depth, two pieces of a sheet are neighbours; its far side isn't
 
 // How large a piece is drawn, so far towards you.

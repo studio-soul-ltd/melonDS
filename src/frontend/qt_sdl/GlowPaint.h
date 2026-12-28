@@ -67,7 +67,7 @@ template <class F> void Each(const SpriteShape::Box& box, F f)
 
 // Small drawings: # in a colour, o in its bright one, / the next row.
 inline const char* const Dot = "#", * const Square = "##/##", * const Star = "..#../..#../##o##/..#../..#..", * const Spark = ".#./#o#/.#.",
-    * const Leaf = "..##/.#o#/#o#./##..", * const Leaf2 = "##../#o#./.#o#/..##", * const Note = "..##./..#.#/..#../###../###..",
+    * const Leaf = "....###/..###o#/.###o##/###o##./##o##../#o##.../#......", * const Leaf2 = "###..../#o###../##o###./.##o###/..##o##/...##o#/......#", * const Note = "..##./..#.#/..#../###../###..",
     * const Notes = ".#####/.#...#/.#...#/##..##/##..##",
     * const Flake = "#.#.#/.#o#./#ooo#/.#o#./#.#.#";
 struct Size { int w, h; };

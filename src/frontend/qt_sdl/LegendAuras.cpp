@@ -544,8 +544,8 @@ void LegendAuras::Draw(const Brush& e, int affix, const Palette& p, const AffixG
     {
     case Dialga: Echoes(s, e, p, trail); break;
     case Palkia: Ripples(s, e, p); break;
-    case Giratina: Smoke(s, e, {Hex(0x24123a), Hex(0x3e1f60), Hex(0x5a2c86)}, 30, .88); break;
-    case Reshiram: Fire(s, e, {p.deep, p.mid, p.light}, 24); break;
+    case Giratina: Smoke(s, e, {Hex(0x24123a), Hex(0x3e1f60), Hex(0x5a2c86)}, 50, .88); break;
+    case Reshiram: Fire(s, e, {p.deep, p.mid, p.light}, 35); break;
     case Zekrom: Arcs(s, e, p); break;
     case Kyurem: Snow(s, e, p); break;
     case Cresselia: Moons(s, e, p); break;
