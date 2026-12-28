@@ -205,7 +205,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
                 bag.append(items);
             }
             o["side_panel"] = QJsonObject{{"open", int(sidePanel)}, {"cat", sideCat}, {"page", sidePage}, {"item", sideItem}, {"mon", sideMon},
-                                          {"use_item", sideUseItem}, {"driving", int(drive.size())}, {"hidden", driveHidden}, {"sex", playerSex},
+                                          {"use_item", sideUseItem}, {"driving", int(drive.size())}, {"hidden", driveHidden}, {"sliding", sideSliding}, {"sex", playerSex},
                                           {"cursor", sideCursor}, {"cursor_id", sideCursorId()}, {"hits", hits}, {"drawn", drawn}, {"party", party}, {"bag", bag},
                                           // (debugging the drive: the step it's on, its frames, the touch screen's change % / still frames)
                                           {"drive", drive.empty() ? QJsonArray() : QJsonArray{drive.front().kind, drive.front().timer, drive.front().tries}},
@@ -291,6 +291,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
                                          {"max_hp", m.maxHP}, {"synced", m.synced}});
         o["field_mons"] = field;
         o["bars_hover"] = QJsonObject{{"id", barsHover.id}, {"waiting", barsHover.waiting}, {"opened", detailsHovered}};   // the mouse on a Pokemon's bars
+        o["details_of"] = affixPopup;   // whose details are open (-1 nobody's); affix_popup says more of one with affixes, and is null for a plain one
         auto it = affixPopup >= 0 ? affixInfo.find(affixPopup) : affixInfo.end();
         if (it != affixInfo.end())
         {
