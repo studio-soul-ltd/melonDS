@@ -13,6 +13,7 @@
 
     Prints each failure and "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
 */
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -150,16 +151,21 @@ View example(int step)
     return v;
 }
 
+// What stands where the 3D place does: a colour of its own, or the page's drawn background (no place to show)
+enum class Behind { Place, Drawn };
+constexpr QRgb PlaceColour = 0xFF4A8A4A;
+
 // The page, and where a control of it is in the window (as TeamPreview::paintLook asks)
 struct Drawn { QImage picture; std::array<QRectF, 14> controls; LessonButtons lesson; qreal finger = 0; };
 
-Drawn paint(const View& v, const Glass& on = WindowGlass({1920, 1080}), const Lesson* over = nullptr)
+Drawn paint(const View& v, const Glass& on = WindowGlass({1920, 1080}), const Lesson* over = nullptr, Behind behind = Behind::Place)
 {
     Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}, {}, 0};
     d.picture.setDevicePixelRatio(on.density);
-    d.picture.fill(0xFF4A8A4A);
+    d.picture.fill(PlaceColour);
     QPainter p(&d.picture);
     UiPage page(p, on.room, art(), v.rosa);
+    if (behind == Behind::Drawn) Ground(page, v);
     Paint(page, art(), v);
     const Layout l = LayoutOf(page);
     for (int i = 0; i < 14; i++) d.controls[size_t(i)] = page.toWindow(l.control(i), UiPage::Foot);
@@ -220,8 +226,16 @@ void looks()
         check(a != paint(rosa, glass).picture, glass.name + ": in the player's colour");
         QImage empty(a.size(), a.format());
         empty.setDevicePixelRatio(a.devicePixelRatio());
-        empty.fill(0xFF4A8A4A);
+        empty.fill(PlaceColour);
         check(paint(below, glass).picture == empty, glass.name + ": it comes from below the screen");
+        const QImage drawn = paint(below, glass, nullptr, Behind::Drawn).picture;
+        bool whole = true;
+        for (int y = 0; y < drawn.height(); y++)
+        {
+            const QRgb* row = reinterpret_cast<const QRgb*>(drawn.constScanLine(y));
+            whole = whole && std::none_of(row, row + drawn.width(), [](QRgb c) { return c == PlaceColour || qAlpha(c) != 255; });
+        }
+        check(whole, glass.name + ": without a 3D place the drawn background fills the window");
         MenuPictures::ClearThisThread();
         paint(view(QString(12, 'W')), glass);
         const MenuPictures::Counts c = MenuPictures::ThisThread();
@@ -278,6 +292,8 @@ int main(int argc, char** argv)
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
         check(paint(view()).picture.save(dir + "/preview.png"), "the picture is saved");
         check(paint(view(QString(12, 'W')), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-phone.png"), "the phone's is saved");
+        check(paint(view(), WindowGlass({1920, 1080}), nullptr, Behind::Drawn).picture.save(dir + "/preview-drawn.png"), "the drawn background's is saved");
+        check(paint(view(), PhoneGlasses(Rows).front(), nullptr, Behind::Drawn).picture.save(dir + "/preview-drawn-phone.png"), "the phone's drawn background's is saved");
         check(paint(picked()).picture.save(dir + "/preview-picked.png"), "the picture with four picked is saved");
         check(paint(picked(), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-picked-phone.png"), "the phone's with four picked is saved");
         check(paint(eggs()).picture.save(dir + "/preview-egg.png"), "the picture with an Egg on each side is saved");
