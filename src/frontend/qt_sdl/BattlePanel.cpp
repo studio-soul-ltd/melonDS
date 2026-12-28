@@ -184,16 +184,14 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             o["move_described"] = describedMove();   // the move whose details show (-1: none)
             o["targets_by_circle"] = targetsByCircle;
             o["panel_mega_rect"] = rect(megaRect);
-            QJsonArray balls, ballEggs;
+            QJsonArray balls;
             for (int side = 0; side < 2; side++)
             {
-                QJsonArray b6, e6;
-                for (int k = 0; k < 6; k++) { b6.append(int(state.balls[side][k])); e6.append(state.ballEgg[side][k]); }
+                QJsonArray b6;
+                for (int k = 0; k < 6; k++) b6.append(int(state.balls[side][k]));
                 balls.append(b6);
-                ballEggs.append(e6);
             }
             o["balls"] = balls;
-            o["ball_eggs"] = ballEggs;
             // the Bag / Pokemon panels (tests): what's open, the parts' tap areas (window px, id), the data
             QJsonArray hits, party, bag;
             QJsonArray drawn;   // (the same parts as the window last drew them: tests check they match)
