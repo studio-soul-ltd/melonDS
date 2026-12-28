@@ -431,7 +431,8 @@ void BattlePanel::lookMoves(LookPen& pen)
         if (m.id) choice = {info ? QString::fromStdString(info->name) : QString("Move %1").arg(m.id), info ? int(info->type) : 0, m.pp, m.maxPP, {}};
         const Row row{pen.at.moves + QPoint(0, i * pen.at.movesStep), pen.at.movesWide, pen.at.movesDot, FootRight};
         const bool usable = m.pp > 0 && !m.locked;
-        const QRectF r = pen.page.toWindow(PaintChoice(pen.desk, row, choice, held == i ? UseOf(usable, true) : pen.use(usable, state.cursor == i)), FootRight);
+        const Use use = held != i ? pen.use(usable, state.cursor == i) : pen.cursor ? UseOf(usable, true) : usable ? Use::Held : Use::Greyed;
+        const QRectF r = pen.page.toWindow(PaintChoice(pen.desk, row, choice, use), FootRight);
         drawnPart("move", r);
         if (m.id) Feel(buttonShapes[i], buttonRects[i], Outline(r));
     }

@@ -16,7 +16,7 @@
 
 namespace BattleCommandLook
 {
-enum class Use { Ready, Picked, Greyed, GreyedPicked };   // (a controller can stand on one that can't be used: it says why)
+enum class Use { Ready, Held, Picked, Greyed, GreyedPicked };   // (held by a finger: lit, without the cursor's brackets; a controller can stand on one that can't be used: it says why)
 inline Use UseOf(bool can, bool picked) { return can ? (picked ? Use::Picked : Use::Ready) : picked ? Use::GreyedPicked : Use::Greyed; }
 
 // The page these are drawn on, and how far they stand from their place on a computer's (a phone's lie in its clear corner)

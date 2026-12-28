@@ -270,6 +270,12 @@ void command()
         PaintBig(d, {Big::Who, Longest, swatch(0xFFC03028, {24, 24}), false}, Use::Ready);
         PaintSign(d, Sign::Back, Use::Ready), PaintSign(d, Sign::Fast, Use::Ready, "x3"), PaintSign(d, Sign::Shift, Use::Ready);
     }, false, phone, {-37, -46}), "moves-phone");
+    save(desk([&](const Desk& d) {   // the longest names there are, one held by a finger
+        const char* const longest[] = {"Precipice Blades", "Parabolic Charge", "Electric Terrain", "Hyperspace Fury"};
+        for (int i = 0; i < 4; i++) PaintChoice(d, {{1014, 584 + i * 112}, 150, 3, UiPage::Right}, {longest[i], 13, 10, 10}, i == 1 ? Use::Held : Use::Ready);
+        PaintBig(d, {Big::What, longest[1], swatch(0xFFC03028, {32, 16}), false}, Use::Ready);
+        PaintSign(d, Sign::Back, Use::Ready), PaintSign(d, Sign::Fast, Use::Ready, "MAX");
+    }, false, phone, {-37, -46}), "held-phone");
     save(desk([&](const Desk& d) {
         PaintBig(d, {Big::What, "Never-Ending Fire", swatch(0xFFC03028, {32, 16}), false}, Use::Ready);
         PaintSign(d, Sign::Back, Use::Picked), PaintSign(d, Sign::Fast, Use::Greyed);
@@ -282,6 +288,8 @@ void command()
     // what a button is in shows, and a press lands on what was drawn
     const auto fight = [&](Use use) { return desk([&](const Desk& d) { PaintBig(d, {}, use); }); };
     check(fight(Use::Ready) != fight(Use::Picked) && fight(Use::Ready) != fight(Use::Greyed), "FIGHT! shows whether it is picked or greyed");
+    const auto move = [&](Use use) { return desk([&](const Desk& d) { PaintChoice(d, {{1014, 584}, 150, 3, UiPage::Right}, moves[0], use); }, false, phone); };
+    check(move(Use::Held) != move(Use::Ready) && move(Use::Held) != move(Use::Picked), "a move held by a finger is lit, without the cursor's brackets");
     const auto fast = [&](const QString& speed) { return desk([&](const Desk& d) { PaintSign(d, Sign::Fast, Use::Ready, speed); }); };
     check(fast({}) != fast("MAX") && fast("MAX") != fast("x3"), "fast forward shows whether it runs, and how fast");
     const QImage grey = desk([](const Desk& d) { PaintSign(d, Sign::Back, Use::Greyed); });

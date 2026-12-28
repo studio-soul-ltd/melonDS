@@ -116,7 +116,7 @@ QRect Button(const Desk& desk, const QRect& r, int bracket, UiPlace place, Pictu
     return r;
 }
 
-constexpr int OnComputer = 2;   // grid pixels to one of the game's: the brackets and the small words round Fight's shape
+constexpr int OnComputer = 2, OnPhone = 3;   // grid pixels to one of the game's: the brackets and the small words round Fight's shape; a phone's names in it
 
 // ---- Fight's shape: the game's button, its two halves alike -------------------------------------------
 namespace Octagon
@@ -320,28 +320,29 @@ QRect PaintBig(const Desk& desk, const Big& big, Use use)
 {
     const QRect r = BigPlace(desk);
     PictureKey key("battle.big");
-    key << big.kind << big.name << big.on << big.picture.cacheKey();
+    const bool phone = desk.page.onPhone();
+    key << big.kind << big.name << big.on << big.picture.cacheKey() << phone;
     return Button(desk, r, OnComputer, desk.place, key, use, [&](UiPainter& ui)
     {
         const Pen pen{ui, r.topLeft(), Octagon::Dot};
         const int middle = r.x() + r.width() / 2;
-        const auto name = [&](int y) { ui.text(QRect(r.x(), r.y() + y, r.width(), 28), big.name, BattleLook::White, {UiType::Body.face, OnComputer}, UiPainter::Centre); };
+        const auto name = [&](int y, int k) { ui.text(QRect(r.x(), r.y() + y, r.width(), 14 * k), big.name, BattleLook::White, {UiType::Body.face, k}, UiPainter::Centre); };
         Octagon::Ground(pen);
         switch (big.kind)
         {
         case Big::Fight: ui.part(r.topLeft() + QPoint(3, 38) * pen.k, pen.k, "battle.fight"); break;
         case Big::Who:
             ui.icon(QPoint(middle, r.y() + 156), 5, big.picture);
-            name(224);
+            phone ? name(219, OnPhone) : name(224, OnComputer);
             break;
         case Big::What:
-            ui.icon(QPoint(middle, r.y() + 168), 3, big.picture);
-            name(196);
+            ui.icon(QPoint(middle, r.y() + (phone ? 163 : 168)), 3, big.picture);
+            phone ? name(191, OnPhone) : name(196, OnComputer);
             break;
         case Big::Mega:
             ui.icon(QPoint(middle, r.y() + 92), 5, big.picture, big.on ? 1 : 0.4);
             Octagon::Banner(pen, big.on ? CommandColours::MegaOn : CommandColours::MegaOff, big.on ? QStringLiteral("MEGA ON") : QStringLiteral("MEGA"));
-            name(248);
+            name(248, OnComputer);
             break;
         case Big::GiveUp: Label(ui, QPoint(middle - 25 * 6 / 2, r.y() + 160), 6, RunLabel); break;
         }
@@ -409,7 +410,7 @@ QRect PaintChoice(const Desk& desk, const Row& row, const Choice& choice, Use us
     return Button(desk, r, row.k, row.place, key, choice.words.isEmpty() ? Use::Greyed : use, [&](UiPainter& ui)
     {
         const Pen pen{ui, r.topLeft(), row.k};
-        Plate(pen, row.wide, choice.type, use != Use::Picked ? CommandColours::Plain : desk.rosa ? CommandColours::Rosas : CommandColours::Nates);
+        Plate(pen, row.wide, choice.type, use != Use::Picked && use != Use::Held ? CommandColours::Plain : desk.rosa ? CommandColours::Rosas : CommandColours::Nates);
         ChoiceWords(pen, row.wide, choice);
     });
 }
