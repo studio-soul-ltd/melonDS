@@ -240,7 +240,7 @@ public:
         melonDS::u16 message[256];          // current battle message (game text units)
         int messagePrinted = -1;            // how much of it the game's printer has printed (the text speed); -1 all
         // each side's party balls (0 ours, 1 the foes'), party order: 0 no Pokemon, 1 able,
-        // 2 fainted, 0x10 | status (1 PAR .. 5 PSN) able with a status condition
+        // 2 fainted or an Egg (neither can battle), 0x10 | status (1 PAR .. 5 PSN) able with a status condition
         melonDS::u8 balls[2][6] = {};
         // the Bag / Pokemon panels (wide battle screen): our party in the game's party order (the
         // order its party screen shows), and the battle's bag by the panel's categories (0 Poke
