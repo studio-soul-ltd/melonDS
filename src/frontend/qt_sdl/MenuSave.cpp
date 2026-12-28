@@ -227,7 +227,7 @@ public:
         (void)text;
         if (data.phase != PhaseConfirm || running) return true;
         if (qtKey == Qt::Key_Escape) { h.answer(CmdSaveBack); return true; }
-        if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { choose(h, 0); return true; }
+        if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { choose(h, look ? focus : 0); return true; }   // (today's bubble lights no answer before the D-pad)
         return false;
     }
 
