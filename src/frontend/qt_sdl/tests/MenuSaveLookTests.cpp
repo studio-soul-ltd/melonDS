@@ -1,0 +1,228 @@
+/*
+    Duotone: Save in the new look (MenuSaveLook.h; Duotone docs/UI_LOOK_BUILD.md): its card alone, without a game behind it:
+      - wherever the player stands and at every size, the card is inside the window and not over their face; on the map as
+        it is framed today it is over their head with its tail on it;
+      - YES and NO have their place to tap while it asks, and only then, on every phone too;
+      - everything the card says is on it, and in its key: whatever changes alone changes the picture;
+      - what one paint keeps stays within what a screen may; the longest words of each place fit.
+
+        cmake --build <build> --target duotone-savelook-tests && [DUO_ROM=<ROM>] <build>/duotone-savelook-tests
+        (Duotone: make emulator-look-test)
+
+    With DUO_MOCKUPS = the mock-ups' art folder the Pokemon and the player have the game's pictures, and
+    DUO_LOOK_PICTURES = a folder gets the approved pictures' own states to lay beside them. Prints each failure and
+    "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
+*/
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include "BagShapesTests.h"
+#include "MenuPictures.h"
+#include "MenuSaveLook.h"
+
+namespace
+{
+QImage mockup(const QString& name, QSize size)
+{
+    const QImage img(qEnvironmentVariable("DUO_MOCKUPS", "/no/such") + "/" + name + ".png");
+    return img.isNull() ? fromMockups(name, size) : img;
+}
+
+SaveView asks(bool rosa = false)
+{
+    SaveView v;
+    v.title = "Save here?";
+    v.date = "12/25/2026";
+    v.clock = "7:42";
+    v.place = "Route 19";
+    v.badges = "3";
+    v.dex = "21";
+    v.time = "4:12";
+    for (const char* mon : {"tepig", "cottonee", "riolu", "pidove"}) v.party.push_back(mockup(QString("a-pi-") + mon, QSize(32, 32)));
+    v.player = mockup(rosa ? "c-rosa-intro" : "c-nate-intro", QSize(80, 180));
+    v.asks = true;
+    return v;
+}
+
+SaveView saving()
+{
+    SaveView v = asks();
+    v.asks = false;
+    v.title = "Saving…";
+    v.aside = "Don’t turn off the power.";
+    return v;
+}
+
+SaveView waits(const char* line = "Waiting for room in a PC box…")
+{
+    SaveView v = saving();
+    v.title = line;
+    v.aside.clear();
+    v.warns = true;
+    return v;
+}
+
+SaveView saved()
+{
+    SaveView v = saving();
+    v.title = "Saved!";
+    v.aside.clear();
+    return v;
+}
+
+const std::map<std::string, SaveView>& all()
+{
+    static const std::map<std::string, SaveView> v = {{"ask", asks()}, {"rosa", asks(true)}, {"saving", saving()}, {"pocket", waits()}, {"saved", saved()}};
+    return v;
+}
+
+// The player's head as the map is framed outside, in a window of that size; lower: the map stands so many of the design's rows lower
+SaveSpot outside(QSizeF window, qreal lower = 0) { return {true, {window.width() / 2, window.height() * (72.5 / 192 + lower / 1080)}, window.height() / 192}; }
+QRectF faceOf(const SaveSpot& s) { return QRectF(s.head.x() - 7 * s.dot, s.head.y() + 2 * s.dot, 14 * s.dot, 14 * s.dot); }
+
+UiPrompts tips()
+{
+    using namespace UiButton;
+    return prompts({{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}});
+}
+
+struct Drawn { QImage picture; UiTargets targets; SaveLook::Places at; };
+Drawn paint(const SaveView& v, const SaveSpot& player, QSize size = {1920, 1080}, bool rosa = false)
+{
+    QImage img(size, QImage::Format_ARGB32_Premultiplied);
+    img.fill(0xFF4A8A4A);
+    QPainter p(&img);
+    UiTargets targets;
+    UiPage page(p, QRectF(QPointF(), size), art(), rosa, targets, true);
+    SaveLook::Paint(p, page, v, player, tips());
+    const SaveLook::Places at(page, player);
+    p.end();
+    return {img, targets, at};
+}
+Drawn paint(const SaveView& v) { return paint(v, outside(QSizeF(1920, 1080), 72)); }
+
+void places()
+{
+    const QSize design(1920, 1080);
+    check(!paint(asks(), outside(design)).at.close || paint(asks(), outside(design)).at.tail == 8, "on the map as it is framed today: over the head, with all of its tail");
+    const Drawn lower = paint(asks());
+    check(!lower.at.close && !lower.at.under && lower.at.card == QRect(408, 14, 1104, 428), "with the map 72 rows lower (the drawing's 40 units): as approved");
+    for (const QSize size : {design, QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
+        for (qreal across : {0.02, 0.3, 0.5, 0.97})
+            for (qreal down : {0.05, 0.2, 0.3776, 0.45, 0.6, 0.9})
+            {
+                const SaveSpot player = {true, {size.width() * across, size.height() * down}, size.height() / 192.0};
+                const Drawn d = paint(asks(), player, size);
+                const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", the player at " + std::to_string(across) + ", " + std::to_string(down) + ": ";
+                const QRectF card = d.targets.rect("save.card");
+                check(!card.isEmpty() && QRectF(QPointF(), size).contains(card), where + "the card is in the window");
+                check(!card.intersects(faceOf(player)), where + "the face is seen");
+                check(d.at.tailAt >= 16 && d.at.tailAt < 276 - 16 && d.at.tail >= 0 && d.at.tail <= 8, where + "its tail stands on the card");
+                for (const char* name : {"save.yes", "save.no"})
+                {
+                    const QRectF r = d.targets.rect(name);
+                    check(!r.isEmpty() && card.contains(r) && d.targets.at(r.center()) == name, where + name);
+                }
+                check(d.targets.crowded().isEmpty(), where + "too near another: " + d.targets.crowded().join(' ').toStdString());
+            }
+    const Drawn nobody = paint(asks(), {});
+    check(nobody.at.tail == 0 && nobody.at.card.center().x() / 2 == 479, "without the map it stands in the middle, no tail");
+    for (const auto& [what, v] : all()) check(paint(v).targets.rect("save.yes").isEmpty() != v.asks, what + ": YES and NO only while it asks");
+}
+
+void onPhones()
+{
+    for (const Phone& phone : phones())
+        for (const auto& [what, v] : all())
+        {
+            const std::string where = std::string(phone.name) + ", " + what + ": ";
+            const SaveSpot player = outside(QSizeF(phone.pixels) / phone.density);
+            const auto draw = [&, &v = v](QPainter& p, UiPage& page) { SaveLook::Paint(p, page, v, player, UiPrompts({}, {})); };
+            const OnPhone d = onPhone(phone, false, true, draw);
+            const QRectF card = d.targets.rect("save.card");
+            check(phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(card) && !card.intersects(faceOf(player)), where + "in the clear area, and the face is seen");
+            check(d.targets.crowded().isEmpty(), where + "too near another: " + d.targets.crowded().join(' ').toStdString());
+            // today's bubble has its answers 48 of a phone's 1280 x 576 units high, 118 and 92 wide (MenuSave.cpp paintBubble),
+            // on a canvas that is the clear area and the design's gutters (MakeCanvas)
+            const qreal unit = std::min(phone.room.width() / 1200, phone.room.height() / 544);
+            for (const auto& [name, wide] : {std::pair("save.yes", 118), std::pair("save.no", 92)})
+                if (const QRectF r = d.targets.rect(name); v.asks)
+                    check(r.width() >= wide * unit && r.height() >= 48 * unit, where + name + ": a finger has at least today's room, " + std::to_string(r.width()) + " x " + std::to_string(r.height()) + " to " + std::to_string(wide * unit) + " x " + std::to_string(48 * unit));
+            const OnPhone lower = onPhone(phone, false, true, [&, &v = v](QPainter& p, UiPage& page) {
+                const SaveSpot down = outside(QSizeF(phone.pixels) / phone.density, 79.2);
+                check(!SaveLook::Places(page, down).close, where + "with the map lower (a phone's 44 units): as large as approved");
+                SaveLook::Paint(p, page, v, down, UiPrompts({}, {}));
+            });
+            check(phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(lower.targets.rect("save.card")), where + "... and in the clear area");
+            check(d.kept <= PixelCanvas::MostCovered, where + std::to_string(d.kept) + " of its clear area is kept");
+            if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty() && &phone == &phones()[0])
+                check(d.picture.save(dir + "/save-phone-" + QString::fromStdString(what) + ".png") && lower.picture.save(dir + "/save-phone-lower-" + QString::fromStdString(what) + ".png"), where + "saved");
+        }
+}
+
+void facts()
+{
+    using Fact = FactOf<SaveView>;
+    const auto differ = [](const SaveView& v, const std::vector<Fact>& facts, const std::string& where) { eachShows(v, facts, where, [](const SaveView& v) { return paint(v).picture; }); };
+    differ(asks(), {{"what it asks", [](SaveView& v) { v.title = "Save?"; }, true}, {"the date", [](SaveView& v) { v.date = "1/1/2027"; }, true}, {"the clock", [](SaveView& v) { v.clock = "7:43"; }, true},
+                    {"the place", [](SaveView& v) { v.place = "Virbank City"; }, true}, {"the badges", [](SaveView& v) { v.badges = "4"; }, true}, {"the Pokedex", [](SaveView& v) { v.dex = "22"; }, true},
+                    {"the time", [](SaveView& v) { v.time = "4:13"; }, true}, {"one of the party", [](SaveView& v) { v.party[1] = v.party[0]; }}, {"one less in the party", [](SaveView& v) { v.party.pop_back(); }},
+                    {"who plays", [](SaveView& v) { v.player = asks(true).player; }}, {"a small picture of who plays", [](SaveView& v) { v.whole = false; }}, {"NO picked", [](SaveView& v) { v.picked = 1; }, true}, {"none picked", [](SaveView& v) { v.picked = -1; }, true},
+                    {"the game's no", [](SaveView& v) { v.refused = "The game didn't take that (reason 3)."; }, true}}, "asking: ");
+    differ(saving(), {{"what goes with it", [](SaveView& v) { v.aside = "Wait."; }, true}, {"a warning", [](SaveView& v) { v.warns = true; }, true}, {"its reason", [](SaveView& v) { v.reason = "Is a directory"; }, true}}, "saving: ");
+    differ(waits("Couldn't save the Pocket Dimension. Trying again…"), {{"its second line", [](SaveView& v) { v.title = "Couldn't save the Pocket Dimension. Trying more…"; }, true}}, "a long warning: ");
+}
+
+void kept()
+{
+    for (const auto& one : all()) piecesOf(one.first, [&] { paint(one.second); });
+}
+
+void words()
+{
+    if (!art().whole()) return;
+    for (qreal lower : {0.0, 72.0})
+    {
+        SaveView v = asks();
+        v.place = "Driftveil Drawbridge";
+        v.date = "12/28/2028";
+        v.clock = "20:48";
+        v.badges = "8";
+        v.dex = "649";
+        v.time = "999:59";
+        v.party.resize(6, v.party[0]);
+        v.refused.clear();
+        paint(v, outside(QSizeF(1920, 1080), lower));
+        v.refused = "The game didn't take that (reason 100).";
+        paint(v, outside(QSizeF(1920, 1080), lower));
+        paint(waits("Couldn't save the Pocket Dimension. Trying again…"), outside(QSizeF(1920, 1080), lower));
+        SaveView why = waits("Couldn't save the Pocket Dimension. Trying again…");
+        why.reason = "No space left on device (os error 28)";
+        paint(why, outside(QSizeF(1920, 1080), lower));
+    }
+}
+}
+
+int main(int argc, char** argv)
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    places();
+    onPhones();
+    kept();
+    facts();
+    words();
+    if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
+        for (const auto& [name, v] : all())
+        {
+            const QString file = dir + "/save-" + QString::fromStdString(name);
+            check(paint(v).picture.save(file + ".png"), name + " is saved");
+            check(paint(v, outside(QSizeF(1920, 1080))).picture.save(file + "-today.png"), name + " is saved, the map where it stands today");
+        }
+    const QJsonArray mistakes = art().report()["mistakes"].toArray();
+    check(!art().whole() || mistakes.isEmpty(), "every part and word drawn is asked for as it can be: " + QJsonDocument(mistakes).toJson(QJsonDocument::Compact).toStdString());
+    printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}

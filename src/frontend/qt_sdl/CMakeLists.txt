@@ -353,6 +353,7 @@ set(SOURCES_QT_SDL
     MenuPokedexSearchLook.cpp
     MenuPokedexShapes.cpp
     MenuPokedexData.cpp
+    MenuCardPaint.cpp
     MenuBagView.cpp
     MenuShopView.cpp
     MenuBagLook.cpp
@@ -363,6 +364,9 @@ set(SOURCES_QT_SDL
     MenuPartyLook.cpp
     MenuOptionsLook.cpp
     MenuTownMapLook.cpp
+    MenuSaveLook.cpp
+    MenuCardLook.cpp
+    MenuCardView.cpp
     MenuRouteDexView.cpp
     MenuRouteDexLook.cpp
     UnovaMapLook.cpp
@@ -834,6 +838,14 @@ if (NOT ANDROID)
     add_executable(duotone-pokedexlook-tests EXCLUDE_FROM_ALL tests/MenuPokedexLookTests.cpp MenuPokedexLook.cpp MenuPokedexPagesLook.cpp MenuPokedexSearchLook.cpp MenuPokedexShapes.cpp UnovaMapLook.cpp UnovaMap.cpp PokeSprite.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
     target_include_directories(duotone-pokedexlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-pokedexlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... Save's (tests/MenuSaveLookTests.cpp)
+    add_executable(duotone-savelook-tests EXCLUDE_FROM_ALL tests/MenuSaveLookTests.cpp MenuSaveLook.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-savelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-savelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the Trainer Card's (tests/MenuCardLookTests.cpp)
+    add_executable(duotone-cardlook-tests EXCLUDE_FROM_ALL tests/MenuCardLookTests.cpp MenuCardLook.cpp PokeSprite.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-cardlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-cardlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)

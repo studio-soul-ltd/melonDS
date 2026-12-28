@@ -282,7 +282,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
             const SaveManager::Trouble t = inst && inst->ndsSave ? inst->ndsSave->trouble() : SaveManager::Trouble::Fine;
             const SaveNews::Words w = SaveNews::OnSaveScreen({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)}, t);
-            menus.setSaveNote({w.line, w.detail});
+            menus.setSaveNote({w.line, w.detail, n.wait == PocketWarnings::SaveWait::Retrying});
         }
         {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
             const IronObjects::Save s = objects.save();
@@ -713,20 +713,27 @@ void AppShell::writeViewMailbox(NDS* nds)
     }
     u32 focus = (top > 0 && top < 4.f / 3.f && !inBattle) ? fixed(0.40f) : 0u;
     memcpy(&nds->MainRAM[(viewMailbox + View::OffPortraitFocus) & nds->MainRAMMask], &focus, sizeof focus);
-    // panX: the X menu beside the player: the picture slides sideways (screen half-widths, 16.16
-    // signed, - = left) so the player stands in the middle of the space left of our list. Written
-    // only when the mailbox says it has the field (size = the whole layout, widescreen.cpp since
-    // 2026-12-03): an older ROM's mailbox ends at panX, and the word there isn't ours
-    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<ShellMutex> lock(mutex); viewGiven = {top, 0}; menus.setAppliedPan(0); return; }
-    float pan = 0;
+    // panX, panY: a menu moves the picture (16.16 signed): the X menu sideways (screen half-widths, - =
+    // left), so the player stands in the middle of the space left of our list; Save in the new look down
+    // (half-heights). Each written only when the mailbox says it has the field: an older ROM's ends at
+    // panX (before 2026-12-03) or at panY, and the word there isn't ours
+    constexpr u32 SizeBeforePanY = View::OffPanY;
+    const u32 size = Rd32(nds, viewMailbox + View::OffSize);
+    const bool slides = size == View::Size || size == SizeBeforePanY, drops = size == View::Size;
+    QPointF pan;
     {
         std::lock_guard<ShellMutex> lock(mutex);
-        pan = inBattle || top <= 0 || top < 4.f / 3.f ? 0.f : menus.fieldPan();
-        viewGiven = {top, pan};
+        if (slides && !inBattle && top >= 4.f / 3.f) pan = menus.fieldPan();
+        if (!drops) pan.setY(0);
+        viewGiven = {top, float(pan.x()), float(pan.y())};
         menus.setAppliedPan(pan);
     }
-    const s32 pv = s32(std::lround(pan * 65536.f));
-    memcpy(&nds->MainRAM[(viewMailbox + View::OffPanX) & nds->MainRAMMask], &pv, sizeof pv);
+    const auto give = [&](u32 field, qreal v) {
+        const s32 fixedPoint = s32(std::lround(v * 65536));
+        memcpy(&nds->MainRAM[(viewMailbox + field) & nds->MainRAMMask], &fixedPoint, sizeof fixedPoint);
+    };
+    if (slides) give(View::OffPanX, pan.x());
+    if (drops) give(View::OffPanY, pan.y());
 }
 
 void AppShell::toggleTraining()

@@ -50,6 +50,7 @@
 #include "AffixLines.h"
 #include "IRONMENU_reader.h"
 #include "MenuPad.h"
+#include "MenuSlide.h"
 #include "StatsTrip.h"
 #include "UiRoom.h"
 
@@ -325,7 +326,8 @@ public:
     struct SaveNote
     {
         QString line, detail;
-        bool operator==(const SaveNote& o) const { return line == o.line && detail == o.detail; }
+        bool reason = false;   // detail says why, in words that aren't ours
+        bool operator==(const SaveNote& o) const { return line == o.line && detail == o.detail && reason == o.reason; }
         bool operator!=(const SaveNote& o) const { return !(*this == o); }
     };
     virtual SaveNote saveNote() const { return {}; }
@@ -489,6 +491,9 @@ public:
     // code, until the game asks again (Save: its own save runs while ours shows the progress).
     // Input still reaches the screen; it can't answer meanwhile.
     virtual bool keepWhileWaiting() const { return false; }
+    // Emulator thread: how much lower the map should stand while this screen is up, as a share of the
+    // screen's height (Save in the new look: its card needs the room over the player's head)
+    virtual float mapDrop() const { return 0; }
     // A place, not a page: while it shows, a cover opened in front of it (the Moves page over the
     // PC's island) keeps it drawn behind (AppScreen::showsUnderCovers). Painted then with
     // keep = false (no tap areas: the cover has the input)
@@ -541,7 +546,7 @@ public:
     void press(int x, int y);
     void drag(int x, int y);
     void wheel(int steps);
-    bool animating() { return (shown() && screen->animating()) || slideOnTheWay(); }
+    bool animating() { return (shown() && screen->animating()) || slide.moving() || drop.moving(); }
     // One of our OWN pages (no screen of the game behind it, no mailbox: the route Pokedex, 40):
     // shown over the map like any screen (every button and touch is its own, so the player stands
     // still) until it closes itself (host.close()), closeLocal() or the map goes (a battle).
@@ -635,14 +640,15 @@ public:
     bool openOver(melonDS::u16 id) override;
     // The X menu beside the player: the list's slide, the camera pan (AppShell writes fieldPan()
     // into the game's IRONVIEW mailbox +0x24 every frame), the player's head for the Save bubble
-    qreal listSlide() const override { return slideValue(); }
+    qreal listSlide() const override { return slide.value(); }
     void setListRect(const QRectF& r, qreal areaLeft) override;
     bool playerHead(QPointF& at, qreal& dsPx) const override;
     void setTopScreen(const QTransform& t, bool shown) { topXf = t; topShown = shown; }
-    void setAppliedPan(float v) { appliedPan = v; }   // what the game was given last (0: an older ROM)
+    void setAppliedPan(QPointF pan) { appliedPan = pan; }   // what the game was given last (0: an older ROM)
     void setTopAspect(float a) { topAspect = a; }   // the top screen's shown width / height (AppShell)
     bool playerSteady() const override;
-    float fieldPan() const;            // emulator thread: the picture's sideways shift, screen half-widths (- = left)
+    // emulator thread: the picture's shift: across in screen half-widths (- = left), down in half-heights
+    QPointF fieldPan() const;
     // our X menu / its Save over the map (the game's dimmed band under its menu buttons is hidden
     // meanwhile: AppShell, NoDim + the top screen's 2D layers), sliding out included
     bool fieldMenuUp() const;
@@ -658,11 +664,10 @@ public:
     bool panEnabled() const { return panOn; }
 
 private:
-    // the list's slide: from -> to over a few hundred ms of real time (slideValue() eased)
-    qint64 slideT0 = 0;
-    float slideFrom = 0, slideTo = 0;
+    MenuSlide slide;                   // the X menu's list: 0 out, 1 in
+    MenuSlide drop;                    // how much lower the map stands (Menu::mapDrop)
     float panTarget = 0;               // the pan at full slide (setListRect)
-    float appliedPan = 0;              // the pan the game was given last (AppShell::writeViewMailbox)
+    QPointF appliedPan;                // the pan the game was given last (AppShell::writeViewMailbox)
     float topAspect = 0;               // the top screen's shown aspect (0: unknown)
     // the player's head / feet in DS top-screen pixels (pan left out) projected through the game's
     // current camera each frame (projectPlayer: GFL's 3D system at *0x2141924); valid = a perspective
@@ -690,9 +695,6 @@ private:
     bool topShown = false;
     int realW = 0, realH = 0, paintW = 0, paintH = 0;   // the window's size (paints that keep rects) / this paint's
     Menu* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)
-    qreal slideValue() const;
-    bool slideOnTheWay() const { return std::abs(slideValue() - slideTo) > 0.001; }
-    void setSlide(float to);
     void updateSlide();
 public:
     bool ghostShown() const;           // the X menu's list still sliding out with nothing (or Save) up

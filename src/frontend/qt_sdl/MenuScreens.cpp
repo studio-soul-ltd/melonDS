@@ -701,26 +701,6 @@ KeyBindings::Hint MenuHost::controlHint(int action) { return shell() ? shell()->
 // ease in-out) when it closes, Save is chosen or another screen of ours takes over; the camera
 // pans with it (fieldPan) so the player stands in the middle of the space left of the list. Real
 // time (both threads read it): the slide and the pan agree at any emulation speed.
-static qint64 NowMs() { return QDateTime::currentMSecsSinceEpoch(); }
-
-qreal MenuScreens::slideValue() const
-{
-    if (slideT0 == 0) return slideTo;
-    const qreal dur = slideTo > slideFrom ? 320.0 : 260.0;
-    const qreal t = std::clamp<qreal>((NowMs() - slideT0) / dur, 0, 1);
-    const qreal e = slideTo > slideFrom ? 1 - std::pow(1 - t, 3) : (t < 0.5 ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3) / 2);
-    return slideFrom + (slideTo - slideFrom) * e;
-}
-
-void MenuScreens::setSlide(float to)
-{
-    if (to == slideTo) return;
-    slideFrom = float(slideValue());
-    slideTo = to;
-    slideT0 = NowMs();
-    ver++;
-}
-
 void MenuScreens::setListRect(const QRectF& r, qreal areaLeft)
 {
     // the top screen's left / right edges in the window; the player (the middle of the DS's
@@ -733,21 +713,22 @@ void MenuScreens::setListRect(const QRectF& r, qreal areaLeft)
     panTarget = float(std::clamp<qreal>(2 * (want - (x0 + x1) / 2) / w, -0.6, 0));
 }
 
-float MenuScreens::fieldPan() const
+QPointF MenuScreens::fieldPan() const
 {
-    if (!panOn || !enabled) return 0;
-    const qreal v = slideValue();
-    return v > 0.0005 ? float(v * panTarget) : 0.f;
+    if (!panOn || !enabled) return {};
+    const auto still = [](qreal v) { return v > 0.0005 ? v : 0; };
+    // (a share of the whole height is twice that many half-heights)
+    return {still(slide.value()) * panTarget, 2 * still(drop.value())};
 }
 
 bool MenuScreens::playerHead(QPointF& at, qreal& dsPx) const
 {
     if (!topShown) return false;
     // (the co-op name tag's mapping, AppShell::paintCoop: the player's head at DS (127.5, 72.5);
-    // the pan moves the whole picture by pan half-widths = pan x 128 DS pixels)
+    // the pan moves the whole picture by pan half-widths = pan x 128 DS pixels, half-heights = 96)
     // the game's camera projected (projectPlayer); else the outdoor camera's fixed place
     // (eased: easeShown, every emulated frame)
-    at = topXf.map(QPointF(shownHeadX + 128.0 * appliedPan, shownHeadY));
+    at = topXf.map(QPointF(shownHeadX + 128.0 * appliedPan.x(), shownHeadY + 96.0 * appliedPan.y()));
     dsPx = topXf.map(QLineF(0, 0, 0, 192)).length() / 192.0;
     // a picture of another size (a screenshot / recording painted at w x h): the window's place
     // scaled to it (the top screen fills the same share of either)
@@ -791,7 +772,7 @@ void MenuScreens::easeShown()
     // where the bubble goes (DS pixels, pan left out): the projection, else the fixed place
     const float hx = projOk ? projHeadX : 127.5f, hy = projOk ? projHeadY : 72.5f;
     projUnknown = projOk ? 0 : std::min(projUnknown + 1, 1000);
-    if (std::abs(appliedPan) < 1e-4f) panStill = std::min(panStill + 1, 1000);
+    if (std::abs(appliedPan.x()) < 1e-4 && !drop.moving()) panStill = std::min(panStill + 1, 1000);
     else panStill = 0;
     if (!shownValid)
     {
@@ -819,7 +800,7 @@ void MenuScreens::easeShown()
 
 bool MenuScreens::playerSteady() const
 {
-    // the pan back at rest for 6 frames (the picture's lag behind a written pan: 2-3 frames) and
+    // the pan back at rest and the map as low as it goes for 6 frames (the picture's lag behind a written pan: 2-3 frames) and
     // the place known
     return shownValid && panStill >= 6;
 }
@@ -876,7 +857,7 @@ bool MenuScreens::fillProjection(NDS* nds, u32 playerState)
 bool MenuScreens::ghostShown() const
 {
     // the X menu's list sliding out: after it closed, or under the Save bubble it gave way to
-    if (!xmenu || slideValue() < 0.002) return false;
+    if (!xmenu || slide.value() < 0.002) return false;
     if (shown()) return screen != xmenu && screenId == 70;
     return true;
 }
@@ -1199,8 +1180,8 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         if (phase != Hidden) { phase = Hidden; screen = nullptr; ver++; }
         if (gameScreenUp) { gameScreenUp = false; touchWant = -1; }
         cgearOffer = false;
-        slideFrom = slideTo = 0;   // (no list, no pan: a battle began)
-        slideT0 = 0;
+        slide.rest();              // (no list, no pan: a battle began)
+        drop.rest();
         shownValid = false;        // (back on the map: the place is read afresh, never eased from before)
         easing = false;
         projOk = false;
@@ -1381,12 +1362,10 @@ void MenuScreens::updateSlide()
     if (screen && screenId == 1 && !local && under.empty()) xmenu = screen;
     const bool closing = pending.on && pending.cmd == CmdClose;
     const bool up = shown() && screen && screen == xmenu && screenId == 1 && !closing && !gameScreenUp;
-    setSlide(up ? 1.f : 0.f);
-    if (!up && shown() && screenId != 1 && screenId != 70 && slideValue() > 0)
-    {
-        slideFrom = slideTo = 0;
-        slideT0 = 0;
-    }
+    if (slide.go(up ? 1.f : 0.f)) ver++;
+    if (!up && shown() && screenId != 1 && screenId != 70) slide.rest();
+    // the map stands lower for as long as the screen that asks for it is drawn, a close still held included
+    if (drop.go(screen && (shown() || closeHold > 0) ? screen->mapDrop() : 0.f)) ver++;
 }
 
 int MenuScreens::takeTap(int& x, int& y)
@@ -1503,7 +1482,7 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool vi
     if (!shown() && !ghost) return;
     // the clock alone ends the slide between two paints, short of its end in the picture (the "!" waits for the end; a strip of
     // the list stayed as it slid out): a paint on the way asks for one more
-    if (slideOnTheWay()) ver++;
+    if (slide.moving() || drop.moving()) ver++;
     QElapsedTimer timer;
     timer.start();
     struct Timed { QElapsedTimer& t; bool on; ~Timed() { if (on) s_paintClock.add(t.nsecsElapsed() / 1e6, QDateTime::currentMSecsSinceEpoch()); } } timed{timer, keepRects};
@@ -1603,10 +1582,11 @@ QJsonObject MenuScreens::state() const
     o["rosa"] = rosa;
     o["phone"] = phone();
     o["cgear_offer"] = cgearOffer;
-    o["slide"] = slideValue();          // the X menu's list (0 out .. 1 in)
-    o["slide_to"] = slideTo;
+    o["slide"] = slide.value();         // the X menu's list (0 out .. 1 in)
+    o["slide_to"] = slide.to();
     o["player_proj"] = QJsonObject{{"ok", projOk}, {"miss", projMiss}, {"kind", qint64(projKindSeen)}, {"head", QJsonArray{projHeadX, projHeadY}}, {"feet", QJsonArray{projFeetX, projFeetY}}, {"shown", QJsonArray{shownHeadX, shownHeadY}}, {"cam_dist", projCamDist}};
-    o["pan"] = fieldPan();              // what goes into IRONVIEW +0x24 (screen half-widths)
+    o["pan"] = fieldPan().x();          // what goes into IRONVIEW panX (screen half-widths)
+    o["map_drop"] = appliedPan.y();     // ... and what its panY was given last (half-heights)
     o["pan_target"] = panTarget;
     o["pan_on"] = panOn;
     o["ghost"] = ghostShown();

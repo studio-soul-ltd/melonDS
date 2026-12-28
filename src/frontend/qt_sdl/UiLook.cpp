@@ -16,7 +16,7 @@ namespace UiLook
 namespace
 {
 constexpr int Screens = int(Screen::Count);
-constexpr const char* Names[] = {"xmenu", "bag", "shop", "party", "options", "townmap", "routedex", "summary", "stats", "newgame", "picker", "saves", "loading", "title", "firststart", "opening", "naming", "touch", "credits", "round_menu", "pc", "report", "palpad", "xtransceiver", "medals", "coop", "account", "keys", "vs", "pokedex"};
+constexpr const char* Names[] = {"xmenu", "bag", "shop", "party", "options", "townmap", "routedex", "summary", "stats", "newgame", "picker", "saves", "loading", "title", "firststart", "opening", "naming", "touch", "credits", "round_menu", "pc", "report", "palpad", "xtransceiver", "medals", "coop", "account", "keys", "vs", "pokedex", "save", "card"};
 static_assert(std::size(Names) == Screens, "every screen has a name");
 
 // The screens that are on: on a computer, and with a phone's layout
@@ -87,6 +87,10 @@ std::unique_ptr<const RomArt> Read(const QString& romFile)
     if (missing.isEmpty()) printf("Duotone: the new look: %d parts read in %d ms\n", report["parts"].toInt(), int(clock.elapsed()));
     else printf("Duotone: the new look stays off, %d parts aren't in this ROM as they should be: %s: %s\n", int(missing.size()),
                 qPrintable(missing.begin().key()), qPrintable(missing.begin().value().toString()));
+    const QJsonObject without = report["without"].toObject();
+    if (missing.isEmpty() && !without.isEmpty())
+        printf("Duotone: the new look: %d 3D pictures can't be made, the small ones stand there: %s: %s\n", int(without.size()),
+               qPrintable(without.begin().key()), qPrintable(without.begin().value().toString()));
     return art;
 }
 }
