@@ -55,12 +55,15 @@ public:
     // f(way, u) for every step along a ring or a part of one, fine enough to leave no gaps. u: 0-1 along it.
     template <class F> static void Along(double from, double length, double radius, F f)
     {
-        const int steps = std::max(1, int(std::fabs(length) * radius * 1.4));
+        const int steps = StepsAlong(length, radius);
         for (int j = 0; j <= steps; j++) f(from + length * j / steps, double(j) / steps);
     }
 
     // Everything made so far onto the picture: behind it, and before it (`front` round it, `over` on it).
     void paint(GlowPaint::Layer& back, GlowPaint::Layer& front, GlowPaint::Layer& over);
+
+    // How many steps leave no gap even where the ring comes nearest, and so is drawn largest.
+    static int StepsAlong(double length, double radius);
 
 private:
     struct Pixel { float x, y, a; Rgb c; };

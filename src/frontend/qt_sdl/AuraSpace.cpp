@@ -12,18 +12,26 @@ constexpr double Distance = 170;    // from the eye to the Pokemon, in its pixel
 constexpr double Tilt = .30;        // the eye looks down: something nearer stands so much lower in the picture
 constexpr double WidestRing = 60;   // where `away` is 1
 constexpr double Darkest = .55;     // how much of the dark a piece takes on there
+
+// How large a piece is drawn, so far towards you.
+double SizeAt(double toward) { return Distance / (Distance - std::min(toward, Distance / 2)); }
 }
 
 double AuraSpace::girth() const { return Clamp(m.box.w() / 2.0, 14, 44); }
 
 AuraPlace AuraSpace::Round(double way, double radius, double up) { return {std::sin(way) * radius, up, std::cos(way) * radius}; }
 
+int AuraSpace::StepsAlong(double length, double radius)
+{
+    return std::max(1, int(std::fabs(length) * radius * SizeAt(radius) * 1.4));
+}
+
 AuraSpace::Piece AuraSpace::at(const AuraPlace& place)
 {
     made.push_back({place.toward, pixels.size()});
     Piece piece;
     piece.space = this;
-    piece.size = Distance / (Distance - std::min(place.toward, Distance / 2));
+    piece.size = SizeAt(place.toward);
     piece.away = Clamp(-place.toward / WidestRing, -1, 1);
     piece.dark = std::max(0.0, piece.away) * Darkest;
     piece.left = m.midX() + place.right * piece.size;

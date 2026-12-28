@@ -153,6 +153,19 @@ void Room()
     Layer b(colours), f(colours), o(colours);
     room.paint(b, f, o);
     Check(b.used.empty() && f.used.empty(), "once painted, the room is empty");
+
+    Colours ringColours;
+    Layer ringBack(ringColours), ring(ringColours), ringOver(ringColours);
+    AuraSpace::Along(-Turn / 8, Turn / 4, 60, [&](double way, double) { room.dot(AuraSpace::Round(way, 60, 30), blue); });
+    room.paint(ringBack, ring, ringOver);
+    int gaps = 0;
+    for (int x = ring.used.x0; x <= ring.used.x1; x++)
+    {
+        bool drawn = false;
+        for (int y = ring.used.y0; y <= ring.used.y1; y++) drawn = drawn || ring.number[size_t(SpriteShape::At(x, y))];
+        gaps += !drawn;
+    }
+    Check(!ring.used.empty() && gaps == 0, "a wide ring has no gaps where it comes nearest");
 }
 
 struct Tally { long pixels = 0; int covers = 0, off = 0, colours = 0, empty = 0, clipped = 0; double slowest = 0; };
