@@ -192,7 +192,7 @@ void drawShare(UiPainter& ui, const View& v, const Pictures& pictures)
 {
     line(ui, 12, 29, "Share how you play?", AccountColours::Asks, UiType::Large);
     lines(ui, 12, 46, 12, {"It helps us balance Pok\u00e9mon and moves and make the game better.", "We don't store your name with it. You can turn it off at any time."});
-    lines(ui, 12, 75, 12, {"We get your team when you win a badge, and otherwise once a day", "at most: the Pok\u00e9mon, their moves, items and EVs, your badges and", "the game's version."});
+    lines(ui, 12, 75, 12, {"We get your team when you win a badge, and otherwise once a day", "at most: the Pok\u00e9mon, their levels, moves, items, EVs, natures,", "abilities and affixes, your badges and the game's version."});
     if (v.candies)
     {
         ui.icon(QPoint(X(26), Y(127)), Dot, pictures.item(SmallCandy));
