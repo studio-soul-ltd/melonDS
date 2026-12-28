@@ -476,18 +476,11 @@ MenuCard::Hit MenuCard::hit(QPointF pt) const
 
 // The badge case's last line. Not capOff with no cap = the Champion beaten (IronLevelCap()'s
 // only other "none"); capOff covers the new-game setting and a build without the cap alike.
-QString MenuCard::capLine() const
+QString MenuCard::capSays(const char* capped) const
 {
     if (data.capOff) return "This adventure has no level cap.";
     if (capNow() >= 100) return "No level cap any more: you beat the Champion.";
-    return "Your Pokémon can't grow past the level cap until you earn the next badge.";
-}
-
-QString MenuCard::capMeans() const
-{
-    if (data.capOff) return "This adventure has no level cap.";
-    if (capNow() >= 100) return "No level cap any more: you beat the Champion.";
-    return "No Pokémon grows past this level until the next badge.";
+    return capped;
 }
 }  // namespace CardScreen
 

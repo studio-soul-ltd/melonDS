@@ -256,6 +256,7 @@ struct CaseRows
     }
 };
 constexpr int CaseWide = 256, Face = 32, BandFoot = 4;
+constexpr const char* Badges[] = {"badge.0", "badge.1", "badge.2", "badge.3", "badge.4", "badge.5", "badge.6", "badge.7"};
 
 void DrawCase(const Sheet& s, const RomArt& art, const CardView& v)
 {
@@ -265,7 +266,6 @@ void DrawCase(const Sheet& s, const RomArt& art, const CardView& v)
     s.fill(0, 0, CaseWide, s.at.bar, Case);
     for (const CaseRows::Strip& r : rows.strips)
         for (int k = 0; k < 8; k++) s.picture(k * Face, r.at, v.earned >> k & 1 ? lit : dim, QRect(k * Face, r.from, Face, r.high));
-    constexpr const char* Badges[] = {"badge.0", "badge.1", "badge.2", "badge.3", "badge.4", "badge.5", "badge.6", "badge.7"};
     for (int k = 0; k < 8; k++)
         if (v.earned >> k & 1) s.part(k * Face, rows.at(96), Badges[k]);
     s.frame(v.badge * Face, rows.at(13), Face, rows.at(80) + 1 - rows.at(13), Mark);
@@ -302,7 +302,6 @@ void DrawBadge(const Sheet& s, const RomArt& art, const CardView& v)
     const QImage emblem = art.part("card.emblem");
     const int cut = std::max(0, (emblem.height() + 10 - high) / 2);   // (a low page shows its middle)
     s.picture(From + 36, top + std::max(0, (high - emblem.height()) / 2 + 5), emblem, QRect(0, cut, emblem.width(), std::min(emblem.height() - cut, high)));
-    constexpr const char* Badges[] = {"badge.0", "badge.1", "badge.2", "badge.3", "badge.4", "badge.5", "badge.6", "badge.7"};
     constexpr const char* Models[] = {"badge.big.0", "badge.big.1", "badge.big.2", "badge.big.3", "badge.big.4", "badge.big.5", "badge.big.6", "badge.big.7"};
     if (v.earned >> v.badge & 1)
     {

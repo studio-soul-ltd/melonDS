@@ -182,8 +182,9 @@ private:
     int capNow() const { return GameData::LevelCapNow(data.levelCap, __builtin_popcount(data.badges & 0xFF)); }
     // The cap badge i (0-7) brings: none (100) when the save has no cap at all.
     int badgeCap(int i) const { return data.capOff ? 100 : capWith(i + 1); }
-    QString capLine() const;
-    QString capMeans() const;   // the new look's: in one line
+    QString capLine() const { return capSays("Your Pokémon can't grow past the level cap until you earn the next badge."); }
+    QString capMeans() const { return capSays("No Pokémon grows past this level until the next badge."); }   // the new look's: in one line
+    QString capSays(const char* capped) const;   // ... `capped`: the words while there is a cap
     // A cap as the card writes it: 100 or more = none; 0 = unknown (no L line).
     static QString CapText(int cap) { return cap >= 100 ? QString("None") : cap > 0 ? QString::number(cap) : QString("?"); }
 

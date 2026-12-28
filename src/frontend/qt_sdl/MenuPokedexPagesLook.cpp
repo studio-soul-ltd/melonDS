@@ -277,7 +277,7 @@ void PokedexLook::PaintForms(QPainter& p, UiPage& page, const PokedexEntryView& 
         box(d, 236, f.box, 453, f.boxFoot, true);
     }, [&](UiPainter& ui) {
         if (!e.icon.isNull()) ui.picture(D::At(272, f.box - 3), Dot, e.icon, QRect(0, 0, 32, at.low ? 24 : 32));
-        fitted(ui, 310, f.box + (at.low ? 8 : 11), 136, e.name, OnBox, at.low ? UiPainter::Left : UiPainter::Left);
+        fitted(ui, 310, f.box + (at.low ? 8 : 11), 136, e.name, OnBox);
         const auto count = [&](int x, int y, int right, const QString& what, int n) {
             const int wide = large(ui, x, y, right - x - 14, what, OnBox) / Dot;
             large(ui, x + wide, y, right - x - wide, QString::number(n), OnBox, UiPainter::Right);
