@@ -274,6 +274,35 @@ QStringList names(const PartyView& v, bool cards)
     return all;
 }
 
+// A phone's paper that is longer than the page, pulled to its end by steps: every affix comes into view, whole, in
+// order; at the end nothing is left below
+void pulled(const Phone& phone, PartyView v, const PartyLook::LongPaper& paper, const std::string& where)
+{
+    std::map<int, qreal> tallest;
+    const qreal end = paper.all - paper.view.height();
+    QImage last;
+    for (int step = 0; step <= 12; step++)
+    {
+        v.paperAt = end * step / 12;
+        const OnPhone d = onPhone(phone, false, false, [&](QPainter& p, UiPage& page) { draw(p, page, v, false); });
+        const QRectF sheet = d.targets.rect("party.paper");
+        for (const PaperPart& part : v.paper)
+            if (const QRectF r = d.targets.rect(QString("party.affix.%1").arg(part.affix)); part.affix >= 0 && !r.isEmpty())
+            {
+                check(sheet.contains(r) && d.targets.at(r.center()) == QString("party.affix.%1").arg(part.affix), where + "an affix is felt on the paper alone");
+                tallest[part.affix] = std::max(tallest[part.affix], r.height());
+            }
+        check(d.targets.crowded().isEmpty(), where + "pulled: too near another: " + d.targets.crowded().join(' ').toStdString());
+        check(step == 0 || d.picture != last, where + "every pull moves it");
+        last = d.picture;
+        if (step == 12) check(!d.targets.rect("party.affix.7").isEmpty() && d.targets.rect("party.affix.7").height() >= tallest[7], where + "at its end the last affix is whole");
+    }
+    check(tallest.size() == 8, where + "all eight affixes come into view, " + std::to_string(tallest.size()));
+    v.paperAt = 1e6;
+    const OnPhone past = onPhone(phone, false, false, [&](QPainter& p, UiPage& page) { draw(p, page, v, false); });
+    check(past.picture == last, where + "and no further than its end");
+}
+
 // On every phone: everything there is on a computer, in reach and readable, and nothing over the foot
 void onPhones()
 {
@@ -289,8 +318,11 @@ void onPhones()
             v.finger = true;
             bool signs = false, fits = true;
             UiScroll more;
+            PartyLook::LongPaper paper;
             const auto paints = [&](QPainter& p, UiPage& page) {
                 draw(p, page, v, false);
+                paper = PartyLook::LongPaperOf(page, art(), v);
+                if (paper.all) more.paint(page, paper.view, {qreal(paper.all), qreal(paper.view.height()), v.paperAt}, 0, true);
                 if (v.give.open) more.paint(page, PartyLook::GivePlaces(page, v.give.all).scroll, {qreal(v.give.all), qreal(PartyLook::GiveRows), 0}, 0, true);
                 signs = more.state()["shown"].toBool();
                 fits = !v.whole || PartyLook::Fits(page, art(), v.paper, true);
@@ -299,14 +331,20 @@ void onPhones()
             onThePhone(phone, d, where);
             readable(phone, paints, where);
             check(fits, where + "the paper has room for all of it");
-            check(signs == (v.give.open && v.give.all > PartyLook::GiveRows), where + "the sign is there when there is more, and only then");
+            check(!paper.all || (paper.view.height() < paper.all && one.first.find("rerolled") != std::string::npos), where + "only the longest result scrolls");
+            check(signs == (paper.all || (v.give.open && v.give.all > PartyLook::GiveRows)), where + "the sign is there when there is more, and only then");
+            if (paper.all)
+            {
+                pulled(phone, v, paper, where);
+                v.paper.clear();   // (its affixes: there)
+            }
             for (const QString& name : names(v, one.first.find("numbers") == std::string::npos && !wide(one.first)))
             {
                 const QRectF r = d.targets.rect(name);
                 check(!r.isEmpty() && phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(r) && d.targets.at(r.center()) == name, where + name.toStdString());
                 if (name.startsWith("party.do.")) check(r.bottom() < d.targets.rect("party.back").top(), where + name.toStdString() + " is clear of the foot");
             }
-            if (!v.paper.empty()) check(d.targets.rect("party.paper").bottom() < d.targets.rect("party.back").top(), where + "the paper is clear of the foot");
+            if (!one.second.paper.empty()) check(d.targets.rect("party.paper").bottom() < d.targets.rect("party.back").top(), where + "the paper is clear of the foot");
             if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty() && (&phone == &phones()[0] || &phone == &phones()[4]))
                 check(d.picture.save(dir + "/phone-" + QString::fromStdString(one.first) + (&phone == &phones()[0] ? ".png" : "-low.png")), where + "saved");
         }

@@ -308,7 +308,8 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
     }
     if (pick == PickIsDone)   // carried out here (Give, a MonUse): any button goes back to the Bag
     {
-        if (p.any()) backToBag(h);
+        if (p.dy && paperScrolls()) { paperScroll.wheel(p.dy); h.redraw(); }   // (it is read to its end first)
+        else if (p.any()) backToBag(h);
         return;
     }
     if (moving >= 0 || sharing >= 0)
@@ -363,6 +364,7 @@ void MenuParty::press(MenuHost& h, QPointF at)
     if (modal == GivePick && giveScroll.press(at, lastHits.giveArea, lastHits.giveBar)) h.redraw();
     letGoAffixes(true);
     onAffixes = lastHits.affixCard.contains(at);
+    if (paperScrolls() && paperView.contains(at)) paperScroll.press(at, NowMs(h));
     if (pick == PickIsDone) { onResult = monUse && monUse->pressResult(at); if (onResult) h.redraw(); return; }
     if (modal == NoModal && !evPage.up() && !onAffixes) cards.press(at, AffixLines::NowMs());
 }
@@ -371,6 +373,7 @@ void MenuParty::drag(MenuHost& h, QPointF from, QPointF to)
 {
     targets.drag(to);
     if (evScrolls() && evScroll.drag(to, NowMs(h))) { targets.lost(); h.redraw(); return; }
+    if (paperScrolls() && paperScroll.drag(to, NowMs(h))) { letGoAffixes(true); targets.lost(); h.redraw(); return; }   // (nor is an affix under it asked for)
     if (giveScroll.drag(to)) { targets.lost(); h.redraw(); }   // (the list follows the finger: no tap)
     // (moved: a drag onto another card, not a hold)
     if (!cardHeld && QLineF(from, to).length() > lastHits.panel.height() * 0.03) cards.release(true, AffixLines::NowMs());
@@ -381,6 +384,7 @@ void MenuParty::lost(MenuHost& h)
     targets.lost();
     giveScroll.letGo();
     evScroll.letGo();
+    paperScroll.letGo();
     letGoAffixes(true);
     h.redraw();
 }
@@ -388,6 +392,7 @@ void MenuParty::lost(MenuHost& h)
 void MenuParty::wheel(MenuHost& h, int steps)
 {
     if (evScrolls()) evScroll.wheel(steps);
+    else if (paperScrolls()) paperScroll.wheel(steps);
     else if (modal == GivePick) giveScroll.wheel(steps);
     else return;
     h.redraw();
@@ -396,8 +401,8 @@ void MenuParty::wheel(MenuHost& h, int steps)
 bool MenuParty::scrollStick(MenuHost& h, float y)
 {
     const bool gives = inLook() && modal == GivePick && giveScroll.maxTop() > 0;
-    if (!evScrolls() && !gives) return false;
-    if (gives ? giveScroll.stick(y, NowMs(h)) : evScroll.stick(y, NowMs(h))) h.redraw();
+    if (!evScrolls() && !paperScrolls() && !gives) return false;
+    if (gives ? giveScroll.stick(y, NowMs(h)) : (evScrolls() ? evScroll : paperScroll).stick(y, NowMs(h))) h.redraw();
     return true;
 }
 
@@ -415,7 +420,8 @@ void MenuParty::lift(MenuHost& h, QPointF from, QPointF to)
     tookResult = false;
     host = &h;
     const Tap tapped = inLook() ? tappedInLook(from, to) : tappedToday(from, to);
-    if (letGoAffixes(false)) { h.redraw(); return; }   // (held for its affixes: no tap)
+    const bool scrolled = paperScrolls() && paperScroll.lift(to, NowMs(h));
+    if (letGoAffixes(false) || scrolled) { h.redraw(); return; }   // (held for its affixes, or the paper pulled: no tap)
     // (the affix card is no button, and hides those under it. onAffixes: it may be gone by now)
     if (std::exchange(onAffixes, false) || lastHits.affixCard.contains(to)) return;
     if (giveScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
@@ -598,7 +604,8 @@ QJsonObject MenuParty::state() const
                        {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
                        {"bag", bag}, {"message", message}, {"strip", stripText()}, {"results", int(data.results)},
                        {"last_result", lastResult}, {"last_line", lastLine}, {"last_refusal", lastRefusal},
-                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"ev_scroll", evScroll.json()}, {"ev_view", RectJson(evView)}, {"ev_more", evMore.state()}, {"checks", checks},
+                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"ev_scroll", evScroll.json()}, {"ev_view", RectJson(evView)}, {"ev_more", evMore.state()},
+                       {"paper_scroll", paperScroll.json()}, {"paper_view", RectJson(paperView)}, {"paper_more", paperMore.state()}, {"checks", checks},
                        {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                        {"texts", int(db.text.size())}, {"player", data.player},
                        {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
@@ -1260,7 +1267,17 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
         v.ask.answers = {{"party.ask.yes", "YES"}, {"party.ask.no", "NO"}};
         v.ask.picked = confirmYes ? 0 : 1;
     }
+    const PartyLook::LongPaper paper = PartyLook::LongPaperOf(page, *look, v);
+    if (keep)
+    {
+        if (const int of = !v.whole ? int(NoPaper) : done ? int(ResultPaper) : cursor; std::exchange(paperOf, of) != of) { paperScroll.reset(); paperMore.opened(); }
+        paperScroll.layout(page.unit(), paper.all, paper.view.height());
+        paperScroll.step(NowMs(h));
+        paperView = paper.all ? page.toWindow(paper.view) : QRectF();
+    }
+    v.paperAt = std::min<qreal>(paperScroll.at(), std::max(0, paper.all - paper.view.height()));
     PartyLook::Paint(p, page, *look, data.rosa, v, UiPrompts(hint, prompts()), asking);
+    if (paper.all) paperMore.paint(page, paper.view, {qreal(paper.all), qreal(paper.view.height()), v.paperAt}, NowMs(h), keep);
     if (v.give.open) giveMore.paint(page, PartyLook::GivePlaces(page, v.give.all).scroll, {qreal(v.give.all), qreal(PartyLook::GiveRows), giveScroll.at()}, NowMs(h), keep);
     if (keep) keepPlaces(page, v);
 }

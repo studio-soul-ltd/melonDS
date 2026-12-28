@@ -83,7 +83,7 @@ public:
     void drag(MenuHost& h, QPointF from, QPointF to) override;
     void wheel(MenuHost& h, int steps) override;
     bool scrollStick(MenuHost& h, float y) override;
-    bool animating() override { return (modal == GivePick && giveScroll.moving()) || (statsLook && evPage.up()); }
+    bool animating() override { return (look && paperScroll.moving()) || (modal == GivePick && giveScroll.moving()) || (statsLook && evPage.up()); }
     void tick(MenuHost& h) override;
     void lost(MenuHost& h) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
@@ -158,6 +158,7 @@ private:
     static inline const QString Beside = "beside";
     // (the Stats page is a screen of its own: each has its switch)
     bool evScrolls() const { return statsLook && evPage.up() && evScroll.scrolls(); }
+    bool paperScrolls() const { return look && !evPage.up() && paperScroll.scrolls(); }
     bool inLook() const { return evPage.up() ? statsLook != nullptr : look != nullptr; }
     std::vector<std::pair<QString, QRectF>> todaysTargets() const;
     Tap tappedToday(QPointF from, QPointF to) const;
@@ -238,6 +239,11 @@ private:
     ExpPick expCandy;
     PageScroll evScroll;                       // ... on a phone in the new look: how far down it is, and the sign for that
     UiScroll evMore;
+    PageScroll paperScroll;                    // the same for a phone's paper that is longer than the page (a result, or affixes in numbers)
+    UiScroll paperMore;
+    QRectF paperView;
+    int paperOf = NoPaper;                     // whose it is, as last painted: another one begins at its top
+    enum { NoPaper = -1, ResultPaper = 6 };    // ... or the Pokemon's place
     QRectF evView;                             // what scrolls, as last painted
     EvPage evPage;                             // the picked Pokemon's Stats page, over the cards while it is up
     MonUse* monUse = nullptr;                  // the pick's item in mode PickMonUse: one of the three above; else none

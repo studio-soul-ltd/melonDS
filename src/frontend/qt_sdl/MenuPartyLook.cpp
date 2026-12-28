@@ -6,6 +6,7 @@
 #include <string>
 
 #include "MonShapes.h"
+#include "UiScroll.h"
 
 using namespace BagShapes;
 using MonShapes::Fine;
@@ -146,10 +147,37 @@ int HighOf(const RomArt& art, const PaperPart& p, int wide)
     return p.kind == PaperPart::Kind::Words ? words : p.kind == PaperPart::Kind::Affix && words ? Line + 18 + words : Line;
 }
 
-struct Laid { QRect paper; std::vector<QRect> parts; bool fits = true; };
+// all: a phone's paper that is longer than the page, how long; then `view` is what shows of it, its sign's column too
+struct Laid { QRect paper; std::vector<QRect> parts; bool fits = true; QRect view; int all = 0; };
+
+constexpr int PaperEdge = 4;                   // its line
+
+// One long column over a column of the cards, that scrolls. The paper ends in the middle of a line, so it is seen to go on
+Laid LayLong(const RomArt& art, const PartyPlaces& on, const MonPaper& paper, int top, int finger)
+{
+    constexpr int Left = 656, All = SideX + SideWide - Left, Wide = All - 2 * PaperIn - UiScroll::Wide;
+    Laid laid;
+    const int room = on.foot - PaperEdge;
+    int y = top + PaperIn, end = room;
+    for (size_t i = 0; i < paper.size(); i++)
+    {
+        if (i) y += Between(paper[i - 1], paper[i], finger);
+        const int high = HighOf(art, paper[i], Wide);
+        laid.parts.emplace_back(Left + PaperIn, y, Wide, high);
+        const auto cut = [&](int line) { if (line + Line / 2 <= room) end = line + Line / 2; };
+        const int words = int(WordsOf(art, paper[i], Wide).size()), first = paper[i].kind == PaperPart::Kind::Words ? 0 : Line + 18;
+        if (first) cut(y);
+        for (int k = 0; k < words; k++) cut(y + first + k * LineStep);
+        y += high;
+    }
+    laid.paper = QRect(Left, top, All, (end + PaperEdge - top) / 2 * 2);
+    laid.view = laid.paper.adjusted(PaperEdge, PaperEdge, -PaperEdge, -PaperEdge);
+    laid.all = y + PaperIn - laid.view.y();
+    return laid;
+}
 
 // Its parts from the top down, on a paper as wide as the right side; `whole`: over a column of the cards or two when
-// that isn't enough
+// that isn't enough. A phone's that is longer even so scrolls
 Laid Lay(const RomArt& art, const PartyPlaces& on, const MonPaper& paper, int top, bool whole, bool byFinger)
 {
     const int finger = byFinger ? on.finger : 0;
@@ -177,9 +205,9 @@ Laid Lay(const RomArt& art, const PartyPlaces& on, const MonPaper& paper, int to
         }
         const int end = std::min(on.foot, lowest + (whole ? PaperEnd : PaperIn));
         laid.paper = QRect(left, top, all, (end - top) / 2 * 2);
-        if (laid.fits) break;
+        if (laid.fits) return laid;
     }
-    return laid;
+    return whole && on.phone ? LayLong(art, on, paper, top, finger) : laid;
 }
 
 void DrawSheet(UiPainter& ui, const QRect& r)
@@ -236,10 +264,12 @@ void DrawPart(UiPainter& ui, const RomArt& art, const QRect& r, const PaperPart&
         ui.text(QRect(r.x(), y, r.width(), Line), words[i], p.kind == Kind::Words ? ink : i < plain ? UiInks::Soft : Gone, UiType::Note);
 }
 
+void AddPart(PictureKey& key, const PaperPart& p) { key << p.kind << p.tone << p.words << p.behind << p.text << p.split << p.now << p.then; }
+
 void AddPaper(PictureKey& key, const MonPaper& paper)
 {
     key << paper.size();
-    for (const PaperPart& p : paper) key << p.kind << p.tone << p.words << p.behind << p.text << p.split << p.now << p.then;
+    for (const PaperPart& p : paper) AddPart(key, p);
 }
 
 // ---- the cards -------------------------------------------------------------------------------------
@@ -522,6 +552,14 @@ bool PartyLook::Fits(const UiPage& page, const RomArt& art, const MonPaper& pape
     return Lay(art, at, paper, at.cards, true, finger).fits;
 }
 
+PartyLook::LongPaper PartyLook::LongPaperOf(const UiPage& page, const RomArt& art, const PartyView& v)
+{
+    if (!v.whole || v.paper.empty() || !page.onPhone()) return {};
+    const PartyPlaces at(page);
+    const Laid laid = Lay(art, at, v.paper, at.cards, true, v.finger);
+    return {laid.view, laid.all};
+}
+
 void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking)
 {
     const PartyPlaces at(page);
@@ -595,7 +633,26 @@ void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, c
         const std::vector<Placed> placed = ButtonsAt(at, v.buttons, ButtonsFrom(art, at, v));
         for (size_t i = 0; i < placed.size() && !v.off; i++) page.touch(v.buttons[i].target, placed[i].button);
     }
-    if (!v.paper.empty())
+    if (paper.all)
+    {
+        page.piece(paper.paper.adjusted(0, 0, 0, 4), PictureKey("party.paper.long") << paper.paper.y() << paper.paper.height(), [&](UiPainter& ui) { DrawSheet(ui, paper.paper); });
+        page.touch("party.paper", paper.paper);
+        const int by = qRound(std::clamp<qreal>(v.paperAt, 0, paper.all - paper.view.height()));
+        p.save();
+        p.setClipRect(page.toWindow(paper.view), Qt::IntersectClip);
+        for (size_t i = 0; i < paper.parts.size(); i++)
+        {
+            const QRect seen = paper.parts[i].translated(0, -by) & paper.view;
+            if (seen.isEmpty()) continue;
+            PictureKey key("party.paper.part");
+            AddPart(key, v.paper[i]);
+            page.piece(paper.parts[i], key << paper.parts[i].y(), [&](UiPainter& ui) { DrawPart(ui, art, paper.parts[i], v.paper[i]); }, UiPage::Middle, QPointF(0, -by));
+            // (what of it shows, once a finger has room on that)
+            if (v.paper[i].affix >= 0 && seen.height() >= std::min(paper.parts[i].height(), page.finger())) page.touch(QString("party.affix.%1").arg(v.paper[i].affix), seen);
+        }
+        p.restore();
+    }
+    else if (!v.paper.empty())
     {
         PictureKey key("party.paper");
         AddPaper(key, v.paper);

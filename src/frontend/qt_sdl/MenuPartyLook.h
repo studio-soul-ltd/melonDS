@@ -56,6 +56,7 @@ struct PartyView
     bool off = false;                      // a place for one of them is being picked: no button does anything
     MonPaper paper;                        // under the item, or (whole) in all of the right side's place, and wider when it must
     bool whole = false;
+    qreal paperAt = 0;                     // how far down a phone's long one is scrolled (LongPaper)
     bool finger = false;                   // affixes that a finger holds stand far enough apart for it
 
     QString said, help;                    // help: how to see the numbers, where no key does it
@@ -83,7 +84,11 @@ struct GivePlaces
     QRect bar, barFelt;                    // a computer's, when there is more, and where it is taken hold of
     QRect scroll;                          // a phone's: the list and its sign (UiScroll), which is the screen's
 };
-bool Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger);   // whether all of it has room on the page
+bool Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger);   // whether all of it has room on the page, or scrolls
+// A phone's paper with more on it than the page has room for, such as eight new affixes: one column that scrolls. view:
+// what shows, with the column of its sign (UiScroll, the screen's); all: how long it is; grid pixels. 0: it has room
+struct LongPaper { QRect view; int all = 0; };
+LongPaper LongPaperOf(const UiPage& page, const RomArt& art, const PartyView& v);
 
 // asking: the header's prompt, how to see the affixes or their numbers
 void Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking);
