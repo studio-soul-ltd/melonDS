@@ -92,6 +92,7 @@ bool MenuOptions::read(const MenuReader& r)
 {
     look = UiLook::For(UiLook::Screen::Options, TouchControls::PhoneLayout());
     buttonsNew = TouchControls::NewLook();
+    battleNew = UiLook::For(UiLook::Screen::Battle, TouchControls::PhoneLayout());
     const u32 config = r.d32(OptionsData::OffConfig);
     if (!g_optionsWanted || !MenuReader::ram(config)) return false;
     bits = r.rd16(config);
@@ -211,8 +212,9 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
         onOff("targets_circle", "Targets next to the circle", "Duotone",
               "Targets next to the circle: pick targets as pills by the moves, instead of tapping the HP boxes.", OldGame, 1,
               cfg.GetBool("Duotone.TargetsByCircle"));
-        step("hp_boxes", "HP box size", "Duotone", "HP box size: the battle's HP boxes, bars and party balls (Auto: bigger on a phone).",
-             OldGame, 3, {"Auto", "Small", "Normal", "Large", "Extra large"}, cfg.GetInt("Duotone.HpBoxSize"));
+        if (!battleNew)   // (the new look's boxes have one size: the saved value is kept for today's)
+            step("hp_boxes", "HP box size", "Duotone", "HP box size: the battle's HP boxes, bars and party balls (Auto: bigger on a phone).",
+                 OldGame, SettingsPage::GameHpBoxRow, {"Auto", "Small", "Normal", "Large", "Extra large"}, cfg.GetInt("Duotone.HpBoxSize"));
         locked("numbers", "Battle panel numbers", "Battle panel numbers: chosen when the game was started, kept for this save.", NewGameSetup::NoNumbers);
         locked("pick_four", "Pick four", "Pick four: chosen when the game was started, kept for this save.", NewGameSetup::NoPickFour);
 #ifndef IRON_RELEASE

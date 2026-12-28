@@ -17,6 +17,7 @@
              are tapped on the glowing HP boxes; on = pills in the move list's rows)
              HP box size (Duotone.HpBoxSize: 0 Auto (Large on a phone), 1 Small, 2 Normal, 3 Large,
              4 Extra large; BattlePanel::hpScaleWanted)
+             HP box size (Duotone.HpBoxSize; GameHpBoxRow): not shown while the battle has its new look
              Hold a sprite to see its artists (Duotone.SpriteCredits, default on: SpriteCredits.h)
              Duotone popups (Duotone.FieldPopups, default on: FieldPopups.h; off = the game's white menus)
              Show the pick-four tutorial again (GamePickLessonRow; card 2el81a6e): clears the save's
@@ -97,6 +98,9 @@ public:
     // Controls: "Keys and buttons", there only on a device that has the page (KeyBindingsPage::Offered:
     // never one with the on-screen stick's rows, so in their place)
     static constexpr int ControlsKeysRow = ControlsTouchRow;
+    // Game: "HP box size", for today's battle look only: the new look's boxes have one size, so there the row
+    // is left out (the saved value stays, for today's look)
+    static constexpr int GameHpBoxRow = 3;
     // Game: "Show the pick-four tutorial again", then (developers) "Battles on the engine", the last
     static constexpr int GamePickLessonRow = 6, GameEngineRow = 7;
     static constexpr int GameFollowerRow = 8, GameLiveBoardsRow = 9;   // (the Options page's only: this page doesn't show them)
@@ -116,6 +120,7 @@ public:
         Config::Table* cfg = nullptr;   // the global config (every row's value)
         bool devRoom = false;           // in a dev room (More: "Leave dev room")
         qreal hpScale = 1;              // the HP boxes' Auto size (Game: "Auto (Large)")
+        bool newBattleLook = false;     // the battle has its new look (Game: no "HP box size")
         bool rosa = false;              // the save's player is Rosa (the credit cards' colours)
         std::string romDir;             // battle_data.tsv's folder (the Credits page's data)
         bool pickLessonAnswered = false;// the save answered Pick four's question (Game: "Show again" pressable)
@@ -163,6 +168,9 @@ public:
 private:
     AppShellHost& host;
     int rowAt(QPoint at) const;         // the row painted there, -1: none
+    bool hpBoxRowHidden() const { return tabNow == 2 && facts.newBattleLook; }
+    // the setting on the tab's row `shown`: its number for change (one on, after a row that is left out)
+    int settingAt(int shown) const { return hpBoxRowHidden() && shown >= GameHpBoxRow ? shown + 1 : shown; }
     void toTab(int tab) { tabNow = tab; cursorNow = 0; rowsScroll.reset(); }
 
     Hits savedHits;

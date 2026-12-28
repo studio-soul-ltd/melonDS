@@ -30,6 +30,7 @@
 #include <QLinearGradient>
 
 #include "TouchControls.h"
+#include "UiLook.h"
 #include "TouchFrame.h"
 #include "AppShell.h"
 #include "WindowDevice.h"
@@ -250,7 +251,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
                 return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
-                                           battle.hpScaleWanted(), rosaSave, creditsRomDir,
+                                           battle.hpScaleWanted(), UiLook::For(UiLook::Screen::Battle, TouchControls::PhoneLayout()) != nullptr,
+                                           rosaSave, creditsRomDir,
                                            bool(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)};
             };
         if (!tests.wild)
@@ -865,7 +867,7 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
-    if (tab == 2 && row == 3)   // the HP boxes' size: Auto, Small, Normal, Large, Extra large
+    if (tab == 2 && row == SettingsPage::GameHpBoxRow)   // the HP boxes' size (today's battle look): Auto, Small, Normal, Large, Extra large
     {
         battle.setHpBoxSize((std::clamp(cfg.GetInt("Duotone.HpBoxSize"), 0, 4) + (dir < 0 ? 4 : 1)) % 5);
         cfg.SetInt("Duotone.HpBoxSize", battle.hpBoxSizeSetting());
