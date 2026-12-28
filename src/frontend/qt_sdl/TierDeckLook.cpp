@@ -15,6 +15,7 @@ constexpr Tier Tiers[TierDeckLook::Tiers] = {{0xFF40C060, 0xFF187030}, {0xFF58A8
 struct Side { UiInk ink; QRgb rim; };
 constexpr Side Before = {{0xFF2050D0, 0xFFC0D0F8}, 0xFF58A8FF}, After = {{0xFFD02060, 0xFFF8C8D8}, 0xFFFF7890};
 constexpr UiColours::Octagon Off = {{0xFF000000, 0xFF505050, 0xFF1E1E1E, 0xFF141414}};
+UiGround Ruled() { return {0xFFD7DFE7, {{14, 0, 0xFFDFE7EF, true}}}; }
 }
 
 namespace TierDeckLook
@@ -25,14 +26,14 @@ namespace
 constexpr int Dot = 3;
 constexpr UiType Words = UiType::Body;
 constexpr UiType Little = {UiType::Body.face, 2};
-constexpr int Line = 15, TextLine = 14;
+constexpr int Line = 15, TextLine = 14, Closer = (TextLine - Line) * Dot;   // Closer: a paragraph's lines, on the grid
 constexpr int CardWide = 94, CardHigh = 134, Fan = 54;   // Fan: from one card behind another to the next
 
 constexpr QRect Grid(const QRect& r) { return QRect(r.x() * Dot, r.y() * Dot, r.width() * Dot, r.height() * Dot); }
 
 // Where the page's three parts begin. A phone has fewer rows: they move together, nothing gets smaller
 struct Rows { int head, body, foot; };
-Rows RowsOf(const UiPage& page) { return page.onPhone() ? Rows{4, 65, 245} : Rows{36, 100, 288}; }
+Rows RowsOf(const UiPage& page) { return page.onPhone() ? Rows{2, 59, 245} : Rows{36, 100, 288}; }
 
 void PaintHead(UiPage& page, const View& v, int y)
 {
@@ -83,10 +84,10 @@ void PaintCard(UiPage& page, const Card& c, int tier, QPoint at, bool behind)
     const QRect card = Grid(QRect(at, QSize(CardWide, CardHigh)));
     const auto on = [&](int x, int y, int wide, int high) { return Grid(QRect(x, y, wide, high)).translated(card.topLeft()); };
     const bool known = !c.sprite.isNull();
-    page.piece(card, PictureKey("deck.card") << tier << behind << known, [&](UiPainter& plain) {
+    page.piece(card, PictureKey("deck.card") << tier << behind << known << (behind ? c.frame : 0), [&](UiPainter& plain) {
         UiPainter ui = plain.at(Dot);
         constexpr int Cut = 7;
-        ui.octagon(card, Cut, UiColours::Octagon{{UiColours::Black, colour.light, TierDeckColours::CardHigh, TierDeckColours::CardLow}});
+        CardParts::CutPlate(ui, card, Dot, Cut, UiColours::Octagon{{UiColours::Black, colour.light, TierDeckColours::CardHigh, TierDeckColours::CardLow}});
         ui.fill(on(8, 3, 78, 3), colour.light);
         ui.fill(on(8, 6, 78, 2), colour.dark);
         if (!known) ui.text(on(0, 10, CardWide, 62), "?", TierDeckColours::Unknown, {UiType::Body.face, 12}, UiPainter::Centre);
@@ -138,7 +139,7 @@ void PaintSheet(UiPainter& ui, const QRect& r, QRgb rim)
 {
     ui.fill(r, UiColours::Black);
     ui.fill(CardParts::Inset(r, 1, Dot), rim);
-    ui.fill(CardParts::Inset(r, 2, Dot), UiGround::Paper());
+    ui.fill(CardParts::Inset(r, 2, Dot), TierDeckColours::Ruled());
 }
 
 void PaintDetails(UiPage& page, const View& v, int y)
@@ -155,15 +156,15 @@ void PaintDetails(UiPage& page, const View& v, int y)
         ui.text(on(8, 3, 250, Line), "For example", TierDeckColours::Example, Words);
         ui.text(on(8, 18, 250, Line), UiLine{{v.before.name + " ", TierDeckColours::Before.ink}, {v.mon + " ", UiInks::Ink}, {v.after.name, TierDeckColours::After.ink}}, Words);
         const auto affix = [&](int down, const Affix& a, const char* where, const TierDeckColours::Side& side) {
-            ui.octagon(on(6, down, 252, 48), 4, UiColours::Octagon{{UiColours::Black, side.rim, TierDeckColours::BoxHigh, TierDeckColours::BoxLow}});
+            CardParts::CutPlate(ui, on(6, down, 252, 48), Dot, 4, UiColours::Octagon{{UiColours::Black, side.rim, TierDeckColours::BoxHigh, TierDeckColours::BoxLow}});
             const int lines = int(ui.lines(a.text, 238 * Dot, Words).size()), top = down + (48 - Line - lines * TextLine) / 2;
             ui.text(on(13, top, 238, Line), a.name, side.ink, Words);
             ui.text(on(13, top, 238, Line), where, TierDeckColours::Example, Little, UiPainter::Right);
-            ui.paragraph(on(13, top + Line, 238, lines * TextLine + 1), a.text, UiInks::Ink, Words);
+            ui.paragraph(on(13, top + Line, 238, lines * TextLine + 1), a.text, UiInks::Ink, Words, Closer);
         };
         affix(35, v.before, "before its name", TierDeckColours::Before);
         affix(87, v.after, "after its name", TierDeckColours::After);
-        ui.paragraph(on(8, 139, 250, 2 * Line), v.note, {colour.dark, TierDeckColours::Example.shadow}, Words);
+        ui.paragraph(on(8, 139, 250, 2 * Line), v.note, {colour.dark, TierDeckColours::Example.shadow}, Words, Closer);
     });
 }
 
@@ -188,7 +189,7 @@ void PaintTips(UiPage& page, const View& v, int y)
     const QRect box(Left + 36, y + 12 + Demo, 180, 38);
     sheet(Left, "deck.battle", v.inBattle, TierDeckColours::Before.rim, [&](UiPainter& ui, QPoint) {
         const TierDeckColours::Tier& colour = TierDeckColours::Tiers[Champion];
-        ui.octagon(Grid(box), 4, UiColours::Octagon{{UiColours::Black, colour.light, TierDeckColours::CardHigh, TierDeckColours::CardLow}});
+        CardParts::CutPlate(ui, Grid(box), Dot, 4, UiColours::Octagon{{UiColours::Black, colour.light, TierDeckColours::CardHigh, TierDeckColours::CardLow}});
         const QRect line(box.x() + 9, box.y() + 5, box.width() - 18, Line);
         ui.text(Grid(line), UiLine{{v.mon + "  ", UiInks::White}, {v.cards[Champion].name, {colour.light, 0xFF303030}}}, Words);
         ui.text(Grid(line), "Lv4", UiInks::White, Words, UiPainter::Right);
@@ -202,7 +203,7 @@ void PaintTips(UiPage& page, const View& v, int y)
 
     // the finger: a disc, and a ring that grows from it
     constexpr int Most = 27;
-    const QRect tap(box.right() - 46, box.center().y() - Most / 2, Most, Most);
+    const QRect tap(box.right() - 72, box.center().y() - Most / 2, Most, Most);
     page.moves(Grid(tap));
     page.piece(Grid(tap), PictureKey("deck.tap") << v.tick, [&](UiPainter& ui) {
         const auto round = [&](int across) { return UiShape::Round(Grid(QRect(tap.x() + (Most - across) / 2, tap.y() + (Most - across) / 2, across, across)), Dot); };
@@ -218,7 +219,7 @@ void PaintFoot(UiPage& page, const View& v, int y, bool rosa)
     constexpr int Wide = 72, High = 30;
     const bool first = v.step == 0;
     const QRect back(148, y, Wide, High), next(420, y, Wide, High);
-    PaintButton(page, Back, back, "Back", first ? TierDeckColours::Off : UiColours::OctagonOf(UiState::Plain, rosa), first ? UiInks::Dim : UiInks::White);
+    PaintButton(page, Back, back, "Back", first ? TierDeckColours::Off : CardParts::Grey, first ? UiInks::Dim : UiInks::White);
     PaintButton(page, Next, next, v.step + 1 == v.steps ? "Done" : "Next", UiColours::OctagonOf(UiState::Picked, rosa), TierDeckColours::Next);
     if (!first) page.touch(Back, Grid(back));
     page.touch(Next, Grid(next));
@@ -248,8 +249,8 @@ void Paint(UiPage& page, const View& v, bool rosa)
     page.back(TierDeckColours::Dim);
     const Rows rows = RowsOf(page);
     PaintHead(page, v, rows.head);
-    const QRect skip(520, rows.head + 13, 66, 28);
-    PaintButton(page, Skip, skip, "Skip", UiColours::OctagonOf(UiState::Plain, rosa), UiInks::White);
+    const QRect skip(520, rows.head + 4, 66, 28);
+    PaintButton(page, Skip, skip, "Skip", CardParts::Grey, UiInks::White);
     page.touch(Skip, Grid(skip));
     if (v.page == View::Page::All) PaintAll(page, v, rows.body);
     else if (v.page == View::Page::WhereToRead) PaintTips(page, v, rows.body);

@@ -24,7 +24,8 @@ namespace
 constexpr int Dot = 3;
 constexpr UiType Words = UiType::Body;
 constexpr UiType Sized(int dot) { return {UiType::Body.face, dot}; }
-constexpr int Line = 15, TextLine = 14, Rim = 2, Most = 6;
+constexpr int Line = 15, TextLine = 14, Closer = (TextLine - Line) * Dot;   // Closer: a paragraph's lines, on the grid
+constexpr int Rim = 2, Most = 6;
 
 constexpr QRect Grid(const QRect& r) { return QRect(r.x() * Dot, r.y() * Dot, r.width() * Dot, r.height() * Dot); }
 
@@ -95,11 +96,11 @@ void Paint(UiPage& page, const View& v, bool rosa)
         }
         ui.text(on(16, row.head, 256, 5 * Line / Dot + 1), v.head, BeatenColours::Head, Sized(5));
         ui.text(on(16, row.title, 290, 7 * Line / Dot + 1), v.title, yours, Sized(7));
-        ui.paragraph(on(16, row.line, 256, 2 * TextLine + 1), v.line, BeatenColours::Line, Words);
+        ui.paragraph(on(16, row.line, 256, 2 * TextLine + 1), v.line, BeatenColours::Line, Words, Closer);
 
         const auto plate = [&](int n, const QString& what, const QString& value, QRgb bar) {
             const int x = 16 + n * 86;
-            ui.octagon(on(x, row.plates, 82, 35), 4, BeatenColours::Plate);
+            CardParts::CutPlate(ui, on(x, row.plates, 82, 35), Dot, 4, BeatenColours::Plate);
             ui.fill(on(x + 6, row.plates + 3, 70, 3), bar);
             ui.text(on(x, row.plates + 5, 82, Line), what, BeatenColours::Key, Words, UiPainter::Centre);
             ui.text(on(x, row.plates + 18, 82, Line), value, UiInks::White, Words, UiPainter::Centre);
@@ -112,7 +113,7 @@ void Paint(UiPage& page, const View& v, bool rosa)
         for (int i = 0; i < std::min(Most, int(v.party.size())); i++)
         {
             const int x = 16 + i * 43;
-            ui.octagon(on(x, row.places, 39, 38), 4, BeatenColours::Plate);
+            CardParts::CutPlate(ui, on(x, row.places, 39, 38), Dot, 4, BeatenColours::Plate);
             ui.picture(on(x + 3, row.places - 5, 32, 32).topLeft(), Dot, v.party[i].icon);
             ui.text(on(x, row.places + 24, 39, 11), v.party[i].level, BeatenColours::Level, Sized(2), UiPainter::Centre);
         }
@@ -120,7 +121,7 @@ void Paint(UiPage& page, const View& v, bool rosa)
         const QRect box = on(16, row.box, 254, 47);
         CardParts::Paper(ui, box, Dot);
         const int lines = int(ui.lines(v.next, 240 * Dot, Words).size());
-        ui.paragraph(on(23, row.box + (47 - lines * TextLine) / 2, 240, lines * TextLine + 1), v.next, UiInks::Soft, Words);
+        ui.paragraph(on(23, row.box + (47 - lines * TextLine) / 2, 240, lines * TextLine + 1), v.next, UiInks::Soft, Words, Closer);
 
         const QStringList said = ui.lines(v.explore, RightWide * Dot, Words);
         for (int i = 0; i < said.size(); i++) ui.text(on(RightX, row.right + i * TextLine, RightWide, Line), said[i], BeatenColours::Line, Words, UiPainter::Centre);

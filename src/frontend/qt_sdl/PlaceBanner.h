@@ -154,6 +154,8 @@ private:
     // The game's band asks for `zone`: starts ours, or holds a dungeon's card (`held`) until its
     // levels can be told
     void begin(int zone, int season, const Frame& f);
+    // Another dungeon entered: its title is on its way before the game's band is (dungeonTitleUp)
+    void awaitTitle(int zone);
     // The held card: starts it once the levels can be told or its time is up; true = it started
     bool stepHeld(const Frame& f);
     // The party and the level cap can be read: a dungeon's strong wild Pokemon are measured by both
@@ -193,7 +195,8 @@ private:
     int hiddenFrames = 0;
     mutable melonDS::u32 dbgPs = 0, dbgField = 0, dbgWork = 0;   // (state(): how the work was found)       // frames the game's band was cut out while ours showed (tests)    // shown on our own (a NEW area the game shows no band for)
     bool rosa = false, phone = false;
-    int lastZone = -1;
+    int lastZone = -1;        // where the field was last
+    int awaited = 0;          // frames left in which the game's band for a dungeon just entered may still come
     // a first visit's tier waiting for the game's band (if none comes: ours on its own)
     int pendingFresh = 0, pendingFrames = 0;
     std::string pendingPlace;

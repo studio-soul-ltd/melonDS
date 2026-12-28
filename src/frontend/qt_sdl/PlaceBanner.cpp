@@ -159,8 +159,22 @@ bool PlaceBanner::partyKnown(const Frame& f) const
 void PlaceBanner::begin(int zone, int season, const Frame& f)
 {
     held = Held();
+    awaited = 0;
     if (DungeonAccent(zone).isValid() && !partyKnown(f)) held = {zone, season, HeldFrames};
     else start(zone, season, f, false);
+}
+
+void PlaceBanner::awaitTitle(int zone)
+{
+    if (zone != lastZone)
+    {
+        // (a room with the name of the one before it gets no band)
+        const bool entered = DungeonAccent(zone).isValid() && (lastZone < 0 || PlaceOf(zone) != PlaceOf(lastZone));
+        awaited = entered ? AwaitedFrames : 0;
+        lastZone = zone;
+    }
+    else if (awaited > 0) awaited--;
+    if (namesHidden) awaited = 0;
 }
 
 bool PlaceBanner::stepHeld(const Frame& f)
@@ -212,6 +226,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     static const char* sx = getenv("IRON_PANEL_SEX");   // (tests: Rosa's colours)
     if (sx) rosa = std::atoi(sx) == 1;
 
+    if (ps) awaitTitle(Rd16(nds, ps));
     // a first visit's NEW notice (the route Pokedex found Pokemon not seen in other areas)
     if (f.freshCount > 0) { pendingFresh = f.freshCount; pendingPlace = f.freshPlace; pendingFrames = 0; }
     if (on && w && gameState == 2 && lastGameState != 2)   // the game's band starts sliding in

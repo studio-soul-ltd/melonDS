@@ -52,7 +52,7 @@ QImage block(QSize size, QRgb colour)
 using View = TierDeckLook::View;
 constexpr int Steps = 6;
 
-// The page's words are MenuTierDeck.cpp's; the affixes' are the longest there are
+// The page's words are MenuTierDeck.cpp's; the affixes' the longest of its examples'
 View step(int at)
 {
     struct Tier { const char *name, *share, *count, *odds, *mon, *note; QRgb colour; };
@@ -75,8 +75,8 @@ View step(int at)
         c.sprite = block({96, 96}, Tiers[i].colour);
         c.from = QRect(20, 30, 50 + 6 * i, 60);
     }
-    v.before = {"Relentless", "Its attacks ignore part of the target's defenses and its raised stats. Most hit through Protect for less damage."};
-    v.after = {"of the Wellspring", "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn."};
+    v.before = {"Wished by Jirachi", "Once a battle, it survives a hit from full HP with 1 HP."};
+    v.after = {"the Survivor", "At half its HP or below, its Defense and Sp. Def go up."};
     v.inBattle = "In battle, tap a Pok\u00e9mon's HP box (or press L) to read its affixes. A foe's show up as it uses them.";
     v.inSummary = "On a Pok\u00e9mon's summary, the Affixes tab lists every one of yours.";
     if (at == 0)

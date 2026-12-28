@@ -12,7 +12,6 @@ namespace OfferColours
 {
 constexpr QRgb Rim = 0xFF5A5A66, Leather = 0xFF3A2618, Diamond = 0xFF4A3020, HeadHigh = 0xFF000000, HeadLow = 0xFF181818, HeadLine = 0xFF303030,
                NewTag = 0xFFA04810, ForgetTag = 0xFFD01818, Shut = 0x80000000;
-constexpr UiColours::Octagon Plate = {{0xFF000000, 0xFFCBCBCB, 0xFF414141, 0xFF202020}};
 constexpr UiInk Head = {0xFFF8F8F8, 0xFF181818}, Who = {0xFFA0A8B0, 0xFF303030}, Facts = {0xFF707880, 0xFFD0D8E0}, Forgotten = {0xFFC02818, 0xFFF0D0C8},
                 None = {0xFFA8A8B0, 0xFF303030};
 }
@@ -57,7 +56,7 @@ void Tag(UiPainter& ui, QPoint at, const QString& word, QRgb colour)
 // Learn and Skip
 void Plate(UiPainter& ui, const QRect& r, const QString& word, int cut, bool lit, bool rosa, UiType type)
 {
-    CardParts::PointedPlate(ui, r, Dot, cut, lit ? UiColours::OctagonOf(UiState::Picked, rosa) : OfferColours::Plate);
+    CardParts::PointedPlate(ui, r, Dot, cut, lit ? UiColours::OctagonOf(UiState::Picked, rosa) : CardParts::Grey);
     ui.text(r, word, OfferColours::Head, type, UiPainter::Centre);
 }
 
@@ -100,7 +99,7 @@ struct Text { UiType type; int gap, high; };
 Text TextFor(const UiPainter& ui, const QString& words, int wide, int room)
 {
     const auto high = [&](UiType type, int gap) { const int n = int(ui.lines(words, wide, type).size()); return n * (UiText::High(type) + gap) - gap; };
-    if (const int asRest = high(Words, Dot); asRest <= room) return {Words, Dot, asRest};
+    if (const int asRest = high(Words, -Dot); asRest <= room) return {Words, -Dot, asRest};
     return {UiType::Note, 0, high(UiType::Note, 0)};
 }
 

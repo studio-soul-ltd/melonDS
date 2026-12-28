@@ -11,7 +11,7 @@
 
 bool PlaceBanner::dungeonTitleUp() const
 {
-    return on && ((cur.valid && cur.kind == KDungeon) || held.zone >= 0) && UiLook::For(UiLook::Screen::Places, phone);
+    return on && ((cur.valid && cur.kind == KDungeon) || held.zone >= 0 || awaited > 0) && UiLook::For(UiLook::Screen::Places, phone);
 }
 
 void PlaceBanner::paintLook(QPainter& p, int winW, int winH, const RomArt& art)

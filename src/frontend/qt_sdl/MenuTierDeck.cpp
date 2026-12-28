@@ -359,6 +359,7 @@ private:
         v.steps = Steps;
         v.title = title();
         v.subtitle = subtitle();
+        const int front = step == 0 || step == Steps - 1 ? -1 : step - 1;
         for (int i = 0; i < 4; i++)
         {
             TierDeckLook::Card& card = v.cards[i];
@@ -367,7 +368,7 @@ private:
             card.count = Tiers[i].count;
             const PokeSprite::Anim& a = anim[i];
             if (!a.ok || a.frames.empty()) continue;
-            card.frame = std::clamp(a.frameAt(up * 60 / 1000), 0, int(a.frames.size()) - 1);
+            card.frame = front >= 0 && i != front ? 0 : std::clamp(a.frameAt(up * 60 / 1000), 0, int(a.frames.size()) - 1);
             card.sprite = a.frames[card.frame];
             card.from = SpriteBox(a, card.sprite);
         }

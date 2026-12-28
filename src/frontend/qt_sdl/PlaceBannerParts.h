@@ -58,6 +58,7 @@ const qreal BandH = 96;     // the top band's height (canvas units: 32 / 192 of 
 const qreal SeasonH = 72;   // the season's band, bottom right
 const qreal TierAt = 0.35, TierIn = 0.24, ChipAt = 0.52, ChipIn = 0.26;
 const qreal CardIn = 0.70, CardOutAt = 3.2, CardOut = 0.60;
+const int AwaitedFrames = 180; // the game's band comes within this of entering a dungeon, once the map has faded in
 const int HeldFrames = 180;   // a dungeon's card waits this long for the level cap (found within 120 frames of the map)
 const qreal SeasonIn = 0.5, SeasonOutAt = 2.8, SeasonOut = 0.4;
 const qreal ToastIn = 0.2, ToastOutAt = 2.0, ToastOut = 0.25;

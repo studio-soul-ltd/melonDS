@@ -14,8 +14,13 @@ namespace CardParts
 {
 constexpr QRect Inset(const QRect& r, int by, int dot) { return r.adjusted(by * dot, by * dot, -by * dot, -by * dot); }
 
+// The grey button's plate: Skip, Back, a known move
+constexpr UiColours::Octagon Grey = {{0xFF000000, 0xFFCBCBCB, 0xFF414141, 0xFF202020}};
+
 // Two tones, the upper half's and the lower's
 void Halves(UiPainter& ui, const QRect& r, int dot, QRgb high, QRgb low);
+// A plate with its corners cut aslant, `cut` deep (the game's pixels). tone: edge, rim, upper and lower half
+void CutPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::Octagon& tone);
 // A plate with a point at each side, `cut` deep (the game's pixels): Learn, OK. tone: edge, rim, upper and lower half
 void PointedPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::Octagon& tone);
 // White paper in a black line, a grey ring outside `r`

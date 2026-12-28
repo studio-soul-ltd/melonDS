@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "MoveButton.h"
+#include "UiShape.h"
 
 namespace CardColours
 {
@@ -16,6 +17,14 @@ void Halves(UiPainter& ui, const QRect& r, int dot, QRgb high, QRgb low)
     const int half = r.height() / dot / 2 * dot;
     ui.fill(QRect(r.x(), r.y(), r.width(), half), high);
     ui.fill(QRect(r.x(), r.y() + half, r.width(), r.height() - half), low);
+}
+
+void CutPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::Octagon& tone)
+{
+    ui.octagon(r, cut, {{tone.layers[0], tone.layers[1], tone.layers[2], tone.layers[2]}});
+    const int half = r.height() / dot / 2 * dot;
+    const QRegion lower(r.x(), r.y() + half, r.width(), r.height() - half);
+    for (const QRect& row : UiShape::Stepped(r, dot, cut).smaller().smaller().region() & lower) ui.fill(row, tone.layers[3]);
 }
 
 void PointedPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::Octagon& tone)

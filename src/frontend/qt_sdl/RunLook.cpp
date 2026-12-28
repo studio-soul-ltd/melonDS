@@ -3,14 +3,13 @@
 #include <algorithm>
 
 #include "CardParts.h"
-#include "UiShape.h"
 #include "UiText.h"
 
 // What only the run card has: its violet plate, an effect's three colours, a Roll's head
 namespace RunColours
 {
-constexpr QRgb Dim = 0x73000000, PlateLow = 0xFF1E1A26, Rule = 0xFF544C78, Between = 0xFFD8D8E0, Picked = 0xFFC8E4FC, PickedRosa = 0xFFFCD4DC;
-constexpr UiColours::Octagon Plate = {{0xFF000000, 0xFF9078E0, 0xFF26222E, 0xFF26222E}}, Badge = {{0xFF000000, 0xFFB098F0, 0xFF5A40A8, 0xFF463288}};
+constexpr QRgb Dim = 0x73000000, Rule = 0xFF544C78, Between = 0xFFD8D8E0, Picked = 0xFFC8E4FC, PickedRosa = 0xFFFCD4DC;
+constexpr UiColours::Octagon Plate = {{0xFF000000, 0xFF9078E0, 0xFF26222E, 0xFF1E1A26}}, Badge = {{0xFF000000, 0xFFB098F0, 0xFF5A40A8, 0xFF463288}};
 constexpr UiInk Note = {0xFFB8B0D8, 0xFF303030}, Head = {0xFFC0B0F0, 0xFF000000}, Roll = {0xFFF8C838, 0xFF302000}, BadgeWord = {0xFFF8F8F8, 0xFF201040},
                 Ok = {0xFFF8F8F8, 0xFF102840};
 struct List { UiInk ink; QRgb square; };
@@ -197,12 +196,13 @@ int ColumnWide(const RomArt& art, const View& v, bool phone)
     return std::max(ColumnWide(phone), (head - between + count - 1) / count);
 }
 
-Names Named(const RomArt& art, const View& v, bool phone)
+// `finger`: what one needs on this page, on the grid
+Names Named(const RomArt& art, const View& v, bool phone, int finger)
 {
     Names n;
     Sheet& s = n.sheet;
     const int count = int(v.heads.size()), column = ColumnWide(art, v, phone), inside = count * column + (count - 1) * Gap, wide = inside + 2 * Pad;
-    const int row = phone ? 24 : 22;   // (a finger's)
+    const int row = phone ? std::max(24, (finger + Dot - 1) / Dot) : 22;
     const int title = Wide(art, v.title), more = Wide(art, v.more);
     s.word(Pad + 3, 6, title, v.title, UiInks::White);
     s.word(Pad + 3 + title + 10, 6, Wide(art, v.note), v.note, RunColours::Note);
@@ -236,19 +236,10 @@ Names Named(const RomArt& art, const View& v, bool phone)
 int NamedTextWide(const QRect& box) { return box.width() - 16; }
 
 // ---- the paint ----
-void Shell(UiPainter& ui, const QRect& card)
-{
-    constexpr int Cut = 10;
-    ui.octagon(card, Cut, RunColours::Plate);
-    const int half = card.height() / Dot / 2 * Dot;
-    const QRect lower(card.x(), card.y() + half, card.width(), card.height() - half);
-    for (const QRect& r : UiShape::Stepped(card, Dot, Cut).smaller().smaller().region() & QRegion(lower)) ui.fill(r, RunColours::PlateLow);
-}
-
 void Draw(UiPainter& ui, const Sheet& s, const QRect& card)
 {
     const auto on = [&](int x, int y, int wide, int high) { return Grid(QRect(x, y, wide, high)).translated(card.topLeft()); };
-    Shell(ui, card);
+    CardParts::CutPlate(ui, card, Dot, 10, RunColours::Plate);
     for (const QRect& r : s.papers) CardParts::Paper(ui, Grid(r).translated(card.topLeft()), Dot);
     for (const Sheet::Rule& r : s.rules) ui.fill(on(r.at.x(), r.at.y(), r.wide, 1), r.colour);
     for (const Sheet::Mark& m : s.squares) PaintSquare(ui, card.topLeft() + m.at * Dot, m.colour);
@@ -306,7 +297,7 @@ QRectF Paint(UiPage& page, const RomArt& art, const View& said, const UiPrompts&
     const View v = Written(said);
     const bool phone = page.onPhone(), columns = !v.heads.isEmpty() && !v.effects.empty();
     Names names;
-    if (columns) names = Named(art, v, phone);
+    if (columns) names = Named(art, v, phone, page.finger());
     else
     {
         // as many of the loot's lines under each other as the window has room for
@@ -390,6 +381,6 @@ int TextLines(const RomArt& art, const View& v, bool phone, int effect)
 {
     const QString& text = v.effects[effect].text;
     if (v.heads.isEmpty()) return int(Wrap(art, text, Narrow - 2 * Edge - 2 * TextEdge).size());
-    return int(Wrap(art, text, NamedTextWide(Named(art, v, phone).text)).size());
+    return int(Wrap(art, text, NamedTextWide(Named(art, v, phone, 0).text)).size());
 }
 }
