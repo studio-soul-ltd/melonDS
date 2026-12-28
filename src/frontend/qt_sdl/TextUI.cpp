@@ -1199,6 +1199,12 @@ bool TextUI::choiceUp()
     return state.menu.valid || state.shopList.valid || state.bag.valid;
 }
 
+bool TextUI::talkUp()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return !state.messages.empty();
+}
+
 QStringList TextUI::menuRows()
 {
     std::lock_guard<std::mutex> lock(mutex);

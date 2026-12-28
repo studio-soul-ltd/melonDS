@@ -164,6 +164,7 @@ public:
     // field popups), the shop's list or the bag. The place banner holds off meanwhile (it never
     // covers a choice: PlaceBanner::Frame::choiceUp)
     bool choiceUp();
+    bool talkUp();   // a talk's, a sign's or an item's box is up (PlaceBanner::Frame::talkUp)
     // tests (state "game_menu"): the game's menu window now (valid, BMPWIN frame / x / y / w / h in
     // tiles) and how many menus set up but not drawn yet have their place cut out ahead
     QJsonObject gameMenuState();

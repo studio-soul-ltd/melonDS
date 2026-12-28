@@ -460,6 +460,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.levelCap = facts.levelCap;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
+        bf.talkUp = textUI.talkUp();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
         playerFree = bf.field && !facts.fieldEvent && !bf.choiceUp && !placeBanner.animating();
