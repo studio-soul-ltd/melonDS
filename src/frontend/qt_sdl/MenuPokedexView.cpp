@@ -143,9 +143,9 @@ std::vector<UiPrompt> MenuPokedex::prompts() const
     using namespace UiButton;
     if (view == List && searchOpen)
     {
-        const bool name = choosing && naming();
-        return {name ? UiPrompt{{A}, "LETTER"} : choosing ? UiPrompt{{A}, "PICK"} : UiPrompt{{Up, Down}, "ROWS"}, name ? UiPrompt{{X}, "DELETE"} : choosing ? UiPrompt{{X}, "RESET"} : UiPrompt{{A}, "PICK"},
-                {{Start}, "SEARCH"}, {{B}, choosing ? "DONE" : "BACK"}};
+        if (!choosing) return {{{Up, Down}, "ROWS"}, {{A}, "PICK"}, {{X}, "RESET"}, {{Start}, "SEARCH"}, {{B}, "BACK"}};
+        const bool name = naming();
+        return {{{A}, name ? "LETTER" : "PICK"}, {{X}, name ? "DELETE" : "RESET"}, {{Start}, "SEARCH"}, {{B}, "DONE"}};
     }
     if (view == List) return {{{Y}, "CRY"}, {{X}, "SEARCH"}, {{L, R}, mode == Unova ? "NATIONAL" : "UNOVA"}, {{B}, "BACK"}};
     std::vector<UiPrompt> tips = {{{Left, Right}, "PAGES"}, {{Up, Down}, walksForms() ? "LOOKS" : "NEXT"}};
