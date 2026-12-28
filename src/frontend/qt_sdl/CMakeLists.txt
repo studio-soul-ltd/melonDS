@@ -212,6 +212,8 @@ set(SOURCES_QT_SDL
     PlaceBannerLook.cpp
     PlaceBannerSeason.cpp
     PlaceLook.cpp
+    TierDeckLook.cpp
+    BeatenLook.cpp
     OverlayClock.cpp
     TextUI.cpp
     TextUINaming.cpp
@@ -1027,7 +1029,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-vslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-vslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the level-up card (tests/LevelUpLookTests.cpp; the same make target)
-    add_executable(duotone-leveluplook-tests EXCLUDE_FROM_ALL tests/LevelUpLookTests.cpp LevelUpLook.cpp CardParts.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+    add_executable(duotone-leveluplook-tests EXCLUDE_FROM_ALL tests/LevelUpLookTests.cpp LevelUpLook.cpp CardParts.cpp MoveButton.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-leveluplook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-leveluplook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
@@ -1046,6 +1048,16 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-runlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-runlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and Bianca's rare Pokemon cards (tests/TierDeckLookTests.cpp; the same make target)
+    add_executable(duotone-tierdecklook-tests EXCLUDE_FROM_ALL tests/TierDeckLookTests.cpp TierDeckLook.cpp CardParts.cpp MoveButton.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-tierdecklook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-tierdecklook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the beaten page (tests/BeatenLookTests.cpp; the same make target)
+    add_executable(duotone-beatenlook-tests EXCLUDE_FROM_ALL tests/BeatenLookTests.cpp BeatenLook.cpp CardParts.cpp MoveButton.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-beatenlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-beatenlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)
