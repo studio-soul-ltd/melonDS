@@ -1221,7 +1221,9 @@ BattlePanel::State BattlePanel::read(NDS* nds)
             if (s.screen == HandlerMain) s.mode = Actions;
             else if (s.screen == HandlerMoves && s.sub == SubTarget) s.mode = Targets;
             else if (s.screen == HandlerMoves) s.mode = Moves;
-            s.noTargets = ram.singleBattle;
+            // (not ram.singleBattle: beside a partner we choose for one Pokemon and there still
+            // is a choice of foes; until 2026-12-28 the game took the move's own target there)
+            s.noTargets = !s.triple && s.targets[0].valid + s.targets[1].valid <= 1 && s.targets[2].valid + s.targets[3].valid <= 1;
             if (directOn) directState(nds, s);   // the panel's own screens answer the game directly
             // Back on a later Pokemon's menu (a double / triple; docs/BATTLE_PANEL_DIRECT.md "Back"):
             // direct.cpp publishes the game's verdict with the question whether direct controls are
