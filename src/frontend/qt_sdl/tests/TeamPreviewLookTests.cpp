@@ -69,9 +69,32 @@ View view(const QString& name = "Venusaur")
         m.name = name;
         v.theirs.push_back(m);
         m.item = "Assault Vest";
+        m.held = true;
         m.hp = m.most = 714;
         v.ours.push_back(m);
     }
+    return v;
+}
+
+// Four picked, one of ours fainted, one without an item, one hurt: every kind of card at once
+View picked()
+{
+    View v = view();
+    const int order[] = {1, 4, 2, 0, 3, 0};
+    for (int i = 0; i < 6; i++)
+    {
+        Mon& m = v.ours[size_t(i)];
+        m.order = order[i];
+        m.lead = m.order == 1 || m.order == 2;
+        m.faded = !m.order;
+    }
+    v.ours[1].hp = 200;
+    v.ours[3].hp = 0;
+    v.ours[4].held = false;
+    v.ours[4].item = "No item";
+    v.button = Button::Battle;
+    v.buttonText = "BATTLE!";
+    v.cursor = Battle;
     return v;
 }
 
@@ -85,15 +108,15 @@ Drawn paint(const View& v, const Glass& on = WindowGlass({1920, 1080}))
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
     UiPage page(p, on.room, art(), v.rosa);
-    Paint(page, art(), v, on.room.phone);
-    const Layout l = LayoutOf(on.room.phone);
+    Paint(page, art(), v);
+    const Layout l = LayoutOf(page);
     for (int i = 0; i < 14; i++) d.controls[size_t(i)] = page.toWindow(l.control(i), UiPage::Foot);
     return d;
 }
 
 void taps()
 {
-    for (const Glass& glass : AllGlasses(UiPage::Low))
+    for (const Glass& glass : AllGlasses(Rows))
     {
         const auto at = paint(view(), glass).controls;
         for (size_t i = 0; i < at.size(); i++)
@@ -107,18 +130,23 @@ void taps()
 void looks()
 {
     const View v = view();
-    View picked = v, moved = v, ready = v, rosa = v, below = v;
-    picked.ours[2].order = 1;
-    picked.ours[2].lead = true;
+    View one = v, moved = v, ready = v, rosa = v, below = v, fainted = v, bare = v;
+    one.ours[2].order = 1;
+    one.ours[2].lead = true;
+    fainted.ours[2].hp = 0;
+    bare.ours[2].held = false;
+    bare.ours[2].item = "No item";
     moved.cursor = Ours + 1;
     ready.button = Button::Battle;
     ready.buttonText = "BATTLE!";
     rosa.rosa = true;
     below.away = 1;
-    for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(UiPage::Low).front()})
+    for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(Rows).front()})
     {
         const QImage a = paint(v, glass).picture;
-        check(a != paint(picked, glass).picture, glass.name + ": what is picked shows");
+        check(a != paint(one, glass).picture, glass.name + ": what is picked shows");
+        check(a != paint(fainted, glass).picture, glass.name + ": who has fainted shows");
+        check(a != paint(bare, glass).picture, glass.name + ": who holds nothing shows");
         check(a != paint(moved, glass).picture, glass.name + ": where the cursor is shows");
         check(a != paint(ready, glass).picture, glass.name + ": BATTLE! can be pressed: it shows");
         check(a != paint(rosa, glass).picture, glass.name + ": in the player's colour");
@@ -145,7 +173,9 @@ int main(int argc, char** argv)
     {
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
         check(paint(view()).picture.save(dir + "/preview.png"), "the picture is saved");
-        check(paint(view(QString(12, 'W')), PhoneGlasses(UiPage::Low).front()).picture.save(dir + "/preview-phone.png"), "the phone's is saved");
+        check(paint(view(QString(12, 'W')), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-phone.png"), "the phone's is saved");
+        check(paint(picked()).picture.save(dir + "/preview-picked.png"), "the picture with four picked is saved");
+        check(paint(picked(), PhoneGlasses(Rows).front()).picture.save(dir + "/preview-picked-phone.png"), "the phone's with four picked is saved");
     }
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be");
     printf("%d checks, %d failed\n", g_checks, g_failed);

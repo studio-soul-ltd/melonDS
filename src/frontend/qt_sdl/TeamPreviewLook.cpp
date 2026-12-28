@@ -10,7 +10,7 @@
 namespace PreviewColours
 {
 constexpr QRgb Black = 0xFF000000, LineLight = 0xFF70A8FF, LineDark = 0xFFFF7098, Shade = 0x80000000;
-constexpr UiInk Yours = {0xFFC0DCFF, 0xFF101830}, White = {0xFFF8F8F8, 0xFF202020}, Item = {0xFFD0D0D8, 0xFF202020}, Fainted = {0xFFFF98B8, 0xFF401020},
+constexpr UiInk Yours = {0xFFC0DCFF, 0xFF101830}, White = {0xFFF8F8F8, 0xFF202020}, NoItem = {0xFFD0D0D8, 0xFF202020}, Fainted = {0xFFFF98B8, 0xFF401020},
                 Male = {0xFF70B8FF, 0xFF102040}, Female = {0xFFFF90B0, 0xFF401020}, Waiting = {0xFFA0A0A8, 0xFF181818}, Go = {0xFFF8F8F8, 0xFF103000};
 // a plate: its rim, its upper half, its lower half
 struct Plate { QRgb rim, upper, lower; };
@@ -30,6 +30,7 @@ namespace
 {
 using namespace PreviewColours;
 constexpr int Dot = 3, Icon = 32, Portrait = 128;
+constexpr int WidePhone = 696;   // the window on a phone that has the room (most have), else 620
 
 constexpr QRect Dots(int x, int y, int w, int h) { return QRect(x * Dot, y * Dot, w * Dot, h * Dot); }
 
@@ -57,30 +58,32 @@ void Window(UiPainter& ui, const QRect& r, const LeaderStage::Look& look)
     ui.fill(line, LineDark);
     ui.fill(QRect(line.x(), line.y(), line.width() - Dot, line.height() - Dot), LineLight);
     ui.fill(line.adjusted(Dot, Dot, -Dot, -Dot), Black);
-    const QRect in = line.adjusted(2 * Dot, 2 * Dot, -2 * Dot, -2 * Dot), band(in.x(), in.y(), in.width(), 18 * Dot);
-    const QRgb thread = Dark(look.lower, 0.47);
-    ui.fill(in, UiGround{Dark(look.lower, 0.34), {{8, 2, thread, false}, {8, 2, thread, true}}});
-    ui.fill(QRect(band.x(), band.y(), band.width(), 9 * Dot), look.lower);
-    ui.fill(QRect(band.x(), band.y() + 9 * Dot, band.width(), 9 * Dot), Dark(look.lower, 0.72));
+    const QRect in = line.adjusted(2 * Dot, 2 * Dot, -2 * Dot, -2 * Dot), band(in.x(), in.y(), in.width(), 21 * Dot);
+    const QRgb thread = Dark(look.window(), 0.47);
+    ui.fill(in, UiGround{Dark(look.window(), 0.34), {{8, 2, thread, false}, {8, 2, thread, true}}});
+    ui.fill(QRect(band.x(), band.y(), band.width(), 11 * Dot), look.window());
+    ui.fill(QRect(band.x(), band.y() + 11 * Dot, band.width(), 10 * Dot), Dark(look.window(), 0.72));
     ui.fill(QRect(band.x(), band.y() + band.height(), band.width(), Dot), Black);
 }
 
-// "Lv50♀", its middle at `middle`
-void Level(UiPainter& ui, const QRect& r, const Mon& m, UiInk ink)
+// "Lv50 ♀" at the left of `r` or in its middle: three dots between, less than the font's space
+void Level(UiPainter& ui, QRect r, const Mon& m, UiInk ink, UiPainter::Align align)
 {
-    UiLine line = {{QString("Lv%1").arg(m.level), ink}};
-    if (m.gender < 2) line.push_back({m.gender ? QString::fromUtf8("♀") : QString::fromUtf8("♂"), m.gender ? Female : Male});
-    ui.text(r, line, UiType::Body, UiPainter::Centre);
+    const QString level = QString("Lv%1").arg(m.level), sign = m.gender > 1 ? QString() : QString::fromUtf8(m.gender ? "♀" : "♂");
+    const int wide = ui.width(level) + (sign.isEmpty() ? 0 : 3 * Dot + ui.width(sign));
+    if (align == UiPainter::Centre) r.setLeft(r.x() + (r.width() - wide) / 2 / Dot * Dot);
+    r.setLeft(r.x() + ui.text(r, level, ink) + 3 * Dot);
+    if (!sign.isEmpty()) ui.text(r, sign, m.gender ? Female : Male);
 }
 
 QRect Row(const QRect& card, int y) { return QRect(card.x() + 3 * Dot, card.y() + y * Dot, card.width() - 6 * Dot, UiText::High(UiType::Body)); }
 
 // A small sign with a black edge
-void Tag(UiPainter& ui, const QRect& r, const QString& word, QRgb colour)
+void Tag(UiPainter& ui, const QRect& r, const QString& word, QRgb colour, UiType type)
 {
     ui.fill(r, Black);
     ui.fill(r.adjusted(Dot, Dot, -Dot, -Dot), colour);
-    ui.text(r, word, White, UiType::Small, UiPainter::Centre);
+    ui.text(r, word, White, type, UiPainter::Centre);
 }
 
 void Theirs(UiPainter& ui, const QRect& r, const Mon& m, const LeaderStage::Look& look)
@@ -89,23 +92,25 @@ void Theirs(UiPainter& ui, const QRect& r, const Mon& m, const LeaderStage::Look
     ui.text(Row(r, 2), m.name, White, UiType::Body, UiPainter::Centre);
     const int middle = r.x() + r.width() / 2;
     ui.picture(QPoint(middle - 36 * Dot, r.y() + r.height() - (Icon + 1) * Dot), Dot, m.icon, QRect(0, 0, Icon, Icon));
-    Level(ui, QRect(middle - 6 * Dot, r.y() + r.height() - 22 * Dot, r.width() / 2, UiText::High(UiType::Body)), m, {look.level, 0xFF202020});
+    Level(ui, QRect(middle, r.y() + r.height() - 21 * Dot, r.width() / 2 - 2 * Dot, UiText::High(UiType::Body)), m, {look.level, White.shadow}, UiPainter::Left);
 }
 
-void OurCard(UiPainter& ui, const QRect& r, const Mon& m, bool rosa)
+// side: a phone's, its LEAD as large as its number, the icon out of its way
+void OurCard(UiPainter& ui, const QRect& r, const Mon& m, bool rosa, bool side)
 {
     const Plate plate = m.lead ? Gold : m.order ? Picked(rosa) : Off;
     Draw(ui, Card(r), plate);
-    ui.picture(QPoint(r.x() + r.width() / 2 - 16 * Dot, r.y() - 2 * Dot), Dot, m.icon, QRect(0, 0, Icon, Icon));
+    ui.picture(QPoint(r.x() + r.width() / 2 - (side && m.lead ? 7 : 16) * Dot, r.y() - 2 * Dot), Dot, m.icon, QRect(0, 0, Icon, Icon));
     if (m.order)
     {
         const QString number = QString::number(m.order);
-        Tag(ui, QRect(r.x() + r.width() - 17 * Dot, r.y() + 4 * Dot, 13 * Dot, 13 * Dot), number, m.lead ? LeadTag : plate.lower);
+        Tag(ui, QRect(r.x() + r.width() - 19 * Dot, r.y() + 4 * Dot, 15 * Dot, 16 * Dot), number, m.lead ? LeadTag : plate.lower, UiType::Body);
     }
-    if (m.lead) Tag(ui, QRect(r.x() + 4 * Dot, r.y() + 4 * Dot, 25 * Dot, 13 * Dot), "LEAD", LeadTag);
+    if (m.lead) Tag(ui, side ? QRect(r.x() + 4 * Dot, r.y() + 4 * Dot, 35 * Dot, 16 * Dot) : QRect(r.x() + 4 * Dot, r.y() + 4 * Dot, 24 * Dot, 11 * Dot), "LEAD", LeadTag,
+                    side ? UiType::Body : UiType::Note);
     ui.text(Row(r, 28), UiLine{{m.name, White, m.nicknamed}}, UiType::Body, UiPainter::Centre);
-    Level(ui, Row(r, 41), m, White);
-    ui.text(Row(r, 54), m.item, Item, UiType::Body, UiPainter::Centre);
+    Level(ui, Row(r, 41), m, White, UiPainter::Centre);
+    ui.text(Row(r, 54), m.item, m.held ? White : NoItem, UiType::Body, UiPainter::Centre);
     ui.bar(QRect(r.x() + 7 * Dot, r.y() + 69 * Dot, r.width() - 14 * Dot, 6 * Dot), m.hp, m.most, UiColours::Edged(UiColours::Hp(m.hp, m.most)));
     if (m.hp > 0) ui.text(Row(r, 75), QString("%1/%2").arg(m.hp).arg(m.most), White, UiType::Body, UiPainter::Centre);
     else ui.text(Row(r, 75), "Fainted", Fainted, UiType::Body, UiPainter::Centre);
@@ -150,56 +155,59 @@ QRect Drawn(const QImage& img)
 }
 }
 
-Layout LayoutOf(bool phone)
+Layout LayoutOf(const UiPage& page)
 {
     // (in the game's pixels, from the window's corner)
-    const int wide = phone ? 620 : 592, high = phone ? 215 : 243, card = phone ? 84 : 92, theirHigh = phone ? 46 : 42, ourHigh = 107;
-    const int left = phone ? 10 : 24, top = PixelCanvas::High / Dot - 9 - high, first = 38, second = first + theirHigh + 15;
+    const bool phone = page.onPhone(), large = page.all().width() >= WidePhone * Dot;
+    const int wide = !phone ? 592 : large ? WidePhone : 620, high = phone ? 215 : 243, card = !phone ? 92 : large ? 93 : 84, gap = large ? 4 : 3;
+    const int theirHigh = phone ? 46 : 42, ourHigh = 107, first = 38, second = first + theirHigh + 15;
+    // (a phone's clear area has its own edge at the foot; a wide window's grid starts left of 0)
+    const int left = (PixelCanvas::Wide / Dot - wide) / 2, top = PixelCanvas::High / Dot - (phone ? 0 : 9) - high;
     const auto at = [&](int x, int y, int w, int h) { return Dots(left + x, top + y, w, h); };
     Layout l;
     l.window = at(0, 0, wide, high);
     for (int i = 0; i < 6; i++)
     {
-        const int x = 9 + (phone ? i * (card + 3) : (i * (wide - 18 - card) + 2) / 5);
+        const int x = 9 + (phone ? i * (card + gap) : (i * (wide - 18 - card) + 2) / 5);
         l.theirs[i] = at(x, first, card, theirHigh);
         l.ours[i] = at(x, second, card, ourHigh);
     }
     l.theirHeading = at(10, first - 14, 200, 15);
     l.ourHeading = at(10, second - 14, 200, 15);
-    l.badgeMiddle = 12;
+    l.badgeMiddle = 13;
     l.side = phone;
     if (phone)
     {
-        const int x = 9 + 6 * (card + 3) + 3, w = wide - x - 9;
+        const int x = 9 + 6 * (card + gap) + 3, w = wide - x - 9;
         l.autoPick = at(x, second, w, 49);
         l.battle = at(x, second + ourHigh - 49, w, 49);
-        l.portrait = at(x - 6, first + theirHigh - 61, w + 12, 64);
+        l.portrait = at(x - 6, first + theirHigh - 61, w + 11, 64);
     }
     else
     {
-        l.autoPick = at(9, second + ourHigh + 6, 92, 26);
-        l.battle = at(wide - 9 - 162, second + ourHigh + 6, 162, 26);
-        l.portrait = at(wide - 127, 21 - 64, 124, 64);
+        l.autoPick = at(9, second + ourHigh + 5, 92, 26);
+        l.battle = at(wide - 9 - 162, second + ourHigh + 5, 162, 26);
+        l.portrait = at(wide - 126, 22 - 64, 124, 64);
     }
     return l;
 }
 
 void Ground(UiPage& page, const View& v)
 {
-    page.back(Dark(v.look->lower, 0.2));
-    for (int y = 0; y < PixelCanvas::High; y += 72) page.band(y, 36, Dark(v.look->lower, 0.26), UiPage::Foot);
+    page.back(Dark(v.look->window(), 0.2));
+    for (int y = 0; y < PixelCanvas::High; y += 72) page.band(y, 36, Dark(v.look->window(), 0.26), UiPage::Foot);
 }
 
-void Paint(UiPage& page, const RomArt& art, const View& v, bool phone)
+void Paint(UiPage& page, const RomArt& art, const View& v)
 {
-    const Layout l = LayoutOf(phone);
+    const Layout l = LayoutOf(page);
     const LeaderStage::Look& look = *v.look;
     const QPointF shift(0, v.away * (l.window.height() + 64 * Dot + 60));
     const auto piece = [&](const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw) {
         page.piece(r, key, [&](UiPainter& ui) { UiPainter dots = ui.at(Dot); draw(dots); }, UiPage::Foot, shift);
     };
 
-    piece(l.window, PictureKey("preview.window") << look.lower << look.badge << phone << v.title << v.headline, [&](UiPainter& ui) {
+    piece(l.window, PictureKey("preview.window") << look.window() << look.badge << l.side << l.window.width() << v.title << v.headline, [&](UiPainter& ui) {
         Window(ui, l.window, look);
         const QRect band(l.window.x() + 10 * Dot, l.window.y() + 5 * Dot, 128 * Dot, UiText::High(UiType::Body));
         const int wide = ui.text(band, UiLine{{v.title, look.name, v.theirTitle}});
@@ -207,7 +215,7 @@ void Paint(UiPage& page, const RomArt& art, const View& v, bool phone)
         {
             const QImage badge = art.part(qPrintable(QString("badge.%1").arg(look.badge)));
             const QRect on = Drawn(badge);
-            ui.picture(QPoint(band.x() + wide + 5 * Dot, l.window.y() + l.badgeMiddle * Dot - on.height()), 2, badge, on);
+            ui.picture(QPoint(band.x() + wide + 5 * Dot, l.window.y() + l.badgeMiddle * Dot - on.height() / 2), 1, badge, on);
         }
         ui.text(QRect(band.x() + 132 * Dot, band.y(), 200 * Dot, band.height()), v.headline, UiInk{White.letter, look.name.shadow});
         ui.text(l.theirHeading, "THEIR TEAM", look.heading);
@@ -222,11 +230,11 @@ void Paint(UiPage& page, const RomArt& art, const View& v, bool phone)
     {
         const Mon& m = v.ours[i];
         // (the icon stands two rows over its card)
-        piece(l.ours[i].adjusted(0, -2 * Dot, 0, 0), PictureKey("preview.our") << m.species << m.name << m.level << m.gender << m.item << m.hp << m.most << m.order << m.lead << m.faded,
-              [&](UiPainter& ui) { OurCard(ui, l.ours[i], m, v.rosa); });
+        piece(l.ours[i].adjusted(0, -2 * Dot, 0, 0), PictureKey("preview.our") << l.side << m.held << m.species << m.name << m.level << m.gender << m.item << m.hp << m.most << m.order << m.lead << m.faded,
+              [&](UiPainter& ui) { OurCard(ui, l.ours[i], m, v.rosa, l.side); });
     }
     if (look.portrait)
-        piece(l.portrait, PictureKey("preview.portrait") << look.badge << phone, [&](UiPainter& ui) {
+        piece(l.portrait, PictureKey("preview.portrait") << look.badge << l.portrait.width(), [&](UiPainter& ui) {
             const int wide = l.portrait.width() / Dot;
             ui.picture(l.portrait.topLeft(), Dot, art.part(look.portrait), QRect((Portrait - wide) / 2, 0, wide, 64));
         });

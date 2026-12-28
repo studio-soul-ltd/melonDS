@@ -12,12 +12,12 @@
 
 #include <memory>
 
-#include <QElapsedTimer>
 #include <QImage>
 #include <QJsonObject>
 #include <QSize>
 #include <QString>
 
+#include "OverlayClock.h"
 #include "UiText.h"
 
 class CartLease;
@@ -28,16 +28,18 @@ class LeaderStage
 {
 public:
     // A battle's colours: the name and the heading over their cards, their levels, and their cards' plate (rim, upper
-    // half, lower half), which the window's own ground is a dark shade of
+    // half, lower half); the window's band and ground are shades of the lower half too, or of `frame`
     struct Look
     {
         const char* portrait;    // parts.json's, null without one
         int badge;               // 0-7, -1 none
         UiInk name, heading;
-        QRgb level, rim, upper, lower;
+        QRgb level, rim, upper, lower, frame = 0;
+        QRgb window() const { return frame ? frame : lower; }
     };
     static const Look& LookOf(unsigned trainer);
 
+    explicit LeaderStage(const OverlayClock& c) : clock(c) {}
     ~LeaderStage() { close(); }
     // Emulator thread, when the preview comes up: starts the film, and reading the place if there is one
     void open(CartLease* cart, melonDS::NDS* nds, unsigned trainer, const QString& shaderDir);
@@ -46,6 +48,8 @@ public:
     bool moving() const { return opened; }   // (the sway never ends)
     // The window has arrived: before that nothing on it can be chosen
     bool settled() const { return !opened || seconds() >= WindowAt + WindowFor; }
+    // The camera has come to rest too (from then on it only sways)
+    bool rested() const { return !opened || seconds() >= Rest; }
     // How far the window still is from its place, 1 (below the screen) .. 0
     qreal away() const;
     // The Gym for a window of this many device pixels; empty: not there (yet). ask: false for a picture of
@@ -54,7 +58,7 @@ public:
     QJsonObject state() const;
 
 private:
-    static constexpr double WindowAt = 1.3, WindowFor = 0.7;   // seconds into the film
+    static constexpr double WindowAt = 1.3, WindowFor = 0.7, Rest = 2.5;   // seconds into the film
     static constexpr int WaitMs = 2500;                        // the film doesn't wait longer for the place
     double seconds() const;
     PlacePicture::Answer answer() const;
@@ -63,7 +67,7 @@ private:
     std::shared_ptr<PlacePicture::Link> link;
     unsigned trainer = 0;
     bool opened = false;
-    QElapsedTimer clock;
+    OverlayClock::Timer clock;       // (a video's film runs at the game's speed)
     mutable qint64 startedMs = -1;   // the film's start on `clock`; -1: it waits for the place
 };
 

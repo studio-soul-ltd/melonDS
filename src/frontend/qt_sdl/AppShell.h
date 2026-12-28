@@ -412,7 +412,7 @@ private:
     AppDsLayout dsShown;      // setDsLayout
 
     StatTraining training;               // EV mini-games (outside battle)
-    TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
+    TeamPreview teamPreview{animClock};  // Pick four's team preview (a Leader battle on the engine, before it starts)
     // the save's play bits asked for (the pick-four question answered, Settings' "Show the pick-four
     // tutorial again"), written in frame() on the emulator thread: their one writer
     NewGameSetup::PlayBitWrites playBits;

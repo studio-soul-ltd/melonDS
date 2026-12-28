@@ -42,6 +42,7 @@ class RomArt;
 class TeamPreview
 {
 public:
+    explicit TeamPreview(const OverlayClock& c) : stage(c) {}
     // Once: the game data reader's tables (GameData::Open: names, types, items, trainers, icons).
     void load(const std::string& romDir);
     // Emulator thread, before update(): what the new look reads the Leader's Gym with (LeaderStage.h)

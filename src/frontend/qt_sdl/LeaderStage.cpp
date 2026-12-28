@@ -58,7 +58,7 @@ double Ease(double k) { k = std::clamp(k, 0.0, 1.0); return k * k * (3 - 2 * k);
 
 const LeaderStage::Look& LeaderStage::LookOf(unsigned trainer)
 {
-    static const Look plain = {nullptr, -1, {0xFFD8E0F8, 0xFF101420}, {0xFFC0C8E0, 0xFF0C0E18}, 0xFFF8D8D8, 0xFFF08080, 0xFFA01818, 0xFF801010};
+    static const Look plain = {nullptr, -1, {0xFFD8E0F8, 0xFF101420}, {0xFFC0C8E0, 0xFF0C0E18}, 0xFFF8D8D8, 0xFFF08080, 0xFFA01818, 0xFF801010, 0xFF46506C};
     const Spot* s = SpotOf(trainer);
     return s ? s->look : plain;
 }
@@ -117,13 +117,13 @@ PlacePicture::Camera LeaderStage::camera(bool phone, double at) const
     const Spot& s = *SpotOf(trainer);
     const float x = s.x + 0.4f, floor = phone ? s.phoneFloor : s.floor;
     // At rest: the Leader in the strip over the window. The sway: half a tile to each side in 7.5 seconds
-    const float sway = 0.5f * float(std::sin(std::max(0.0, at - 2.5) * 2 * M_PI / 7.5));
+    const float sway = 0.5f * float(std::sin(std::max(0.0, at - Rest) * 2 * M_PI / 7.5));
     const std::array<float, 3> eye = {x + sway, floor + Up, s.z + Away - (phone ? 0.8f : 0)};
     const std::array<float, 3> look = {x + sway * 0.4f, floor + s.down + (phone ? 0.2f + s.phoneLift : 0), s.z + 1};
     // Alone: higher, the Leader in the middle of the picture; then, from 1.1 to 2.5 seconds, down to rest
     const std::array<float, 3> highEye = {x, floor + 6.0f - 0.5f * float(std::min(at, 1.1) / 1.1), s.z + Away + 2.8f - 1.4f * float(std::min(at, 1.1) / 1.1)};
     const std::array<float, 3> highLook = {x, floor + 2.0f, s.z + 1};
-    const float k = float(Ease((at - 1.1) / 1.4));
+    const float k = float(Ease((at - 1.1) / (Rest - 1.1)));
     PlacePicture::Camera c;
     for (int i = 0; i < 3; i++)
     {
@@ -152,5 +152,5 @@ QJsonObject LeaderStage::state() const
 {
     const PlacePicture::Answer a = answer();
     return {{"place", link ? PlacePicture::Name(a.status) : "none"}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures},
-            {"draw_ms", a.drawMs}, {"drawn", QString("%1x%2").arg(a.drawn.width()).arg(a.drawn.height())}, {"settled", settled()}};
+            {"draw_ms", a.drawMs}, {"drawn", QString("%1x%2").arg(a.drawn.width()).arg(a.drawn.height())}, {"settled", settled()}, {"rested", rested()}};
 }

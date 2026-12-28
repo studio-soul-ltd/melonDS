@@ -617,6 +617,7 @@ void TeamPreview::paintLook(QPainter& p, int winW, int winH, const RomArt& art, 
         Mon out = common(m, ourName(i));
         out.nicknamed = m.nick[0];
         out.item = m.item ? GameData::ItemName(int(m.item)) : QString("No item");
+        out.held = m.item != 0;
         out.hp = int(m.hp);
         out.most = int(m.maxHP);
         const auto at = std::find(picked.begin(), picked.end(), i);
@@ -627,19 +628,21 @@ void TeamPreview::paintLook(QPainter& p, int winW, int winH, const RomArt& art, 
     }
 
     p.save();
-    UiPage page(p, phone ? UiRoom::Phone(TouchControls::ContentArea(winW, winH, 0), UiPage::Low) : UiRoom(whole), art, rosa);   // (what can be tapped is hit()'s)
+    UiPage page(p, phone ? TouchControls::PageRoom(winW, winH, Rows) : UiRoom(whole), art, rosa);   // (what can be tapped is hit()'s)
     const qreal dense = DeviceScale(p);
     const QImage place = stage.picture((QSizeF(winW, winH) * dense).toSize(), phone, keepRects);
     if (place.isNull()) Ground(page, v);
     else
     {
         p.setRenderHint(QPainter::SmoothPixmapTransform);
-        p.drawImage(whole, place);
+        // (a picture of another size takes the window's: as much of it as has this shape)
+        QSizeF part = whole.size().scaled(place.size(), Qt::KeepAspectRatio);
+        p.drawImage(whole, place, QRectF(QPointF((place.width() - part.width()) / 2, (place.height() - part.height()) / 2), part));
     }
-    Paint(page, art, v, phone);
+    Paint(page, art, v);
     p.restore();
 
-    const Layout l = LayoutOf(phone);
+    const Layout l = LayoutOf(page);
     const auto at = [&](const QRect& r) { return page.toWindow(r, UiPage::Foot); };
     for (int i = 0; i < 6; i++)
     {

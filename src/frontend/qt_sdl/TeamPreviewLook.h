@@ -28,7 +28,8 @@ struct Mon
     QImage icon;                              // two frames, one over the other
     std::array<QImage, 2> types;              // the second empty: one type
     // ours only
-    QString item;
+    QString item;                             // "No item" without one
+    bool held = false;
     int hp = 0, most = 0;
     int order = 0;                            // 1-4 as picked, 0 not
     bool lead = false, faded = false;
@@ -61,11 +62,13 @@ struct Layout
     QRect control(int n) const { return n < 6 ? theirs[n] : n < 12 ? ours[n - 6] : n == 12 ? autoPick : battle; }
 };
 constexpr int Ours = 6, AutoPick = 12, Battle = 13;   // Layout::control's places
-Layout LayoutOf(bool phone);
+// The rows it is laid out on, on a phone: there a dot of the game's is three of its pixels on most
+constexpr int Rows = 972;
+Layout LayoutOf(const UiPage& page);
 
 // The drawn ground, where the Gym can't be shown (yet)
 void Ground(UiPage& page, const View& v);
-void Paint(UiPage& page, const RomArt& art, const View& v, bool phone);
+void Paint(UiPage& page, const RomArt& art, const View& v);
 }
 
 #endif
