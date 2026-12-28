@@ -11,7 +11,6 @@ constexpr QRgb Plate = 0x8C101220, Rim = 0xFFFFFFFF, Edge = 0xFF303038, Strip = 
 constexpr UiInk Male{0xFF58A8F8, 0xFF102030}, Female{0xFFF87898, 0xFF301018};
 struct Fill { QRgb light, dark; };
 constexpr Fill Low{0xFFF85838, 0xFFB81808}, Middle{0xFFF8E038, 0xFFC8A008}, Well{0xFF70F870, 0xFF18C020}, Lost{0xFFFF8868, 0xFFE02810};
-constexpr QRgb You(bool rosa) { return rosa ? 0xFFFF4A6E : 0xFF3A8CFF; }
 constexpr QRgb YouDeep(bool rosa) { return rosa ? 0xD99C2440 : 0xD91C4F9C; }
 constexpr QRgb FieldGround = 0xFF000000;
 constexpr UiInk FieldOurs{0xFF78B0FF, 0xFF102040}, FieldTheirs{0xFFFF8070, 0xFF401010};
@@ -232,8 +231,8 @@ void Draw(const Pen& pen, const Box& box, const Size& size, bool rosa)
     NameRow(pen, box, size);
     SecondRow(pen, box, size);
     const bool yours = box.role == Role::Target || box.role == Role::Aimed || (box.role == Role::Commanded && box.lit && !box.open);
-    Rims(pen, shape, yours ? BoxColours::You(rosa) : BoxColours::Rim);
-    if (box.open || box.role == Role::Aimed) BattleLook::Brackets(pen.ui, box.ours ? pen(-4, -1, size.wide + 8, 48) : pen(-10, -1, size.wide + 8, 47), pen.k);
+    Rims(pen, shape, yours ? BattleLook::You(rosa) : BoxColours::Rim);
+    if (box.open || box.role == Role::Aimed) BattleLook::Brackets(pen.ui, box.ours ? pen(-4, -1, size.wide + 8, 48) : pen(-10, -1, size.wide + 8, 47), pen.k, rosa);
 }
 }
 

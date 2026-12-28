@@ -10,7 +10,7 @@ namespace BattleColours
 constexpr QRgb Tags[] = {0xFFC8A000, 0xFF808080, 0xFF40A8C8, 0xFFD84818, 0xFF9040B0, 0xFF404040, 0xFFE83020, 0xFF2060E0,
                          0xFFD01818, 0xFFE07010, 0xFF2878D8, 0xFF183C90, 0xFF686868};
 static_assert(std::size(Tags) == BattleLook::Tag::Kinds, "every kind of tag has its colour");
-constexpr QRgb Edge = 0xFF000000, Bracket = 0xFFF8F8F8;
+constexpr QRgb Edge = 0xFF000000;
 }
 
 namespace BattleLook
@@ -71,7 +71,7 @@ int DrawTag(UiPainter& ui, QPoint at, const Tag& tag, int k)
     return r.width();
 }
 
-void Brackets(UiPainter& ui, const QRect& round, int k)
+void Brackets(UiPainter& ui, const QRect& round, int k, bool rosa)
 {
     constexpr int Long = 7, Thick = 2;
     const QRect r = round.adjusted(-3 * k, -3 * k, 3 * k, 3 * k);
@@ -90,6 +90,6 @@ void Brackets(UiPainter& ui, const QRect& round, int k)
             }
     };
     corners(k, BattleColours::Edge);
-    corners(0, BattleColours::Bracket);
+    corners(0, You(rosa));
 }
 }

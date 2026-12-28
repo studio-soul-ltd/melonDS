@@ -2,7 +2,7 @@
     Duotone: the battle's panel in the new look (BattlePanel*Look.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a
     game behind it:
       - every state of the HP boxes, the party balls, the field line, the battle's words, a move's details and the
-        details panel is drawn whole, on computers and on phones, with the longest names there are;
+        details panel is drawn whole, and every button of the battle: large, strip, sign, move and answer, on computers and on phones, with the longest names there are;
       - what changes shows, and only that is drawn again.
 
         cmake --build <build> --target duotone-battlelook-tests && [DUO_ROM=<ROM>] <build>/duotone-battlelook-tests
@@ -17,6 +17,7 @@
 
 #include "BagShapesTests.h"
 #include "BattlePanelBoxesLook.h"
+#include "BattlePanelCommandLook.h"
 #include "BattlePanelTextLook.h"
 #include "PhoneGlasses.h"
 
@@ -218,6 +219,71 @@ void details()
             for (const QRect& r : at.affixes) check(at.frame.contains(r), "... inside the panel");
         }
 }
+
+// ---- the buttons ----------------------------------------------------------------------------------
+using namespace BattleCommandLook;
+
+QImage swatch(QRgb colour, QSize size) { QImage img(size, QImage::Format_ARGB32_Premultiplied); img.fill(colour); return img; }
+
+using OnDesk = std::function<void(const Desk&)>;
+QImage desk(const OnDesk& draw, bool rosa = false, const Glass& on = WindowGlass({1920, 1080}), QPoint by = {})
+{
+    return paint([&](QPainter&, UiPage& page) { draw({page, art(), rosa, by, UiPage::Right}); }, on, rosa);
+}
+
+// The four choices of the battle's own menu, a move's and a target's page, each as `use` says
+void command()
+{
+    const Choice moves[] = {{"Ember", 9, 2, 25}, {"Never-Ending Fire", 9, 12, 25}, {"Thunder Fang", 12, 15, 15}, {}};
+    const auto list = [&](const Desk& d, int picked, bool phone) {
+        for (int i = 0; i < 4; i++)
+            PaintChoice(d, {QPoint(phone ? 1014 : 1134, phone ? 584 + i * 112 : 709 + i * 80), phone ? 150 : 188, phone ? 3 : 2, UiPage::Right}, moves[i], i == picked ? Use::Picked : Use::Ready);
+    };
+    const Glass phone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
+    const auto menu = [](Use fight, Use rest) {
+        return [=](const Desk& d) {
+            PaintStrip(d, Strip::Pokemon, rest), PaintStrip(d, Strip::Bag, rest), PaintBig(d, {}, fight);
+            PaintSign(d, Sign::Run, rest), PaintSign(d, Sign::Fast, rest);
+        };
+    };
+    save(desk(menu(Use::Picked, Use::Ready)), "command");
+    save(desk(menu(Use::Ready, Use::Greyed)), "command-greyed");
+    save(desk(menu(Use::Ready, Use::Picked), true), "command-picked-rosa");
+    save(desk(menu(Use::Ready, Use::Ready), false, phone, {-37, -46}), "command-phone");
+    for (const bool rosa : {false, true})
+        for (const bool on : {false, true})
+            save(desk([&](const Desk& d) {
+                list(d, on ? -1 : 0, false);
+                PaintBig(d, {Big::Mega, "Lucario", swatch(0xFFC03028, {20, 20}), on}, on ? Use::Picked : Use::Ready);
+                PaintSign(d, Sign::Back, Use::Ready), PaintSign(d, Sign::Fast, Use::Ready, "MAX");
+            }, rosa), QString("mega-%1-%2").arg(on ? "on" : "off", rosa ? "rosa" : "nate"));
+    save(desk([&](const Desk& d) {
+        list(d, 1, true);
+        PaintBig(d, {Big::Who, Longest, swatch(0xFFC03028, {24, 24}), false}, Use::Ready);
+        PaintSign(d, Sign::Back, Use::Ready), PaintSign(d, Sign::Fast, Use::Ready, "x3"), PaintSign(d, Sign::Shift, Use::Ready);
+    }, false, phone, {-37, -46}), "moves-phone");
+    save(desk([&](const Desk& d) {
+        PaintBig(d, {Big::What, "Never-Ending Fire", swatch(0xFFC03028, {32, 16}), false}, Use::Ready);
+        PaintSign(d, Sign::Back, Use::Picked), PaintSign(d, Sign::Fast, Use::Greyed);
+        PaintNote(d, {1776, 998}, 2, "The room's host decides", UiPage::Right);
+        PaintChoice(d, {{1134, 789}, 188, 2, UiPage::Right}, {"Yes", 13}, Use::Ready);
+        PaintChoice(d, {{1134, 869}, 188, 2, UiPage::Right}, {"No", 10}, Use::Picked);
+    }), "target-and-answers");
+    save(desk([](const Desk& d) { PaintBig(d, {Big::GiveUp, {}, {}, false}, Use::Ready); }), "give-up");
+
+    // what a button is in shows, and a press lands on what was drawn
+    const auto fight = [&](Use use) { return desk([&](const Desk& d) { PaintBig(d, {}, use); }); };
+    check(fight(Use::Ready) != fight(Use::Picked) && fight(Use::Ready) != fight(Use::Greyed), "FIGHT! shows whether it is picked or greyed");
+    const auto fast = [&](const QString& speed) { return desk([&](const Desk& d) { PaintSign(d, Sign::Fast, Use::Ready, speed); }); };
+    check(fast({}) != fast("MAX") && fast("MAX") != fast("x3"), "fast forward shows whether it runs, and how fast");
+    const QImage grey = desk([](const Desk& d) { PaintSign(d, Sign::Back, Use::Greyed); });
+    const QRgb middle = grey.pixel(1840, 760);
+    check(qRed(middle) == qGreen(middle) && qGreen(middle) == qBlue(middle), "a greyed button has no colour left");
+    desk([](const Desk& d) {
+        const QRect big = PaintBig(d, {}, Use::Ready), run = PaintSign(d, Sign::Run, Use::Ready), bag = PaintStrip(d, Strip::Bag, Use::Ready);
+        check(big.size() == QSize(376, 368) && run.center().x() > 1830 && bag.bottom() < 1002, "the buttons say where they stand");
+    });
+}
 }
 
 int main(int argc, char** argv)
@@ -230,6 +296,7 @@ int main(int argc, char** argv)
     words();
     moves();
     details();
+    command();
     const QJsonArray mistakes = art().report()["mistakes"].toArray();
     for (const QJsonValue& m : mistakes) fprintf(stderr, "%s\n", qPrintable(m.isString() ? m.toString() : QString::fromUtf8(QJsonDocument(QJsonArray{m}).toJson(QJsonDocument::Compact))));
     check(!art().whole() || mistakes.isEmpty(), "every part and every word is drawn as it can be");

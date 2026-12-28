@@ -33,8 +33,9 @@ void Arrow(UiPainter& ui, QPoint at, int k, bool up, UiInk ink);
 int TagWidth(const UiPainter& ui, const Tag& tag, int k);         // grid pixels, k to one of the game's
 int DrawTag(UiPainter& ui, QPoint at, const Tag& tag, int k);     // gives back its width
 
-// The four corners round what the controller (or a finger that asked) is on
-void Brackets(UiPainter& ui, const QRect& round, int k);
+// The player's own colour in a battle, and the four corners in it round what the controller (or a finger that asked) is on
+constexpr QRgb You(bool rosa) { return rosa ? 0xFFFF4A6E : 0xFF3A8CFF; }
+void Brackets(UiPainter& ui, const QRect& round, int k, bool rosa);
 constexpr int BracketsOver(int k) { return 4 * k; }               // how far they reach out of it
 }
 
