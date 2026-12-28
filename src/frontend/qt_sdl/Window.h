@@ -35,7 +35,9 @@
 
 #include "Screen.h"
 #include "Config.h"
+#include "FullScreen.h"
 #include "MPInterface.h"
+#include "SaveQuestion.h"
 
 
 class EmuInstance;
@@ -118,7 +120,13 @@ public:
 
     void saveEnabled(bool enabled);
 
-    void toggleFullscreen();
+    // Duotone: full screen or a window. Every way in asks here or is the system's own; changeEvent hears of both
+    void setFullScreen(bool on);
+    // A key a page over the window (the save screen, ...) leaves to it: the player's own DS buttons, Alt+Enter
+    bool takesKey(QKeyEvent* event) const;
+    // ... and a press such a page is not to act on: one held down (Enter of Alt+Enter, Alt let go first)
+    static bool isHeldPress(const QKeyEvent* event);
+    void toggleFullscreen() { setFullScreen(!isFullScreen()); }
 
     bool hasOpenGL() { return hasOGL; }
     GL::Context* getOGLContext();
@@ -132,6 +140,8 @@ public:
 
     bool preloadROMs(QStringList file, QStringList gbafile, bool boot);
     QStringList splitArchivePath(const QString& filename, bool useMemberSyntax);
+    bool insertCart(const QStringList& file);   // Duotone: a DS game into the slot; as openROM
+    bool openROM(const QStringList& file);   // Duotone: this DS game instead of the one that runs; says why when it can't
 
     void onAppStateChanged(Qt::ApplicationState state);
 
@@ -254,7 +264,18 @@ private slots:
 private:
     void tellInFront(bool front);   // Duotone: the app is in front or not, and its display
     void onDisplayChanged();        // ... the window is on another one
+    void changeEvent(QEvent* event) override;   // Duotone: in and out of full screen
+#ifdef Q_OS_LINUX
+    void resizeEvent(QResizeEvent* event) override;
+#endif
+    void keepGeometry();            // ... its size and place as a window, in the settings
+    bool isFirst() const;           // the app's first window: the one whose full screen is kept (FullScreen.h)
+    bool fullScreenKeys(QKeyEvent* event) const;   // Alt+Enter
     virtual void closeEvent(QCloseEvent* event) override;
+    // Duotone: the one place for every way a save manager goes (another game, the cart out, windows that close).
+    // Each of these windows' last save reaches its file first, or the player says it may go without
+    static bool savesMayGo(const QList<MainWindow*>& windows, SaveQuestion::Doing doing);
+    QList<MainWindow*> goingWithThis();   // ... the main windows that close with this one, the innermost first
 #ifdef _WIN32
     // Duotone: a headless test window may be larger than the desktop (Window.cpp)
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
@@ -284,8 +305,13 @@ private:
 
     int windowID;
     bool enabledSaved;
+    bool saveAsked = false;   // Duotone: its save may go: the window closes without asking
 
     bool focused;
+    std::optional<FullScreen> fullScreen;   // once the window has the size and place it was closed with
+#ifdef Q_OS_LINUX
+    std::optional<QSize> sizeAsWindow;   // before full screen, until it has a size as a window again
+#endif
 
     EmuInstance* emuInstance;
     EmuThread* emuThread;

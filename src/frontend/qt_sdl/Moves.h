@@ -38,8 +38,8 @@ public:
     // battleShows: the battle panel shows the battle's offer itself (BattlePanel::showsSide)
     Moves(AppShellHost& host, std::function<bool()> battleShows);
 
-    // Emulator thread, every frame (AppShell::frame); playerState = the field's player state (0 off the map)
-    void step(melonDS::NDS* nds, melonDS::u32 playerState);
+    // Emulator thread, every frame (AppShell::frame)
+    void step(melonDS::NDS* nds, const PartyInPlay& inPlay);
 
     QJsonObject state() const;
     QString act(const QJsonObject& a);
