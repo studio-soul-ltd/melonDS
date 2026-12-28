@@ -30,8 +30,8 @@
 #include <QLinearGradient>
 
 #include "TouchControls.h"
-#include "UiLook.h"
 #include "TouchFrame.h"
+#include "UiLook.h"
 #include "AppShell.h"
 #include "WindowDevice.h"
 #include "MenuOptions.h"

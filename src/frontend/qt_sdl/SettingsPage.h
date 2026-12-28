@@ -16,8 +16,7 @@
              Targets next to the circle (Duotone.TargetsByCircle, default off: the battle's targets
              are tapped on the glowing HP boxes; on = pills in the move list's rows)
              HP box size (Duotone.HpBoxSize: 0 Auto (Large on a phone), 1 Small, 2 Normal, 3 Large,
-             4 Extra large; BattlePanel::hpScaleWanted)
-             HP box size (Duotone.HpBoxSize; GameHpBoxRow): not shown while the battle has its new look
+             4 Extra large; BattlePanel::hpScaleWanted); not shown while the battle has its new look
              Hold a sprite to see its artists (Duotone.SpriteCredits, default on: SpriteCredits.h)
              Duotone popups (Duotone.FieldPopups, default on: FieldPopups.h; off = the game's white menus)
              Show the pick-four tutorial again (GamePickLessonRow; card 2el81a6e): clears the save's
