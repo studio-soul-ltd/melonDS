@@ -63,12 +63,6 @@ const char* const LookModeLines[3] = {
 const char* const LookAffixesOn = "Wild Pokémon can be Trained, Gifted, Champion or Legendary, with affixes.";
 // ... the Pokemon to pick: their dex numbers, for the icons (as Starters, Partners)
 const int StarterSpecies[3] = {495, 498, 501}, PartnerSpecies[3] = {559, 619, 173};
-
-// The Pocket Dimension's row, and the explanation box's sentence for it when on
-const char* const PocketName = "Pocket Dimension";
-const char* const PocketNote = "Unfinished. You can't change it later.";
-const char* const PocketNoteUpright = "Unfinished. Locked at Start.";
-const char* const PocketLine = "Caught Pokémon live on an island, not in PC boxes.";
 }
 
 #endif

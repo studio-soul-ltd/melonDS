@@ -81,8 +81,7 @@ NewGameView setup(int preset, int start)
     v.rules = {{"newgame.affixes", "Affixes and rarity", on ? "Wild Pokémon can be Trained, Gifted, Champion or Legendary, with affixes." : "Every Pokémon is plain: no rarity, no affixes.", on, custom},
                {"newgame.level_cap", "Level cap", on && !custom ? "Your Pokémon stop at the next Gym Leader’s highest level." : "No level cap: EXP and Rare Candies work at any level.", on && !custom, custom},
                {"newgame.numbers", "Battle panel numbers", on ? "The battle panel shows damage ranges, effectiveness and the field." : "The battle panel keeps its buttons and HP boxes, no numbers.", on, custom},
-               {"newgame.pick_four", "Pick four", on ? "Leaders pick four of their six after seeing your team." : "Leaders battle with their whole team, no team preview.", on, custom},
-               {"newgame.pocket", "Pocket Dimension", "Unfinished. You can’t change it later.", false, true, true}};
+               {"newgame.pick_four", "Pick four", on ? "Leaders pick four of their six after seeing your team." : "Leaders battle with their whole team, no team preview.", on, custom}};
     v.logo = logo(140);
     return v;
 }
@@ -90,10 +89,7 @@ NewGameView setup(int preset, int start)
 NewGameView scrolled(int first, const QString& cursor)
 {
     NewGameView v = setup(2, 0);
-    const NewGameView::Rule pocket = v.rules.back();
-    v.rules.pop_back();
-    for (int i = 0; i < 3; i++) v.rules.push_back({"newgame.later" + QString::number(i), "A later rule", "What it does, in one line.", true, true});
-    v.rules.push_back(pocket);
+    for (int i = 0; i < 4; i++) v.rules.push_back({"newgame.later" + QString::number(i), "A later rule", "What it does, in one line.", true, true});
     v.rulesAt = first;
     v.cursor = cursor;
     return v;
