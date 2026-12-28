@@ -17,8 +17,15 @@
 #include "BattleLook.h"
 #include "UiPage.h"
 
+namespace SideColours
+{
+constexpr UiInk Words{0xFF383838, 0xFFC0C0C0};   // on the paper
+}
+
 namespace BattleSideLook
 {
+using SideColours::Words;
+
 // Where the card's parts are, in the design's pixels, from its top left corner on
 struct Places
 {
@@ -75,8 +82,6 @@ struct Party
     UiLine line, shorter;          // what the box says (black on white), and when that is too long for it
 };
 void PaintParty(const Card& card, const Party& party);
-
-constexpr UiInk Words{0xFF383838, 0xFFC0C0C0};   // on the paper
 }
 
 #endif
