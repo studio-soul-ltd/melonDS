@@ -8,7 +8,7 @@
 
 #include <QRect>
 
-#include "UiPainter.h"
+#include "UiPage.h"
 
 namespace CardParts
 {
@@ -20,6 +20,8 @@ void Halves(UiPainter& ui, const QRect& r, int dot, QRgb high, QRgb low);
 void PointedPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::Octagon& tone);
 // White paper in a black line, a grey ring outside `r`
 void Paper(UiPainter& ui, const QRect& r, int dot);
+// The cursor round `r`, a piece of its own over what stands there
+void Cursor(UiPage& page, const char* name, const QRect& r, int dot, bool rosa);
 }
 
 #endif

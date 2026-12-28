@@ -2,6 +2,8 @@
 
 #include <cstdlib>
 
+#include "MoveButton.h"
+
 namespace CardColours
 {
 constexpr QRgb Ring = 0xFF808080, Paper = 0xFFFBFBFB;
@@ -37,5 +39,10 @@ void Paper(UiPainter& ui, const QRect& r, int dot)
     ui.fill(Inset(r, -1, dot), CardColours::Ring);
     ui.fill(r, UiColours::Black);
     ui.fill(Inset(r, 1, dot), CardColours::Paper);
+}
+
+void Cursor(UiPage& page, const char* name, const QRect& r, int dot, bool rosa)
+{
+    page.piece(Inset(r, -MoveButton::CursorOut, dot), PictureKey(name), [&](UiPainter& ui) { MoveButton::Cursor(ui, r, dot, rosa); });
 }
 }

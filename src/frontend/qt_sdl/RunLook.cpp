@@ -3,7 +3,6 @@
 #include <algorithm>
 
 #include "CardParts.h"
-#include "MoveButton.h"
 #include "UiShape.h"
 #include "UiText.h"
 
@@ -324,10 +323,6 @@ QRectF Paint(UiPage& page, const RomArt& art, const View& said, const UiPrompts&
         Draw(ui, s, card);
     });
 
-    const auto cursor = [&](const char* name, const QRect& r) {
-        constexpr int Out = MoveButton::CursorOut * Dot;
-        page.piece(r.adjusted(-Out, -Out, Out, Out), PictureKey(name), [&](UiPainter& ui) { MoveButton::Cursor(ui, r, Dot, rosa); });
-    };
     if (columns)
     {
         const int picked = std::clamp(v.picked, 0, int(v.effects.size()) - 1);
@@ -343,7 +338,7 @@ QRectF Paint(UiPage& page, const RomArt& art, const View& said, const UiPrompts&
             const QPoint corner = card.topLeft() / Dot;
             name(ui, corner.x() + row.x() + 6, corner.y() + row.y() + (row.height() - Line) / 2, row.width() - 9);
         });
-        cursor("run.cursor", on(row));
+        CardParts::Cursor(page, "run.cursor", on(row), Dot, rosa);
         const QRect box = on(names.text);
         page.piece(CardParts::Inset(box, -1, Dot), PictureKey("run.text") << e.name << e.list << e.text, [&](UiPainter& plain) {
             UiPainter ui = plain.at(Dot);
@@ -368,7 +363,7 @@ QRectF Paint(UiPage& page, const RomArt& art, const View& said, const UiPrompts&
         ui.text(at, v.ok, RunColours::Ok, Words);
     });
     page.touch(OkTarget, ok);
-    if (!columns && !phone) cursor("run.okcursor", ok);
+    if (!columns && !phone) CardParts::Cursor(page, "run.okcursor", ok, Dot, rosa);
     return page.toWindow(card);
 }
 
