@@ -315,7 +315,7 @@ void BattlePanel::lookSide(LookPen& pen, bool ours)
         Boxes::PaintBox(pen.p, pen.page, at, size, box, pen.rosa, place);
         const QRectF r = pen.page.toWindow(Boxes::Place(at, size), place);
         drawnPart(ours ? "hp_ours" : "hp_foe", r);
-        if (m.synced) drawnPart(ours ? "synced_ours" : "synced_foe", r);
+        if (m.synced) drawnPart(ours ? "synced_ours" : "synced_foe", pen.page.toWindow(Boxes::LevelPlace(pen.art, at, size, box), place));
         if (picture != AppPicture::Recording) hpBoxRects.push_back({r, m.id, ours});
         if (box.role == Boxes::Box::Role::Aimed || box.role == Boxes::Box::Role::Target) Feel(buttonShapes[t], buttonRects[t], Outline(r));
     }

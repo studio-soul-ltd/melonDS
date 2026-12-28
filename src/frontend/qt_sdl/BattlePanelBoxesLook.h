@@ -65,6 +65,8 @@ constexpr int RowWide(const Size& size, bool ours) { return size.wide - RowFrom(
 // The place a tap on it is felt in, its top left corner at `at`
 inline QRect Place(QPoint at, const Size& size) { return QRect(at, QSize(size.gridWide(), size.gridHigh())); }
 void PaintBox(QPainter& p, UiPage& page, QPoint at, const Size& size, const Box& box, bool rosa, UiPlace place);
+// Where its level's figures stand (blue for a synced one: that is its mark)
+QRect LevelPlace(const RomArt& art, QPoint at, const Size& size, const Box& box);
 
 // A party, a ball each. Theirs stand at the right, the first one farthest left all the same
 enum class Ball : unsigned char { Empty, Able, Status, Fainted };

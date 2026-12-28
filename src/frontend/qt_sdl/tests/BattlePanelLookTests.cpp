@@ -116,6 +116,15 @@ void everyBox()
     differs("a tag", [](Box& b) { b.tags = {{Tag::Asleep, "SLP"}}; });
     differs("that it is asked for", [](Box& b) { b.role = Box::Role::Commanded; b.lit = true; });
     differs("that it is open", [](Box& b) { b.open = true; });
+    // a synced one's mark is its level's ink: what that changes lies where LevelPlace says (a pixel of the game's round it)
+    Box free = mine();
+    free.synced = false;
+    const QImage white = show({free}, false);
+    const QRect level = BattleBoxesLook::LevelPlace(art(), {60, 40}, {BattleBoxesLook::OurWide, 3, true, false}, mine()).adjusted(-3, -3, 3, 3);
+    bool inside = true;
+    for (int y = 0; y < plain.height(); y++)
+        for (int x = 0; x < plain.width(); x++) inside = inside && (plain.pixel(x, y) == white.pixel(x, y) || level.contains(x, y));
+    check(inside, "a synced one's mark stands where its level does");
 }
 
 // In a triple and on phones: narrow, the longest names keep their level's figures

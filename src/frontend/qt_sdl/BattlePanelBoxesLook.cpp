@@ -108,15 +108,19 @@ void Gauge(const Pen& pen, const QRect& r, const Box& box)
     if (box.hit.most > 0) fill(std::min(now, Round(inside * std::max(0.0, left - box.hit.most))), now, BoxColours::Lost);
 }
 
+// Where a level's figures stand, `wide` as they are (grid pixels)
+QRect LevelRect(QPoint at, const Size& size, int wide) { return QRect(at.x() + (size.wide - 14) * size.k - wide, at.y() + size.k, wide, 13 * size.k); }
+
 void NameRow(const Pen& pen, const Box& box, const Size& size)
 {
     UiPainter& ui = pen.ui;
-    const int k = pen.k, x = pen(box.ours ? 20 : 6, 0, 0, 0).x(), end = pen(size.wide - 14, 0, 0, 0).x(), gap = 2 * k;
+    const int k = pen.k, x = pen(box.ours ? 20 : 6, 0, 0, 0).x(), gap = 2 * k;
     const UiType type = pen.type();
     const auto row = [&](int from, int to) { return QRect(from, pen.at.y() + k, to - from, 13 * k); };
     const QString level = QString::number(box.level), lv = QStringLiteral("Lv");
-    int right = end - ui.width(level, type);
-    ui.text(row(right, end), level, box.synced ? BattleLook::Blue : BattleLook::White, type);
+    const QRect figures = LevelRect(pen.at, size, ui.width(level, type));
+    int right = figures.x();
+    ui.text(figures, level, box.synced ? BattleLook::Blue : BattleLook::White, type);
     const int shape = size.shapeBelow ? 0 : 14 * k + gap, sign = box.gender < 2 && size.genders ? ui.width(QStringLiteral("♂"), type) + gap : 0;
     const int wide = ui.width(box.name, type), word = ui.width(lv, type) + gap;
     // (a narrow box: the name whole goes before the word "Lv")
@@ -220,6 +224,11 @@ void Draw(const Pen& pen, const Box& box, const Size& size, bool rosa)
     Rims(pen, shape, yours ? BattleLook::You(rosa) : BoxColours::Rim);
     if (box.open || box.role == Role::Aimed) BattleLook::Brackets(pen.ui, box.ours ? pen(-4, -1, size.wide + 8, 48) : pen(-10, -1, size.wide + 8, 47), pen.k, rosa);
 }
+}
+
+QRect LevelPlace(const RomArt& art, QPoint at, const Size& size, const Box& box)
+{
+    return LevelRect(at, size, UiText::Width(art, QString::number(box.level), {UiType::Body.face, size.k}));
 }
 
 void PaintBox(QPainter& p, UiPage& page, QPoint at, const Size& size, const Box& box, bool rosa, UiPlace place)
