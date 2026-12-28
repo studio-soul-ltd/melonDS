@@ -26,10 +26,11 @@ struct Rows
     int title, date, place;                    // the letters' tops
     int band, bandHigh, feet;                  // the party's white band; where they stand
     int foot;                                  // the facts under it
+    int note, noteStep;                        // a warning's first row, instead of band and facts, and to the next
     int yes, no;
     int firstMon, monStep;                     // the first one's middle, and from one to the next
 };
-constexpr Rows Approved = {107, 46, 5, 8, 23, 38, 52, 30, 78, 86, 7, 31, 28, 44}, Closer = {88, 38, 5, 6, 18, 30, 44, 24, 66, 71, 5, 30, 24, 32};
+constexpr Rows Approved = {107, 46, 5, 8, 23, 38, 52, 30, 78, 86, 57, 15, 7, 31, 28, 44}, Closer = {88, 38, 5, 6, 18, 30, 44, 24, 66, 71, 46, 13, 5, 30, 24, 32};
 constexpr int FaceMiddle = 30, Words = 58, Marks = 58, Facts = 65, Clock = 142, Answers = 206, AnswerWide = 66, AnswerHigh = 24, End = 268;
 constexpr int FootMark = 9, Badges = 16, Dex = 116, Time = 204;
 constexpr int LettersHigh = 15, LettersIn = 2;   // the font's height, and where its capitals begin in it
@@ -37,7 +38,7 @@ constexpr int LettersHigh = 15, LettersIn = 2;   // the font's height, and where
 const Rows& RowsOf(const SaveLook::Places& at) { return at.close ? Closer : Approved; }
 
 // The card with its tail, a picture pixel for each of the game's: a black edge, Duotone's ring, the game's line
-QImage Card(const SaveLook::Places& at)
+QImage Card(const SaveLook::Places& at, bool band)
 {
     constexpr int In[] = {5, 3, 2, 1, 1};      // the corners' steps
     const Rows& rows = RowsOf(at);
@@ -67,7 +68,7 @@ QImage Card(const SaveLook::Places& at)
             }
         in = next;
     }
-    for (int y = rows.band; y < rows.band + rows.bandHigh; y++)
+    for (int y = rows.band; band && y < rows.band + rows.bandHigh; y++)
         for (int x = 4; x < Wide - 4; x++)
             img.setPixel(x, top + y, y == rows.band || y == rows.band + rows.bandHigh - 1 ? Line : x < 6 || x >= Wide - 6 ? BandEnd : Band);
     return img;
@@ -99,6 +100,18 @@ QImage Portrait(const QImage& player, bool whole, int wide)
     return img;
 }
 
+// The rows of a warning and its reason: gold, then why. The first ones stand beside NO where the parts are closer
+struct NoteRow { QString words; bool gold = true; };
+std::vector<NoteRow> NoteRows(const UiPainter& ui, const SaveView& v, int wide)
+{
+    constexpr size_t Most = 3;
+    std::vector<NoteRow> rows;
+    for (const QString& line : ui.lines(v.note, wide, UiType::Large)) rows.push_back({line});
+    for (const QString& line : ui.lines(v.why, (End - FootMark) * Dot, UiType::Large)) rows.push_back({line, false});
+    for (; rows.size() > Most; rows.pop_back()) rows[rows.size() - 2].words += ' ' + rows.back().words;   // (the last one ends in "…")
+    return rows;
+}
+
 void Draw(UiPainter& page, const SaveView& v, const SaveLook::Places& at)
 {
     UiPainter ui = page.at(Dot);
@@ -108,7 +121,8 @@ void Draw(UiPainter& page, const SaveView& v, const SaveLook::Places& at)
     const auto words = [&](int x, int y, int end, const UiLine& line) { return x + (ui.text(QRect(place(x, y - LettersIn), QSize(end - x, LettersHigh) * Dot), line, UiType::Large) + Dot - 1) / Dot; };
     const auto mark = [&](int x, int y) { ui.part(place(x, y), Dot, "save.mark"); };
 
-    ui.picture(at.all().topLeft(), Dot, Card(at));
+    const bool noted = !v.note.isEmpty();
+    ui.picture(at.all().topLeft(), Dot, Card(at, !noted));
     ui.picture(place(FaceMiddle - rows.face / 2, rows.faceTop), Dot, Portrait(v.player, v.whole, rows.face));
 
     const int end = v.asks ? Answers - 4 : End;
@@ -129,6 +143,14 @@ void Draw(UiPainter& page, const SaveView& v, const SaveLook::Places& at)
         words(Facts, rows.place, end, {{v.place, Fact}});
     }
 
+    if (noted)
+    {
+        const int beside = at.close && v.asks ? end : End;
+        const std::vector<NoteRow> lines = NoteRows(ui, v, (beside - FootMark) * Dot);
+        for (size_t i = 0; i < lines.size(); i++)
+            words(FootMark, rows.note + rows.noteStep * int(i), lines[i].gold ? beside : End, {{lines[i].words, lines[i].gold ? Warning : Fact, v.theirs && !lines[i].gold}});
+        return;
+    }
     for (size_t i = 0; i < v.party.size(); i++) ui.standing(place(rows.firstMon + rows.monStep * int(i), rows.feet), Dot, v.party[i]);
 
     if (!v.refused.isEmpty()) words(FootMark, rows.foot, End, {{v.refused, Warning}});
@@ -185,7 +207,7 @@ void SaveLook::Paint(QPainter& p, UiPage& page, const SaveView& v, const SaveSpo
     p.save();
     p.setOpacity(p.opacity() * shown);
     PictureKey card("save.card");
-    card << at.close << at.under << at.tail << at.tailAt << v.title << v.aside << v.warns << v.reason << v.date << v.clock << v.place << v.badges << v.dex << v.time
+    card << at.close << at.under << at.tail << at.tailAt << v.title << v.aside << v.warns << v.reason << v.note << v.why << v.theirs << v.date << v.clock << v.place << v.badges << v.dex << v.time
          << v.player.cacheKey() << v.whole << v.asks << v.refused << v.party.size();
     for (const QImage& mon : v.party) card << mon.cacheKey();
     page.piece(at.all(), card, [&](UiPainter& ui) { Draw(ui, v, at); }, UiPage::Middle, from);

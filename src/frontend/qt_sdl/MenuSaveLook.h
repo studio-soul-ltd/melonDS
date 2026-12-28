@@ -23,6 +23,8 @@ struct SaveView
     QString title, aside;              // aside: after the title, paler
     bool warns = false;                // the title is a warning: in gold, over two lines when it is long
     QString reason;                    // of a warning, in words that aren't ours: instead of the place
+    QString note, why;                 // what the last save still waits for, beside another title: in gold, and why under it, instead of the party and the facts
+    bool theirs = false;               // ... why is in words that aren't ours
     QString date, clock, place, badges, dex, time;
     std::vector<QImage> party;
     QImage player;                     // the game's own picture of who plays
