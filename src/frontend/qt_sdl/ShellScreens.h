@@ -194,6 +194,7 @@ public:
     bool press(QPoint at) override;
     void drag(QPoint at) override;
     void release(QPoint at, bool lost) override;
+    bool scrollStick(float y) override;
     bool typing() const override;
     bool key(int qtKey, const QString& typed) override;
     // its own presses and the name keyboard's; never takes all (the mask goes on to the game)

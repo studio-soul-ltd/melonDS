@@ -18,6 +18,7 @@
 #include "AffixHelp.h"
 #include "AffixScreens.h"
 #include "AffixStats.h"
+#include "CaughtScreenLook.h"
 #include "CardPaint.h"
 #include "GameData.h"
 #include "MenuScreens.h"
@@ -72,7 +73,24 @@ void CaughtScreen::paintBackdrop(QPainter& p, const QRectF& r) const
     p.fillRect(r, g);
 }
 
-void CaughtScreen::paint(QPainter& p, int winW, int winH, bool phone, TextUI& text)
+void CaughtScreen::paint(QPainter& p, const AppView& v, TextUI& text)
+{
+    if (!look->paint(p, v)) { paintToday(p, v.winW, v.winH, v.phone, text); return; }
+    if (!v.keeps()) return;
+    hits.clear();   // (today's: nothing of them to tap)
+    fieldRect = QRectF();
+    text.paintNameKeys(p, QRectF());
+}
+
+QString CaughtScreen::waitingWords() const
+{
+    const QString name = nameLen > 0 ? finalName : speciesName(mon.species);
+    if (phase != Finishing) return "Getting things ready…";
+    if (toPC()) return PocketWarnings::CatchWent(goes, name);
+    return QString(partyBefore >= 0 ? "%1 joined your party!" : "%1 is yours!").arg(name);
+}
+
+void CaughtScreen::paintToday(QPainter& p, int winW, int winH, bool phone, TextUI& text)
 {
     const qint64 ms = clock.isValid() ? clock.elapsed() : 0;
     const qreal in = std::min<qreal>(1, ms / 260.0), ease = 1 - (1 - in) * (1 - in) * (1 - in);
@@ -166,7 +184,6 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
     const qint64 ms = clock.isValid() ? clock.elapsed() : 0;
     const bool waiting = phase == Finishing || ask != Ask::None;
     const qreal cw = phone ? PhoneW : CaughtW, ch = phone ? PhoneH : CaughtH;
-    const bool toPC = partyBefore >= 6;
     // where things go: a PC's card = header, then sprite + facts, then the buttons; a phone's =
     // the sprite on the left, the header, facts and buttons on the right (all centred down it)
     qreal sx = 0, sy = 0, sz = 0, tx = 0, ty = 0, tw = 0, by = 0;
@@ -174,7 +191,7 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
     {
         sz = 170; sx = 22; sy = (ch - sz) / 2 + 2;
         tx = sx + sz + 22; tw = cw - tx - 22;
-        const qreal h = 26 + 8 + 40 + 8 + 24 + 8 + 22 + 8 + 22 + (toPC ? 30 : 0) + 14 + 52;
+        const qreal h = 26 + 8 + 40 + 8 + 24 + 8 + 22 + 8 + 22 + (toPC() ? 30 : 0) + 14 + 52;
         ty = (ch - h) / 2 + 2;
         by = ty + h - 52;
     }
@@ -263,7 +280,7 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
         }
     }
     y += lineH;
-    if (toPC)
+    if (toPC())
         Write(p, R(tx, y + (phone ? 6 : 4), tw, lineH), Qt::AlignLeft | Qt::AlignVCenter,
               PocketWarnings::CatchGoes(goes), linePx * s, PocketWarnings::ToBox(goes) ? Duo::Amber : Duo::Dim);
 
@@ -271,14 +288,8 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
     const qreal bx = phone ? tx : 36, bw = phone ? tw : cw - 72, bh = phone ? 52 : 48;
     if (waiting)
     {
-        QString msg;
-        const QString nm = nameLen > 0 ? finalName : speciesName(mon.species);
-        if (phase != Finishing) msg = "Getting things ready…";
-        else if (toPC) msg = PocketWarnings::CatchWent(goes, nm);
-        else if (partyBefore >= 0) msg = QString("%1 joined your party!").arg(nm);
-        else msg = QString("%1 is yours!").arg(nm);
         const QRectF r = R(bx, by, bw, bh);
-        Write(p, r.adjusted(0, 0, -40 * s, 0), Qt::AlignLeft | Qt::AlignVCenter, msg, (phase == Finishing ? 20 : 16) * s,
+        Write(p, r.adjusted(0, 0, -40 * s, 0), Qt::AlignLeft | Qt::AlignVCenter, waitingWords(), (phase == Finishing ? 20 : 16) * s,
               phase == Finishing ? Duo::Text : Duo::Dim);
         Spinner(p, QPointF(r.right() - 16 * s, r.center().y()), 10 * s, overlay.nowMs());
         return;

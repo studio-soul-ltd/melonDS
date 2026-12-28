@@ -214,6 +214,8 @@ set(SOURCES_QT_SDL
     PlaceLook.cpp
     TierDeckLook.cpp
     BeatenLook.cpp
+    CaughtLook.cpp
+    CaughtScreenLook.cpp
     OverlayClock.cpp
     TextUI.cpp
     TextUINaming.cpp
@@ -1062,6 +1064,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-beatenlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-beatenlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the caught page (tests/CaughtLookTests.cpp; the same make target)
+    add_executable(duotone-caughtlook-tests EXCLUDE_FROM_ALL tests/CaughtLookTests.cpp CaughtLook.cpp CardParts.cpp MoveButton.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-caughtlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-caughtlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)

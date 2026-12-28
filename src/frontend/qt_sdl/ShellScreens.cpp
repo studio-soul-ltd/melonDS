@@ -197,19 +197,16 @@ bool CatchCardScreen::wantsTurbo() const { return caught.turbo(); }
 u32 CatchCardScreen::version() const { return caught.version(); }
 bool CatchCardScreen::animating() { return caught.animating(); }
 
-void CatchCardScreen::paint(QPainter& p, const AppView& v) { caught.paint(p, v.winW, v.winH, v.phone, text); }
+void CatchCardScreen::paint(QPainter& p, const AppView& v) { caught.paint(p, v, text); }
 void CatchCardScreen::saveHits() { caught.saveHits(text); }
 void CatchCardScreen::restoreHits() { caught.restoreHits(text); }
 
 void CatchCardScreen::paintTouchPicture(QPainter& p, const QRectF& touch) { caught.paintBackdrop(p, touch); }
 
 bool CatchCardScreen::press(QPoint at) { return caught.click(at.x(), at.y(), text); }   // (its keys: typed when lifted)
-void CatchCardScreen::drag(QPoint at) { text.drag(at.x(), at.y()); }
-void CatchCardScreen::release(QPoint at, bool lost)
-{
-    caught.lifted(lost);
-    text.release(at.x(), at.y());
-}
+void CatchCardScreen::drag(QPoint at) { caught.drag(at.x(), at.y(), text); }
+void CatchCardScreen::release(QPoint at, bool lost) { caught.release(at.x(), at.y(), lost, text); }
+bool CatchCardScreen::scrollStick(float y) { return caught.scrollStick(y); }
 bool CatchCardScreen::typing() const { return caught.typing(); }
 bool CatchCardScreen::key(int qtKey, const QString& typed) { return caught.typeKey(typed, qtKey, text); }   // the nickname
 

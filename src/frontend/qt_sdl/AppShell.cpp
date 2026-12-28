@@ -50,6 +50,7 @@ void MenuPokedexCryResult(bool ok);
 #include "IronLeave.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
+#include "SummaryLook.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuGadgets.h"
@@ -1125,6 +1126,7 @@ AppShell::AppShell()
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
     affixScreens.controlHint = [this](int action) { return controlHint(action); };
     placeBanner.controlHint = [this](int action) { return controlHint(action); };
+    caught.summaryOf = [this](const DuoMon& record, int moveFocus) { return affixScreens.viewOf(record, moveFocus); };
     affixScreens.learnable = [this](int species, int form, int level) {
         MovesMon m;
         m.species = species;
