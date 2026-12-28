@@ -340,8 +340,9 @@ void BattlePanel::sidePad(u32 pressed)
         return;
     }
     // A presses the highlighted part, B goes back (from Use: to its item); sideAction puts the
-    // highlight where the step leads (else it stays on the part pressed; that part gone: the
-    // first), and on the Bag's items it picks
+    // highlight where the step leads (else it stays where it was; that part gone: the first), and
+    // on the Bag's items it picks
+    const int at = hits[c].second;
     int id = -1;
     if (pressed & BtnA) id = hits[c].second;
     else if (pressed & BtnB && sidePanel == Side::Bag && hits[c].second == SideUse) { sideCursorOn(SideItem + sideItem); host.redraw(); return; }
@@ -349,7 +350,7 @@ void BattlePanel::sidePad(u32 pressed)
     if (id < 0) return;
     sideCursor = -1;
     sideAction(id);
-    if (sideCursor < 0) { sideCursor = 0; sideCursorOn(id); }
+    if (sideCursor < 0) { sideCursor = 0; sideCursorOn(at); }
     sidePickHovered();
 }
 

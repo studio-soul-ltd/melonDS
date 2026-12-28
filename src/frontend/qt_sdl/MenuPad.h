@@ -17,8 +17,8 @@ struct MenuPad
     bool any() const { return dx || dy || a || b || x || y || l || r || start || select; }
 };
 
-// An A that would forget a move does nothing this soon after the A that asked (ms): a quick double
-// press never answers its own question (MoveOfferScreen, MovesPage).
+// An A that would forget a move does nothing this soon after the A before it (ms): neither a quick
+// double press nor A mashed answers its own question (MoveOfferScreen, MovesPage).
 constexpr int DoublePressMs = 400;
 
 // The DS buttons of each frame turned into a MenuPad: presses, and a held direction as a step at

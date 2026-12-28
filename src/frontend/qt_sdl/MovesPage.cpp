@@ -154,7 +154,7 @@ QString MovesPage::askLine() const
     const int was = who.known[slotPick].move;
     const QString learns = GameData::MoveNamed(rows[size_t(askRow)].move);
     return was ? QString("%1 forgets %2 and learns %3.").arg(who.name, GameData::MoveNamed(was), learns)
-               : QString("%1 learns %2.").arg(who.name, learns);
+               : QString("%1 learns %2.").arg(who.name, learns);   // (a tap in the new look asks for a free place too)
 }
 
 void MovesPage::swapIn(int row)
@@ -192,7 +192,8 @@ void MovesPage::onPad(const MenuPad& p)
     {
         padUsed = true;
         if (p.dx) askOnLearn = p.dx < 0;
-        else if (p.a && !tooSoon()) answer(askOnLearn);
+        else if (p.a && tooSoon()) askedAt = host.clock().nowMs();   // (A mashed: the pause starts again)
+        else if (p.a) answer(askOnLearn);
         else if (p.b) answer(false);
         ver++;
         return;
@@ -262,7 +263,7 @@ void MovesPage::tapped(int id)
         answer(id == HitLearn);
         if (look->on()) zone = 0;   // (its row's facts go with it)
     }
-    else if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; }
+    else if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; askRow = -1; }   // (another slot: its own question)
     else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; pickRow(rowCursor); }
     ver++;
     host.redraw();
@@ -332,7 +333,7 @@ QString MovesPage::act(const QJsonObject& a)
     }
     if (what == "pad") { padUsed = a["on"].toBool(true); ver++; return {}; }
     if (!isOpen) return "not open";
-    if (what == "pick") { slotPick = std::clamp(a["slot"].toInt(), 0, 3); zone = 0; ver++; return {}; }
+    if (what == "pick") { slotPick = std::clamp(a["slot"].toInt(), 0, 3); zone = 0; askRow = -1; ver++; return {}; }
     if (what == "swap")   // {"row": n} or {"move": id}, into the picked slot (or "slot"); never asks
     {
         if (a.contains("slot")) slotPick = std::clamp(a["slot"].toInt(), 0, 3);

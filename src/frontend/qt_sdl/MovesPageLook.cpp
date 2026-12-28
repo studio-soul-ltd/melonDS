@@ -117,7 +117,7 @@ MovesLook::View MovesPage::NewLook::view(bool phone, const MovesLook::List& at)
         row.when = from.whenWords();
         v.rows.push_back(std::move(row));
     }
-    if ((page.zone == 1 || page.asking()) && !page.rows.empty())   // (another place tapped meanwhile: the question is about that one)
+    if (page.zone == 1 && !page.rows.empty())
     {
         v.picked = page.rowCursor;
         v.offered = moveOf(page.rows[page.rowCursor].move);

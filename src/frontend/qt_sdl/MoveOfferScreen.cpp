@@ -123,7 +123,7 @@ void MoveOfferScreen::onPad(int dx, int dy, bool a, bool b)
         if (!onLearn) moveSel(dx, dy);   // (from Learn: back to the move picked)
         onLearn = false;
     }
-    else if (a && tooSoon()) return;
+    else if (a && tooSoon()) { onLearnAt = host.clock().nowMs(); return; }   // (A mashed: the pause starts again)
     else if (a && onLearn) choose(sel);
     else if (a)
     {

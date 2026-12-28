@@ -350,7 +350,11 @@ bool BattlePanel::directSide(int id)
         if (id == SideOutside || id == SideClose || id == SideBack)
         {
             if (sideMon >= 0) sideUnpickMon();
-            else if (!dirc.replPicks.empty()) dirc.replPicks.pop_back();
+            else if (!dirc.replPicks.empty())   // the last pick taken back, the highlight on it
+            {
+                sideCursorOn(SideMon + dirc.replPicks.back());
+                dirc.replPicks.pop_back();
+            }
             return true;
         }
         if (id == SideSummary) return true;
