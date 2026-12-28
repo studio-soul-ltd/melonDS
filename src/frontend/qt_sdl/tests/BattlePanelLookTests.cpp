@@ -1,0 +1,238 @@
+/*
+    Duotone: the battle's panel in the new look (BattlePanel*Look.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a
+    game behind it:
+      - every state of the HP boxes, the party balls, the field line, the battle's words, a move's details and the
+        details panel is drawn whole, on computers and on phones, with the longest names there are;
+      - what changes shows, and only that is drawn again.
+
+        cmake --build <build> --target duotone-battlelook-tests && [DUO_ROM=<ROM>] <build>/duotone-battlelook-tests
+        (Duotone: make emulator-look-test; DUO_LOOK_PICTURES=<folder>: its pictures; DUO_LOOK_MAP: a battle behind them)
+
+    Prints each failure and "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
+*/
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include "BagShapesTests.h"
+#include "BattlePanelBoxesLook.h"
+#include "BattlePanelTextLook.h"
+#include "PhoneGlasses.h"
+
+namespace
+{
+using BattleBoxesLook::Ball;
+using BattleBoxesLook::Box;
+using BattleLook::Tag;
+
+QImage canvas(const Glass& on)
+{
+    QImage img(on.pixels, QImage::Format_ARGB32_Premultiplied);
+    img.setDevicePixelRatio(on.density);
+    img.fill(0xFF4A8A4A);
+    if (const QImage map(qEnvironmentVariable("DUO_LOOK_MAP")); !map.isNull())
+    {
+        QPainter p(&img);
+        p.drawImage(on.window(), map);
+    }
+    return img;
+}
+
+using Draw = std::function<void(QPainter&, UiPage&)>;
+QImage paint(const Draw& draw, const Glass& on = WindowGlass({1920, 1080}), bool rosa = false)
+{
+    QImage img = canvas(on);
+    QPainter p(&img);
+    UiPage page(p, on.room, art(), rosa);
+    draw(p, page);
+    return img;
+}
+
+void save(const QImage& img, const QString& name)
+{
+    if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty()) check(img.save(dir + "/" + name + ".png"), "saved: " + name.toStdString());
+}
+
+Box foe(const QString& name = "Thundurus") { return {false, name, 0, 3, 52, false, 120, 154, 0, {}, Box::Role::Waits, false, false, {}}; }
+Box mine(const QString& name = "Emboar") { return {true, name, 1, 2, 50, true, 96, 171, 60, {}, Box::Role::Waits, false, false, {}}; }
+
+const char* const Longest = "Crabominable";   // the longest of the 1025 by its letters, as a nickname can be
+
+// ---- the boxes ------------------------------------------------------------------------------------
+void everyBox()
+{
+    const auto show = [](const std::vector<Box>& boxes, bool rosa) {
+        return paint([&](QPainter& p, UiPage& page) {
+            for (int i = 0; i < int(boxes.size()); i++)
+            {
+                const BattleBoxesLook::Size size{boxes[i].ours ? BattleBoxesLook::OurWide : BattleBoxesLook::FoeWide, 3, true, false};
+                BattleBoxesLook::PaintBox(p, page, {60 + i % 3 * 612, 40 + i / 3 * 170}, size, boxes[i], rosa, UiPage::Left);
+            }
+        }, WindowGlass({1920, 1080}), rosa);
+    };
+    std::vector<Box> boxes{foe(), foe(Longest), mine(), mine(Longest), foe("Nidoran♀"), mine("Mr. Mime")};
+    boxes[0].tags = {{Tag::Burned, "BRN"}, {Tag::Lowered, "ATK▼1"}, {Tag::Raised, "SPE▲2"}};
+    boxes[1].level = 100;
+    boxes[1].hp = 20;
+    boxes[2].tags = {{Tag::Paralysed, "PAR"}, {Tag::Raised, "SPA▲6"}};
+    boxes[3].most = boxes[3].hp = 714;
+    boxes[3].level = 100;
+    boxes[3].exp = 0;
+    boxes[4].hp = 60, boxes[4].gender = 1, boxes[4].rarity = 0;
+    boxes[5].hp = 0, boxes[5].tags = {{Tag::Fainted, "FNT"}}, boxes[5].gender = 2, boxes[5].rarity = 4;
+    std::vector<Box> choosing{foe(), foe(Longest), mine(), foe("Bronzong"), mine("Emolga"), foe("Klinklang")};
+    choosing[0].role = Box::Role::Target, choosing[0].hit = {"38–46%", 8, 0.46};
+    choosing[1].role = Box::Role::Aimed, choosing[1].hit = {"KO", 16, 1.0};
+    choosing[2].role = Box::Role::User;
+    choosing[3].role = Box::Role::Target, choosing[3].hit = {"", 0, 0};
+    choosing[4].role = Box::Role::Target, choosing[4].hit = {"12–15%", 2, 0.15};
+    choosing[5].role = Box::Role::Far;
+    std::vector<Box> held{mine(), mine(), foe(), foe(), foe(), mine()};
+    held[0].role = held[1].role = Box::Role::Commanded, held[1].lit = true;
+    held[2].open = held[5].open = true;
+    held[3].hit = {"breaks sub", 4, 0};
+    held[4].hit = {"40–48% of sub", 1, 0};
+    for (const bool rosa : {false, true})
+    {
+        const QString who = rosa ? "-rosa" : "";
+        save(show(boxes, rosa), "boxes" + who);
+        save(show(choosing, rosa), "boxes-choosing" + who);
+        save(show(held, rosa), "boxes-held" + who);
+    }
+    // each thing a box says shows
+    const QImage plain = show({mine()}, false);
+    const auto differs = [&](const std::string& what, const std::function<void(Box&)>& change) { Box b = mine(); change(b); check(show({b}, false) != plain, "a box shows " + what); };
+    differs("its rarity", [](Box& b) { b.rarity = 4; });
+    differs("the sync", [](Box& b) { b.synced = false; });
+    differs("its HP", [](Box& b) { b.hp = 20; });
+    differs("its EXP", [](Box& b) { b.exp = 10; });
+    differs("its gender", [](Box& b) { b.gender = 0; });
+    differs("a tag", [](Box& b) { b.tags = {{Tag::Asleep, "SLP"}}; });
+    differs("that it is asked for", [](Box& b) { b.role = Box::Role::Commanded; b.lit = true; });
+    differs("that it is open", [](Box& b) { b.open = true; });
+}
+
+// In a triple and on phones: narrow, the longest names keep their level's figures
+void narrow()
+{
+    Box six[] = {foe(Longest), foe("Accelgor"), foe("Chandelure"), mine(Longest), mine("Emolga"), mine("Carracosta")};
+    for (Box& b : six) b.gender = 1, b.level = 100;
+    save(paint([&](QPainter& p, UiPage& page) {
+        for (int i = 0; i < 6; i++) BattleBoxesLook::PaintBox(p, page, {i < 3 ? 796 + 366 * i : 32 + 366 * (i - 3), i < 3 ? 36 : 920}, {178, 2, true, false}, six[i], false, UiPage::Left);
+    }), "triple");
+    for (Box& b : six) b.tags.clear();
+    six[0].role = Box::Role::Target, six[0].hit = {"38–46%", 8, 0.46};
+    save(paint([&](QPainter& p, UiPage& page) {
+        for (int i = 0; i < 6; i++) BattleBoxesLook::PaintBox(p, page, {i < 3 ? 80 + 416 * i : 80 + 416 * (i - 3), i < 3 ? 56 : 500}, {132, 3, false, true}, six[i], false, UiPage::Left);
+    }), "triple-phone");
+}
+
+void ballsAndField()
+{
+    const std::vector<Ball> six{Ball::Able, Ball::Status, Ball::Fainted, Ball::Able, Ball::Empty, Ball::Empty};
+    const BattleBoxesLook::Field field{"Tailwind 3 · Reflect 2", "Rain 4 · Trick Room 3", "Spikes ×3 · Stealth Rock"};
+    QRect at;
+    const QImage a = paint([&](QPainter&, UiPage& page) { BattleBoxesLook::PaintBalls(page, {66, 1022}, 2, six, UiPage::Left); at = BattleBoxesLook::PaintField(page, art(), {28, 836}, 2, field, UiPage::Left); });
+    save(a, "balls-field");
+    check(!at.isEmpty() && at.x() == 28 && at.x() + at.width() < 1920, "the field line stands inside the page");
+    check(a != paint([&](QPainter&, UiPage& page) { BattleBoxesLook::PaintBalls(page, {66, 1022}, 2, six, UiPage::Left); }), "the field shows");
+}
+
+// ---- the words ------------------------------------------------------------------------------------
+void words()
+{
+    const QString said = "The foe's Thundurus used\nThunderbolt!";
+    const BattleTextLook::Where where{{36, 826}, 344, 3, UiPage::Left};
+    QRect whole, half;
+    const QImage a = paint([&](QPainter&, UiPage& page) { whole = BattleTextLook::PaintWords(page, art(), where, said, int(said.size()), true); });
+    const QImage b = paint([&](QPainter&, UiPage& page) { half = BattleTextLook::PaintWords(page, art(), where, said, 12, false); });
+    save(a, "words");
+    save(b, "words-half");
+    check(whole == half && whole.width() == 1032 && whole.y() + whole.height() == 826, "the box stands while its words are printed");
+    check(a != b, "... as far as they are printed");
+    QRect four;
+    save(paint([&](QPainter&, UiPage& page) { four = BattleTextLook::PaintWords(page, art(), where, QString("Crabominable's Tera Shell made it hard to hurt it any more than that, and its partner's Friend Guard did the rest of the work today!"), 999, true); }), "words-long");
+    check(four.height() > whole.height(), "more words, a higher box");
+}
+
+BattleTextLook::Move flare()
+{
+    return {"Flare Blitz", 9, "physical", "120", "100", 12, 15, {{"Thundurus", 4, "61–72%"}, {"Ferrothorn", 16, "KO"}, {"Samurott", 2, "20–24%"}},
+            "The user cloaks itself in fire and charges the target. This also damages the user quite a lot. This attack may leave the target with a burn."};
+}
+
+void moves()
+{
+    BattleTextLook::Move move = flare();
+    const BattleTextLook::Where where{{36, 826}, 400, 2, UiPage::Left};
+    const auto show = [&](const BattleTextLook::Move& m) { return paint([&](QPainter&, UiPage& page) { BattleTextLook::PaintMove(page, art(), where, m); }); };
+    const QImage a = show(move);
+    save(a, "move");
+    move.reach[0].words = "KO";
+    check(a != show(move), "what a move does shows");
+    move = flare();
+    for (int i = 0; i < 2; i++) move.reach.push_back({Longest, 8, "40–48% of sub"});
+    move.name = "Never-Ending Nightmare";
+    save(show(move), "move-long");
+}
+
+BattleTextLook::Details legendary()
+{
+    BattleTextLook::Details d;
+    d.name = "Thundurus", d.rarity = 4, d.level = 52, d.least = 6, d.most = 8;
+    const char* const names[] = {"Swift", "of the Titan", "Venomous", "of Echoes", "Prodigy's", "of the Phoenix", "Stalwart", "of Thorns"};
+    for (int i = 0; i < 8; i++)
+        d.affixes.push_back({{names[i], "Its moves of a type hit harder the more of its partner's HP is gone.", i == 2 ? "15% + 2.5% from Speed EVs" : "", i == 2}, i % 2 == 0, true});
+    d.foot = "Sprite and animation: the original game.";
+    return d;
+}
+
+void details()
+{
+    const auto show = [](const BattleTextLook::Details& d, const Glass& on, BattleTextLook::DetailsPlaces& places) {
+        return paint([&](QPainter&, UiPage& page) {
+            const BattleTextLook::DetailsWhere where{{116, 36}, 192, QRect(36, 36, 1848, 1008), on.room.phone ? 3 : 2, UiPage::Left};
+            places = BattleTextLook::PaintDetails(page, art(), where, d);
+            check(where.clear.contains(places.frame), "the details stand inside the page: " + d.name.toStdString() + ", " + on.name);
+        }, on);
+    };
+    std::vector<std::pair<QString, BattleTextLook::Details>> all{{"legendary", legendary()}};
+    BattleTextLook::Details d = legendary();
+    d.affixes.resize(1), d.rarity = 1, d.least = 0, d.most = 2;
+    all.push_back({"trained", d});
+    d.affixes.clear();
+    all.push_back({"none-found", d});
+    d.rarity = d.most = 0;
+    all.push_back({"plain", d});
+    d = legendary();
+    d.ours = true, d.name = Longest, d.rarity = 2, d.affixes.resize(4), d.level = 50, d.real = 63, d.help = "Hold an affix: its numbers";
+    all.push_back({"ours", d});
+    const Glass phone{"a phone", {2340, 1080}, 3, UiRoom::Phone(QRectF(0, 0, 780, 360), PixelCanvas::High)};
+    for (const auto& [name, one] : all)
+        for (const Glass& on : {WindowGlass({1920, 1080}), phone})
+        {
+            BattleTextLook::DetailsPlaces at;
+            save(show(one, on, at), "details-" + name + (on.room.phone ? "-phone" : ""));
+            check(at.affixes.size() == one.affixes.size(), "a place for each affix");
+            for (const QRect& r : at.affixes) check(at.frame.contains(r), "... inside the panel");
+        }
+}
+}
+
+int main(int argc, char** argv)
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    everyBox();
+    narrow();
+    ballsAndField();
+    words();
+    moves();
+    details();
+    const QJsonArray mistakes = art().report()["mistakes"].toArray();
+    for (const QJsonValue& m : mistakes) fprintf(stderr, "%s\n", qPrintable(m.isString() ? m.toString() : QString::fromUtf8(QJsonDocument(QJsonArray{m}).toJson(QJsonDocument::Compact))));
+    check(!art().whole() || mistakes.isEmpty(), "every part and every word is drawn as it can be");
+    printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}
