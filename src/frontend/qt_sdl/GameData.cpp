@@ -307,6 +307,16 @@ void SpriteForms(PokeSprite& sprites)
         sprites.setForm(v[i], v[i + 1], PokeSprite::Entries{v[i + 2], v[i + 3], v[i + 4]});
 }
 
+std::vector<QString> SystemText(const PokeSprite& sprites, int file)
+{
+    std::vector<QString> out;
+    u32 n = 0;
+    if (const u8* narc = sprites.romFile("a/0/0/2", n))
+        for (const QString& s : TextLines(narc, n, file)) out.push_back(s.trimmed());
+    return out;
+}
+std::vector<QString> AbilityWords(const PokeSprite& sprites) { return SystemText(sprites, 375); }
+
 QImage MonIcon(int species) { return Picture(MonFolder, species); }
 QImage ItemIcon(int item) { return Picture(ItemFolder, item); }
 QImage BallIcon(int ball)

@@ -5,28 +5,24 @@
 
 #include "MenuBagShapes.h"
 #include "MonPhone.h"
+#include "MonTables.h"
 
 using namespace MonShapes;
+using namespace MonTables;
 
 // What only the summary has
 namespace SummaryColours
 {
 constexpr UiInk Dim = {0xFFA8A4C8, 0xFF101020}, Cap = {0xFFF8C060, 0xFF402000};
-constexpr UiInk Aside = {0xFFA0A8B8, 0xFFF0F4F8}, Often = {0xFF9098A8, 0xFFE0E8F0};   // small words on paper
 constexpr UiInk When = {0xFF3060E8, 0xFFE8EEF4};
 constexpr UiColours::Bar Exp = {0xFF202020, 0xFFFBFBFB, 0xFF2848F8, 0xFF0000D3}, ExpHeld = {0xFF202020, 0xFFFBFBFB, 0xFFFBE341, 0xFFD8A810};
 // a marking: its octagon and its sign, on and off; the picked one has the player's lines
 constexpr UiColours::Octagon MarkOff = {{0xFF6D757D, 0xFFFFFFFF, 0xFFE4EAEE, 0xFFBEC7CF}}, MarkOn = {{0xFF000000, 0xFFFFD0DC, 0xFFFF7AA8, 0xFF9C2440}};
 constexpr UiInk SignOff = {0xFF9AA2B0, 0xFFFFFFFF}, SignOn = {0xFFFFFFFF, 0xFF9C2440};
-// a move's plate, from outside: its edge, its line (lighter at the top, darker at the foot), the line's shade, the face
-struct PlateTones { QRgb edge, top, line, foot, shade, inner, face; };
-constexpr PlateTones Plain = {0xFF202020, 0xFFC369F3, 0xFFBA59F3, 0xFFB249EB, 0xFF7130AA, 0xFF202020, 0xFF303030},
-                     Nate = {0xFF202020, 0xFFA8D8FF, 0xFFA8D8FF, 0xFFA8D8FF, 0xFF1C4F9C, 0xFF202020, 0xFF215A9C},
-                     Rosa = {0xFF202020, 0xFFFFB8C8, 0xFFFFB8C8, 0xFFFFB8C8, 0xFF9C2440, 0xFF202020, 0xFFB8304E},
-                     Lifted = {0xFF202020, 0xFFF8E038, 0xFFF8E038, 0xFFF8E038, 0xFFA08000, 0xFF202020, 0xFF303030};
 constexpr UiInk Pp = {0xFFC8C4E8, 0xFF101020};
 }
 using namespace SummaryColours;
+using namespace MonTableColours;
 using Tab = SummaryView::Tab;
 
 namespace
@@ -41,8 +37,7 @@ constexpr QRect ButtonAt(int i) { return MonPhone::HeadButton(i); }
 constexpr QRect Column(78, 136, 524, FootTop - 136);     // where a swipe steps through the party
 constexpr QRect PartyAt(int i) { return QRect(88 + 84 * i, FootTop - 86, 64, 64); }
 constexpr QRect FactsAt = Units(317, 77, 296, 308), ExpAt = Units(317, 409, 296, 98), StatsAt = Units(629, 77, 296, 308), MarksAt = Units(629, 409, 296, 98);
-constexpr int Labels = 200;                    // a table's dark side
-constexpr int FactHigh = 60, StatHigh = 68, StatMore = 32;
+constexpr int StatHigh = 68, StatMore = 32;
 constexpr QRect LearnAt = Units(629, 96, 296, 172), NumbersAt = Units(317, 280, 296, 175), WordsAt = Units(629, 280, 296, 175);
 constexpr QRect MoveAt(int i, bool phone) { return phone ? QRect(634, 192 + 84 * i, 592, 78) : Units(317, 96 + 44 * i, 296, 40); }
 constexpr QRect NumbersLow(634, 534, 592, 274), WordsLow(1258, 580, 592, 228);   // a phone's: higher up, so they show with any move picked
@@ -50,11 +45,6 @@ constexpr int NumberLow = 48;
 constexpr QRect Said(634, FootTop - 86, 1216, 80), SaidBeside(634, FootTop - 86, 944, 80), Change(1594, FootTop - 84, 256, 76);
 
 QRect MarkAt(int i, bool phone) { return phone ? QRect(1272 + 94 * i, 880, 84, 84) : Units(738 + 30 * i, 430, 28, 28); }
-
-// A row's values: from its table's dark side to a little before its end
-QRect ValueAt(const QRect& table, int column, int y, int high) { return QRect(table.x() + column + 20, y + (high - Line) / 2, table.width() - column - 44, Line); }
-
-void ValueLine(UiPainter& ui, const QRect& table, int column, int y) { RowLine(ui, table.x() + column + 2, y, table.width() - column - 8); }
 
 // ---- the left column -------------------------------------------------------------------------------
 void DrawPlace(UiPainter& ui, const QRect& r, const SummaryView& v, int i)
@@ -68,13 +58,7 @@ void DrawPlace(UiPainter& ui, const QRect& r, const SummaryView& v, int i)
 void DrawColumn(UiPainter& ui, const SummaryView& v)
 {
     Plate(ui, v.plate);
-    constexpr int Room = BlockWide - 52, Wide = 40, Close = 32;
-    const QStringList does = ui.lines(v.abilityWords, Room, UiType::Note), item = ui.lines(v.itemWords, Room, UiType::Note);
-    // (an item of three lines: closer together, so both still end over the party)
-    const int step = std::max(does.size(), item.size()) > 2 ? Close : Wide;
-    const int under = BlockUnder(ui, QPoint(78, 612), {"Ability", v.ability, {}, does}, step, 2);
-    BlockUnder(ui, QPoint(78, step == Wide ? 756 : under + 12), {"Item", v.item.isEmpty() ? QString("None") : v.item, v.itemPicture, item}, step, 2);
-
+    Strips(ui, v.strips);
     if (v.phone) return;   // (the party is in the head)
     const QRect words(88, FootTop - 108, 504, 20);
     if (!v.place.isEmpty()) { ui.text(QRect(88, FootTop - 72, 504, Line), v.place, Dim, UiType::Note); return; }
@@ -91,26 +75,12 @@ void AddParty(PictureKey& key, const SummaryView& v)
 void AddColumn(PictureKey& key, const SummaryView& v)
 {
     v.plate.add(key);
-    key << v.phone << v.ability << v.abilityWords << v.item << v.itemWords << v.itemPicture.cacheKey() << v.shown << v.count << v.place;
+    v.strips.add(key);
+    key << v.phone << v.shown << v.count << v.place;
     AddParty(key, v);
 }
 
 // ---- Info ------------------------------------------------------------------------------------------
-void DrawFact(UiPainter& ui, const QRect& table, int y, const SummaryView::Fact& f, bool phone)
-{
-    RowName(ui, QRect(table.x(), y, table.width(), FactHigh), f.label);
-    const QRect at = ValueAt(table, Labels, y, FactHigh);
-    int x = at.x();
-    for (const QImage& sign : f.signs)
-        if (!sign.isNull()) { ui.picture(QPoint(x, at.y() - 1), 2, sign); x += 68; }
-    if (f.value.isEmpty()) return;
-    // (on a phone both can be read, as long as the row has room for them)
-    const bool large = phone && ui.width(f.value, UiType::Note) + 12 + ui.width(f.more, UiType::Note) <= at.width();
-    const int more = f.more.isEmpty() ? 0 : ui.width(f.more, FineOn(large)) + 12, room = at.width() - more;
-    const int wide = ui.text(at.adjusted(0, 0, -more, 0), UiLine{{f.value, f.ink, true}}, ui.width(f.value, UiType::Note) <= room ? UiType::Note : Fine);
-    if (more) ui.text(large ? QRect(at.x() + wide + 12, at.y(), more, Line) : QRect(at.x() + wide + 12, at.y() + 4, more, 18), f.more, Aside, FineOn(large));
-}
-
 void DrawStats(UiPainter& ui, const SummaryView& v)
 {
     ui.table(StatsAt, Labels, {16, 0});
@@ -191,7 +161,7 @@ void DrawInfo(UiPainter& ui, bool rosa, const SummaryView& v)
     for (size_t i = 0; i < v.facts.size(); i++)
     {
         const int y = FactsAt.y() + 12 + int(i) * FactHigh;
-        DrawFact(ui, FactsAt, y, v.facts[i], v.phone);
+        Fact(ui, FactsAt, y, v.facts[i], v.phone);
         if (i + 1 < v.facts.size()) ValueLine(ui, FactsAt, Labels, y + FactHigh - 2);
     }
     const QRect cap = Units(323, 390, 290, 15);
@@ -201,7 +171,7 @@ void DrawInfo(UiPainter& ui, bool rosa, const SummaryView& v)
     int y = ExpAt.y() + 12;
     for (const SummaryView::Fact& f : v.exp)
     {
-        DrawFact(ui, ExpAt, y, f, v.phone);
+        Fact(ui, ExpAt, y, f, v.phone);
         y += FactHigh;
         ValueLine(ui, ExpAt, Labels, y - 2);
     }
@@ -220,27 +190,6 @@ void AddInfo(PictureKey& key, const SummaryView& v)
 }
 
 // ---- Moves -----------------------------------------------------------------------------------------
-// A plate pointed at both ends, a column every two rows
-void DrawPlate(UiPainter& ui, const QRect& r, const PlateTones& t)
-{
-    constexpr int Dot = 2, Deep = 10, Least = 2;
-    const int high = r.height() / Dot, wide = r.width() / Dot;
-    const auto in = [&](int row) { return std::max(Least, Deep - std::min(row, high - 1 - row) / 2); };
-    const auto span = [&](int row, int from, int to, QRgb colour) { ui.fill(QRect(r.x() + from * Dot, r.y() + row * Dot, (to - from) * Dot, Dot), colour); };
-    for (int row = 0; row < high; row++)
-    {
-        const int end = std::min(row, high - 1 - row), from = in(row);
-        if (end == 0) { span(row, from, wide - from, t.edge); continue; }
-        // where the edge steps the line is as long as the step, so it stays whole
-        const int line = from + 1, next = line + 1 + (end > 1 && in(end - 1) > from ? 1 : 0);
-        span(row, from, wide - from, t.edge);
-        span(row, line, wide - line, row < 12 || end == 1 ? t.top : row < 27 ? t.line : t.foot);
-        if (end == 1) continue;
-        span(row, next, wide - next, row == high - 3 ? t.shade : t.inner);
-        if (end > 2) span(row, next + 1, wide - next - 1, t.face);
-    }
-}
-
 void DrawMoves(UiPainter& ui, bool rosa, const SummaryView& v)
 {
     const auto heading = [&](const QRect& r, const char* words) { v.phone ? ui.at(3).heading(r.adjusted(0, -4, 0, 6), words, UiInks::White) : ui.heading(r, words, UiInks::White); };
@@ -250,11 +199,8 @@ void DrawMoves(UiPainter& ui, bool rosa, const SummaryView& v)
         const SummaryView::Move& m = v.moves[i];
         const QRect r = MoveAt(i, v.phone);
         const int middle = r.y() + (r.height() - 32) / 2;
-        DrawPlate(ui, r, m.lifted ? Lifted : i == v.move && m.there ? (rosa ? Rosa : Nate) : Plain);
-        const QRect name(r.x() + 120, middle, 320, Line);
-        if (!m.there) { ui.text(name, "-", UiInks::Dim, UiType::Note); continue; }
-        ui.picture(QPoint(r.x() + 40, middle), 2, m.sign);
-        ui.text(name, m.name, UiInks::White, UiType::Note);
+        Move(ui, r, m.lifted ? MoveState::Lifted : i == v.move && m.there ? MoveState::Picked : MoveState::Plain, rosa, m.there ? m.name : QString(), m.sign);
+        if (!m.there) continue;
         ui.text(v.phone ? QRect(r.x() + r.width() - 152, middle, 112, Line) : QRect(r.x() + r.width() - 152, middle + 6, 112, 18), m.lifted ? QString("MOVING") : m.pp, m.lifted ? UiInks::Gold : Pp, FineOn(v.phone), UiPainter::Right);
     }
 
@@ -311,99 +257,8 @@ void AddMoves(PictureKey& key, const SummaryView& v)
 }
 
 // ---- Affixes ---------------------------------------------------------------------------------------
-// How an affix's row is laid out: its name and its words from its top, the words' lines, what is left under them.
-// The first that all of them fit with
-struct AffixRows { int name, words, step, under; UiType type; };
-constexpr AffixRows Roomy = {24, 80, 40, 34, UiType::Note}, Tight = {12, 50, 34, 12, UiType::Note}, Smallest = {12, 48, 24, 12, Fine};
-
-struct AffixTable { QRect at; int column = 0; bool rarity = false; std::vector<QRect> rows; };
-struct AffixPage { AffixRows how = Roomy; std::vector<AffixTable> tables; std::vector<std::pair<int, int>> where; };   // where: an affix's table and row
-
-constexpr int AffixTop = 24, RarityHigh = 80, AffixLeast = 616, AffixMost = FootTop - 162;
-
-int AffixHigh(const RomArt& art, const SummaryView::Affix& a, const AffixRows& how, int wide)
-{
-    const auto lines = [&](const QString& words) { return int(UiText::Wrap(art, words, wide, how.type).size()); };
-    const int most = std::max({1, lines(a.plain), lines(a.numbers) + lines(a.numbersSplit)});
-    return how.words + (most - 1) * how.step + UiText::High(how.type) + how.under;
-}
-
-AffixPage LayAffixes(const RomArt& art, const SummaryView& v)
-{
-    // over four: the prefixes beside the suffixes
-    const bool two = v.affixes.size() > 4;
-    AffixPage page;
-    for (const AffixRows& how : {Roomy, Tight, Smallest})
-    {
-        page = {how, {}, {}};
-        int most = 0;
-        for (int t = 0; t < (two ? 2 : 1); t++)
-        {
-            AffixTable table{two ? QRect(634 + t * 616, 154, 600, 0) : QRect(634, 154, 1216, 0), two ? 120 : Labels, t == 0, {}};
-            page.tables.push_back(table);
-        }
-        std::vector<int> foot(page.tables.size(), 154 + AffixTop + RarityHigh);
-        for (const SummaryView::Affix& a : v.affixes)
-        {
-            const int t = two && !a.prefix ? 1 : 0;
-            AffixTable& table = page.tables[t];
-            const int high = AffixHigh(art, a, how, table.at.width() - table.column - 44);
-            page.where.push_back({t, int(table.rows.size())});
-            table.rows.emplace_back(table.at.x(), foot[t], table.at.width(), high);
-            foot[t] += high;
-        }
-        for (int y : foot) most = std::max(most, y + 8 - 154);
-        for (AffixTable& table : page.tables) table.at.setHeight(std::clamp(most, AffixLeast, v.phone ? std::max(most, AffixLeast) : AffixMost) / 2 * 2);
-        if (most <= AffixMost || (v.phone && how.step == Tight.step)) break;   // (a phone's scrolls: no smaller letters)
-    }
-    return page;
-}
-
-void DrawAffixes(UiPainter& ui, const RomArt& art, const SummaryView& v)
-{
-    const AffixPage page = LayAffixes(art, v);
-    for (const AffixTable& table : page.tables)
-    {
-        ui.table(table.at, table.column, {16, 0});
-        const int y = table.at.y() + AffixTop;
-        ValueLine(ui, table.at, table.column, y + RarityHigh - 2);
-        const QRect at = ValueAt(table.at, table.column, y, RarityHigh);
-        if (table.rarity)
-        {
-            RowName(ui, QRect(table.at.x(), y, table.at.width(), RarityHigh), "Rarity");
-            const int wide = ui.rarity(at, std::max(0, v.plate.rarity), RarityWord(v.plate.rarity));
-            const int n = int(v.affixes.size());
-            if (n && page.tables.size() == 1) ui.text(v.phone ? QRect(at.x() + wide + 20, at.y(), 200, Line) : QRect(at.x() + wide + 20, at.y() + 6, 200, 18), n == 1 ? QString("1 affix") : QString("%1 affixes").arg(n), Often, FineOn(v.phone));
-        }
-        else
-        {
-            RowName(ui, QRect(table.at.x(), y, table.at.width(), RarityHigh), "Affixes");
-            ui.text(at, QString::number(v.affixes.size()), UiInks::Soft, UiType::Note);
-        }
-        if (v.affixes.empty()) ui.text(at.translated(0, RarityHigh), "A plain Pokémon: no rarity, no affixes.", UiInks::Soft, UiType::Note);
-    }
-    for (size_t i = 0; i < v.affixes.size(); i++)
-    {
-        const SummaryView::Affix& a = v.affixes[i];
-        const AffixTable& table = page.tables[page.where[i].first];
-        const QRect& row = table.rows[page.where[i].second];
-        const AffixRows& how = page.how;
-        RowName(ui, row, a.prefix ? "Prefix" : "Suffix");
-        const QRect at(row.x() + table.column + 20, row.y() + how.name, row.width() - table.column - 44, Line);
-        const int often = a.often.isEmpty() ? 0 : ui.text(v.phone ? at : at.adjusted(0, 4, 0, -8), a.often, Often, FineOn(v.phone), UiPainter::Right) + 12;
-        ui.text(at.adjusted(0, 0, -often, 0), a.name, a.prefix ? UiInks::Name : UiInks::Red, UiType::Note);
-        const QStringList text = ui.lines(a.text, at.width(), how.type), split = ui.lines(a.split, at.width(), how.type);
-        int y = row.y() + how.words;
-        const int foot = std::min(row.y() + row.height(), table.at.y() + table.at.height() - 8);
-        for (const auto& [lines, ink] : {std::pair<const QStringList&, UiInk>{text, UiInks::Soft}, {split, Aside}})
-        {
-            if (lines.isEmpty() || y + UiText::High(how.type) > foot) continue;
-            Lines(ui, QRect(at.x(), y, at.width(), foot - y), lines, ink, how.step, how.type);
-            y += int(lines.size()) * how.step;
-        }
-        if (page.where[i].second + 1 < int(table.rows.size())) ValueLine(ui, table.at, table.column, row.y() + row.height() - 2);
-    }
-}
+// Where they stand; a phone's scrolls, so there it may be longer than the page
+AffixPlace Place(bool phone) { return {QPoint(634, 154), 1216, 16, 616, FootTop - 162, phone}; }
 
 void AddAffixes(PictureKey& key, const SummaryView& v)
 {
@@ -454,7 +309,7 @@ void DrawBody(UiPainter& ui, const RomArt& art, bool rosa, const SummaryView& v)
 {
     if (v.tab == Tab::Info) DrawInfo(ui, rosa, v);
     else if (v.tab == Tab::Moves) DrawMoves(ui, rosa, v);
-    else DrawAffixes(ui, art, v);
+    else Affixes(ui, art, v.affixes, v.plate.rarity, Place(v.phone), v.phone);
 }
 
 using Touch = std::function<void(const QString& name, const QRect& r)>;
@@ -516,7 +371,7 @@ void SummaryLook::Paint(UiPage& page, const RomArt& art, bool rosa, SummaryView 
     if (v.place.isEmpty())
         for (int i = 0; i < int(v.party.size()); i++)
             if (v.party[i].there) page.touch(QString("summary.party.%1").arg(i), PartyAt(i));
-    TouchBody(touch, v, v.tab == Tab::Affixes ? LayAffixes(art, v) : AffixPage());
+    TouchBody(touch, v, v.tab == Tab::Affixes ? LayAffixes(art, v.affixes, Place(v.phone)) : AffixPage());
     if (v.tab == Tab::Moves && v.change) page.touch("summary.change", Change);
 }
 
@@ -548,7 +403,7 @@ QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, boo
 {
     v.phone = true;
     const bool moves = v.tab == Tab::Moves, affixes = v.tab == Tab::Affixes;
-    const AffixPage laid = affixes ? LayAffixes(art, v) : AffixPage();
+    const AffixPage laid = affixes ? LayAffixes(art, v.affixes, Place(v.phone)) : AffixPage();
     // the last line, who made the picture, stands under the longest of the columns
     int last = moves || affixes ? 892 : FootTop;
     for (const AffixTable& table : laid.tables) last = std::max(last, table.at.y() + table.at.height() + 8);

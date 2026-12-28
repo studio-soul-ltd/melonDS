@@ -17,6 +17,7 @@ set(SOURCES_QT_SDL
     SummaryLook.cpp
     MonPhone.cpp
     MonShapes.cpp
+    MonTables.cpp
     AffixPlatesPaint.cpp
     SummaryExtras.cpp
     SummaryPaint.cpp
@@ -827,7 +828,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-routedexlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-routedexlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the summary's (tests/SummaryLookTests.cpp)
-    add_executable(duotone-summarylook-tests EXCLUDE_FROM_ALL tests/SummaryLookTests.cpp SummaryLook.cpp MonPhone.cpp MonShapes.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    add_executable(duotone-summarylook-tests EXCLUDE_FROM_ALL tests/SummaryLookTests.cpp SummaryLook.cpp MonPhone.cpp MonShapes.cpp MonTables.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
     target_include_directories(duotone-summarylook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-summarylook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the Stats page's (tests/EvPageLookTests.cpp)
@@ -1027,7 +1028,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-account-tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-account-tests PRIVATE duotone-engine)
     target_sources(duotone-accountflow-tests PRIVATE tests/AccountFlowTests.cpp)
-    target_sources(duotone-accountlook-tests PRIVATE tests/AccountPageLookTests.cpp AccountPageLook.cpp AccountCardLook.cpp AccountPng.cpp AccountSign.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+    target_sources(duotone-accountlook-tests PRIVATE tests/AccountPageLookTests.cpp AccountPageLook.cpp AccountCardLook.cpp MonShapes.cpp MonTables.cpp AccountPng.cpp AccountSign.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
 endif()
 

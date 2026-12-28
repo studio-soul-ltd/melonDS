@@ -72,6 +72,7 @@ QByteArray AccountTeam::pictureKey(const QString& player) const
     QJsonArray all{player, trainer, rosa};
     for (const DuoMon& mon : mons)
         all.append(QJsonArray{mon.species, mon.form, mon.gender, mon.level, mon.shiny, affixes ? mon.rarity : 0, OwnName(mon),
-                              ListOf(affixesOf(mon), false)});
+                              ListOf(affixesOf(mon), false), mon.ball, mon.ability, mon.nature, mon.item, ListOf(mon.moves, false), ListOf(mon.evs, true),
+                              ListOf(mon.stats, true)});
     return QCryptographicHash::hash(QJsonDocument(all).toJson(QJsonDocument::Compact), QCryptographicHash::Sha1).toHex();
 }

@@ -94,6 +94,10 @@ std::vector<Shown> pages()
     keep("8-thanks-13", Page::Thanks);
     flow.a();
     keep("6-connected", Page::Connected);
+    flow.move(0, 1);
+    keep("6-connected-team", Page::Connected);
+    flow.move(0, 1);
+    keep("6-connected-play", Page::Connected);
     tap("play");
     keep("13-share-on", Page::ShareOn);
     flow.b();
@@ -285,30 +289,68 @@ QImage blot(int side, QRgb colour)   // where a picture of the game's would be
     return one;
 }
 
+MonAffix affix(bool prefix, const char* name, const char* text)
+{
+    MonAffix a;
+    a.prefix = prefix;
+    a.name = name;
+    a.text = a.plain = text;
+    return a;
+}
+
 std::vector<AccountCardLook::Mon> team()
 {
     const QImage type = blot(32, 0xFF8888AA).scaled(32, 14);
-    const AccountCardLook::Affix swift{true, "the Swift", "Its Speed is higher while it has more than half of its HP."}, veteran{true, "the Veteran", "Hits Fire-type Pokémon harder and takes less from them."},
-        brief{true, "the Bodyguard", "Its partner's attacks are stronger."}, fox{false, "of the Fox", "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn."};   // (the longest text there is)
+    const MonAffix swift = affix(true, "the Swift", "Its Speed is higher while it has more than half of its HP."), veteran = affix(true, "the Veteran", "Hits Fire-type Pokémon harder and takes less from them."),
+        brief = affix(true, "the Bodyguard", "Its partner's attacks are stronger."), fox = affix(false, "of the Fox", "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn."),   // (the longest text there is)
+        stout = affix(false, "the Stout", "Its HP is higher.");
     AccountCardLook::Mon one;
+    one.plate.ball = blot(32, 0xFFCC4444);
+    one.plate.species = "Pokémon";
+    one.plate.level = 1;
     one.icon = blot(32, 0xFF66AA66);
-    one.front = blot(80, 0xFF66AA66);
+    one.figure = MonFigure::Of(blot(80, 0xFF66AA66));
     one.types = {type, QImage()};
+    one.strips.ability = "Regenerator";
+    one.strips.abilityWords = "Restores a little HP when withdrawn from battle.";
+    for (auto& move : one.moves) move = {"Thunderbolt", type};
+    one.stats.fill({100, 100, 100, 0});
     std::vector<AccountCardLook::Mon> all(6, one);
-    all[0].name = "Lillipup"; all[0].gender = 0; all[0].level = 14; all[0].rarity = 2; all[0].affixes = {swift, fox};
-    all[1].name = "Crabominable"; all[1].gender = 1; all[1].level = 100; all[1].rarity = 4; all[1].types[1] = type;
-    all[1].affixes = {swift, veteran, swift, veteran, fox, fox, fox, fox};
-    all[2].name = "Klink"; all[2].rarity = 4; all[2].affixes = {swift, brief, swift, brief, brief, brief, swift, brief};
-    all[3].name = "WWWWWWWWWW"; all[3].gender = 1; all[3].rarity = 3; all[3].affixes = {fox};
-    all[4].name = QString(QChar(0x6F22)) + "Nidoran"; all[4].gender = 0; all[4].rarity = 1; all[4].affixes = {veteran};
-    all[5].name = "Pidove"; all[5].rarity = -1; all[5].affixesOn = false;
+    const auto called = [&](int i, const QString& name, int gender, int rarity, std::vector<MonAffix> affixes) {
+        all[i].plate.name = name;
+        all[i].plate.gender = gender;
+        all[i].plate.rarity = rarity;
+        all[i].affixes = std::move(affixes);
+    };
+    // every piece of it full, and as long as they come
+    called(1, "Crabominable", 1, 4, {swift, veteran, swift, veteran, fox, fox, fox, fox});
+    all[1].plate.level = 100;
+    all[1].plate.before = "Prophesied by Xerneas";
+    all[1].plate.behind = "the Quicksilver";
+    all[1].plate.shiny = true;
+    all[1].types[1] = type;
+    all[1].strips.item = "Never-Melt Ice";
+    all[1].strips.itemPicture = blot(32, 0xFF88CCEE);
+    all[1].strips.itemWords = "A Berry to be consumed by Pokémon. If a Pokémon holds one, it can recover its own HP by a little in battle.";
+    all[1].strips.abilityWords = "Raises one stat by a lot and lowers another at the end of each turn, and does so until it leaves the battle.";
+    all[1].nature = 3;
+    all[1].stats = {{{641, 704, 774, 252}, {299, 368, 368, 252}, {196, 196, 196, 0}, {180, 181, 199, 4}, {104, 104, 104, 0}, {170, 170, 153, 0}}};
+    called(0, "Lillipup", 0, 2, {swift, stout});
+    all[0].plate.level = 14;
+    all[0].moves = {{{"Tackle", type}}};
+    called(2, "Klink", 2, 4, {swift, brief, swift, brief, stout, stout, stout, stout});
+    called(3, "WWWWWWWWWW", 1, 3, {fox});
+    called(4, QString(QChar(0x6F22)) + "Nidoran", 0, 0, {});
+    all[4].stats.fill({});   // (nothing known of it: still a picture)
+    called(5, "Pidove", 2, -1, {});
+    all[5].affixesOn = false;
     return all;
 }
 
 void cards(const QString& folder)
 {
     const std::vector<AccountCardLook::Mon> six = team(), two(six.begin(), six.begin() + 2);
-    const auto drawn = [&](const std::string& name, const std::function<QImage()>& draw, bool ours) {
+    const auto drawn = [&](const std::string& name, const std::function<QImage()>& draw, bool ours, bool whole) {
         QJsonArray texts, targets;
         QImage picture;
         QStringList words;
@@ -320,7 +362,12 @@ void cards(const QString& folder)
         if (ours)
             for (const QJsonValue& t : texts) check(!t["t"].toString().contains(QChar(0x2026)), name + ": every word fits: " + t["t"].toString().toStdString());
         for (const QJsonValue& t : texts) words << t["t"].toString();
-        check(picture.size() == AccountCardLook::Size, name + ": its size");
+        const auto foot = std::find_if(texts.begin(), texts.end(), [](const QJsonValue& t) { return t["t"].toString().startsWith("/team "); });
+        if (!whole && foot != texts.end())
+            for (const QJsonValue& t : texts)
+                if (const QString said = t["t"].toString(); said != "Duotone" && !said.startsWith("/team "))
+                    check(t["r"][1].toDouble() + t["r"][3].toDouble() <= QJsonValue(*foot)["r"][1].toDouble(), name + ": it stands over the foot: " + said.toStdString());
+        check(whole ? picture.size() == AccountCardLook::Size : picture.width() == AccountCardLook::OneWide && picture.height() <= AccountCardLook::OneMost, name + ": its size");
         const QByteArray png = AccountPng::Of(picture);
         check(!png.isEmpty(), name + ": as a PNG it is small enough");
         check(QImage::fromData(png, "PNG").convertToFormat(QImage::Format_RGB888) == picture.convertToFormat(QImage::Format_RGB888), name + ": the PNG is the same picture");
@@ -328,21 +375,35 @@ void cards(const QString& folder)
         if (!folder.isEmpty()) picture.save(folder + "/card-" + QString::fromStdString(name) + ".png");
         return words;
     };
-    drawn("team", [&] { return AccountCardLook::Team(art(), {"route19_runner", "Nate", false}, six); }, true);
-    drawn("two", [&] { return AccountCardLook::Team(art(), {"route19_runner", "Rosa", true}, two); }, true);
-    drawn("no-trainer", [&] { return AccountCardLook::Team(art(), {"a_very_long_name_of_32_characters", {}, false}, two); }, false);
+    drawn("team", [&] { return AccountCardLook::Team(art(), {"route19_runner", "Nate", false}, six); }, true, true);
+    drawn("two", [&] { return AccountCardLook::Team(art(), {"route19_runner", "Rosa", true}, two); }, true, true);
+    drawn("no-trainer", [&] { return AccountCardLook::Team(art(), {"a_very_long_name_of_32_characters", {}, false}, two); }, false, true);
     for (int i = 0; i < 6; i++)
     {
+        const AccountCardLook::Mon& mon = six[i];
         const std::string name = "one-" + std::to_string(i + 1);
-        const QStringList words = drawn(name, [&] { return AccountCardLook::One(art(), {"route19_runner", "Nate", false}, six, i); }, i != 3);
-        int shown = 0, more = 0;
-        for (const QString& w : words)
+        const QStringList words = drawn(name, [&] { return AccountCardLook::One(art(), {"route19_runner", "Nate", false}, six, i); }, i != 3, false);
+        const auto count = [&](const QString& what) { return int(std::count(words.begin(), words.end(), what)); };
+        for (const MonAffix& a : mon.affixes)
         {
-            shown += std::any_of(six[i].affixes.begin(), six[i].affixes.end(), [&](const auto& a) { return a.name == w; });
-            if (w.startsWith("+")) more = w.mid(1).section(' ', 0, 0).toInt();
+            const auto same = std::count_if(mon.affixes.begin(), mon.affixes.end(), [&](const MonAffix& b) { return b.name == a.name; });
+            check(count(a.name) == same, name + ": every affix is there: " + a.name.toStdString());
+            check(count(a.text.section(' ', -1)) + int(std::count_if(words.begin(), words.end(), [&](const QString& w) { return w.endsWith(' ' + a.text.section(' ', -1)); })) >= same, name + ": ... with its text to the end");
         }
-        check(shown + more == (six[i].affixesOn ? int(six[i].affixes.size()) : 0), name + ": every affix is there or counted (" + std::to_string(shown) + " + " + std::to_string(more) + ")");
-        check((more > 0) == (i == 1), name + ": only what finds no room is left out");
+        for (const AccountCardLook::Mon::Move& m : mon.moves) check(count(m.name.isEmpty() ? QString("-") : m.name) > 0, name + ": its moves: " + m.name.toStdString());
+        check(count(mon.strips.item.isEmpty() ? QString("None") : mon.strips.item) > 0, name + ": what it holds");
+        for (const AccountCardLook::Mon::Stat& stat : mon.stats) check(count(QString("%1 EVs").arg(stat.evs)) > 0, name + ": its EVs: " + std::to_string(stat.evs));
+        check((count("Rarity") == 1 && count("Affixes") >= 1) == mon.affixesOn, name + ": affixes only where the save plays with them");
+    }
+    // each of what a stat is made of shows, and a change to it is in the picture
+    for (int part = 0; part < 4; part++)
+    {
+        std::vector<AccountCardLook::Mon> other = two;
+        AccountCardLook::Mon::Stat& s = other[1].stats[1];
+        *std::array{&s.own, &s.trained, &s.now, &s.evs}[part] += 40;
+        const AccountCardLook::Who who{"route19_runner", "Nate", false};
+        check(AccountCardLook::One(art(), who, other, 1) != AccountCardLook::One(art(), who, two, 1), "one: part " + std::to_string(part) + " of a stat is drawn");
+        check(AccountCardLook::Team(art(), who, other) == AccountCardLook::Team(art(), who, two), "... and the whole team's picture doesn't have it");
     }
     check(AccountPng::Bare("nothing").isEmpty() && AccountPng::Bare(QByteArray::fromHex("89504e470d0a1a0a")).isEmpty(), "no PNG: none");
 }
@@ -353,7 +414,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     std::vector<Shown> all = pages();
-    check(all.size() == 30, "every page came up (" + std::to_string(all.size()) + ")");
+    check(all.size() == 32, "every page came up (" + std::to_string(all.size()) + ")");
     for (Shown& s : withoutGifts()) all.push_back(std::move(s));
     const QString folder = qEnvironmentVariable("DUO_LOOK_PICTURES");
     cards(folder);
