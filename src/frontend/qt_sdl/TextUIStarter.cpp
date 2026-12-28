@@ -220,6 +220,7 @@ void TextUI::loadStarterImages(int set)
         starterDur[i] = a.dur;
         starterTotal[i] = a.total;
         starterSil[i].clear();
+        starterDrawn[i].clear();
         for (const QImage& f : a.frames)
         {
             QImage sil = f.convertToFormat(QImage::Format_ARGB32_Premultiplied);
@@ -228,6 +229,7 @@ void TextUI::loadStarterImages(int set)
             sp.fillRect(sil.rect(), QColor(12, 12, 16));
             sp.end();
             starterSil[i].push_back(sil);
+            starterDrawn[i].push_back(PokeSprite::DrawnRect(f));
         }
     }
 }

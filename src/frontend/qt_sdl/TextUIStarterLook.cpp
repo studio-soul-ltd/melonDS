@@ -112,7 +112,9 @@ void TextUI::paintStarterLook(QPainter& p, int winW, int winH, const RomArt& art
         DuoSpeciesFacts facts{};
         if (!rom.evo.empty() && duo_data_species(uint16_t(rom.evo.front().species), &facts))
             mon.base = {facts.base[0], facts.base[1], facts.base[2], facts.base[4], facts.base[5], facts.base[3]};   // (the game has Speed before the two special ones)
-        if (!starterFrames[i].empty()) v.pictures[i] = starterFrames[i][frame[i]];
+        if (starterFrames[i].empty()) continue;
+        v.pictures[i] = starterFrames[i][frame[i]];
+        v.stances[i] = {starterDrawn[i].front(), starterDrawn[i][frame[i]]};
     }
 
     if (st.step == int(PselAsk))

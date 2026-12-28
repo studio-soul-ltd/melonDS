@@ -75,6 +75,8 @@ struct View
 {
     std::array<Mon, 3> mons;
     std::array<QImage, 3> pictures;       // this moment's, the game's pixels
+    struct Stance { QRect still, now; };  // what it fills of its picture: standing still, and at this moment
+    std::array<Stance, 3> stances;        // (empty: the whole picture)
     Moment moment;
     Goal goal;
     Answer answer = Answer::None;         // which one is lit; None: nothing is asked

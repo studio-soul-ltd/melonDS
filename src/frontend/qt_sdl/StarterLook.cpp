@@ -17,6 +17,7 @@ namespace StarterColours
 struct Band { QRgb edge, inner; };
 constexpr Band Bands[] = {{0xFF3CA040, 0xFF2A7A30}, {0xFFE0682A, 0xFFB04A18}, {0xFF3A88E0, 0xFF2A64B0}, {0xFF7A5A50, 0xFF553C36}, {0xFFD8742C, 0xFFA85418}, {0xFFE070B8, 0xFFB04C8C}};   // by Theme
 constexpr UiInk Kinds[] = {{0xFF3FA129, 0xFFC6E6BD}, {0xFFE62829, 0xFFF6C4C4}, {0xFF2980EF, 0xFFC0D8F8}, {0xFFC05A18, 0xFFF0D0B8}, {0xFFC05A18, 0xFFF0D0B8}, {0xFFD0489C, 0xFFF6CCE6}};
+constexpr UiInk Names[] = {Kinds[0], Kinds[1], Kinds[2], {0xFF8A5A48, 0xFFEAD6CC}, Kinds[4], Kinds[5]};   // in a question
 constexpr UiInk Ice = {0xFF22A6CF, 0xFFBDE6F2}, Who = {0xFFA05020, 0xFFE8D0C0}, Head = {0xFF6EA8FF, 0xFFDCE8FF};
 constexpr QRgb Black = 0xFF000000, Line = 0xFFFBFBFB, CheckLight = 0xFF26262C, CheckDark = 0xFF1E1E23, Shadow = 0xFF000000;
 constexpr QRgb Edge = 0xFF202028, Lit = 0xFF6EA8FF, Under = 0xFFFF7AA8, PaperTop = 0xFFFBFBFB, PaperFoot = 0xFFE4E2EC;
@@ -138,16 +139,22 @@ QImage Shade(const QImage& picture)
     return shade;
 }
 
-void Figure(QPainter& p, const Scene& s, const Panel& at, const QImage& picture, qreal hop, qreal tilt)
+// It stands with the middle of its still self on the panel's: a loop that leaps has a box far higher than
+// that, and centred by the box its feet would be behind the window
+void Figure(QPainter& p, const Scene& s, const Panel& at, const QImage& picture, const View::Stance& stance, qreal hop, qreal tilt)
 {
     if (picture.isNull()) return;
-    const qreal panel = s.glass.height() / s.unit - 2 * PanelFrom, zoom = std::min(at.zoom, panel / picture.height()) * s.unit;
-    const QSizeF size = QSizeF(picture.size()) * zoom;
+    const QRect still = stance.still.isEmpty() ? picture.rect() : stance.still, now = stance.now.isEmpty() ? still : stance.now;
+    const qreal panel = s.glass.height() / s.unit - 2 * PanelFrom, zoom = std::min(at.zoom, panel / still.height()) * s.unit;
+    const QSizeF size = QSizeF(still.size()) * zoom;
     const QPointF middle(s.x((at.left + at.right) / 2) + at.across * s.unit, s.glass.center().y() + (at.down - AboveMiddle) * s.unit);
     p.save();
-    p.translate(middle.x(), middle.y() + size.height() / 2 - hop * size.height());   // (it turns about its feet)
+    // (a leap ends under the panel's border: its head isn't cut off)
+    const qreal feet = middle.y() + size.height() / 2, head = feet - (still.bottom() + 1 - now.top()) * zoom;
+    const qreal lower = std::max(qreal(0), s.glass.top() + (PanelFrom + Rim) * s.unit - head);
+    p.translate(middle.x(), feet + lower - hop * size.height());   // (it turns about its feet)
     p.rotate(tilt);
-    const QRectF on(QPointF(-size.width() / 2, -size.height()), size);
+    const QRectF on(QPointF(-(still.x() + still.width() / 2.) * zoom, -(still.bottom() + 1) * zoom), QSizeF(picture.size()) * zoom);
     if (at.light < 1)
     {
         p.setOpacity(ShadowLight * (1 - at.light));
@@ -181,7 +188,7 @@ void PaintPanels(QPainter& p, const Scene& s, const View& v)
         p.setClipPath(path, Qt::IntersectClip);
         p.setRenderHint(QPainter::Antialiasing, false);
         const bool chosen = i == v.goal.picked;
-        Figure(p, s, at, v.pictures[i], chosen ? v.hop : 0, chosen ? v.tilt : 0);
+        Figure(p, s, at, v.pictures[i], v.stances[i], chosen ? v.hop : 0, chosen ? v.tilt : 0);
         p.setRenderHint(QPainter::Antialiasing);
         p.strokePath(path, QPen(QColor::fromRgb(C::Line), 2 * Rim * s.unit, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));   // (its outer half is clipped away)
         p.restore();
@@ -277,6 +284,14 @@ UiLine Coloured(const QString& words)
     return line;
 }
 
+// A sentence with the Pokémon it names in its colour
+UiLine Naming(const QString& words, const Mon& mon)
+{
+    const int at = words.indexOf(mon.name);
+    if (at < 0) return {{words, UiInks::Speech}};
+    return {{words.left(at), UiInks::Speech}, {mon.name, C::Names[int(mon.theme)]}, {words.mid(at + mon.name.size()), UiInks::Speech}};
+}
+
 void Arrow(UiPainter& ui, QPoint at, bool down) { ui.pixels(at, Dot, down ? std::vector<const char*>{"#####", " ### ", "  #  "} : std::vector<const char*>{"  #  ", " ### ", "#####"}, {{'#', C::Under}}); }
 
 void PaintWords(UiPainter& ui, const Places& at, const View& v)
@@ -286,12 +301,13 @@ void PaintWords(UiPainter& ui, const Places& at, const View& v)
     const UiType type{0, z.words};
     if (v.answer != Answer::None)
     {
+        const Mon& asked = v.mons[v.moment.shown];
         const QString one = v.question.join(' ');
         const QStringList lines = ui.width(one, type) <= wide ? QStringList{one} : v.question;
         // (a narrow phone hasn't the room for the longer half: both a size down)
         const bool fit = std::all_of(lines.begin(), lines.end(), [&](const QString& line) { return ui.width(line, type) <= wide; });
         const UiType letters{0, fit ? z.words : z.words - 1};
-        for (int i = 0; i < lines.size(); i++) ui.text(LineAt(x, at.box + z.wordsY + i * z.wordsStep, wide, letters.scale), lines[i], UiInks::Speech, letters);
+        for (int i = 0; i < lines.size(); i++) ui.text(LineAt(x, at.box + z.wordsY + i * z.wordsStep, wide, letters.scale), Naming(lines[i], asked), letters);
         return;
     }
     const Mon& mon = v.mons[v.moment.shown];

@@ -195,6 +195,33 @@ void motion()
     }
 }
 
+// A picture whose loop leaps: it stands where one without the empty rows above it does, and leaps no higher
+// than its panel
+void stances()
+{
+    using namespace StarterLook;
+    for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(Low()).front()})
+    {
+        const QImage alone = figure(42, 44, 0xFFE0C060);
+        const auto leaping = [&](int up) {
+            QImage box(43, 66, QImage::Format_ARGB32_Premultiplied);
+            box.fill(Qt::transparent);
+            QPainter p(&box);
+            p.drawImage(0, 22 - up, alone);
+            p.end();
+            View v = choosing(1);
+            v.pictures[1] = box;
+            v.stances[1] = {QRect(0, 22, 42, 44), QRect(0, 22 - up, 42, 44)};
+            return paint(v, glass).picture;
+        };
+        View still = choosing(1);
+        still.pictures[1] = alone;
+        check(leaping(0) == paint(still, glass).picture, glass.name + ": it stands where its still self does, whatever room its loop needs");
+        check(leaping(3) != leaping(0), glass.name + ": a small leap lifts it");
+        check(leaping(15) == leaping(22), glass.name + ": a high one ends under the panel's border");
+    }
+}
+
 void looks()
 {
     using namespace StarterLook;
@@ -210,6 +237,16 @@ void looks()
         hop.hop = 0.07;
         differ(asking(1, Answer::None), hop, "the chosen one hops");
         check(paint(asking(1), glass).picture != paint(asking(1), glass, true).picture, glass.name + ": the lit answer is in the player's colour");
+        const auto shows = [&](const View& v, QRgb ink) {
+            const QImage at = paint(v, glass).picture;
+            for (int y = at.height() * 2 / 3; y < at.height(); y++)
+                for (int x = 0; x < at.width() / 2; x++)
+                    if (at.pixel(x, y) == ink) return true;
+            return false;
+        };
+        View unnamed = asking(0, Answer::Yes, Gift::Partner);
+        unnamed.question[0] = "So you'd like it?";
+        check(!art().whole() || (shows(asking(0, Answer::Yes, Gift::Partner), 0xFF8A5A48) && !shows(unnamed, 0xFF8A5A48)), glass.name + ": the question names it in its colour");
         const QImage all = paint(choosing(1), glass).picture;
         bool bare = false;
         for (int y = 0; y < all.height(); y += 7)
@@ -247,6 +284,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     taps();
     motion();
+    stances();
     looks();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));   // to look at beside the approved ones
     for (const QJsonValue& m : art().report()["mistakes"].toArray()) check(!art().whole(), "asked for as it can't be: " + m.toString().toStdString());

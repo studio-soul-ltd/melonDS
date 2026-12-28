@@ -376,6 +376,7 @@ private:
     // put), drawn scaled with sharp pixels; starterSil = the same frames as dark silhouettes (the
     // ones not picked). Each plays all the time, a little out of step with the others.
     std::vector<QImage> starterFrames[3], starterSil[3];
+    std::vector<QRect> starterDrawn[3];          // what each frame fills of that box (the first: standing)
     std::vector<int> starterDur[3];
     int starterTotal[3] = {0, 0, 0};
     long long starterLoopMs = 0;                  // painting thread: when the screen opened (the loops' clock)
