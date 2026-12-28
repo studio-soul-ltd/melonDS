@@ -190,7 +190,7 @@ void SecondRow(const Pen& pen, const Box& box, const Size& size)
     }
     for (const BattleLook::Tag& tag : box.tags)
     {
-        if (x + BattleLook::TagWidth(ui, tag, k) > right) break;   // (no room: the last ones are left out; the details name all)
+        if (x + BattleLook::TagWidth(ui, tag, k) > right) break;   // (no room: the last ones are left out, as ever)
         x += tagAt(x, tag) + gap;
     }
 }

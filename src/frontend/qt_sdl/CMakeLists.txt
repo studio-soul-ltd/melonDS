@@ -74,12 +74,15 @@ set(SOURCES_QT_SDL
     RoundMenuPaint.cpp
     DirectMailbox.cpp
     BattleRead.cpp
+    BattleLook.cpp
     BattlePanel.cpp
     BattlePanelBoxes.cpp
+    BattlePanelBoxesLook.cpp
     BattlePanelDirect.cpp
     BattlePanelInput.cpp
     BattlePanelNumbers.cpp
     BattlePanelSide.cpp
+    BattlePanelTextLook.cpp
     BattlePanelUpright.cpp
     BattlePanelWide.cpp
     BattleApp.cpp
@@ -1018,6 +1021,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-vslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-vslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the battle's panel (tests/BattlePanelLookTests.cpp; the same make target)
+    add_executable(duotone-battlelook-tests EXCLUDE_FROM_ALL tests/BattlePanelLookTests.cpp BattleLook.cpp BattlePanelBoxesLook.cpp BattlePanelTextLook.cpp UiPage.cpp MovingParts.cpp
+                   UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-battlelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-battlelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)
