@@ -136,6 +136,8 @@ bool MenuCard::read(const MenuReader& r)
         view = ViewBack;
         message = "Signature saved. Save the game to keep it.";
     }
+    // (what can be changed decides which buttons there are: their places are the last paint's)
+    if (host && (d.editable != data.editable || d.changes != data.changes)) host->redraw();
     data = d;
     return true;
 }
