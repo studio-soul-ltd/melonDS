@@ -3,14 +3,14 @@
     docs/MEGA_SCENE.md; the game's side is Duotone's src/code/mega/scene.cpp.
 
     A slanted band tears open over the battle: the trainer's eyes close up, then the whole of them with
-    the Key Stone in their hand lighting up (a foe's: the stone alone); the band shuts and the game's own scene goes on. The game
-    asks through its IRONMEGA mailbox (Duotone's src/mailboxes/IRONMEGA.json; a build without the scene
+    the Key Stone in their hand (a foe's: the stone alone), which fills with energy and goes off in every colour
+    until all is white (KeyStoneBurst.h). The white opens on the game's own scene. The game asks through
+    its IRONMEGA mailbox (Duotone's src/mailboxes/IRONMEGA.json; a build without the scene
     has none, and then nothing here does anything) and waits as many of its frames as this answers with.
     The time of every picture is the game's own frame count, so fast forward, a pause and a save state
     need nothing.
 
-    The trainer's picture is the game's from before a battle with a leader (the VS pictures, a/2/6/7), read
-    from the running game as PokeSprite reads the battle sprites; nothing of it is in this repository.
+    Whose card it is and its pictures: MegaTrainers.h.
 
     The ribbons, the stone and the sign after the cut-in are the game's own 3D; the glow round them
     (IronFx::SetMegaScene, shaders/mega_glow.glsl) runs on the same frame count.
@@ -26,12 +26,13 @@
 #ifndef MEGACUTIN_H
 #define MEGACUTIN_H
 
-#include <QImage>
 #include <QRect>
 
 #include "AppScreen.h"
 #include "DsRam.h"
+#include "IronFx.h"
 #include "MegaCutInPaint.h"
+#include "MegaTrainers.h"
 
 class MegaCutIn : public AppScreen
 {
@@ -57,9 +58,6 @@ public:
     // skip_button (window pixels, or null)
     QJsonObject state() const override;
 
-    // A trainer: the tiles and the palette of the VS picture in that archive, and how it is shown
-    struct Trainer { int tiles, palette; MegaCutInPaint::Trainer look; };
-
 private:
     void endGlow();
     void lookInRom(const AppFrame& f);
@@ -71,9 +69,10 @@ private:
     static constexpr int ButtonFrames = 150, ButtonFades = 20;   // how long it shows, the last of them fading
     AppShellHost& host;
     MailboxWatch watch;
-    const Trainer* trainer = nullptr;
-    QImage picture;
-    bool shown = false;   // the band is drawn
+    MegaTrainers::Who trainer = MegaTrainers::Who::Nobody;   // of the last cut-in
+    MegaCutInPaint::Card card;                               // theirs
+    bool shown = false;     // the band is drawn
+    bool opening = false;   // the burst's white is opening on the scene
     bool scene = false;   // the battle's boxes are away: from when the band has covered them until the camera is back
     int now = 0, scenes = 0;
     const void* cart = nullptr;   // the game `built` is about
@@ -83,7 +82,7 @@ private:
     bool canSkip = false, skipping = false;
     int lasted = 0, buttonUntil = 0;   // frames since the scene covers the battle; the button shows until then
     QRect skipRect, savedRect;    // the button as last painted (empty: none)
-    double glow = -1;     // where the glow's clock stands (seconds); negative: none
+    double glow = IronFx::MegaScene::NoGlow;   // where the glow's clock stands (seconds)
 };
 
 #endif

@@ -59,6 +59,8 @@ set(SOURCES_QT_SDL
     FollowerCard.cpp
     MegaCutIn.cpp
     MegaCutInPaint.cpp
+    MegaTrainers.cpp
+    KeyStoneBurst.cpp
     FollowerCoop.cpp
     OutfitCoop.cpp
     RunLink.cpp
