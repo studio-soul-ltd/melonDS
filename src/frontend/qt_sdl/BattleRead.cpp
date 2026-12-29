@@ -211,6 +211,13 @@ void BattlePanel::readMon(NDS* nds, u32 p, Mon& m) const
     for (int k = 0; k < 7; k++) { u8 v = Rd8(nds, rec + RecStages + k); m.stages[k] = v <= 12 ? v : 6; }
 }
 
+// The Pokemon of the battle record `p` is an Egg (its party Pokemon's record says so: the battle's own doesn't).
+static bool IsEgg(NDS* nds, u32 p)
+{
+    DuoMon record;
+    return GameData::Record(nds, Rd32(nds, p), record) && record.egg;
+}
+
 void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
 {
     // each side's party balls (the sideways battle screen): the BattleParty members in order
@@ -227,7 +234,7 @@ void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
                 if (p < 0x02000000 || p >= 0x02400000 || !ValidRecord(nds, p + RecStartFromSpecies, ram.engineMons)) continue;
                 const u32 rec = p + RecStartFromSpecies;
                 const u8 st = Rd8(nds, rec + RecStatus);
-                s.balls[side][k++] = Rd16(nds, rec + 4) == 0 ? 2 : (st >= 1 && st <= 5) ? u8(0x10 | st) : 1;
+                s.balls[side][k++] = Rd16(nds, rec + 4) == 0 || IsEgg(nds, p) ? 2 : (st >= 1 && st <= 5) ? u8(0x10 | st) : 1;
             }
         }
     };
@@ -454,17 +461,19 @@ void BattlePanel::handle(int r)
     }
 }
 
-int BattlePanel::effectiveness(int moveType, const Mon& target) const
+std::pair<int, int> BattlePanel::typesOf(const Mon& m)
 {
     // the types it has in battle (the record), else its species' types
     // (the game data reader's Y and C lines: GameData.h)
-    std::pair<int, int> types(target.types[0], target.types[1]);
-    if (types.first > 17)
-    {
-        DuoSpeciesFacts sp;
-        if (!duo_data_species(u16(target.species), &sp)) return -1;
-        types = {sp.types[0], sp.types[1]};
-    }
+    if (m.types[0] <= 17) return {m.types[0], m.types[1]};
+    DuoSpeciesFacts sp;
+    if (!duo_data_species(u16(m.species), &sp)) return {-1, -1};
+    return {sp.types[0], sp.types[1]};
+}
+
+int BattlePanel::effectiveness(int moveType, const Mon& target) const
+{
+    const std::pair<int, int> types = typesOf(target);
     if (moveType < 0 || moveType > 17 || types.first < 0) return -1;
     const int a = duo_data_effectiveness(u8(moveType), u8(types.first));
     const int b = (types.second == types.first || types.second > 17 || types.second < 0) ? 4 : duo_data_effectiveness(u8(moveType), u8(types.second));
@@ -1039,8 +1048,12 @@ BattlePanel::State BattlePanel::read(NDS* nds)
                 const u32 pm = Rd32(nds, ram.ourParty + 4 * i);
                 if (pm < 0x02000000 || pm >= 0x02400000 || !ValidRecord(nds, pm + RecStartFromSpecies, ram.engineMons)) continue;
                 State::Card& c = s.party[i];
-                readMon(nds, pm, c.m);
                 c.valid = true;
+                DuoMon record;   // (the battle's own holds neither an Egg nor male / female)
+                const bool known = GameData::Record(nds, Rd32(nds, pm), record);
+                c.egg = known && record.egg;
+                if (!c.egg) readMon(nds, pm, c.m);
+                if (known && !c.egg) c.m.gender = record.gender;
                 c.out = pm == ram.ourActive[0] || pm == ram.ourActive[1] || pm == ram.ourActive[2];
                 s.partyKnown = true;
             }
@@ -1147,13 +1160,14 @@ BattlePanel::State BattlePanel::read(NDS* nds)
             {
                 u32 bm = rec - RecStartFromSpecies, pk = Rd32(nds, bm);
                 if (DuoMon pm; GameData::Record(nds, pk, pm)) item = pm.item;
-                form = Rd8(nds, bm + 0x141);   // (BattleMon +0x141: the form; Mega = the stone's form)
+                form = Rd8(nds, bm + FieldForm);   // (Mega = the stone's form)
             }
             u16 megaSpecies = 0;
             u8 megaForm = 0;
             const bool stone = item > 0 && item <= 0xFFFF && duo_data_mega(u16(item), &megaSpecies, &megaForm);
             s.canMega = s.mode == Moves && !s.triple && !megaUsed && ram.engineMons && IronEngine::HasKeyStone(nds)
                         && stone && megaSpecies == int(fieldSpecies) && form != megaForm;
+            s.megaStone = s.canMega ? u16(item) : 0;
             s.megaOn = megaOn && s.canMega;
             // Engine 7: the panel's numbers follow the Mega button as it is toggled (Mega
             // Evolution happens before any move): told to the engine every frame while we pick
@@ -1236,6 +1250,7 @@ QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
     applyEngine(nds, s);   // Engine 7: the engine's numbers for this choice (battles on the engine)
     applyAffixes(nds, s);  // Engine 9: tier words (HP boxes, send-out messages)
     applySynced(nds, s);   // level sync: the "Synced" mark on the HP boxes
+    applyOwn(nds, s);
     readStage(nds, s);     // ... and what their effects need to know (AffixStage.h)
     champDemoFrame(nds, s); // Bianca's demo catch: the Champion Purrloin's show (BiancaLesson.h)
     creditSpritesNext.clear();   // the sprites a hold can credit (SpriteCredits.h)
@@ -1298,7 +1313,7 @@ void BattlePanel::store(const State& s)
 // (after the text overlay's rects: AppShell::frame calls it there)
 bool BattlePanel::levelUpFrame(NDS* nds, const State& s)
 {
-    return levelUp.frame(nds, s.inBattle || s.battleLoaded, foeLayer == BattleLayers::FoeLayer::LevelStats, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0,
+    return levelUp.frame(nds, s.inBattle || s.battleLoaded, foeLayer == BattleLayers::FoeLayer::LevelStats, ram.mbPokeCon, ram.mbMyClient,
                          !(host.game().gameSettings & NewGameSetup::NoAffixes), inst ? inst->getInstanceID() : 0);
 }
 

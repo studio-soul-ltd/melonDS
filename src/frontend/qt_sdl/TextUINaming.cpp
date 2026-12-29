@@ -13,24 +13,13 @@
 #include <QPainterPath>
 
 #include "CardPaint.h"
-#include "GameData.h"
 #include "MenuScreens.h"
 #include "PanelStyle.h"
 #include "PhoneNameCard.h"
+#include "TextUIShared.h"
 
 using namespace melonDS;
-
-namespace
-{
-const QColor TextColor(64, 64, 72);   // (as TextUI.cpp's)
-
-// A species' name from the reader's tables, `fallback` when they don't have it. (As TextUI.cpp's)
-QString SpeciesOr(int species, const QString& fallback)
-{
-    const QString n = GameData::SpeciesName(species);
-    return n.isEmpty() ? fallback : n;
-}
-}
+using namespace TextUIShared;
 
 // A portrait from a whole standing figure (the intro art, trimmed): its top 34 % (the head and the
 // shoulders), about square, centred on the head (the middle of the top fifth's opaque pixels:

@@ -242,8 +242,9 @@ void kept()
 
 // ---- the approved parts --------------------------------------------------------------------------
 
-// How many of the art's pixels differ from the approved part; words: its middle has them here. -1: there is no such part
-int off(const QImage& img, const QRectF& r, const QString& part, bool words)
+// How many of the art's pixels differ from the approved part; words: its middle has them here. others: buttons
+// whose squares reach into this one's: a point there is left out. -1: there is no such part
+int off(const QImage& img, const QRectF& r, const QString& part, bool words, const std::vector<QRectF>& others = {})
 {
     const QImage theirs = QImage(qEnvironmentVariable("DUO_MOCKUPS") + "/a2/tc-" + part + ".png").convertToFormat(QImage::Format_ARGB32);
     if (theirs.isNull() || theirs.size() != (r.size() * 2).toSize()) return -1;
@@ -253,6 +254,8 @@ int off(const QImage& img, const QRectF& r, const QString& part, bool words)
         for (int x = 1; x < theirs.width(); x += 4)
         {
             if (words && x > theirs.width() * 0.18 && x < theirs.width() * 0.82 && y > theirs.height() * 0.2 && y < theirs.height() * 0.8) continue;
+            const QPointF at = r.topLeft() + QPointF(x, y) / 2;
+            if (std::any_of(others.begin(), others.end(), [&](const QRectF& o) { return o.contains(at); })) continue;
             const QColor a = img.pixelColor(corner + QPoint(x, y)), b = theirs.pixelColor(x, y);
             n += std::abs(a.alpha() - b.alpha()) > 2 || (b.alpha() > 40 && !near(a, b.rgb(), 4));
         }
@@ -265,13 +268,20 @@ void parts()
     constexpr int Point = 16;
     const char* names[] = {"l", "r", "ff", "touch", "sel", "sel", "x", "a", "b", "a"};
     auto same = [](int n, int most, const std::string& what) { check(n >= 0 && n <= most, what + " is the approved part: " + std::to_string(n) + " pixels of the art aren't"); };
+    // (the approved part has the slip: it is one button alone, but X, A, B and Y stand so close that a neighbour's rim falls in
+    // the corners of its square)
+    auto beside = [](const View& v, size_t i) {
+        std::vector<QRectF> others;
+        for (size_t k = 0; k < v.buttons.size(); k++) if (k != i && v.buttons[k].at.intersects(v.buttons[i].at)) others.push_back(v.buttons[k].at);
+        return others;
+    };
     for (bool solid : {false, true})
     {
         const QString look = solid ? "solid" : "clear";
         View v = approved();
         v.solid = solid;
         const QImage img = draw(v);
-        for (size_t i = 0; i < v.buttons.size(); i++) same(off(img, v.buttons[i].at, QString(names[i]) + "-" + look, true), i < 6 ? Point : 0, std::string(NameOf(v.buttons[i].key)) + ", " + look.toStdString());
+        for (size_t i = 0; i < v.buttons.size(); i++) same(off(img, v.buttons[i].at, QString(names[i]) + "-" + look, true, beside(v, i)), i < 6 ? Point : 0, std::string(NameOf(v.buttons[i].key)) + ", " + look.toStdString());
         v.buttons.clear();
         v.pad = View::Pad{PadPlace, {}};
         same(off(draw(v), PadPlace, "dpad-" + look, false), 0, "the D-pad, " + look.toStdString());
@@ -298,7 +308,7 @@ void parts()
         v.rosa = rosa;
         for (View::Button& b : v.buttons) b.held = true;
         const QImage img = draw(v);
-        for (size_t i = 0; i < v.buttons.size(); i++) same(off(img, v.buttons[i].at, QString(names[i]) + (rosa ? "-rosa" : "-nate"), true), i < 6 ? Point : 0, std::string(NameOf(v.buttons[i].key)) + " held");
+        for (size_t i = 0; i < v.buttons.size(); i++) same(off(img, v.buttons[i].at, QString(names[i]) + (rosa ? "-rosa" : "-nate"), true, beside(v, i)), i < 6 ? Point : 0, std::string(NameOf(v.buttons[i].key)) + " held");
     }
     View v = approved();
     v.fastForward = true;

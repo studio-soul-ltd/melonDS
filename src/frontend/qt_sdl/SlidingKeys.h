@@ -68,8 +68,10 @@ public:
         bool stays = false;                            // only OK, or the screen, closes it: for a screen that is there for nothing but typing
         std::optional<bool> rosa = {};                 // whose colours; none: the save's player's (a new game's name comes before its save)
         std::optional<Question> asks = {};             // in the band's place
+        QString empty = {};                            // what the OK key says while nothing is typed, where it does something else then ("KEEP NAME"); empty: "OK"
 
         bool takes(QChar sign, const QString& now) const;   // it can have this sign, with `now` in it
+        QString okLabel(const QString& now) const { return now.isEmpty() && !empty.isEmpty() ? empty : QString("OK"); }
     };
 
     struct Owner

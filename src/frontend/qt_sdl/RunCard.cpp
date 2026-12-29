@@ -17,6 +17,7 @@
 #include "MenuScreens.h"
 #include "PanelStyle.h"
 #include "PropNames.h"
+#include "UiLook.h"
 
 using melonDS::u8;
 using melonDS::u16;
@@ -60,13 +61,14 @@ bool RunCard::badgeUp() const
 bool RunCard::freeOnMap() const
 {
     const GameFacts& g = host.game();
-    return g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
+    return g.field && !g.fieldEvent && !g.seasonCard && !g.dungeonTitle && !g.training && !g.naming;
 }
 
 void RunCard::show(bool on)
 {
     if (open == on) return;
     open = on;
+    picked = 0;
     if (on) { openIn = host.game().scene; openInEvent = host.game().fieldEvent; }
     if (!on && (content != Content::Run || newRolls)) { content = Content::Run; newRolls = 0; rebuild = true; }
     ver++;
@@ -89,7 +91,7 @@ void RunCard::words(melonDS::NDS* nds, const RunLink::Run& r)
         const QJsonObject o = e.toObject();
         const int roll = o["roll"].toInt();
         if (rolls.empty() || rolls.back() != roll) rolls.push_back(roll);
-        effects.push_back(Effect{o["list"].toString(), o["name"].toString(), o["text"].toString(), int(rolls.size()) - 1});
+        effects.push_back({o["list"].toString(), o["name"].toString(), o["text"].toString(), int(rolls.size()) - 1});
     }
     const bool fixed = v["fixed"].toBool();
     rollHeads(rolls, fixed);
@@ -99,7 +101,7 @@ void RunCard::words(melonDS::NDS* nds, const RunLink::Run& r)
     more = !effects.empty() && u32(drawn) < r.rolls ? w["card_more"].toString() : QString();
     badgeWord = w["badge"].toString();
     okWord = w["card_ok"].toString();
-    Section held{w["card_held"].toString(), {}};
+    Section held{w["card_held"].toString(), {}, false};
     for (const RunLink::Loot& l : r.held) held.lines << lootLine(nds, l);
     if (r.money) held.lines << QString(w["card_money"].toString()).replace("{money}", QString::number(r.money));
     if (held.lines.isEmpty()) held.lines << w["card_nothing_held"].toString();
@@ -142,9 +144,9 @@ void RunCard::payoutWords(melonDS::NDS* nds, const RunLink::Payout& p)
     heads.clear();
     more.clear();
     sections.clear();
-    auto add = [&](const char* head, const std::vector<RunLink::Loot>& ls) {
+    auto add = [&](const char* head, const std::vector<RunLink::Loot>& ls, bool waits = false) {
         if (ls.empty()) return;
-        Section s{head ? word(head) : QString(), {}};
+        Section s{head ? word(head) : QString(), {}, waits};
         for (const RunLink::Loot& l : ls) s.lines << lootLine(nds, l);
         sections.push_back(s);
     };
@@ -155,9 +157,9 @@ void RunCard::payoutWords(melonDS::NDS* nds, const RunLink::Payout& p)
     // what waits: the items for room in the Bag, the Materials for the island's store
     std::vector<RunLink::Loot> items, materials;
     for (const RunLink::Loot& l : p.waiting) (l.kind == IronMailbox::Runs::LootMaterial ? materials : items).push_back(l);
-    add("pay_waiting", items);
-    add("pay_waiting_store", materials);
-    if (sections.empty() && !p.money) sections.push_back(Section{QString(), {word("pay_nothing")}});
+    add("pay_waiting", items, true);
+    add("pay_waiting_store", materials, true);
+    if (sections.empty() && !p.money) sections.push_back(Section{QString(), {word("pay_nothing")}, false});
     ver++;
 }
 
@@ -237,9 +239,11 @@ bool RunCard::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
     if (selectDown && (b.held & DsButton::All & ~DsButton::Select)) selectSpoilt = true;
     const bool selectLetGo = selectDown && !(b.held & DsButton::Select);
     if (selectLetGo) selectDown = false;
+    const MenuPad step = pad.step(~b.held & DsButton::All);   // (every frame: a held direction repeats as in the menus)
     if (cardUp())
     {
         mask |= DsButton::All;   // (nothing moves behind the card)
+        if (looks && !heads.isEmpty() && (step.dx || step.dy)) pick(RunLook::Step(effects, picked, step.dx, step.dy));
         if (b.pressed & OkButtons) show(false);
         return true;
     }
@@ -402,6 +406,9 @@ QSizeF RunCard::paintCard(QPainter& p, const AppView& v)
 
 void RunCard::paint(QPainter& p, const AppView& v)
 {
+    const RomArt* art = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps());
+    if (v.keeps()) looks = art;
+    if (art) { paintLook(p, v, *art); return; }
     if (badgeUp() && !cardUp()) paintBadge(p, v);
     if (cardUp()) paintCard(p, v);
 }
@@ -410,7 +417,8 @@ bool RunCard::press(QPoint at)
 {
     if (cardUp())
     {
-        if (hits.ok.contains(at)) show(false);
+        if (looks) targets.press(at);
+        else if (hits.ok.contains(at)) show(false);
         return true;
     }
     if (badgeUp() && hits.badge.contains(at))
@@ -419,6 +427,28 @@ bool RunCard::press(QPoint at)
         return true;
     }
     return false;
+}
+
+void RunCard::drag(QPoint at)
+{
+    targets.drag(at);
+}
+
+void RunCard::release(QPoint at, bool lost)
+{
+    if (lost) { targets.lost(); return; }
+    const QString name = targets.lift(at);
+    if (!cardUp() || name.isEmpty()) return;
+    if (name == RunLook::OkTarget) { show(false); return; }
+    for (int i = 0; i < int(effects.size()); i++) if (name == RunLook::EffectTarget(i)) pick(i);
+}
+
+void RunCard::pick(int effect)
+{
+    if (effect == picked) return;
+    picked = effect;
+    ver++;
+    host.redraw();
 }
 
 bool RunCard::key(int qtKey, const QString& text)
@@ -445,6 +475,9 @@ QJsonObject RunCard::state() const
     QJsonArray secs;
     for (const Section& sec : sections)
         secs.append(QJsonObject{{"head", sec.head}, {"lines", QJsonArray::fromStringList(sec.lines)}});
+    QJsonArray rows;
+    for (int i = 0; looks && cardUp() && i < int(effects.size()); i++)
+        if (const QRect r = targets.rect(RunLook::EffectTarget(i)).toRect(); !r.isEmpty()) rows.append(rect(r));
     const Section first = sections.empty() ? Section{} : sections.front();
     const char* mode = content == Content::Payout ? "payout" : content == Content::Preview ? "preview" : "run";
     return QJsonObject{{"badge", badgeUp() && !cardUp()}, {"card", cardUp()}, {"preview", content == Content::Preview},
@@ -452,7 +485,8 @@ QJsonObject RunCard::state() const
                        {"heads", QJsonArray::fromStringList(heads)}, {"more", more}, {"fit", fit},
                        {"held_title", first.head}, {"held", QJsonArray::fromStringList(first.lines)}, {"sections", secs},
                        {"notes", QJsonArray::fromStringList(notesShown)}, {"badge_word", badgeWord},
-                       {"badge_rect", rect(hits.badge)}, {"card_rect", rect(hits.card)}, {"ok", rect(hits.ok)}};
+                       {"badge_rect", rect(hits.badge)}, {"card_rect", rect(hits.card)}, {"ok", rect(hits.ok)},
+                       {"look", looks}, {"picked", picked}, {"rows", rows}};
 }
 
 QString RunCard::act(const QJsonObject& args)
@@ -478,6 +512,7 @@ QString RunCard::act(const QJsonObject& args)
         words(nullptr, r);   // (Bag items only)
         content = Content::Preview;
         open = true;
+        picked = 0;
         ver++;
         host.redraw();
         return QString();

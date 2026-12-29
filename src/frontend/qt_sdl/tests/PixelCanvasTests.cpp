@@ -231,6 +231,13 @@ void theSwitch()
         const RomArt* art = UiLook::For(UiLook::Screen::XMenu, false);
         const int reads = UiLook::State()["reads"].toInt();
         check(art && UiLook::For(UiLook::Screen::Bag, true) == art, "the ROM: one set of parts for every screen that is on");
+        UiLook::Sideways page(UiLook::Screen::XMenu);
+        const QSizeF wide(1280, 720), tall(720, 1280), square(900, 900);
+        check(page.now(false) == art && page.at(wide, false, true) == art && page.at(square, false, true) == art, "a page for sideways windows: its look there");
+        check(!page.at(tall, false, false) && page.now(false) == art, "... a picture of an upright shape has today's; the window's input keeps its own");
+        check(!page.at(tall, false, true) && !page.now(false), "... an upright window: today's, for its input and state too");
+        check(page.at(wide, false, false) == art && !page.now(false), "... and a sideways picture of it changes nothing for the window");
+        check(page.at(wide, false, true) == art && page.now(false) == art && !page.now(true), "... turned back: the new look, on the device it is on for");
         for (const QString& next : {rom, QString("/no/such.nds")})
         {
             UiLook::SetGame(next);

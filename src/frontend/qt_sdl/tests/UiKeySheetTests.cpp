@@ -4,7 +4,7 @@
       - a name has every sign of the game's own keyboard, and no other; an address opens on the digits; how many
         a field takes; what isn't for a video;
       - the button that closes it isn't one for the page behind; a screen that is gone is never called again;
-      - a field that stays is ended by OK alone;
+      - a field that stays is ended by OK alone; OK says another word while nothing is typed, for a field that has one;
       - a key acts where the finger is lifted; a tap above the sheet, B with nothing typed, OK and
         close() end it; what it takes from the screens below while it is up, and that it takes
         nothing before and after;
@@ -445,6 +445,39 @@ void fields()
 }
 
 // A field that is all its screen is there for: only OK ends it; and its own player's colours
+// what the OK key says while nothing is typed: another word for a field that has one, "OK" for every other
+void emptyWord()
+{
+    for (const bool keeps : {false, true})
+    {
+        Typing t;
+        UiKeySheet::Field f;
+        f.text = [&t] { return t.text; };
+        f.type = [&t](const QString& s) { t.text += s; };
+        f.erase = [&t] { t.text.chop(1); };
+        f.done = [&t] { t.done++; };
+        f.letters = UiKeySheet::Letters::Name;
+        f.stays = true;
+        if (keeps) f.empty = "KEEP NAME";
+        t.sheet.open(t.art, [] { return true; }, f);
+        t.frames(30);
+        t.paint();
+        const std::string what = keeps ? "a field with a word for nothing typed: " : "a field without one: ";
+        const QString first = keeps ? "KEEP NAME" : "OK";
+        const QRectF at = t.at(first);
+        check(!at.isEmpty() && t.can(first) && t.at(keeps ? "OK" : "KEEP NAME").isEmpty(), what + first.toStdString() + " while nothing is typed");
+        if (keeps && qEnvironmentVariableIsSet("DUO_LOOK_PICTURES") && t.art.whole()) check(t.paint().save(qEnvironmentVariable("DUO_LOOK_PICTURES") + "/keys-keep-name.png"), "saved: keys-keep-name");
+        t.tap("N");
+        t.paint();
+        check(t.at("OK") == at && t.at("KEEP NAME").isEmpty(), what + "OK once something is, in the same place");
+        t.tap("ERASE");
+        t.paint();
+        check(t.at(first) == at, what + "the first word again when it is erased");
+        t.tap(first);
+        check(t.done == 1 && t.text.isEmpty() && !t.sheet.isOpen(), what + "the key ends it");
+    }
+}
+
 void stays()
 {
     for (bool rosa : {false, true})
@@ -665,6 +698,7 @@ int main(int argc, char** argv)
     closedInside();
     fields();
     stays();
+    emptyWord();
     questions();
     sizes();
     overLowPages();

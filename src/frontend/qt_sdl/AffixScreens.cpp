@@ -168,7 +168,11 @@ bool AffixScreens::readMon(NDS* nds, u32 at, bool boxForm, Mon& m) const
 {
     m = Mon();
     DuoMon d;
-    if (!InRAM(at) || !GameData::Record(nds, at, d, !boxForm)) return false;
+    return InRAM(at) && GameData::Record(nds, at, d, !boxForm) && fill(d, boxForm, m);
+}
+
+bool AffixScreens::fill(DuoMon d, bool boxForm, Mon& m) const
+{
     m.valid = true;
     m.boxForm = boxForm;
     m.pid = d.pid;

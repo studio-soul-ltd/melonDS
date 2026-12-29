@@ -217,10 +217,8 @@ void BattlePanel::paintHPBoxes(QPainter& p, const Dock& d)
     // ours on the left, foes on the right (their 1st, on the right of the field, first like the
     // game's boxes); a triple in party order: ours left, centre, right, the foe's right, centre, left
     std::vector<const Mon*> foes, ours;
-    const std::vector<int> foeOrder = state.triple ? std::vector<int>{1, FoeCentre, 0} : std::vector<int>{1, 0};
-    const std::vector<int> ourOrder = state.triple ? std::vector<int>{2, AllyCentre, 3} : std::vector<int>{2, 3};
-    for (int i : foeOrder) if (state.targets[i].valid) foes.push_back(&state.targets[i]);
-    for (int i : ourOrder) if (state.targets[i].valid) ours.push_back(&state.targets[i]);
+    for (int i : fieldOrder(false)) if (state.targets[i].valid) foes.insert(foes.begin(), &state.targets[i]);
+    for (int i : fieldOrder(true)) if (state.targets[i].valid) ours.push_back(&state.targets[i]);
     // fewer than the rows: they sit in the lower rows, next to the buttons
     for (size_t i = 0; i < ours.size(); i++) box(*ours[i], d.hp.x(), int(i + rows - ours.size()), true);
     for (size_t i = 0; i < foes.size(); i++) box(*foes[i], d.hp.right() + 1 - bw, int(i + rows - foes.size()), false);
@@ -240,8 +238,11 @@ QString BattlePanel::affixWho(const AffixInfo& a) const
 
 void BattlePanel::openAffixPopup(int id)
 {
+    if (id >= 0) { followWords(); wordsNewer = false; }   // (what was asked for until now is older)
     if (id != affixPopup || id < 0) { affixAsked.reset(); affixAsked.setPlaces({}); }
     affixPopup = id;
+    affixPopupOurs = std::any_of(hpBoxRects.begin(), hpBoxRects.end(), [&](const auto& box) { return std::get<1>(box) == id && std::get<2>(box); });
+    detailsHovered = false;
 }
 
 bool BattlePanel::affixNumbers(int affix) const { return host.affixKey().held || affixAsked.numbers(affix); }
@@ -539,8 +540,7 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
     const QRectF bar(in.x(), top.bottom() + 5 * k, in.width(), 10 * k);
     p.fillPath(RoundBox(bar, 5 * k), QColor(39, 45, 59));
     if (frac > 0) p.fillPath(RoundBox(QRectF(bar.x(), bar.y(), bar.width() * frac, bar.height()), 5 * k), HpColour(frac));
-    int slot = -1;
-    for (int s = 0; s < 4; s++) if (chosenMove && state.moves[s].id == chosenMove) slot = s;
+    const int slot = slotOf(chosenMove);
     const bool targetBox = mode == 1 || mode == 2 || mode == 4;
     // (on the move list: the described move's, on the foes it reaches)
     const int described = targetBox || ours ? -1 : describedMove();
@@ -702,15 +702,12 @@ void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
 // as the Bag / Pokemon panels), holds while the game's pop-up is up, out 200 ms; a second tab on a
 // side while one slides out goes above ours / below theirs. `ourBottom`: the text box's top.
 // Clipped to the battle area (a phone's cutout band and corners stay clear).
-void BattlePanel::paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal ourBottom)
+void BattlePanel::paintAbilityTabs(QPainter& p, const Dock& d, qreal foeTop, qreal ourBottom)
 {
     if (abilityTabs.empty()) return;
     const qreal k = d.k;
     const qint64 now = host.clock().nowMs();
     const qreal W = 312 * k, H = 64 * k, arrow = 20 * k, gap = 10 * k;
-    // the foe's: under their boxes (20 + 60), balls (+8 + 16) and the field strip (+10 + 22)
-    const bool strip = state.engine && (state.fieldAll[0] || state.fieldOurs[0] || state.fieldTheirs[0]);
-    const qreal foeTop = 20 + (HpBoxTall + 24) * hs + (strip ? 36 : 4) + 12;
     int stacked[2] = {};
     p.save();
     p.setRenderHint(QPainter::Antialiasing);

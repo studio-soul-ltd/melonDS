@@ -150,6 +150,15 @@ SummaryView boxed()
     return v;
 }
 
+// One just caught, in no list
+SummaryView caught()
+{
+    SummaryView v = boxed();
+    v.place = "Goes to the PC: your party is full.";
+    v.alone = v.buttons = true;
+    return v;
+}
+
 struct Drawn { QImage picture; UiTargets targets; };
 
 Drawn paint(const SummaryView& v, QSize size = {1920, 1080}, bool rosa = false)
@@ -296,6 +305,40 @@ void onPhones()
     differs(phone(info()), {{"a marking", [](SummaryView& v) { v.markings = 1; }}, {"the marking picked", [](SummaryView& v) { v.mark = 0; }}, {"the ribbons", [](SummaryView& v) { v.ribbons = 3; }, true}, {"what was just done", [](SummaryView& v) { v.foot = "Marked heart."; }, true}}, 9999);
     differs(phone(moves()), {{"the white box", [](SummaryView& v) { v.said = "Now pick where Ember goes."; }, true}, {"the picked one", [](SummaryView& v) { v.move = 1; }}, {"the button beside the box", [](SummaryView& v) { v.change = false; }}}, 0);
     differs(phone(boxed()), {{"where it is in the PC", [](SummaryView& v) { v.place = "In the PC, place 5"; }, true}, {"up pressed", [](SummaryView& v) { v.held = 0; }}}, 0);
+}
+
+void alone()
+{
+    const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
+    const auto onlyBack = [](const UiTargets& at, const QRectF& glass, const std::string& where) {
+        const QRectF back = at.rect("summary.back");
+        check(!back.isEmpty() && glass.contains(back) && at.at(back.center()) == "summary.back", where + "Back is there");
+        for (const char* name : {"summary.up", "summary.down", "summary.party.0"}) check(at.rect(name).isEmpty(), where + "no " + name);
+        for (const char* name : {"summary.tab.info", "summary.tab.moves", "summary.tab.affixes", "summary.move.0"}) check(!at.rect(name).isEmpty(), where + name);
+    };
+    SummaryView elsewhere = caught(), listed = caught();
+    elsewhere.place = "It joined your party!";
+    listed.alone = false;
+    const Drawn desk = paint(caught());
+    onlyBack(desk.targets, QRectF(0, 0, 1920, 1080), "alone, on a computer: ");
+    const Drawn both = paint(listed);
+    const QRectF up = both.targets.rect("summary.up"), down = both.targets.rect("summary.down");
+    check(!up.isEmpty() && !down.isEmpty(), "in a list, it has up and down");
+    check(!changed(both.picture.copy(up.toRect()), desk.picture.copy(up.toRect())).isNull() && !changed(both.picture.copy(down.toRect()), desk.picture.copy(down.toRect())).isNull(), "alone, on a computer: up and down aren't drawn");
+    if (art().whole()) check(!changed(desk.picture, paint(elsewhere).picture).isNull(), "alone, on a computer: where it goes shows");
+    for (const Phone& glass : phones())
+    {
+        const std::string where = std::string("alone, ") + glass.name + ": ";
+        const PhoneDrawn drawn = paintPhone(caught(), glass), other = paintPhone(listed, glass);
+        onlyBack(drawn.targets, glass.room, where);
+        onThePhone(glass, drawn, where);
+        const QRectF down = other.targets.rect("summary.down");
+        const QRect step = QRectF(down.topLeft() * glass.density, down.size() * glass.density).toRect();   // (its picture is in the screen's own dots)
+        check(!step.isEmpty() && !changed(other.picture.copy(step), drawn.picture.copy(step)).isNull(), where + "up and down aren't drawn");
+        if (art().whole()) check(!changed(drawn.picture, paintPhone(elsewhere, glass).picture).isNull(), where + "where it goes shows");
+        if (!dir.isEmpty()) check(drawn.picture.save(dir + "/summary-alone-" + QString(glass.name).remove(' ').remove(',') + ".png"), where + "its picture");
+    }
+    if (!dir.isEmpty()) check(desk.picture.save(dir + "/summary-alone.png"), "alone, on a computer: its picture");
 }
 
 // Where a page is: 900 long, 700 of it shows, a grid pixel is half a window's
@@ -476,6 +519,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     taps();
     onPhones();
+    alone();
     scrolling();
     kept();
     facts();

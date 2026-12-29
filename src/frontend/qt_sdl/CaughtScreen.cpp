@@ -12,6 +12,7 @@
 #include "AffixRead.h"
 #include "AffixScreens.h"
 #include "AffixStats.h"
+#include "CaughtScreenLook.h"
 #include "GameData.h"
 #include "IronEngine.h"
 #include "NDS.h"
@@ -49,6 +50,10 @@ bool Disabled()
 }  // namespace
 
 // ---------------------------------------------------------------- data
+
+CaughtScreen::CaughtScreen(const OverlayClock& c, AppShellHost& host, TextUI& text)
+    : overlay(c), clock(c), look(std::make_unique<NewLook>(*this, host, text)) {}
+CaughtScreen::~CaughtScreen() = default;
 
 const QString& CaughtScreen::Line(const std::vector<QString>& v, int i)
 {
@@ -233,6 +238,7 @@ void CaughtScreen::start(NDS* nds, u32 setup)
     asked.reset();
     hits.clear();
     clock.restart();
+    look->begin();
     ver++;
 }
 
@@ -329,6 +335,7 @@ void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onFiel
         break;
     default: break;
     }
+    look->frame();
 }
 
 // The next catch of a wild double: the one shown is put away (into the party when there was room:
@@ -354,6 +361,7 @@ void CaughtScreen::nameScreenUp(TextUI& text, int len)
     for (int i = 0; i < len; i++) text.typeKey(QString(), Qt::Key_Backspace);
     for (const auto& [k, s] : early) text.typeKey(s, k);
     early.clear();
+    look->nameScreenUp();
     if (ask != Ask::None) sendKeep(text, ask == Ask::Keep);
     cryReq = mon.species;
     pressA = false;
@@ -365,7 +373,12 @@ void CaughtScreen::pad(u32& mask, TextUI& text)
     if (!shown()) { lastMask = mask; return; }
     const u32 pressed = lastMask & ~mask & 0xFFF;
     lastMask = mask;
-    if (phase == Naming && step == Step::Name && ask == Ask::None)
+    if (look->on())
+    {
+        heldOff &= ~mask;   // (a button still held from the press that opened the nickname isn't one on its keys)
+        look->buttons(pressed, ~mask & 0xFFF & ~heldOff);
+    }
+    else if (phase == Naming && step == Step::Name && ask == Ask::None)
     {
         // our keys (the text overlay's controller); a button still held from the press that
         // opened this step is not a press on them
@@ -413,6 +426,7 @@ void CaughtScreen::go(Step to, bool byPad, TextUI& text)
         // controller opened the step (still Starting: nameScreenUp does it)
         if (phase == Naming) text.namingFocusOK(byPad);
     }
+    look->stepped();
     ver++;
 }
 
@@ -524,6 +538,7 @@ QString CaughtScreen::nameShown(bool& typed) const
 bool CaughtScreen::click(int x, int y, TextUI& text)
 {
     if (!shown()) return false;
+    if (look->on()) { look->press({x, y}); return true; }
     if (phase == Finishing || ask != Ask::None) return true;
     for (auto it = hits.rbegin(); it != hits.rend(); ++it)
         if (it->r.contains(x, y)) { press(it->what, it->index, text, false); return true; }
@@ -531,9 +546,25 @@ bool CaughtScreen::click(int x, int y, TextUI& text)
     return true;
 }
 
+void CaughtScreen::drag(int x, int y, TextUI& text)
+{
+    if (look->on()) look->drag({x, y});
+    else text.drag(x, y);
+}
+
+void CaughtScreen::release(int x, int y, bool lost, TextUI& text)
+{
+    if (look->on()) { look->release({x, y}, lost); return; }
+    lifted(lost);
+    text.release(x, y);
+}
+
+bool CaughtScreen::scrollStick(float y) { return look->scrollStick(y); }
+
 bool CaughtScreen::typeKey(const QString& s, int qtKey, TextUI& text)
 {
     if (!shown()) return false;
+    if (look->on()) { look->key(qtKey, s); return true; }
     if (phase == Finishing || ask != Ask::None) return true;
     const bool enter = qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter;
     if (step == Step::Name)
@@ -600,9 +631,9 @@ QJsonObject CaughtScreen::state() const
     o["moves"] = QJsonArray{mon.moves[0], mon.moves[1], mon.moves[2], mon.moves[3]};
     o["mews_move"] = mon.mewsMove;
     o["new"] = isNew;
-    o["to_pc"] = partyBefore >= 6 && goes != PocketWarnings::Goes::Store;
-    o["to_store"] = partyBefore >= 6 && goes == PocketWarnings::Goes::Store;   // the Pocket Dimension's store takes it
-    o["goes"] = partyBefore >= 6 ? PocketWarnings::Key(goes) : "party";   // and why the PC (PocketWarnings::Goes)
+    o["to_pc"] = toPC() && goes != PocketWarnings::Goes::Store;
+    o["to_store"] = toPC() && goes == PocketWarnings::Goes::Store;   // the Pocket Dimension's store takes it
+    o["goes"] = toPC() ? PocketWarnings::Key(goes) : "party";   // and why the PC (PocketWarnings::Goes)
     bool typed = false;
     o["name"] = finalName;
     o["shown_name"] = nameShown(typed);
@@ -615,5 +646,6 @@ QJsonObject CaughtScreen::state() const
         b[h.what == Hit::Affix || h.what == Hit::Tab ? QString("%1%2").arg(hitNames[int(h.what)]).arg(h.index) : QString(hitNames[int(h.what)])] = rect(h.r);
     o["buttons"] = b;
     o["field"] = rect(fieldRect);
+    look->addTo(o);
     return o;
 }

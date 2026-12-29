@@ -30,6 +30,7 @@ constexpr UiInk Title = {0xFFF8A040, 0xFF402000};            // what a page asks
 constexpr UiInk Violet = {0xFFC8C4E8, 0xFF101020}, VioletDim = {0xFF8A86A8, 0xFF101020};   // a second line on a card, and one that is off
 constexpr UiInk OnPick = {0xFFD8E0F0, 0xFF203048};           // a second line on a picked row
 constexpr UiInk OnMap = {0xFFF8F8F8, 0xFF181818};            // straight on the map
+constexpr UiInk Found = {0xFFFBFBFB, 0xFF717171}, FoundHead = {0xFFFBD338, 0xFF6A5010}, FoundName = {0xFF1882FB, 0xFF0C3A70}, LessonWords = {0xFFDBDBE3, 0xFF202030};   // in UiPainter::mapWindow: its words, its heading, a thing's name
 // on paper and in the message box
 constexpr UiInk Ink = {0xFF383838, 0xFFC8C8C8}, Soft = {0xFF595151, 0xFFA2A2AA}, Name = {0xFF0000D3, 0xFF7192FB}, Red = {0xFFE02010, 0xFFF8A8A0},
                 Green = {0xFF108020, 0xFFA0D8A0}, Speech = {0xFF484848, 0xFFD0D0D0};
@@ -121,6 +122,12 @@ constexpr QRgb Band = 0xFF828A92, BandLight = 0xFFAEB6BE, BandLines[2] = {0xFFA2
 constexpr QRgb Box = 0xFFFBFBFB, BoxShadow = 0xFF515151;
 // The box somebody speaks in: its edge, and its face from light to dark downwards
 constexpr QRgb SpeechEdge = 0xFF202028, SpeechTop = 0xFFFAFAFA, SpeechFoot = 0xFFE5E3ED;
+// ... and the box a sign is read in, which has the same shape
+struct SpeechTones { QRgb edge, left, right, top, foot, tail; };   // left, right: the line inside the edge
+constexpr SpeechTones Talk = {SpeechEdge, RingBlue, RingPink, SpeechTop, SpeechFoot, Box}, Sign = {0xFF284890, 0xFFECF6FF, 0xFFECF6FF, 0xFFC6E4FC, 0xFFAED4F2, 0xFFC6E4FC};
+// The window over the map that says what was found: its white line, the grey and the dark one, its see-through face
+constexpr QRgb FoundLine = 0xFFFBFBFB, FoundGrey = 0xFFC3C3C3, FoundDark = 0xFF515151, FoundFace = 0xBF000000,
+               FoundBox = 0xFF79A2D3, FoundBoxFace = 0xFFC3F3FB;   // the thing's picture in it
 // The scroll bar's groove and its handle
 constexpr QRgb Groove = 0xFF414141, GrooveIn = 0xFF202020, HandleEdge = 0xFF797979, HandleSoft = 0xFFBABABA, Handle = 0xFFE3E3E3;
 // The bar whose handle is as long as what is seen: its frame and groove; the handle, its first quarter lighter
@@ -198,6 +205,9 @@ constexpr Bar Edged(Bar b) { return {Black, 0xFF303030, b.light, b.dark}; }
 
 // An octagon button: edge, light line, inner line, fill
 struct Octagon { QRgb layers[4]; };
+// Bianca's two cards: edge, line, face (the last layer is the face)
+constexpr Octagon Lesson = {{0xFF202028, 0xFF9A9AAA, 0xFF383851, 0xFF383851}};
+constexpr Octagon LessonPicked(bool rosa) { return rosa ? Octagon{{0xFF202028, 0xFFFFC3D3, 0xFFB61C49, 0xFFB61C49}} : Octagon{{0xFF202028, 0xFF79DBFB, 0xFF00517D, 0xFF00517D}}; }
 constexpr Octagon OctagonOf(UiState state, bool rosa)
 {
     if (state == UiState::Picked && rosa) return {{0xFF000000, 0xFFFFB8C8, 0xFFFF4A6E, 0xFF9C2440}};

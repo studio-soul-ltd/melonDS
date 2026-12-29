@@ -287,6 +287,8 @@ public:
     virtual void drag(QPoint at) { (void)at; }
     virtual void release(QPoint at, bool lost) { (void)at; (void)lost; }            // lost = the finger vanished
     virtual bool hover(QPoint at) { (void)at; return false; }                       // the mouse moved, no button down
+    // the mouse is over nothing of mine any more: it left the window, or a screen in front has it
+    virtual void hoverEnds() {}
     virtual bool wheel(int steps) { (void)steps; return false; }
     virtual void fingers(const std::vector<std::pair<int, QPointF>>& down) { (void)down; }
     virtual bool tapAnywhere() { return false; }          // a tap nothing took: A when a message waits

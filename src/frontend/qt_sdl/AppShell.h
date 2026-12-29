@@ -55,6 +55,7 @@
 #include "OpeningScreen.h"
 #include "VsPrompt.h"
 #include "PocketCard.h"
+#include "CameraBar.h"
 #include "RunCard.h"
 #include "FollowerCard.h"
 #include "MegaCutIn.h"
@@ -241,6 +242,7 @@ public:
     void release(int x, int y);
     void wheel(int steps);      // mouse wheel: + = down
     void hover(int x, int y);   // the mouse moved, no button down
+    void hoverEnds();           // it left the window
     bool typing();              // the keyboard writes text now (a name, a room code, a search)
     bool rawKey(int code, bool repeated);   // a key before its mapping (AppScreen::rawKey); true = taken
     void openPage(int hotkey);              // one of Duotone's pages by its hotkey (HK_RouteDex ...): opens or closes it
@@ -256,6 +258,9 @@ public:
     // takes the D-pad (move the highlight), A (press it) and B (Back) out of `mask` (active low).
     void gamepad(melonDS::NDS* nds, melonDS::u32& mask);
     void watchMenuKey(melonDS::u32 mask);   // X to the game on the map: the field menu's band hidden at once
+    // the last word before the game gets the buttons and the finger, whatever pressed them (keys,
+    // controller, a tap, the control port): what would turn a page nobody has seen yet stays here
+    void keepFromGame(melonDS::u32& mask, bool& touching);
     void toggleTraining();      // GUI thread (T key): open / close the stat training overlay
     void toggleRouteDex();      // GUI thread (P key): open / close the route Pokedex
     void forgetPlace(const std::string& name);   // tests (control route_dex forget): never visited
@@ -418,7 +423,7 @@ private:
     AppDsLayout dsShown;      // setDsLayout
 
     StatTraining training;               // EV mini-games (outside battle)
-    TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
+    TeamPreview teamPreview{animClock};  // Pick four's team preview (a Leader battle on the engine, before it starts)
     // the save's play bits asked for (the pick-four question answered, Settings' "Show the pick-four
     // tutorial again"), written in frame() on the emulator thread: their one writer
     NewGameSetup::PlayBitWrites playBits;
@@ -428,7 +433,7 @@ private:
     NewGameSetup newGame{*this, opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
-    CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
+    CaughtScreen caught{animClock, *this, textUI};   // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     EvolvedOutfits evolvedOutfits;       // what our Pokemon wear after they evolve (DressingRoom.h)
 #ifndef IRON_RELEASE
     DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
@@ -512,6 +517,8 @@ public:
     QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
     // tests (control port account): AccountPage::act
     QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }
+    // tests (control port camera_bar): CameraBar::act {"act": "battery", "percent", "charging"}
+    QString cameraBarAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return cameraBar.act(a); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
@@ -771,6 +778,7 @@ private:
     NewGameScreen newGameScreen{newGame, "new_game", false};
     MenusScreen menusScreen{menus};
     EditorBannerScreen editorBanner{*this};
+    CameraBar cameraBar{{&titleScreen, &opening, &loadingScreen}};   // a phone's camera band (CameraBar.h)
     // Back to front (design section 4's order, its numbers): drawing walks it back to front, every
     // input front to back (AppScreen.h). The one exception is written: the touch screen's band
     // (10b) is tapped in front of the text box though its frame (2) is drawn at the back (D6).
@@ -816,6 +824,7 @@ private:
         &keys,                // 26e the keyboard that slides up over whichever page asked for it (takes every tap while up)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
+        &cameraBar,           // 29 the bar where a phone's camera is (draw only)
     };
     // The floor (Q1 a, 2026-12-08; the written exception next to D6): these back places are drawn
     // under every cover, as they always were, though a cover hides everything else behind it.
@@ -826,7 +835,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&affixBanner, &loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys, &cameraBar};
 };
 
 #endif
