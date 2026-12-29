@@ -85,7 +85,7 @@ private:
     std::shared_ptr<Shelf> shelf;
 };
 
-struct Marks { bool questions = false, thanks = false; QString day; QByteArray team; };
+struct Marks { bool questions = false, thanks = false; QString day; AccountMarks::Team team; };
 
 class TestMarks : public AccountMarks
 {
@@ -97,8 +97,8 @@ public:
     void setThanksGiven(bool given) override { m->thanks = given; }
     QString playDataDay() const override { return m->day; }
     void setPlayDataDay(const QString& day) override { m->day = day; }
-    QByteArray teamSent() const override { return m->team; }
-    void setTeamSent(const QByteArray& key) override { m->team = key; }
+    Team teamSent() const override { return m->team; }
+    void setTeamSent(const Team& team) override { m->team = team; }
 
 private:
     std::shared_ptr<Marks> m;
@@ -130,7 +130,7 @@ struct Game
     Account* operator->() const { return account.get(); }
     Account::View view() const { return account->view(); }
     bool comesTo(Phase p) const { return until([&] { return view().phase == p; }); }
-    bool isGone() const { return until([&] { return shelf->get().isEmpty(); }) && !marks->questions && !marks->thanks && marks->day.isEmpty() && marks->team.isEmpty(); }
+    bool isGone() const { return until([&] { return shelf->get().isEmpty(); }) && !marks->questions && !marks->thanks && marks->day.isEmpty() && marks->team.key.isEmpty(); }
 
 private:
     QString service;

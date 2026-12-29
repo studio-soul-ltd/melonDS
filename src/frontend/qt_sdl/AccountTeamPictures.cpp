@@ -26,6 +26,7 @@ void AccountTeamPictures::accountChanged(const Account::View& v)
     if (!gone && !off) return;
     job.reset();
     givenUp.clear();
+    tried.invalidate();   // (on again, or connected again: at once)
     // (the service deleted them: switched on again they are sent again)
     if (off) account.remembered().setTeamSent({});
 }
@@ -43,14 +44,23 @@ void AccountTeamPictures::step(const AccountTeam& team)
         key = seen;
         still.start();
     }
-    if (key == givenUp || key == account.remembered().teamSent()) return;
-    if (still.elapsed() < parts.stillMs || (drawnAt.isValid() && drawnAt.elapsed() < parts.everyMs)) return;
+    if (key == givenUp || key == account.remembered().teamSent().key) return;
+    if (still.elapsed() < parts.stillMs || tooSoon()) return;
     draw(team, player, line.session);
+}
+
+bool AccountTeamPictures::tooSoon() const
+{
+    if (tried.isValid() && tried.elapsed() < parts.againMs) return true;
+    const AccountMarks::Team sent = account.remembered().teamSent();
+    if (sent.key.isEmpty()) return false;
+    const qint64 ago = parts.now() - sent.at;
+    return ago >= 0 && ago < parts.everyS;   // (less than nothing: the clock was set back)
 }
 
 void AccountTeamPictures::draw(const AccountTeam& team, const QString& player, const QByteArray& session)
 {
-    drawnAt.start();
+    tried.start();
     job = std::make_shared<Job>(Job{session, key});
     const auto pictures = std::make_shared<Drawn>();
     drawing = QThread::create([pictures, draw = parts.draw, team, player] { *pictures = draw(team, player); });
@@ -88,7 +98,7 @@ void AccountTeamPictures::send()
     const bool drop = at == mons + 1 && mons < 6;
     if (at > mons && !drop)
     {
-        account.remembered().setTeamSent(job->key);
+        account.remembered().setTeamSent({job->key, parts.now()});
         job.reset();
         return;
     }
