@@ -1165,7 +1165,8 @@ BattlePanel::State BattlePanel::read(NDS* nds)
             u16 megaSpecies = 0;
             u8 megaForm = 0;
             const bool stone = item > 0 && item <= 0xFFFF && duo_data_mega(u16(item), &megaSpecies, &megaForm);
-            s.canMega = s.mode == Moves && !s.triple && !megaUsed && ram.engineMons && IronEngine::HasKeyStone(nds)
+            s.megaTaken = IronEngine::MegaTaken(nds);
+            s.canMega = s.mode == Moves && !s.triple && !megaUsed && !s.megaTaken && ram.engineMons && IronEngine::HasKeyStone(nds)
                         && stone && megaSpecies == int(fieldSpecies) && form != megaForm;
             s.megaStone = s.canMega ? u16(item) : 0;
             s.megaOn = megaOn && s.canMega;

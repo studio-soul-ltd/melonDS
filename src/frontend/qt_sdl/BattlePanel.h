@@ -251,6 +251,7 @@ public:
         bool canShift = false;              // a triple's left / right Pokemon: the move list has Shift (to the centre)
         bool canMega = false;               // the move list has Mega: the engine runs the battle, the chooser holds its own
                                             // Mega Stone, isn't Mega yet, and no Mega Evolution was used this battle
+        bool megaTaken = false;             // (nor by the partner in a battle together: IronEngine::MegaTaken)
         melonDS::u16 megaStone = 0;         // the stone it holds then (an item)
         bool megaOn = false;                // Mega picked: it goes to the engine with the next move
         bool showMessage = false;           // the game's message box is up
