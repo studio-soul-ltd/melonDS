@@ -4,6 +4,7 @@
       - the talk stands where it is approved, at every size; a line too long for it goes on in the next, a third one
         makes it higher, the tail points at the speaker and never leaves the box's straight edge;
       - every answer has its place to tap, clear of the talk, or is counted in "3 more"; the one picked always shows;
+      - a phone's round menu button is never on an answer or the talk, at every height a phone has;
       - what was found and a note keep clear of the talk;
       - what a phone must keep in memory for them is within what a screen may.
 
@@ -24,6 +25,7 @@
 #include "FieldPopupsLook.h"
 #include "MenuPictures.h"
 #include "PhoneGlasses.h"
+#include "RoundMenuLook.h"
 #include "SpeechLook.h"
 #include "TouchControls.h"
 
@@ -300,6 +302,49 @@ void yesOverNo()
         }
 }
 
+// A phone's round menu button, where it stands meanwhile (TextUI::boxAtFoot): never on an answer, nor on the talk
+void clearOfRoundButton()
+{
+    const auto button = [](const Glass& glass, bool topLeft) {
+        QImage picture(glass.pixels, QImage::Format_ARGB32_Premultiplied);
+        picture.setDevicePixelRatio(glass.density);
+        QPainter p(&picture);
+        UiTargets targets;
+        UiPage page(p, glass.room, art(), false, targets, true);
+        RoundMenuView v;
+        v.phone = true;
+        v.topLeft = topLeft;
+        RoundMenuLook::Paint(page, v, UiPrompts(hint, {}));
+        return targets.rect("round.button");
+    };
+    const auto clear = [&](const Glass& glass, const std::string& name, const Scene& scene) {
+        const Drawn d = paint(scene, glass);
+        const QRectF at = button(glass, !(scene.talk && scene.talk->atTop));
+        const std::string where = glass.name + ", " + name + ": the round menu button ";
+        check(!at.isEmpty(), where + "is there");
+        check(!at.intersects(d.box) && !at.intersects(d.tail), where + "is not on the talk");
+        for (const QRectF& r : d.rows) check(!at.intersects(r), where + "is not on an answer");
+    };
+    std::vector<Glass> glasses = PhoneGlasses(UiPage::Low);
+    // every shape between the widest phone and a tablet: a list ends where its last whole row does, so each height differs
+    for (int high = 300; high <= 480; high += 2)
+        glasses.push_back({"a phone " + std::to_string(high) + " high", QSize(720, high) * 3, 3, UiRoom::Phone(QRectF(0, 0, 720, high), UiPage::Low)});
+    SpeechLook::View three = talk(true);
+    three.lines.push_back(said("And one more."));
+    for (const Glass& glass : glasses)
+    {
+        for (const auto& [name, scene] : scenes())
+            if (scene.answers) clear(glass, name, scene);
+        for (const int count : {3, 4, 5, 6, 7, 8, 20})
+            for (const int cursor : {0, count / 2, count - 1})
+                for (const SpeechLook::View& over : {talk(true), three})
+                {
+                    const int rows = std::min(count, 8), first = std::clamp(cursor - 3, 0, count - rows);
+                    clear(glass, std::to_string(count) + " answers under a talk, on " + std::to_string(cursor), {over, list(count, first, rows, cursor)});
+                }
+    }
+}
+
 void cards()
 {
     for (const Glass& glass : AllGlasses(UiPage::Low))
@@ -343,6 +388,7 @@ int main(int argc, char** argv)
     talks();
     answers();
     yesOverNo();
+    clearOfRoundButton();
     cards();
     kept();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones

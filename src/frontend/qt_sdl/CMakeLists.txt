@@ -1112,7 +1112,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-caughtlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-caughtlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the talk, the answers, the cards and the notes on the map (tests/FieldPopupsLookTests.cpp; the same make target)
-    add_executable(duotone-popupslook-tests EXCLUDE_FROM_ALL tests/FieldPopupsLookTests.cpp FieldPopupsLook.cpp SpeechLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp
+    add_executable(duotone-popupslook-tests EXCLUDE_FROM_ALL tests/FieldPopupsLookTests.cpp FieldPopupsLook.cpp SpeechLook.cpp RoundMenuLook.cpp DebugCardLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp
                    PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-popupslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-popupslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)

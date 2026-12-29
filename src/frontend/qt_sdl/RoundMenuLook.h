@@ -14,7 +14,7 @@
 
 struct RoundMenuView
 {
-    bool inBattle = true;   // the button stands top left; on a phone's map bottom right
+    bool topLeft = true;    // where the button stands: in battle, and while a box is along the foot; else (a phone's map) bottom right
     bool open = false;
     bool phone = false;     // the open menu: larger, in the middle, everything behind it dimmed
     bool rosa = false;
@@ -23,6 +23,8 @@ struct RoundMenuView
 
 namespace RoundMenuLook
 {
+// The button on a phone's map: this many of the page's rows from the foot up are its (answers stay over them)
+constexpr int FootRows = 104;
 void Paint(UiPage& page, const RoundMenuView& v, const UiPrompts& tips);
 }
 

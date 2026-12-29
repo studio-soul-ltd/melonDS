@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "RoundMenuLook.h"
+
 namespace FieldPopupsLook
 {
 namespace
@@ -80,7 +82,12 @@ std::vector<QRectF> Paint(UiPage& page, const RomArt& art, const Answers& v, con
     const int tail = byTail ? clear.tail.height() + ByTail : 0;
     int gap = under ? std::max(UnderTalk, tail) : std::max(v.yesNo ? OverTalk : ListOverTalk, tail);
     const int all = page.high() - clear.over - clear.under;
-    auto most = [&](int bands) { return std::max(1, (all - gap - 2 * Dot - (under ? 64 : 0) - bands * Band) / Pill); };
+    auto most = [&](int bands) {
+        int rows = (all - gap - 2 * Dot - (under ? 64 : 0) - bands * Band) / Pill;
+        // under a talk at the top a phone's round menu button is at the foot's right: the rows end over it
+        if (under && page.onPhone()) rows = std::min(rows, (all - gap - (bands ? Band - 8 : 0) - RoundMenuLook::FootRows) / Pill);
+        return std::max(1, rows);
+    };
     if (!under && count > most(0)) gap = std::max(OverTalk, tail);
     // the game's window shows `count` of the list, ours as many of those as have room, round the cursor
     int shown = std::min(count, most(v.words.size() > count ? 2 : 0));
