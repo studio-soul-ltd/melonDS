@@ -3,23 +3,17 @@
 
     The lead's design (2026-12-21, card w1vdw3mj): while the X menu is up, a black / red "!" app
     icon (MenuIcons::DebugIcon, on the same rounded tile as the menu's icons) sits at the screen's
-    top left, apart from the menu (not one of its rows). Pressing it opens a small Debug menu under
-    it, in the menu's look:
-      - Send a bug report: today's debug report, then the report page with a box for what went
-        wrong (ReportPage, kind ReportKind::Bug); Send uploads it to us (ReportSender);
-      - Save debug report: the debug report, kept on the device (as F11);
-      - Save battle log: the last battle's log.
+    top left, apart from the menu (not one of its rows). What it opens and how it is worked is
+    BugCorner.h's, the same in battles; here is what the X menu adds, and today's look of it.
+
     A row closes the X menu, then the shell does it (MenuHost::openDuotonePage: ShellPage::SendBug,
     DebugReport, BattleLog; AppShell::menuActivate, once the game is back on the map).
 
     The button opens nothing until the X menu has slid in (arrived()): a row picked while the game's
     own menu is still opening left its page waiting for a later close.
 
-    MenuXMenu owns one and hands it its paint, taps, controller and keys first. A tap comes by name, the
-    same in both looks: "corner.button", "corner.card" (the open menu, between its rows), "corner.<key>" of a
-    row. While the Debug menu is open it takes every one of them (a tap outside it closes it, not the X menu).
-    Controller: Select opens / closes it; in it the D-pad moves, A picks, B closes. Keys: Esc
-    closes it.
+    MenuXMenu owns one and hands it its paint, taps, controller and keys first. While the Debug menu is
+    open it takes every one of them (a tap outside it closes it, not the X menu).
 
     Not drawn in a video's paint (Canvas::viewers): a tool for the player, like the report note.
     Threads: as the X menu's (paint / lift on the GUI thread, pad on the emulator thread, the
@@ -32,24 +26,22 @@
 #include <QPainter>
 #include <QRectF>
 
+#include "BugCorner.h"
 #include "MenuScreens.h"
 #include "MenuXMenuLook.h"
 
 class MenuDebugCorner
 {
 public:
-    static constexpr int RowCount = 3;   // Send a bug report, Save debug report, Save battle log
-
     void reset();   // the X menu opened: the Debug menu shut, its focus on the first row
-    bool isOpen() const { return open; }
+    bool isOpen() const { return corner.isOpen(); }
 
     // the button (and the Debug menu when open) over the X menu; `slide` = the X menu's slide-in
     // (0..1: the corner fades in with it); `keep` false = another size's picture (rects not kept). Today's look
     void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, qreal slide, bool keep);
     QString at(QPointF pt) const;   // ... and what of it lies there, by name; empty: nothing
     // the new look draws the corner itself (MenuXMenuLook.h): what to show
-    std::vector<XMenuView::CornerRow> rowsShown() const;
-    int picked() const { return open && padShown ? focus : -1; }
+    BugCornerView view() const { return corner.view(); }
     void arrived(bool in) { ready = in; }   // each frame: has the X menu slid in
     // what was tapped, by name: true = the corner's (the button, or anything while the Debug menu is open)
     bool tap(MenuHost& host, const QString& name);
@@ -66,13 +58,12 @@ public:
     QString act(MenuHost& host, const QJsonObject& a);
 
 private:
-    void pick(MenuHost& host, int row);
+    bool did(MenuHost& host, const BugCorner::Did& what);   // a picked row's page asked for; true = taken
 
-    bool open = false;
-    int focus = 0;
-    bool padShown = false;   // the focus ring: after the controller opened the menu or moved in it
+    BugCorner corner;
     bool ready = false;      // the X menu has slid in: the button may open the menu
-    QRectF button, card, rows[RowCount];   // where today's look drew them (window pixels; card / rows: when open)
+    QRectF button, card;     // where today's look drew them (window pixels), open or not
+    std::vector<QRectF> rows;
 };
 
 #endif

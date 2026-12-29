@@ -11,8 +11,6 @@ namespace XMenuColours
 {
 constexpr UiInk Heading = {0xFF9A9A9A, 0xFF101010};
 constexpr QRgb Plate = 0xFF181818, UnderBar = 0xFF282828;
-// the "!" corner, its three things to do
-constexpr QRgb AlarmRim = 0xFFFF4D5E, AlarmDark = 0xFF8A1820, AlarmPale = 0xFFFBC3C3, SaveBlue = 0xFF41C3FB, LogGold = 0xFFFBD338;
 // the account's button
 constexpr QRgb DoorRim = 0xFF4A90FF, DoorPicked = 0xFF1C50A8, DoorPale = 0xFFE0E8FB, LightFrame = 0xFF000000;
 // the bar's signals: a light on, off; its word, the word's soft edge
@@ -25,10 +23,8 @@ namespace
 constexpr int Left = 1362, Wide = 504;                 // the list's rows: their left edge and width
 constexpr int PartyStep = 88, PartySide = 64;
 constexpr int Rows = 6;                                // (the game's menu never has more)
-constexpr QRect Bang(34, 34, 104, 104), BangLabel(130, 46, 344, 80), BangKey(34, 138, 104, UiPrompts::High), BangCard(34, 150, 552, 412);
-constexpr QRect Corner(34, 34, 552, 528);
 // The account's button stands where the corner does alone, and the corner after it
-constexpr QRect Door = Bang, DoorPiece(34, 34, 104, 128 + UiPrompts::High), DoorWord(34, 142, 104, 22), DoorKey(34, 162, 104, UiPrompts::High), DoorLabel(34, 150, 464, 80);
+constexpr QRect Door = BugCornerLook::Button, DoorPiece(34, 34, 104, 128 + UiPrompts::High), DoorWord(34, 142, 104, 22), DoorKey(34, 162, 104, UiPrompts::High), DoorLabel(34, 150, 464, 80);
 constexpr int AfterDoor = 120;
 
 // The list, on a page of `high` rows
@@ -58,16 +54,6 @@ private:
     // A gap: `least` on the lowest page, `approved` on a whole one; even, as the game's pixels are
     int between(int least, int approved) const { return least + (approved - least) * (high - XMenuLook::Low) / (PixelCanvas::High - XMenuLook::Low) / 2 * 2; }
 };
-
-QRect CardRowAt(int i) { return QRect(BangCard.x() + 24, 214 + i * 114, Wide, 100); }
-
-// ---- the corner's pictures, ours -----------------------------------------------------------------
-const std::vector<const char*> BangArt = {".#####.", ".#ooo#.", ".#ooo#.", ".#ooo#.", ".#ooo#.", "..#o#..", "..###..", ".......", "..###..", "..#o#..", "..###.."};
-struct CardIcon { const char* key; QRgb colour; std::vector<const char*> rows; };
-const std::vector<CardIcon> CardIcons = {
-    {"send", XMenuColours::AlarmRim, {"..............", ".############.", ".##........##.", ".#.##....##.#.", ".#...####...#.", ".#..........#.", ".#..........#.", ".#..........#.", ".############.", ".............."}},
-    {"save", XMenuColours::SaveBlue, {".###########..", ".#..#####..##.", ".#..#...#...#.", ".#..#####...#.", ".#..........#.", ".#.########.#.", ".#.#......#.#.", ".#.#......#.#.", ".#.#......#.#.", ".############."}},
-    {"log", XMenuColours::LogGold, {"..##########..", "..#........#..", "..#.######.#..", "..#........#..", "..#.######.#..", "..#........#..", "..#.####...#..", "..#........#..", "..#........#..", "..##########.."}}};
 
 UiInk InkOf(XMenuView::Tone tone, bool picked)
 {
@@ -154,39 +140,6 @@ void DrawParty(UiPainter& ui, const XMenuView& v, int top)
     }
 }
 
-// ---- the "!" corner ------------------------------------------------------------------------------
-
-void DrawCorner(UiPainter& ui, const XMenuView& v, const UiPrompts& key)
-{
-    const bool on = v.cornerOpen;
-    const QRect label(BangLabel.x() + 26, BangLabel.y(), BangLabel.width(), BangLabel.height());
-    ui.window(BangLabel, UiGround::Flat(XMenuColours::Plate), XMenuColours::AlarmRim);
-    ui.text(label.adjusted(0, 8, 0, -27), "FOUND AN ISSUE?", UiInks::White);
-    ui.text(label.adjusted(0, 46, 0, -4), "Tell us about it here", UiInks::Pale, UiType::Note);
-    ui.window(Bang, on ? UiGround::Flat(XMenuColours::AlarmDark) : UiGround::Charcoal(), on ? XMenuColours::AlarmPale : XMenuColours::AlarmRim);
-    ui.pixels(Bang.topLeft() + QPoint(30, 18), 6, BangArt, {{'#', on ? UiColours::Box : XMenuColours::AlarmRim}, {'o', on ? UiColours::Box : XMenuColours::AlarmDark}});
-    if (!on)
-    {
-        if (!v.accountPicked) key.draw(ui, BangKey, UiPainter::Centre, true);   // (else the account's label is there)
-        return;
-    }
-    ui.window(BangCard, UiGround::Charcoal());
-    const QRect head(BangCard.x() + 8, BangCard.y() + 8, BangCard.width() - 16, 44);
-    ui.fill(head, XMenuColours::Plate);
-    ui.text(head.adjusted(18, 4, 0, 4), "DEBUG", UiInks::Alarm);
-    for (int i = 0; i < int(v.cornerRows.size()); i++)
-    {
-        const XMenuView::CornerRow& row = v.cornerRows[i];
-        const QRect r = CardRowAt(i);
-        const bool picked = v.cornerPicked == i;
-        ui.tile(r, picked ? UiState::Picked : UiState::Plain);
-        for (const CardIcon& icon : CardIcons)
-            if (row.key == icon.key) ui.pixels(r.topLeft() + QPoint(16, 24), 4, icon.rows, {{'#', picked ? UiColours::Box : icon.colour}});
-        ui.text(QRect(r.x() + 114, r.y() + 20, r.width() - 114, 45), row.label, UiInks::White);
-        ui.text(QRect(r.x() + 114, r.y() + 62, r.width() - 114, 30), row.sub, picked ? UiInks::OnPick : UiInks::Dim, UiType::Note);
-    }
-}
-
 // ---- the account's button --------------------------------------------------------------------------
 
 void DrawDoor(UiPainter& ui, const XMenuView& v, const UiPrompts& key)
@@ -259,23 +212,20 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const Prompts& prompts, 
     for (int i = 0; i < buttons; i++) page.touch("xmenu." + v.buttons[i].key, at.button(i), UiPage::Right, out);
 
     if (!v.corner) return;
-    const QPointF top(0, at.list.y() - Bang.y()), up = top + QPointF(v.account.there ? AfterDoor : 0, 0);   // (its top is the list's)
+    const QPointF top(0, at.list.y() - Door.y()), up = top + QPointF(v.account.there ? AfterDoor : 0, 0);   // (its top is the list's)
     if (v.account.there)
     {
         page.piece(DoorPiece, PictureKey("xmenu.account") << v.account.connected << v.accountPicked << v.cornerOpen << account.key(), [&](UiPainter& ui) { DrawDoor(ui, v, account); }, UiPage::Left, top - out);
         page.touch("account.button", Door, UiPage::Left, top);
     }
-    PictureKey cornerKey("xmenu.corner");
-    cornerKey << v.cornerOpen << v.cornerPicked << v.accountPicked << corner.key();
-    for (const XMenuView::CornerRow& row : v.cornerRows) cornerKey << row.label << row.sub;
-    page.piece(Corner, cornerKey, [&](UiPainter& ui) { DrawCorner(ui, v, corner); }, UiPage::Left, up - out);
-    page.touch("corner.button", Bang | BangLabel, UiPage::Left, up);
+    BugCornerView bug;
+    bug.open = v.cornerOpen;
+    bug.rows = v.cornerRows;
+    bug.picked = v.cornerPicked;
+    BugCornerLook::Paint(page, bug, v.accountPicked ? UiPrompts({}, {}) : corner, UiPage::Left, up, up - out);   // (the account's label is where its key would be)
     if (v.account.there && v.accountPicked)
     {
         page.piece(DoorLabel, PictureKey("xmenu.account.label") << v.account.says << v.account.name, [&](UiPainter& ui) { DrawDoorLabel(ui, v.account); }, UiPage::Left, top - out);
         page.touch("account.label", DoorLabel, UiPage::Left, top);
     }
-    if (!v.cornerOpen) return;
-    page.touch("corner.card", BangCard, UiPage::Left, up);
-    for (int i = 0; i < int(v.cornerRows.size()); i++) page.touch("corner." + QString::fromStdString(v.cornerRows[i].key), CardRowAt(i), UiPage::Left, up);
 }
