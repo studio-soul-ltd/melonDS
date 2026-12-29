@@ -44,10 +44,14 @@ struct Box
         int times4 = -1;                      // 4 times its effectiveness; -1: not said
         qreal most = 0;                       // the HP it may take, of all it has
     } hit;
+    bool caught = false;                      // a wild one whose species is in the player's Pokedex as caught: the game's own mark
 
     bool choosing() const { return role != Role::Waits && role != Role::Commanded; }
 };
 
+// The mark of a caught species, before the name: its place (the game's pixels in the box) is the same whatever the
+// box holds, between the plate's edge and the first letter
+constexpr QRect CaughtAt(-3, 4, 7, 7);
 // How large the boxes are: wide, the game's pixels to a grid pixel, and what a narrow one leaves out
 struct Size
 {
@@ -65,6 +69,7 @@ constexpr int RowWide(const Size& size, bool ours) { return size.wide - RowFrom(
 // The place a tap on it is felt in, its top left corner at `at`
 inline QRect Place(QPoint at, const Size& size) { return QRect(at, QSize(size.gridWide(), size.gridHigh())); }
 void PaintBox(QPainter& p, UiPage& page, QPoint at, const Size& size, const Box& box, bool rosa, UiPlace place);
+inline QRect CaughtPlace(QPoint at, const Size& size) { return QRect(at + CaughtAt.topLeft() * size.k, CaughtAt.size() * size.k); }
 // Where its level's figures stand (blue for a synced one: that is its mark)
 QRect LevelPlace(const RomArt& art, QPoint at, const Size& size, const Box& box);
 

@@ -9,6 +9,7 @@
       - RunLock: one holder at a time, Held vs Unavailable; a run whose lock can't be tried
         (left alone unless the settings say it has ended); DeadRuns::Collectable, the rule Begin
         and ProcessAll share; ReportKind's folder names;
+      - ReportPause: which pages pause the game, and when it runs again;
       - ReportPrivacy::Scrub on cases written by hand (never its own patterns): home folders, a
         Windows user name with a space, addresses, MAC addresses, and what must stay;
         BlankFirmwareUser's exact bytes;
@@ -42,6 +43,7 @@
 #include "DeadRuns.h"
 #include "ReportFiles.h"
 #include "ReportKind.h"
+#include "ReportPause.h"
 #include "ReportPrivacy.h"
 #include "RunLock.h"
 
@@ -274,6 +276,34 @@ void testUnavailableLock(const fs::path& root)
 
 // Collectable, the one rule Begin (guard this run?) and ProcessAll (has it ended?) share: a run is
 // guarded only when a later start, with the same setting, would collect it
+void testPause()
+{
+    using Do = ReportPause::Do;
+    constexpr bool Crash = false, OwnInShared = true;   // next's runsOn
+    {
+        ReportPause p;
+        check(p.next(Crash, true) == Do::Pause, "pause: a crash's page pauses the game");
+        check(p.next(Crash, false) == Do::Nothing, "pause: once for two pages");
+        check(p.done() == Do::Unpause, "pause: it runs again after the last");
+        check(p.done() == Do::Nothing, "pause: once");
+    }
+    {
+        ReportPause p;
+        check(p.next(OwnInShared, true) == Do::Nothing && p.done() == Do::Nothing, "pause: the player's own report never pauses a shared battle");
+    }
+    {
+        ReportPause p;
+        p.next(Crash, true);
+        check(p.next(OwnInShared, false) == Do::Unpause, "pause: their own report behind a crash's page lets a shared battle run again");
+        check(p.next(Crash, true) == Do::Pause, "pause: a crash's page after it pauses again");
+        check(p.done() == Do::Unpause, "pause: and it runs again after that");
+    }
+    {
+        ReportPause p;
+        check(p.next(Crash, false) == Do::Nothing && p.next(OwnInShared, false) == Do::Nothing && p.done() == Do::Nothing, "pause: a game paused before the pages stays paused");
+    }
+}
+
 void testCollectable()
 {
     using R = RunLock::Result;
@@ -543,6 +573,7 @@ int main()
         testProcessAll(root);
         testUnavailableLock(root);
         testCollectable();
+        testPause();
         testScrub();
         testBlankFirmwareUser();
         testMapsParser();

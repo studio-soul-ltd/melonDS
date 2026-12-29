@@ -148,6 +148,9 @@ set(SOURCES_QT_SDL
     PaintRecord.cpp
     MenuXMenu.cpp
     MenuDebugCorner.cpp
+    BugCorner.cpp
+    BugCornerLook.cpp
+    BattleBugButton.cpp
     MenuBag.cpp
     GameBag.cpp
     MenuShop.cpp
@@ -874,7 +877,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-touchcontrolslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-touchcontrolslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the X menu's page (tests/MenuXMenuLookTests.cpp)
-    add_executable(duotone-xmenulook-tests EXCLUDE_FROM_ALL tests/MenuXMenuLookTests.cpp MenuXMenuLook.cpp AccountSign.cpp SaveAge.cpp UiPrompts.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-xmenulook-tests EXCLUDE_FROM_ALL tests/MenuXMenuLookTests.cpp MenuXMenuLook.cpp BugCornerLook.cpp AccountSign.cpp SaveAge.cpp UiPrompts.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-xmenulook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-xmenulook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the route Pokedex's (tests/MenuRouteDexLookTests.cpp)
@@ -1041,6 +1044,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-roundlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-roundlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the red "!" under it (tests/BugCornerLookTests.cpp; the same make target)
+    add_executable(duotone-bugcornerlook-tests EXCLUDE_FROM_ALL tests/BugCornerLookTests.cpp BugCornerLook.cpp RoundMenuLook.cpp DebugCardLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-bugcornerlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-bugcornerlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the PC's boxes (tests/MenuPCLookTests.cpp; the same make target)
     add_executable(duotone-pclook-tests EXCLUDE_FROM_ALL tests/MenuPCLookTests.cpp MenuPCLook.cpp MenuPCAffixes.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)

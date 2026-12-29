@@ -700,9 +700,7 @@ private:
         v.account = facts.account;
         v.accountPicked = accountPicked();
         v.corner = !viewers;
-        v.cornerOpen = debug.isOpen();
-        v.cornerRows = debug.rowsShown();
-        v.cornerPicked = debug.picked();
+        v.bug = debug.view();
         return v;
     }
     std::string iconOf(int item) const

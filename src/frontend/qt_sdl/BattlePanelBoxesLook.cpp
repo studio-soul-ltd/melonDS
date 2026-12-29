@@ -218,6 +218,7 @@ void Draw(const Pen& pen, const Box& box, const Size& size, bool rosa)
         pen.fill(x + 1, y + 1, wide - 2, 1, BoxColours::Strip);
         pen.fill(x + 1, y + 1, Round((wide - 2) * std::clamp(box.exp, 0, 100) / 100.0), 1, BoxColours::Exp);
     }
+    if (box.caught) pen.ui.part(CaughtPlace(pen.at, size).topLeft(), pen.k, "hp.caught");
     NameRow(pen, box, size);
     SecondRow(pen, box, size);
     const bool yours = box.role == Role::Target || box.role == Role::Aimed || (box.role == Role::Commanded && box.lit && !box.open);
@@ -235,7 +236,7 @@ void PaintBox(QPainter& p, UiPage& page, QPoint at, const Size& size, const Box&
 {
     PictureKey key("battle.box");
     key << at.x() << at.y() << size.wide << size.k << size.genders << size.shapeBelow << box.ours << box.name << box.gender << box.rarity << box.level << box.synced << box.hp << box.most << box.exp
-        << int(box.role) << box.open << (box.lit && !box.open) << box.hit.words << box.hit.times4 << box.hit.most;
+        << int(box.role) << box.open << (box.lit && !box.open) << box.hit.words << box.hit.times4 << box.hit.most << box.caught;
     for (const BattleLook::Tag& tag : box.tags) key << int(tag.kind) << tag.words;
     const bool faint = box.role == Box::Role::User || box.role == Box::Role::Far;
     const qreal before = p.opacity();

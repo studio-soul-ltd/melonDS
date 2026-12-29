@@ -739,6 +739,7 @@ void EmuInstance::inputProcess()
         if (--touchLatchFrames == 0) touchLatchHeld = 0;
 
     }
+    playerMask.store(inputMask, std::memory_order_relaxed);
 
     joyHotkeyMask = 0;
     if (playsPad)

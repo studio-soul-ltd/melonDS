@@ -211,6 +211,13 @@ bool RouteDex::dexCounts(NDS* nds, const std::function<bool(int)>& counted, int&
     return true;
 }
 
+bool RouteDex::hasCaught(NDS* nds, int species)
+{
+    std::bitset<2048> caught, seenBits;
+    if (!saveBox) saveScan = 0;   // (look for our record now: the game's own arrays know no species past 649)
+    return nds && species > 0 && species < 2048 && readDex(nds, playerState(nds), caught, seenBits) && caught[species];
+}
+
 RouteDex::AreaStats RouteDex::areaStats(NDS* nds, const std::string& place)
 {
     AreaStats s;

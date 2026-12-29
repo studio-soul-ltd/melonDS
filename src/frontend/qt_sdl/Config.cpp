@@ -145,6 +145,7 @@ DefaultList<bool> DefaultBools =
     {"Duotone.SpriteCredits", true},   // Duotone: hold a Pokemon's sprite to see who made it (Settings page, Game)
     {"Duotone.FieldPopups", true},   // Duotone: the map's Yes / No, lists, item card, heal note in our look (Settings page, Game)
     {"Duotone.DirectBattle", true},   // Duotone: the battle panel's choices go straight into the battle (Settings page)
+    {"Duotone.BattleReportWords", true},   // Duotone: the red "!" in battles with its words until the first badge (the checkbox in its menu, BattleBugButton.h)
     {"Duotone.TargetsByCircle", false},   // Duotone: the battle's targets as pills next to the big circle (Settings page, Game)   // Duotone: straight into the game (Settings page)
     {"Duotone.Stick", true},             // Duotone: the analog stick walks / walks menus (Settings page, Controls)
     {"Duotone.StickStrength", true},     // Duotone: light push turns, full push runs

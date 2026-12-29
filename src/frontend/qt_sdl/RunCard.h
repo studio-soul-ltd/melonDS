@@ -69,6 +69,7 @@ public:
 
     bool visible() const override { return cardUp() || badgeUp(); }
     bool takesEveryTap() const override { return cardUp(); }
+    static qreal badgeFoot(const AppView& v);   // the badge's lower edge in the window (the battle's bug button stands under it)
     melonDS::u32 version() const override { return ver; }
 
     void beginPaint(const AppView&) override { hits = {}; }

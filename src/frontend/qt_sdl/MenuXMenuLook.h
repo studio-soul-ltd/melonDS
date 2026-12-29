@@ -1,6 +1,6 @@
 /*
     Duotone: the X menu in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md; the
-    approved pictures: the mock-ups' groupA/xmenu.html, and groupC/bug.html for the "!" corner.
+    approved picture: the mock-ups' groupA/xmenu.html. The "!" corner is BugCornerLook.h's.
 
     The paint alone. MenuXMenu.cpp keeps the data, the input and the state and says here what to show;
     what can be tapped goes to the page: "xmenu.list" and in it "xmenu.<key>" of each row and button
@@ -15,6 +15,7 @@
 #include <QString>
 
 #include "AccountDoor.h"
+#include "BugCornerLook.h"
 #include "UiPage.h"
 #include "UiPrompts.h"
 
@@ -39,10 +40,8 @@ struct XMenuView
     AccountDoor account;                               // its button before the "!" corner, with that corner
     bool accountPicked = false;                        // (nothing of the list is, then)
     // the "!" corner and its menu
-    struct CornerRow { std::string key; QString label, sub; };
-    bool corner = true, cornerOpen = false;            // corner false: not in this picture (a video)
-    std::vector<CornerRow> cornerRows;
-    int cornerPicked = -1;
+    bool corner = true;                                // false: not in this picture (a video)
+    BugCornerView bug;
 };
 
 namespace XMenuLook

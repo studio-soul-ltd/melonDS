@@ -128,6 +128,41 @@ void everyBox()
     check(inside, "a synced one's mark stands where its level does");
 }
 
+// The mark of a caught species has its own place in every size of a foe's box: with the longest name, a gender, Lv. 100,
+// what a move does and every tag, nothing else is drawn there, and nothing beside it changes with it
+void caught()
+{
+    const std::pair<const char*, BattleBoxesLook::Size> sizes[] = {
+        {"on a computer", {BattleBoxesLook::FoeWide, 3, true, false}}, {"on a phone", {BattleBoxesLook::FoeWide, 2, true, false}},
+        {"in a triple", {178, 2, true, false}}, {"in a phone's triple", {132, 3, false, true}}};
+    for (const auto& of : sizes)
+        for (const bool open : {false, true})
+        {
+            const char* const where = of.first;
+            const BattleBoxesLook::Size size = of.second;
+            const QPoint at(60, 60);
+            const auto show = [&](const Box& b) { return paint([&](QPainter& p, UiPage& page) { BattleBoxesLook::PaintBox(p, page, at, size, b, false, UiPage::Left); }); };
+            const std::string what = std::string(" ") + where + (open ? ", its details open" : "");
+            Box full = foe(Longest);
+            full.gender = 1, full.level = 100, full.rarity = 4, full.open = open;
+            full.role = Box::Role::Target, full.hit = {"40–48% of sub", 1, 0};
+            if (!open) full.tags = {{Tag::Burned, "BRN"}, {Tag::Lowered, "ATK▼1"}, {Tag::Raised, "SPE▲2"}};
+            Box bare = full;
+            bare.name.clear(), bare.gender = bare.rarity = 0, bare.level = 1;
+            const QImage without = show(full), empty = show(bare);
+            full.caught = true;
+            const QImage with = show(full);
+            const QRect mark = BattleBoxesLook::CaughtPlace(at, size);
+            save(with, QString("box-caught-%1-%2%3").arg(size.wide).arg(size.k).arg(open ? "-open" : ""));
+            check(with.copy(mark) != without.copy(mark), "a caught one's mark shows" + what);
+            check(without.copy(mark) == empty.copy(mark), "no letter reaches into its place" + what);
+            int beside = 0;
+            for (int y = 0; y < with.height(); y++)
+                for (int x = 0; x < with.width(); x++) beside += with.pixel(x, y) != without.pixel(x, y) && !mark.contains(x, y);
+            check(beside == 0, "the rest of the box stands as it did" + what);
+        }
+}
+
 // In a triple and on phones: narrow, the longest names keep their level's figures
 void narrow()
 {
@@ -573,6 +608,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     everyBox();
+    caught();
     narrow();
     reach();
     ballsAndField();

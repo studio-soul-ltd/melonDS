@@ -1876,6 +1876,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.vsPromptAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+        else if (cmd == "battle_bug")   // the "!" in battles (BattleBugButton.h): {"open": true | false}, {"pick": "send" | ...}
+        {
+            const QString err = inst->appShell.battleBugAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "camera_bar")   // tests: the bar where a phone's camera is (CameraBar.h): {"act": "battery", "percent", "charging"}
         {
             const QString err = inst->appShell.cameraBarAct(c);

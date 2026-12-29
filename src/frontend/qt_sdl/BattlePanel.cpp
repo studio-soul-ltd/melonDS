@@ -265,6 +265,10 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
         for (const Mon& t : state.targets)
             if (t.valid) tiers.append(QString("%1 %2").arg(displayName(t.species, t.nick)).arg(TierName(t.rarity)).trimmed());
         o["tiers"] = tiers;
+        QJsonArray caught;   // the foes on the field, the new look's mark on their boxes
+        for (int i : {0, 1, FoeCentre})
+            if (state.targets[i].valid) caught.append(QJsonObject{{"id", state.targets[i].id}, {"species", state.targets[i].species}, {"caught", state.targets[i].caught}});
+        o["foes_caught"] = caught;
         if (state.mode == Targets)
         {
             QJsonArray allowed;

@@ -160,6 +160,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         skipTitle = inst->getGlobalConfig().GetBool("Duotone.SkipTitle");   // (Settings page, Game)
         battle.setDirect(inst->getGlobalConfig().GetBool("Duotone.DirectBattle") && !getenv("IRON_NO_DIRECT"));   // (Settings page, Game)
         battle.setHpBoxSize(inst->getGlobalConfig().GetInt("Duotone.HpBoxSize"));   // (Settings page, Game)
+        battleBug.setWords(inst->getGlobalConfig().GetBool("Duotone.BattleReportWords"));   // (the checkbox in its own menu)
         outfitsShown = BattleOutfits::Choice(std::clamp(inst->getGlobalConfig().GetInt("Duotone.Outfits"), 0, int(BattleOutfits::Choice::Count) - 1));   // (Options, Game)
         SpriteCredits::HoldEnabled() = inst->getGlobalConfig().GetBool("Duotone.SpriteCredits");   // (Settings page, Game)
         SpriteCredits::Load(romDir);
@@ -263,14 +264,20 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!tests.wild)
         {
             tests.wild = [this](u16 packed, bool mine) { coop.requestTestWild(packed, 30, mine); };
-            tests.started = [this]() { roundMenu.close(); };
+            tests.started = [this]() { roundMenu.close(); battleBug.close(); };
         }
         if (!roundMenu.activate)
         {
             roundMenu.activate = [this](int item) { menuActivate(item); };
             roundMenu.openX = [this]() { openXMenu(); };
+            battleBug.keepWords = [this](bool on)
+            {
+                this->inst->getGlobalConfig().SetBool("Duotone.BattleReportWords", on);
+                QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+            };
         }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
+        if (!battle.caughtInDex) battle.caughtInDex = [this](NDS* game, int species) { return routeDex.hasCaught(game, species); };
         if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
@@ -394,6 +401,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
+    if (s.inBattle && !facts.inBattle) battleBug.close();   // (as it ends it closes by itself, with its guard)
     if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); accountPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
@@ -1229,6 +1237,8 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
     o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
+    o["report_cover"] = reportCover.state();   // the report page over a battle that runs on (ReportCover.h)
+    o["battle_bug"] = battleBug.state();   // the red "!" in battles (BattleBugButton.h)
     o["camera_bar"] = cameraBar.state();   // the bar where a phone's camera is (CameraBar.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
@@ -1434,8 +1444,8 @@ void AppShell::saveBattleLog()
 }
 
 // The Debug corner's Send a bug report: today's debug report, then the report page asking what went
-// wrong (CrashGuard::Show: queued to the GUI; the page pauses the game; nothing is left pending, as
-// the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
+// wrong (CrashGuard::Show: queued to the GUI; the page pauses the game, unless the battle is
+// shared with another player; nothing is left pending, as the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
 // says so and no report is made. The newest DeadRuns::KeptBugReports bug reports stay on the
 // device. Mutex held.
 
@@ -1458,6 +1468,20 @@ void AppShell::sendBugReport()
     }
     DeadRuns::Prune(std::filesystem::path(dir).parent_path(), DeadRuns::KeptBugReports, ReportKind::Folders::Bug);
     CrashGuard::Show(dir, ReportKind::Bug);
+}
+
+bool AppShell::runsBehindReportPage()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    const bool shared = facts.inBattle && (facts.coop || battle.versus());
+    reportCover.show(shared);
+    return shared;
+}
+
+void AppShell::reportPageGone()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    reportCover.show(false);
 }
 
 void AppShell::saveReport(const char* why)
@@ -1631,6 +1655,13 @@ void AppShell::fieldSteps(NDS* nds)
     // the toast slides in or out, appears or goes: redraw (only then: while it stood still it redrew
     // the whole window every frame for 5.5 s, also under a menu or the place banner; card fnv34toe)
     if (routeDex.toastMoving() || routeDex.toastVisible() != hadToast) stateVersion++;
+    // (kept for the next battle: a Gym's badge comes after its battle, on the map)
+    if (facts.field && !facts.inBattle && ++badgeFrames >= 60)
+        if (const std::optional<int> n = GameData::Badges(nds, routeDex.playerState(nds)))
+        {
+            badgeFrames = 0;
+            battleBug.setBadges(n);
+        }
     if (coverUp()) return;
     // the route Pokedex's page is one of our menu screens (MenuRouteDex.cpp, screen 40)
     if (routeDex.takeOpenRequest() && menus.openLocal(40)) stateVersion++;

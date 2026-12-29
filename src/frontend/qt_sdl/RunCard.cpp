@@ -251,6 +251,12 @@ bool RunCard::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
     return false;
 }
 
+qreal RunCard::badgeFoot(const AppView& v)
+{
+    const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);
+    return (v.phone ? c.safe.top() : c.window.top()) + c.u(BadgeY + BadgeH);
+}
+
 void RunCard::paintBadge(QPainter& p, const AppView& v)
 {
     const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);

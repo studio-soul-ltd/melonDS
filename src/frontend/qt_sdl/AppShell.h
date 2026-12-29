@@ -43,6 +43,7 @@
 #include "TeamPreview.h"
 #include "AffixScreens.h"
 #include "AffixBanner.h"
+#include "BattleBugButton.h"
 #include "BattlePicture.h"
 #include "DressingRoom.h"
 #include "CaughtScreen.h"
@@ -55,6 +56,7 @@
 #include "OpeningScreen.h"
 #include "VsPrompt.h"
 #include "PocketCard.h"
+#include "ReportCover.h"
 #include "CameraBar.h"
 #include "RunCard.h"
 #include "FollowerCard.h"
@@ -513,6 +515,10 @@ public:
     }
     // the report service has a report of the player's under this number (ReportOffers; GUI thread)
     void accountReportSent(const QString& id) { std::lock_guard<ShellMutex> lock(mutex); accountPage.reportSent(id); }
+    // The page of the player's own report comes up (ReportOffers; GUI thread). A battle with another player runs on behind it: the game's
+    // buttons are the page's until reportPageGone()
+    bool runsBehindReportPage();
+    void reportPageGone();
     // tests (control port vs_prompt): VsPrompt::act
     QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
     // tests (control port account): AccountPage::act
@@ -521,6 +527,8 @@ public:
     QString cameraBarAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return cameraBar.act(a); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
+    // the "!" in battles (BattleBugButton.h): control port battle_bug {"open": ...}, {"pick": ...}
+    QString battleBugAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return battleBug.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
     void riftDay(std::optional<melonDS::u32> day) { std::lock_guard<ShellMutex> lock(mutex); rift.setTestDay(day); }
     // tests (control port follower_find, developer builds): the follower runs off now (FollowerLink::comeNow)
@@ -762,6 +770,8 @@ private:
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
     RunCard runCard{*this, runs, textUI.popups()};   // a dungeon run's card and badge (RunCard.h)
+    BattleBugButton battleBug{*this, battle, roundMenu, runCard};   // the red "!" in battles (BattleBugButton.h)
+    int badgeFrames = 0;                             // since the save's badges were last read (fieldSteps)
     MegaCutIn megaCutIn{*this};                     // the trainer's cut-in as a Pokemon Mega Evolves (MegaCutIn.h)
     FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
@@ -778,6 +788,7 @@ private:
     NewGameScreen newGameScreen{newGame, "new_game", false};
     MenusScreen menusScreen{menus};
     EditorBannerScreen editorBanner{*this};
+    ReportCover reportCover;
     CameraBar cameraBar{{&titleScreen, &opening, &loadingScreen}};   // a phone's camera band (CameraBar.h)
     // Back to front (design section 4's order, its numbers): drawing walks it back to front, every
     // input front to back (AppScreen.h). The one exception is written: the touch screen's band
@@ -790,6 +801,7 @@ private:
         &affixBox,            // 5  the PC box's tier (draw only)
         &championBack,        // 6  Bianca's demo: the spotlight (draw only)
         &battle,              // 7  the battle panel (with its level-up card)
+        &battleBug,           // 7d the red "!" of a battle and its menu
         &affixBanner,         // 7c a legendary's affix acts: its banner (draw only)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
         &textBox,             // 8  the game's text windows
@@ -825,6 +837,7 @@ private:
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
         &cameraBar,           // 29 the bar where a phone's camera is (draw only)
+        &reportCover,         // 30 the report page over a game that runs on (draws nothing, takes everything)
     };
     // The floor (Q1 a, 2026-12-08; the written exception next to D6): these back places are drawn
     // under every cover, as they always were, though a cover hides everything else behind it.
@@ -835,7 +848,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&affixBanner, &loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys, &cameraBar};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &battleBug, &follower, &textBox, &megaCutIn, &keys, &cameraBar};
 };
 
 #endif

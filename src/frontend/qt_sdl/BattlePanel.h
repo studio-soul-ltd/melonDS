@@ -53,6 +53,7 @@
 #include "AffixStage.h"
 #include "BiancaLesson.h"
 #include "LevelUpCard.h"
+#include "BattleCaught.h"
 #include "BattleDraw.h"
 #include "BattleLayers.h"
 #include "BattlePanelBoxesLook.h"
@@ -150,6 +151,13 @@ public:
     // the game's own Bag / Pokemon screen (or the fainted one's) is up in battle, not driven by our
     // panel: nothing of ours is drawn over it (GameScene::BattleGameScreen and paint() both ask this)
     bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
+    bool versus() const { return state.vs; }   // a battle against the co-op partner
+    // The new look's battle screen has its top left corner free: no Bag or party beside it, no HP box's details open,
+    // no "who comes in?" (the bug button stands there, BattleBugButton.h). Not by lookShown: a paint of the window
+    // clears that first, and asks who is visible before the battle has painted
+    bool cornerFree() const { return looksNew() && !driveHidden && !sideUp() && !gameScreenUp() && affixPopup < 0 && !state.replace; }
+    // ... and how far it goes: the foes' HP boxes' left edge, in the picture being painted (the new look)
+    qreal foesLeft() const { return foesFrom; }
     // The one answer to "does an outside side panel show here" (BattleSide.h): true = this panel
     // shows `side` in the wide battle (paint() draws the side panel exactly then: in battle,
     // sideways, the game's own screen not up); false = its owner shows it its own way (the Moves
@@ -160,6 +168,7 @@ public:
 
 private:
     bool keyBattle(int digit);               // numberKey(): a number key in battle
+    bool looksNew() const;                  // the battle is drawn in the new look in a window like the last one painted
     bool walksAffixes() const { return host.game().inBattle && (lookShown || !affixInfo.empty()) && !state.subMenu && !overlayVisible; }
     void padAffixWalk(melonDS::u32& mask);   // buttons(): L walks the affix pop-ups
     void padTapA(melonDS::u32& mask);        // buttons(): a tap's A press for the game
@@ -198,7 +207,8 @@ public:
                  // the new look's boxes and details (applyOwn): 0 male, 1 female, 2 none; its level before the sync (0: it battles at its own);
                  // percent of the way to its next level
                  melonDS::u8 gender = 2, real = 0, exp = 0, form = 0;
-                 bool shiny = false; };
+                 bool shiny = false;
+                 bool caught = false; };   // a wild one whose species our Pokedex had as caught when it came in
     // Engine 7: one of our moves against one Pokemon on the field, from the engine (panel slot
     // order as State::targets). flags: 1 damage known, 2 the move reaches it, 4 the lowest roll
     // KOs, 8 the highest does, 16 fixed damage, 32 effectiveness known (eff4: x4 units, 16 = x4,
@@ -304,6 +314,7 @@ public:
     };
     static constexpr int Targets6 = 6;      // panel target slots (see State::targets)
     static constexpr int FoeCentre = 4, AllyCentre = 5;
+    static constexpr bool isFoe(int slot) { return slot == 0 || slot == 1 || slot == FoeCentre; }
 
     // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
     void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
@@ -327,6 +338,8 @@ public:
     // = Max; locked: a co-op guest's, the room's host decides). true = changed (redraw)
     bool setFastForward(bool on, int speed) { const bool c = on != ffOn || speed != ffSpeed; ffOn = on; ffSpeed = speed; return c; }
     bool setFastForwardLocked(bool locked) { const bool c = locked != ffLocked; ffLocked = locked; return c; }
+    // whether this game's Pokedex has a species as caught (RouteDex, set by the shell). Emulator thread, no lock
+    std::function<bool(melonDS::NDS* nds, int species)> caughtInDex;
     void setPartnerName(const QString& name) { sharedPartner = name; }   // co-op: the other player's (the battle's messages)
     // co-op: the partner's Pokemon whose move offer is up in a battle together (coop protocol 20;
     // empty = none): the wait line says "<partner> is choosing a move for <name>"
@@ -440,7 +453,7 @@ private:
     void applySynced(melonDS::NDS* nds, State& s);
     void applyOwn(melonDS::NDS* nds, State& s);
     static constexpr melonDS::u32 FieldExp = 8, FieldForm = 0x141;   // in a BattleMon: its EXP as the battle goes, its form
-    struct OwnRecord { melonDS::u16 species = 0; melonDS::u8 gender = 2, level = 0; bool shiny = false; };
+    struct OwnRecord { melonDS::u16 species = 0; melonDS::u8 gender = 2, level = 0; bool shiny = false; CaughtBefore caught; };
     std::map<int, OwnRecord> ownRecords;   // by its ID in the battle
     static const QString SyncedWord;   // the mark's word (a BattleDraw::Chip)
     // Engine 9: a tap on an HP box with a rarity (or L, walking the Pokemon with one) opens its
@@ -552,6 +565,7 @@ private:
     { return ram.tagLayout ? ram.tagSelf : (state.triple && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1); }
     int slotOf(melonDS::u16 move) const; // its row in the move list, -1 none
     bool onPhone = false;                // this paint is a phone's (AppView::phone)
+    qreal foesFrom = 0;                  // (foesLeft)
     bool lookShown = false;              // the window shows the new look: every HP box opens its details, any tap closes them
     // one HP box (wide): name, level, tier word, status, HP bar (+ the chosen move's damage range
     // flashing on it), our HP in numbers, stat stage chips; `target` = a target screen's box
