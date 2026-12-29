@@ -286,6 +286,35 @@ void pad()
     check(lit.pixel(104 + 40, 264 + 2) == 0xFFA8D8FF, "it is in the player's colour");
 }
 
+// the last letter that fits: on to OK, as in the game
+void padFull()
+{
+    using namespace DsButton;
+    Typing t(3);
+    auto down = [&](melonDS::u32 b) { t.page.buttons({b, b}, t.field); t.page.buttons({0, 0}, t.field); t.paint(); };
+    auto on = [&] { return t.page.state()["picked"].toString(); };
+    t.page.begin(t.field, true);
+    down(A);
+    down(A);
+    check(t.text == "11" && on() == "1", "room for one more: the key stays");
+    down(A);
+    check(t.text == "111" && on() == "OK", "full: on to OK, not " + on().toStdString());
+    down(Down);
+    check(on() != "OK", "it can still go elsewhere");
+    down(A);
+    check(t.text == "111" && on() == "OK" && !t.done, "A on a sign that doesn't fit: OK again, and it isn't given");
+    for (const melonDS::u32 last : {A, Y})
+    {
+        down(B);
+        down(Up);
+        check(t.text == "11" && on() == "⑭", "room again, the key above OK: " + on().toStdString());
+        down(last);
+        check(t.text == (last == Y ? "11 " : "11⑭") && on() == "OK", "the last that fits, a sign or Y's space: on to OK, not " + on().toStdString());
+    }
+    down(Start);
+    check(t.done == 1, "Start is OK");
+}
+
 void sizes()
 {
     for (const Glass& on : Sizes)
@@ -395,6 +424,7 @@ int main(int argc, char** argv)
     fingers();
     lit();
     pad();
+    padFull();
     everySign();
     ownKeys();
     sizes();

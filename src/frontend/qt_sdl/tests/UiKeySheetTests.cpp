@@ -2,7 +2,7 @@
     Duotone: the keyboard that slides up (UiKeySheet.h; Duotone docs/UI_LOOK_BUILD.md):
       - every key by a finger and by the controller: letters, Shift, signs, space, erase, OK;
       - a name has every sign of the game's own keyboard, and no other; an address opens on the digits; how many
-        a field takes; what isn't for a video;
+        a field takes, and that a controller's key goes to OK then; what isn't for a video;
       - the button that closes it isn't one for the page behind; a screen that is gone is never called again;
       - a field that stays is ended by OK alone; OK says another word while nothing is typed, for a field that has one;
       - a key acts where the finger is lifted; a tap above the sheet, B with nothing typed, OK and
@@ -274,6 +274,22 @@ void controller()
     t.button(DsButton::Start);
     check(t.done == 1, "Start is OK");
     check(!t.button(DsButton::A), "closed: the buttons are the game's again");
+
+    // the last letter that fits: on to OK, as in the game
+    t.frames(30);
+    t.text.clear();
+    t.open(UiKeySheet::Letters::Words, true, nullptr, 2);
+    t.button(DsButton::A);
+    check(t.text == "q" && t.picked() == "q", "room for one more: the key stays");
+    t.button(DsButton::A);
+    check(t.text == "qq" && t.picked() == "OK", "full: on to OK, not " + t.picked().toStdString());
+    t.button(DsButton::Left);
+    check(t.picked() == ".", "it can still go elsewhere: " + t.picked().toStdString());
+    t.button(DsButton::A);
+    check(t.text == "qq" && t.picked() == "OK", "A on a sign that doesn't fit: OK again");
+    t.button(DsButton::A);
+    check(t.done == 2, "and A there is OK");
+    t.done = 1;
 
     // a computer's own keys
     t.frames(30);

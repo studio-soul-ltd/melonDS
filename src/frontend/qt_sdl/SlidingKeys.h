@@ -71,6 +71,7 @@ public:
         QString empty = {};                            // what the OK key says while nothing is typed, where it does something else then ("KEEP NAME"); empty: "OK"
 
         bool takes(QChar sign, const QString& now) const;   // it can have this sign, with `now` in it
+        bool full(const QString& now) const { return most && now.size() >= most; }   // no sign more: a controller's key goes to OK, as the game's does
         QString okLabel(const QString& now) const { return now.isEmpty() && !empty.isEmpty() ? empty : QString("OK"); }
     };
 
@@ -122,6 +123,7 @@ private:
     void use(Key::What what);                          // the first such key, if there is one
     void type(QChar sign);
     void erase();
+    void toOkWhenFull();                               // a controller's key
     void leave();                                      // the player closes it
     bool startsName() const { return field.letters == Letters::Name && field.text().isEmpty(); }
     const Key* picked(const std::vector<Key>& all) const;
