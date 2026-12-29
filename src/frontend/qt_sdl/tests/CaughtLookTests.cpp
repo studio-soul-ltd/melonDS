@@ -18,6 +18,7 @@
 #include "MenuPictures.h"
 #include "PhoneGlasses.h"
 #include "TouchControls.h"
+#include "UiRarityTests.h"
 
 bool TouchControls::PhoneLayout() { return false; }
 
@@ -198,6 +199,11 @@ void tells()
         differs("where it goes", [](CaughtLook::View& v) { v.goes = "It goes to the PC."; });
         differs("the picked button", [](CaughtLook::View& v) { v.picked = 1; });
         check(shown(patrat(), glass, true).picture != full, glass.name + ": Rosa has her colour");
+        rarityInInk(check, glass.name + ", the card", UiInks::RarityOn::Paper, [&](int rarity) {
+            CaughtLook::View v = patrat();
+            v.rarity = rarity;
+            return shown(v, glass).picture;
+        });
     }
 }
 

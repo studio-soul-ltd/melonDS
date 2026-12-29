@@ -15,14 +15,12 @@ struct Header { QRgb ground, light, dark, edge; };
 constexpr Header New = {0xFF383028, 0xFFEBC320, 0xFFA28A20, 0xFF794910}, Known = {0xFF282828, 0xFF717171, 0xFF495149, 0xFF101010};
 constexpr QRgb BandRim = 0xFF302820, BandEdge = 0xFF494949, BandMark = 0xFF717171, Band = 0xFF929292;
 constexpr QRgb Tab = 0xFF181818, TabEnd = 0xFF302820, Stripe = 0xFFFBEB18, StripeEnd = 0xFF9A8218;
-constexpr QRgb PlateRim = 0xFFAAAAAA, Plate = 0xFFEBEBEB, PlateDim = 0xFFDBDBDB, Words = 0xFF383838, Foot = 0xFF000000;
+constexpr QRgb PlateRim = 0xFFAAAAAA, Plate = 0xFFEBEBEB, PlateDim = 0xFFDBDBDB, Words = 0xFF383838;
 // The command bar, from its top row on
 constexpr QRgb Bar[] = {0xFF000000, 0xFF616161, 0xFF595959, 0xFF515151, 0xFF494949, 0xFF414141, 0xFF383838,
                         0xFF303030, 0xFF282828, 0xFF202020, 0xFF181818, 0xFF101010, 0xFF101010, 0xFF080808};
 constexpr UiInk Card = UiInks::Soft, White = UiInks::Plate, Picked = {0xFFFBFBFB, 0xFF102840},
                 Male = {0xFF3080E0, 0xFFA8C0E0}, Female = {0xFFE04070, 0xFFE8B0C0}, Affix = {0xFF2060D0, 0xFFA8BCE0};
-// A rarity's word on paper
-constexpr UiInk Rarity[] = {Card, {0xFF209040, 0xFFA8D0B0}, Affix, {0xFFD03050, 0xFFF0B0BC}, {0xFFB07000, 0xFFE8D0A0}};
 }
 
 namespace CaughtLook
@@ -219,8 +217,7 @@ void PaintCard(UiPainter& ui, const View& v, const Places& at)
     ui.text(row(left, at.size), v.heavy, Colours::Card, Type, UiPainter::Right);
     if (v.rarity < 0) return;
     ui.text(row(left + 2, at.rarity), "RARITY", Colours::Card, Type);
-    const int word = ui.text(row(left, at.rarity), v.rarityWord, Colours::Rarity[std::clamp(v.rarity, 0, 4)], Type, UiPainter::Right);
-    ui.rarity(row(left, at.rarity).adjusted(0, 0, -word, 0), v.rarity, QString(), UiPainter::Right);
+    ui.rarity(row(left, at.rarity), v.rarity, v.rarityWord, UiPainter::Right, UiInks::RarityOn::Paper, Type);
     ui.text(row(left + 2, at.affix), "AFFIX", Colours::Card, Type);
     ui.text(row(left + 46, at.affix), v.affix, v.anyAffix ? Colours::Affix : Colours::Card, Type, UiPainter::Right);
 }
