@@ -251,7 +251,7 @@ QJsonArray BattleOutfits::state() const
         }
         out.append(QJsonObject{{"position", s.sprite.position}, {"slot", s.sprite.slot}, {"species", s.which.species},
                                {"form", s.which.form}, {"side", s.which.back ? "back" : "front"}, {"flip_frame", s.flipFrame},
-                               {"fade", s.sprite.fade}, {"blocks", s.blocks}, {"props", props}, {"quads", int(s.quads.size())}});
+                               {"fade", s.sprite.fade}, {"mosaic", s.sprite.mosaic}, {"blocks", s.blocks}, {"props", props}, {"quads", int(s.quads.size())}});
     }
     return out;
 }

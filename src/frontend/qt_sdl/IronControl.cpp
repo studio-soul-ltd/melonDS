@@ -1809,10 +1809,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }
             req->reply.set_value(answer({{"units", units}, {"powcnt1", int(nds->PowerControl9)}}));
         }
-        else if (cmd == "vram")   // texture memory (512 KB as the 3D engine sees it) to a file + the bank map
+        else if (cmd == "vram")   // texture memory (512 KB as the 3D engine sees it, with our pictures in it) to a file + the bank map
         {
             QByteArray b(512 * 1024, 0);
             for (u32 a = 0; a < 512 * 1024; a += 4) *(u32*)(b.data() + a) = nds->GPU.ReadVRAM_Texture<u32>(a);
+            if (const AddedPolygons* added = nds->GPU.GPU3D.IronAdded.get(); added && added->InPicture())
+                for (const AddedPolygons::TextureSlot& t : added->Textures) memcpy(b.data() + t.At, t.Texels, t.Used);
             QFile f(c["path"].toString());
             bool ok = f.open(QIODevice::WriteOnly) && f.write(b) == b.size();
             QJsonArray map, cnt;
