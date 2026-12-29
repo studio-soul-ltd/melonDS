@@ -516,8 +516,9 @@ public:
     QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
     // tests (control port account): AccountPage::act
     QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }
-    // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
+    // tests (control port camera_bar): CameraBar::act {"act": "battery", "percent", "charging"}
     QString cameraBarAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return cameraBar.act(a); }
+    // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
     void riftDay(std::optional<melonDS::u32> day) { std::lock_guard<ShellMutex> lock(mutex); rift.setTestDay(day); }
