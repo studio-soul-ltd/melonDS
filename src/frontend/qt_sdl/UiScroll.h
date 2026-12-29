@@ -56,6 +56,8 @@ public:
     // The bar for MenuScroll::press(): taken hold of anywhere in `felt`, the arrows' room too; the sign's handle, when
     // there is a sign, follows the finger
     MenuScroll::Bar grip(const QRectF& felt) const { return drawn ? MenuScroll::Bar(felt, bar, handle.height()) : MenuScroll::Bar(felt); }
+    // ... felt in the sign's own column; nothing to take hold of when there is no sign (a page whose look on a computer has no bar)
+    MenuScroll::Bar grip() const { return drawn ? grip(column) : MenuScroll::Bar(); }
 
     QJsonObject state() const;        // for a test: as it was last painted for the window
 
@@ -66,7 +68,7 @@ private:
     Length first;                     // as the page came up
     bool drawn = false, bobs = false;
     Length last;
-    QRectF bar, handle;               // window units
+    QRectF column, bar, handle;       // window units
 };
 
 #endif

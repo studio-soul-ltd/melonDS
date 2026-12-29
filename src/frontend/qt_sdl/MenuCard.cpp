@@ -207,7 +207,7 @@ void MenuCard::press(MenuHost& h, QPointF at)
     host = &h;
     if (look) { targets.press(at); h.redraw(); }
     // the back's rows follow the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    if (view == ViewBack && backScroll.press(at, keptBackList, keptBackBar)) { h.redraw(); return; }
+    if (view == ViewBack && backScroll.press(at, keptBackList, look ? more.grip() : MenuScroll::Bar(keptBackBar))) { h.redraw(); return; }
     if (view != ViewSign) return;
     const QPoint px = sigPixel(at);
     if (px.x() < 0) return;

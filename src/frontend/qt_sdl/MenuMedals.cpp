@@ -89,7 +89,7 @@ void MenuMedals::press(MenuHost& host, QPointF at)
 {
     targets.press(at);
     sliding = newPainted() && keptBar.contains(at);
-    const bool list = sliding ? sc.press(forBar(at), QRectF(), QRectF(keptBar.y(), keptBar.x(), keptBar.height(), keptBar.width())) : sc.press(at, keptGrid, newPainted() ? QRectF() : keptBar);
+    const bool list = sliding ? sc.press(forBar(at), QRectF(), QRectF(keptBar.y(), keptBar.x(), keptBar.height(), keptBar.width())) : sc.press(at, keptGrid, newPainted() ? more.grip() : MenuScroll::Bar(keptBar));
     if (list || newPainted()) host.redraw();
 }
 

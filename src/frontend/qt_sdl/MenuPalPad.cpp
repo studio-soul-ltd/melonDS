@@ -68,7 +68,7 @@ void MenuPalPad::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 
 void MenuPalPad::press(MenuHost& host, QPointF at)
 {
-    const bool list = sc.press(at, keptList);
+    const bool list = sc.press(at, keptList, newPainted() ? more.grip() : MenuScroll::Bar());
     targets.press(at);
     if (list || newPainted()) host.redraw();
 }
