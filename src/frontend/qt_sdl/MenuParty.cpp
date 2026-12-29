@@ -321,7 +321,7 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
     {
         const int n = int(data.bag.size());
         if (p.b || n == 0) { modal = NoModal; h.redraw(); return; }
-        if ((p.dx || p.dy) && !giveScroll.visible(giveFocus / GiveCols))   // (a drag left it out of view: the nearest row in view)
+        if ((p.dx || p.dy) && !giveScroll.staysVisible(giveFocus / GiveCols))   // (a drag left it out of view: the nearest row in view)
             giveFocus = std::clamp(giveScroll.nearestVisible(giveFocus / GiveCols) * GiveCols + giveFocus % GiveCols, 0, n - 1);
         else if (p.dx) giveFocus = std::clamp(giveFocus + p.dx, 0, n - 1);
         else if (p.dy) giveFocus = std::clamp(giveFocus + p.dy * GiveCols, 0, n - 1);

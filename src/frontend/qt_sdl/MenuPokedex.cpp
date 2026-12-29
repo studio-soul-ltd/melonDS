@@ -201,7 +201,7 @@ void MenuPokedex::pad(MenuHost& h, const MenuPad& p)
     if (view == Entry) { newLook ? padEntryLook(h, p) : padEntry(h, p); return; }
     if (searchOpen) { newLook ? padSearchLook(h, p) : padSearch(h, p); return; }
     // (a focus left out of view by a drag: the first press brings it to the nearest row in view)
-    if ((p.dy || p.dx) && !rows.empty() && !sc.visible(cursor)) { cursor = std::clamp(sc.nearestVisible(cursor), 0, int(rows.size()) - 1); follow(); h.redraw(); }
+    if ((p.dy || p.dx) && !rows.empty() && !sc.staysVisible(cursor)) { cursor = std::clamp(sc.nearestVisible(cursor), 0, int(rows.size()) - 1); follow(); h.redraw(); }
     else if (p.dy) { moveBy(p.dy); h.redraw(); }
     else if (p.dx) { moveBy(p.dx * lastRows); h.redraw(); }
     if (p.l || p.r) { setMode(mode == Unova ? National : Unova); h.redraw(); }

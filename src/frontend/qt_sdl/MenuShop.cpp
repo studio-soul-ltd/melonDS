@@ -232,7 +232,7 @@ void MenuShop::pad(MenuHost& host, const MenuPad& p)
     {
         padShown = true;
         const int n = int(cards.size()), cols = columns();
-        if (n > 0 && !sc.visible(focus / cols))   // (a focus a drag left out of view: to the nearest row in view first)
+        if (n > 0 && !sc.staysVisible(focus / cols))   // (a focus a drag left out of view: to the nearest row in view first)
             focus = std::clamp(sc.nearestVisible(focus / cols) * cols + focus % cols, 0, n - 1);
         else if (n > 0)
         {

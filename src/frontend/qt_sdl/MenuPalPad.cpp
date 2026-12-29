@@ -31,7 +31,7 @@ void MenuPalPad::pad(MenuHost& host, const MenuPad& pd)
     if (pd.dx || pd.dy)
     {
         if (!padShown) padShown = true;
-        else if (focus < n && pd.dy && !sc.visible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); follow(); }   // (a drag left it out of view)
+        else if (focus < n && pd.dy && !sc.staysVisible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); follow(); }   // (a drag left it out of view)
         else if (focus < n && pd.dy)   // the list: one row at a time, scrolling
         {
             if (pd.dy < 0 && focus > 0) focus--;
