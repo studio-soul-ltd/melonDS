@@ -20,7 +20,7 @@ struct AccountMail
     struct Item { int id = 0, count = 0; QString name; };
     struct Gift
     {
-        enum class Can { Take, NeedsUpdate, NoRoom };   // the game's side says it: something in it this version doesn't know; a full Bag
+        enum class Can { Take, NeedsUpdate, NoRoom, ListFull };   // the game's side says it: something in it this version doesn't know; a full Bag; the save's list of gifts it had is full
         QString id, period, title, message;
         std::vector<Item> items;
         QString pokemon;                  // the prepared one's name; none: only items
@@ -39,9 +39,10 @@ struct AccountMail
     std::vector<Gift> gifts;
     std::vector<Message> messages;
     static QString Day(qint64 seconds);   // "31 January", where the player is
+    static QString Cut(const QString& text, int most);   // its first `most` letters, never half of one (an emoji is two)
     int count() const { return int(gifts.size() + messages.size()); }
 
-    // {"gifts": [...], "messages": [...]} as the service writes them. A gift's "can": "update" or "room" (not the service's:
+    // {"gifts": [...], "messages": [...]} as the service writes them. A gift's "can": "update", "room" or "full" (not the service's:
     // a test says it for the game). What isn't as it should be is left out. The items' names are still to be filled in
     static AccountMail From(const QJsonObject& answer);
 };

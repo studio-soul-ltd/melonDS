@@ -115,7 +115,7 @@ std::optional<AccountService::Gifts> GiftsOf(int status, const QJsonObject& body
     {
         auto g = GiftOf(v);
         const QString state = v["state"].toString();
-        if (!g || (state != "new" && state != "unfinished")) return {};
+        if (!g || (state != "new" && state != "unfinished")) continue;   // (only that one is left out)
         g->unfinished = state == "unfinished";
         all.gifts.push_back(std::move(*g));
     }

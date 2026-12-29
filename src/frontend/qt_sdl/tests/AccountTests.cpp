@@ -431,13 +431,13 @@ void giftRequests()
             check(w.id == "welcome" && w.period.isEmpty() && w.pokemon == "welcome-eevee" && !w.until && w.unfinished, "gifts: ... of the welcome gift");
         }
         check(b.heard.back().contains("Bearer " + TokenA.toLatin1()), "gifts: asked with the session");
-        // One that can't be is no gift, and a list with it isn't one of the service's
+        // One that can't be is left out, and only that one
         for (const QJsonObject& wrong : {QJsonObject{{"id", "../me"}}, QJsonObject{{"id", ""}}, QJsonObject{{"id", QString(24, '1')}}, QJsonObject{{"period", "January"}},
                                          QJsonObject{{"period", QJsonValue::Null}}, QJsonObject{{"items", "x"}}, QJsonObject{{"items", QJsonArray{1}}}, QJsonObject{{"state", "gone"}}})
         {
             b.says[list] = {List({GiftJson(), GiftJson(wrong)})};
             const auto bad = listFor(*g, SaveA);
-            check(bad && bad->kind == Kind::Later, "gifts: a list with " + json(wrong).toStdString() + " is none");
+            check(bad && bad->kind == Kind::Ok && bad->yes.gifts.size() == 1 && bad->yes.gifts[0].id == "7", "gifts: " + json(wrong).toStdString() + " is left out, the other stays");
         }
         b.says[takes] = {{200, json(GiftJson({{"items", QJsonArray{QJsonObject{{"id", 1}, {"count", 3}}}}}))}};
         const auto k = take(*g, SaveA, "7", "2027-01");

@@ -129,7 +129,7 @@ std::vector<Shown> pages()
     keep("18-message", Page::Message);
     flow.b();
     using Can = AccountMail::Gift::Can;
-    for (const auto& [can, name] : {std::pair(Can::Take, "7-gift-new-year"), std::pair(Can::NeedsUpdate, "16-update"), std::pair(Can::NoRoom, "17-room")})
+    for (const auto& [can, name] : {std::pair(Can::Take, "7-gift-new-year"), std::pair(Can::NeedsUpdate, "16-update"), std::pair(Can::ListFull, "19-list-full"), std::pair(Can::NoRoom, "17-room")})
     {
         mail.gifts[0].can = mail.gifts[1].can = can;
         flow.mailIs(mail);
@@ -426,7 +426,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     std::vector<Shown> all = pages();
-    check(all.size() == 32, "every page came up (" + std::to_string(all.size()) + ")");
+    check(all.size() == 33, "every page came up (" + std::to_string(all.size()) + ")");
     for (Shown& s : withoutGifts()) all.push_back(std::move(s));
     const QString folder = qEnvironmentVariable("DUO_LOOK_PICTURES");
     cards(folder);

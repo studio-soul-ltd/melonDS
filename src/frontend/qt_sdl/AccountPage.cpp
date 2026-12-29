@@ -50,17 +50,29 @@ void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(Ac
 
 namespace
 {
-AccountMail::Gift Shown(const Gifts::Offer& offer)
+AccountMail::Gift::Can CanOf(Gifts::Can can)
 {
     using Can = AccountMail::Gift::Can;
+    switch (can)
+    {
+    case Gifts::Can::Take: return Can::Take;
+    case Gifts::Can::NoRoom: return Can::NoRoom;
+    case Gifts::Can::ListFull: return Can::ListFull;
+    case Gifts::Can::NeedsUpdate: break;
+    }
+    return Can::NeedsUpdate;
+}
+
+AccountMail::Gift Shown(const Gifts::Offer& offer)
+{
     AccountMail::Gift g;
     g.id = offer.gift.id;
     g.period = offer.gift.period;
-    g.title = offer.gift.title.left(24);
-    g.message = offer.gift.message.left(80);
+    g.title = AccountMail::Cut(offer.gift.title, 24);
+    g.message = AccountMail::Cut(offer.gift.message, 80);
     g.pokemon = offer.gift.pokemon;
     g.until = offer.gift.until;
-    g.can = offer.can == Gifts::Can::Take ? Can::Take : offer.can == Gifts::Can::NoRoom ? Can::NoRoom : Can::NeedsUpdate;
+    g.can = CanOf(offer.can);
     for (const auto& i : offer.gift.items) g.items.push_back({i.id, i.count, QString()});
     return g;
 }
@@ -97,13 +109,14 @@ AccountFlow::Receiving EndOf(Gifts::Said said)
     case Said::Gone: return {Is::Over, "This gift isn't there any more.", {}};
     case Said::BagFull: return {Is::Over, "There's no room in your Bag.", "Make some room, then come back. It waits for you."};
     case Said::NoPlace: return {Is::Over, "Your party and your PC are full.", "Make some room, then come back. It waits for you."};
-    case Said::NeedsUpdate:
-    case Said::ListFull: return {Is::Over, "This gift needs a newer Duotone.", "Update the game, then come back. It waits for you."};
-    case Said::SignedOut: return {Is::Over, "Please connect again.", "You were signed out. Nothing was given yet."};
+    case Said::ListFull: return {Is::Over, "This save can't take any more gifts.", "You can take this one in another save."};
+    case Said::NeedsUpdate: return {Is::Over, "This gift needs a newer Duotone.", "Update the game, then come back. It waits for you."};
+    case Said::SignedOut: return {Is::Over, "Please connect again.", "You were signed out. It isn't in your game yet."};
     case Said::NotSaved: return {Is::Not, "The game couldn't save.", "Try again, or save the game yourself."};
     case Said::FileTrouble: return {Is::Over, "It's in your game, but the save file can't be written.", "Don't close the game yet."};
-    case Said::NoAnswer: return {Is::Not, "No answer from the server.", "Nothing was given. You can try again."};
-    default: return {Is::Not, "That didn't work just now.", "Nothing was given. You can try again."};
+    case Said::NoAnswer: return {Is::Not, "No answer from the server.", "It isn't in your game yet. Try again."};
+    case Said::NoFile: return {Is::Not, "Your save file can't be written.", "Nothing was taken. Try again later."};
+    default: return {Is::Not, "That didn't work just now.", "It isn't in your game yet. Try again."};
     }
 }
 }
@@ -127,13 +140,7 @@ void AccountPage::receive(const QString& id, const QString& period)
 void AccountPage::stepGifts()
 {
     if (!gifts || !account) return;
-    if (account->view().phase != Account::Phase::Connected) visited = false;
-    else if (isOpen() && !visited)
-    {
-        visited = true;
-        gifts->visit();
-    }
-    const Gifts::View now = gifts->view();
+    Gifts::View now = gifts->view();
     if (now.stage == Gifts::Stage::Idle)
     {
         if (thanked)
@@ -141,6 +148,15 @@ void AccountPage::stepGifts()
                                             : now.said == Gifts::Said::Had    ? AccountFlow::Thanked::Before
                                                                               : AccountFlow::Thanked::NotNow);
         if (std::exchange(receiving, false)) flow.receivingIs(EndOf(now.said));
+    }
+    // Each time the page opens, and again when the list was dropped with the page open (a state loaded: Gifts::forgetGame)
+    // (after the above: a visit clears what was said)
+    if (account->view().phase != Account::Phase::Connected) visited = false;
+    else if (isOpen() && (!visited || now.list == Gifts::List::None))
+    {
+        visited = true;
+        gifts->visit();
+        now = gifts->view();
     }
     flow.giftNews(NewsOf(now.list));
     // (while one is on its way the page keeps showing what it was)

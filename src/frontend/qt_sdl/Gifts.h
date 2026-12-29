@@ -95,7 +95,8 @@ public:
         SignedOut,
         CantSaveHere,  // nothing was given
         NotSaved,      // the game has it, but its save didn't happen: gone at the next start unless it is taken again or the player saves
-        FileTrouble    // saved in the game, and the file can't be written yet (SaveNews tells the player)
+        FileTrouble,   // saved in the game, and the file can't be written yet (SaveNews tells the player)
+        NoFile         // the file can't be written, so nothing was taken
     };
 
     struct Offer { Gift gift; Can can = Can::Take; };

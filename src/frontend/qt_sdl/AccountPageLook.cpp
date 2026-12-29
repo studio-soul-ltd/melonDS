@@ -254,16 +254,26 @@ void drawCard(UiPainter& ui, int high, const QString& title, const QString& note
     ui.text(QRect(X(200), Y(35), X(390) - X(200), UiText::High(UiType::Body)), note, AccountColours::Words, UiType::Body, UiPainter::Right);
 }
 
+struct Why { QString say, then; };
+
+// Why a gift can't be taken now; nothing when it can. until: " until 31 January." or "."
+Why whyNot(AccountMail::Gift::Can can, bool saves, const QString& until)
+{
+    using Can = AccountMail::Gift::Can;
+    if (can == Can::NeedsUpdate) return {"This gift needs a newer Duotone.", "Update the game, then come back. It waits for you" + until};
+    if (can == Can::NoRoom) return {"There's no room for it.", "Make some room in your Bag, then come back. It waits" + until};
+    if (can == Can::ListFull) return {"This save can't take any more gifts.", "You can take this one in another save" + until};
+    if (!saves) return {"You can't save here.", "Taking a gift saves the game. It waits for you" + until};
+    return {};
+}
+
 void drawGift(UiPainter& ui, const View& v, const Pictures& pictures)
 {
     const AccountMail::Gift& gift = v.gift;
-    const bool saves = v.saves;
-    using Can = AccountMail::Gift::Can;
     const QString until = gift.until ? " until " + AccountMail::Day(*gift.until) + "." : QString(".");
     drawCard(ui, 150, gift.title.toUpper(), gift.welcome() ? QString("For connecting your account") : gift.from());
-    const QString say = !v.say.isEmpty() ? v.say : gift.can == Can::NeedsUpdate ? "This gift needs a newer Duotone." : gift.can == Can::NoRoom ? "There's no room for it." : saves ? "" : "You can't save here.";
-    const QString then = !v.say.isEmpty() ? v.then : gift.can == Can::NeedsUpdate ? "Update the game, then come back. It waits for you" + until : gift.can == Can::NoRoom ? "Make some room in your Bag, then come back. It waits" + until
-                       : saves ? gift.message : "Taking a gift saves the game. It waits for you" + until;
+    const Why why = v.say.isEmpty() ? whyNot(gift.can, v.saves, until) : Why{v.say, v.then};
+    const QString &say = why.say, then = say.isEmpty() ? gift.message : why.then;
     if (gift.welcome())
     {
         ui.icon(QPoint(X(43), Y(85)), 2, pictures.eevee);

@@ -63,6 +63,7 @@ struct Game : GiftGame
     bool fileHas = true, trouble = false, affixesOn = true;
     u32 room = Mb::GiftFits;            // or GiftBagFull / GiftNoPlace
     int saving = 0;                     // frames left of its Save
+    int writing = 0;                    // frames until a new id is in the file
     int given = 0;                      // times something went into the Bag
     std::vector<Cmd> sent;
     std::array<u8, DUO_GIFTS_ORDER> lastOrder{};
@@ -115,6 +116,8 @@ struct Game : GiftGame
             hasId = true;
             std::memcpy(memory.data(), newId.data(), newId.size());
             saved = memory;
+            fileHas = false;
+            writing = 5;
             return heard(true, Mb::GiftGiven);
         }
         const u32 says = verdict();
@@ -131,6 +134,7 @@ struct Game : GiftGame
     void frame()
     {
         if (out && !mute) return answer();
+        if (writing > 0 && --writing == 0) fileHas = fileKeepsUp;
         if (saving > 0 && --saving == 0 && saves) { saved = memory; fileHas = fileKeepsUp; }
     }
     bool fileKeepsUp = true;   // false: the file is written later
@@ -702,6 +706,55 @@ void itsId()
     check(u.gifts.view().list == List::CantUse && u.service.lists.empty());
 }
 
+// Nothing is taken for an id that the file hasn't: with the power gone it would be lost, and the gift with it
+void itsIdInTheFile()
+{
+    World w;
+    w.game.hasId = w.game.fileKeepsUp = false;
+    w.visit({candies("5")});
+    check(w.offers() == 1 && w.gifts.take("5", ""));
+    w.frames(LongTime);
+    check(w.service.takes.empty() && w.game.sent == std::vector<Cmd>{Cmd::MakeId});
+    check(w.gifts.view().stage == Stage::AskingRoom && !w.gifts.wantsMenu());
+    w.game.fileHas = w.game.fileKeepsUp = true;
+    w.frames();
+    check(w.service.takes.size() == 1);
+    w.service.take(candies("5"));
+    w.frames();
+    check(w.said() == Said::Received && w.game.given == 1);
+
+    // Saved between the room and the service's yes: that waits too
+    World b;
+    b.visit({candies("5")});
+    b.game.mute = true;
+    b.gifts.take("5", "");
+    b.frames();
+    b.game.fileHas = b.game.mute = false;
+    b.frames();
+    check(b.game.sent == std::vector<Cmd>{Cmd::AskRoom} && b.service.takes.empty());
+    b.game.fileHas = true;
+    b.frames();
+    check(b.service.takes.size() == 1);
+
+    // The file can't be written
+    World f;
+    f.game.hasId = f.game.fileKeepsUp = false;
+    f.visit({candies("5")});
+    f.gifts.take("5", "");
+    f.frames();
+    f.game.trouble = true;
+    f.frames();
+    check(f.said() == Said::NoFile && f.idle() && f.service.takes.empty() && f.game.given == 0);
+    check(f.offers() == 1 && f.gifts.view().offers[0].can == Can::Take);
+    f.game.trouble = false;
+    f.game.fileHas = f.game.fileKeepsUp = true;
+    check(f.gifts.take("5", ""));
+    f.frames();
+    f.service.take(candies("5"));
+    f.frames();
+    check(f.said() == Said::Received && f.game.given == 1);
+}
+
 // --- The thank-you -----------------------------------------------------------------------------------------------
 
 void theThankYou()
@@ -777,6 +830,7 @@ int main()
     forgotten();
     anotherSave();
     itsId();
+    itsIdInTheFile();
     theThankYou();
     theControlPort();
     printf("%d checks, %d failed\n", g_checks, g_failed);

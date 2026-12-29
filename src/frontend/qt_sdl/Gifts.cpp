@@ -313,7 +313,13 @@ void Gifts::advance(GiftGame& game, const GiftGame::Book& book)
     const bool inFile = game.inFile();
     const int next = job->thanks ? duo_gifts_next_thanks(book.memory.data(), book.saved.data(), inFile)
                                  : nextFor(job->gift, job->taken, book, inFile);
-    if (next == DUO_GIFT_TAKE) return job->fits ? takeFromService() : askRoom(game);
+    if (next == DUO_GIFT_TAKE)
+    {
+        // The save's id in the file first: lost with the power, it would take the gift with it (docs/ACCOUNT_SYNC.md, step 0)
+        if (game.fileTrouble()) return end(Said::NoFile);
+        if (!inFile) return;
+        return job->fits ? takeFromService() : askRoom(game);
+    }
     if (next == DUO_GIFT_GIVE) return give(game);
     if (next == DUO_GIFT_WAIT)
     {
@@ -421,7 +427,7 @@ QJsonObject Gifts::state() const
     static const char* const Cans[] = {"take", "needs_update", "list_full", "no_room"};
     static const char* const Stages[] = {"idle", "asking_room", "taking", "saving"};
     static const char* const Saids[] = {"", "received", "had", "bag_full", "no_place", "list_full", "needs_update", "gone",
-                                        "no_answer", "signed_out", "cant_save_here", "not_saved", "file_trouble"};
+                                        "no_answer", "signed_out", "cant_save_here", "not_saved", "file_trouble", "no_file"};
     const View v = view();
     QJsonArray offers;
     for (const Offer& o : v.offers) offers.append(QJsonObject{{"id", o.gift.id}, {"period", o.gift.period}, {"can", Cans[int(o.can)]}});
