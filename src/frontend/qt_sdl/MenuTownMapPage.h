@@ -80,6 +80,7 @@ public:
     // ---- emulator thread ------------------------------------------------------------------------
     bool read(const MenuReader& r) override;
     void opened() override;
+    void forgetGame() override { askedSerial = 0; }   // (a save state brings back an old number: the next map may have the last one's)
     void startPage(TownMap::Mode m, bool byGame);
     void refused(int why) override;
     void pad(MenuHost& h, const MenuPad& p) override;
