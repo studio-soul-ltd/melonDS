@@ -283,10 +283,10 @@ void controller()
     check(t.text == "q" && t.picked() == "q", "room for one more: the key stays");
     t.button(DsButton::A);
     check(t.text == "qq" && t.picked() == "OK", "full: on to OK, not " + t.picked().toStdString());
-    t.button(DsButton::Up);
-    const QString other = t.picked();
+    t.button(DsButton::Left);
+    check(t.picked() == ".", "it can still go elsewhere: " + t.picked().toStdString());
     t.button(DsButton::A);
-    check(other != "OK" && t.text == "qq" && t.picked() == "OK", "A on a sign that doesn't fit: OK again");
+    check(t.text == "qq" && t.picked() == "OK", "A on a sign that doesn't fit: OK again");
     t.button(DsButton::A);
     check(t.done == 2, "and A there is OK");
     t.done = 1;
