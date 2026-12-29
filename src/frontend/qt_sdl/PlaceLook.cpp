@@ -9,6 +9,7 @@
 #include <QPainterPath>
 #include <QTransform>
 
+#include "CardParts.h"
 #include "UiPrompts.h"
 #include "UiText.h"
 #include "UiShape.h"
@@ -91,14 +92,13 @@ void Band(UiPage& page, int y, UiPlace place, QPointF shift)
     page.band(y + BandHigh - Dot, Dot, UiColours::Black, place, shift);
 }
 
-int ChipWide(const UiPainter& ui, const QString& words) { return (ui.width(words, Words) + 10 * Dot + Dot - 1) / Dot * Dot; }
+int ChipWide(const UiPainter& ui, const QString& words) { return CardParts::TagWide(ui, words, Words, Dot, 10); }
 
 // A chip with its top left at `at`; gives back where it ends
 int Chip(UiPainter& ui, QPoint at, const QString& words, QRgb ground, QRgb letter, int most)
 {
     const QRect r(at, QSize(std::min(ChipWide(ui, words), most), ChipHigh));
-    ui.fill(r, UiColours::Black);
-    ui.fill(r.adjusted(Dot, Dot, -Dot, -Dot), ground);
+    CardParts::TagPlate(ui, r, Dot, ground);
     ui.text(r.adjusted(5 * Dot, 0, -4 * Dot, 0), UiLine{{words, {letter, PlaceColours::ChipShadow}, true}}, Words);
     return r.x() + r.width();
 }

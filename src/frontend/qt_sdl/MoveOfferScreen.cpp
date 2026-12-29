@@ -123,13 +123,13 @@ void MoveOfferScreen::onPad(int dx, int dy, bool a, bool b)
         if (!onLearn) moveSel(dx, dy);   // (from Learn: back to the move picked)
         onLearn = false;
     }
-    else if (a && tooSoon()) { onLearnAt = host.clock().nowMs(); return; }   // (A mashed: the pause starts again)
+    else if (a && tooSoon()) { learnPress.pressed(host.clock().nowMs()); return; }   // (A mashed: the pause starts again)
     else if (a && onLearn) choose(sel);
     else if (a)
     {
         padUsed = true;
         if (sel < 0) sel = 0;   // (the first press picks the first)
-        else { onLearn = true; onLearnAt = host.clock().nowMs(); }
+        else { onLearn = true; learnPress.pressed(host.clock().nowMs()); }
     }
     else if (b && onLearn) onLearn = false;
     else if (b) choose(Mb::ChoiceDontLearn);
@@ -200,7 +200,7 @@ void MoveOfferScreen::addState(QJsonObject& o) const
     o["look"] = art ? "new" : "today";
     o["sel"] = sel;
     o["on_learn"] = onLearn;
-    o["too_soon"] = tooSoon();   // (an A now does nothing: DoublePressMs)
+    o["too_soon"] = tooSoon();   // (an A now does nothing: DoublePress)
     o["pad_used"] = padUsed;
     o["say"] = sayLine();
     o["hint"] = QJsonObject{{"var", hintVar}, {"text", hintText}, {"shown", hintAt >= 0 && host.clock().nowMs() - hintAt < HintMs}, {"pending_write", hintWrite}};

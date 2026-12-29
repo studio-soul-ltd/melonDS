@@ -34,12 +34,13 @@ namespace Colours = CaughtColours;
 // Everything here is laid out in the game's pixels, `Dot` of the grid's each
 constexpr int Dot = 4;
 constexpr UiType Type = UiType::Large;
-constexpr int Line = 15, WordsLine = 16, CloseLine = 14;    // a line's rows, and the step between two of the words'
+constexpr int WordsLine = 16, CloseLine = 14;    // the step between two of the words' lines
+using CardParts::Line;
 constexpr int HeaderHigh = 24, BandHigh = 101, TabHigh = 6, CardWide = 196;
 constexpr int ComputerRows = 270, LowRows = UiPage::Low / Dot;
 
-constexpr QRect Grid(int x, int y, int w, int h) { return QRect(x * Dot, y * Dot, w * Dot, h * Dot); }
-constexpr QRect Grid(const QRect& r) { return Grid(r.x(), r.y(), r.width(), r.height()); }
+constexpr QRect Grid(const QRect& r) { return CardParts::Grid(r, Dot); }
+constexpr QRect Grid(int x, int y, int w, int h) { return Grid(QRect(x, y, w, h)); }
 constexpr int Mod(int a, int n) { return (a % n + n) % n; }
 
 // Where everything stands. The approved page has 270 rows; a phone's clear area has fewer: the card's rows and the
@@ -306,10 +307,8 @@ void Paint(UiPage& page, const QRectF& window, const View& v, bool rosa)
 {
     const Places at = PlacesOn(page);
     // the window in the game's pixels: more than the page on a phone
-    const QPointF origin = page.toWindow(QRect(0, 0, 1, 1)).topLeft();
-    const QRectF seen = QRectF((window.topLeft() - origin) / page.unit(), window.size() / page.unit()).united(page.all());
-    const int left = int(std::floor(seen.left() / Dot)), right = int(std::ceil(seen.right() / Dot));
-    const int top = int(std::floor(seen.top() / Dot)), bottom = int(std::ceil(seen.bottom() / Dot));
+    const QRect seen = page.seen(window, Dot);
+    const int left = seen.x(), right = left + seen.width(), top = seen.y(), bottom = top + seen.height();
 
     const QRect header(left, top, right - left, at.top + HeaderHigh - top);
     page.piece(Grid(header), PictureKey("caught.header") << v.head << v.lit, [&](UiPainter& ui) {

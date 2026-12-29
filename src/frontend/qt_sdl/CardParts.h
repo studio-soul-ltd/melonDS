@@ -7,6 +7,7 @@
 #define CARDPARTS_H
 
 #include <QRect>
+#include <QString>
 
 #include "UiPage.h"
 
@@ -18,6 +19,13 @@ constexpr UiColours::Octagon Grey = {{0xFF000000, 0xFFCBCBCB, 0xFF414141, 0xFF20
 
 namespace CardParts
 {
+// A line of the body's letters, and the step from one line of a paragraph to the next (the game's pixels)
+constexpr int Line = 15, TextLine = 14;
+// ... which is what UiPainter::paragraph is told, on the grid
+constexpr int Closer(int dot) { return (TextLine - Line) * dot; }
+
+// A place in the game's pixels, on the grid
+constexpr QRect Grid(const QRect& r, int dot) { return QRect(r.x() * dot, r.y() * dot, r.width() * dot, r.height() * dot); }
 constexpr QRect Inset(const QRect& r, int by, int dot) { return r.adjusted(by * dot, by * dot, -by * dot, -by * dot); }
 
 using CardColours::Grey;
@@ -30,6 +38,10 @@ void CutPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::
 void PointedPlate(UiPainter& ui, const QRect& r, int dot, int cut, const UiColours::Octagon& tone);
 // White paper in a black line, a grey ring outside `r`
 void Paper(UiPainter& ui, const QRect& r, int dot);
+// A word's little plate (NEW, REPLACE, a place's kind): how wide it is, `room` beside the letters in all, in whole pixels
+// of the game's; and the plate, a colour in a black line. The card writes the word itself
+int TagWide(const UiPainter& ui, const QString& word, UiType type, int dot, int room);
+void TagPlate(UiPainter& ui, const QRect& r, int dot, QRgb colour);
 // The cursor round `r`, a piece of its own over what stands there
 void Cursor(UiPage& page, const char* name, const QRect& r, int dot, bool rosa);
 }

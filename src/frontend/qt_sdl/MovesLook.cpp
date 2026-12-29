@@ -128,10 +128,9 @@ void DrawPhonePlate(UiPainter& ui, const QRect& r, const View& v)
 
 void Mark(UiPainter& ui, int right, int y, const QString& words, QRgb colour)
 {
-    const int wide = (ui.width(words, UiType::Note) + 19) / 2 * 2;
+    const int wide = CardParts::TagWide(ui, words, UiType::Note, 2, 9);
     const QRect r(right - wide, y, wide, Line);
-    ui.fill(r, UiColours::Black);
-    ui.fill(r.adjusted(2, 2, -2, -2), colour);
+    CardParts::TagPlate(ui, r, 2, colour);
     ui.text(r, words, UiInks::White, UiType::Note, UiPainter::Centre);
 }
 

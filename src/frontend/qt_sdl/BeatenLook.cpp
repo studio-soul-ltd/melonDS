@@ -24,10 +24,11 @@ namespace
 constexpr int Dot = 3;
 constexpr UiType Words = UiType::Body;
 constexpr UiType Sized(int dot) { return {UiType::Body.face, dot}; }
-constexpr int Line = 15, TextLine = 14, Closer = (TextLine - Line) * Dot;   // Closer: a paragraph's lines, on the grid
+constexpr int Closer = CardParts::Closer(Dot);
+using CardParts::Line, CardParts::TextLine;
 constexpr int Rim = 2, Most = 6;
 
-constexpr QRect Grid(const QRect& r) { return QRect(r.x() * Dot, r.y() * Dot, r.width() * Dot, r.height() * Dot); }
+constexpr QRect Grid(const QRect& r) { return CardParts::Grid(r, Dot); }
 
 // The rows of the card, from inside its rim. A phone has fewer: the gaps are smaller, nothing else is
 struct Rows { int top, high, logo, head, title, line, plates, team, places, box, right, button; };

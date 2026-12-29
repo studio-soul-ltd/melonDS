@@ -123,7 +123,7 @@ private:
     void pickRow(int row);                  // a row pressed: into an empty slot at once, else the question
     void swapIn(int row);                   // row's move into the picked slot
     bool asking() const { return askRow >= 0; }
-    bool tooSoon() const { return asking() && host.clock().nowMs() - askedAt < DoublePressMs; }
+    bool tooSoon() const { return asking() && askPress.tooSoon(host.clock().nowMs()); }
     void answer(bool learn);                // the question's Learn / Back
     QString askLine() const;                // "X forgets Y and learns Z."
     bool isFree(int slot) const;            // empty, and no swap waits for it
@@ -145,7 +145,7 @@ private:
     int zone = 0;                           // the controller: 0 the slots, 1 the list
     int rowCursor = 0;
     int askRow = -1;                        // the row the question is about (-1: none asked)
-    qint64 askedAt = 0;                     // since when
+    DoublePress askPress;                   // the A that asked
     bool askOnLearn = true;                 // the controller's place in it: Learn, else Back
     bool padUsed = false;                   // the controller moved last (its focus shows)
     MenuScroll list;                        // the "Can learn" list's scroll (rows)

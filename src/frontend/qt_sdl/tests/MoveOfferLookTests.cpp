@@ -135,6 +135,12 @@ void looks()
     still.onLearn = true;
     check(paint(offer(0)).picture != paint(still).picture, "... on Learn too");
     check(none != paint(withRoom()).picture, "a free place shows");
+    const auto learn = [](const MoveOfferLook::View& v) {
+        const auto drawn = paint(v);
+        return drawn.picture.copy(drawn.targets.rect(MoveOfferLook::LearnTarget).toRect());
+    };
+    check(learn(offer()) != learn(offer(0)), "Learn lights up with a move picked");
+    check(learn(offer()) == learn(withRoom()), "... and only then: a free place alone doesn't light it");
     check(none != paint(offer(), WindowGlass({1920, 1080}), true).picture, "in the player's colour");
     for (const Glass& glass : {WindowGlass({1920, 1080}), PhoneGlasses(PixelCanvas::High).front()})
     {

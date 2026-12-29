@@ -50,6 +50,14 @@ void Paper(UiPainter& ui, const QRect& r, int dot)
     ui.fill(Inset(r, 1, dot), CardColours::Paper);
 }
 
+int TagWide(const UiPainter& ui, const QString& word, UiType type, int dot, int room) { return ((ui.width(word, type) + dot - 1) / dot + room) * dot; }
+
+void TagPlate(UiPainter& ui, const QRect& r, int dot, QRgb colour)
+{
+    ui.fill(r, UiColours::Black);
+    ui.fill(Inset(r, 1, dot), colour);
+}
+
 void Cursor(UiPage& page, const char* name, const QRect& r, int dot, bool rosa)
 {
     page.piece(Inset(r, -MoveButton::CursorOut, dot), PictureKey(name), [&](UiPainter& ui) { MoveButton::Cursor(ui, r, dot, rosa); });

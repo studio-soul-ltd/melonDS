@@ -1,7 +1,5 @@
 #include "TierDeckLook.h"
 
-#include <cmath>
-
 #include "CardParts.h"
 #include "UiShape.h"
 
@@ -28,10 +26,11 @@ namespace
 constexpr int Dot = 3;
 constexpr UiType Words = UiType::Body;
 constexpr UiType Little = {UiType::Body.face, 2};
-constexpr int Line = 15, TextLine = 14, Closer = (TextLine - Line) * Dot;   // Closer: a paragraph's lines, on the grid
+constexpr int Closer = CardParts::Closer(Dot);
+using CardParts::Line, CardParts::TextLine;
 constexpr int CardWide = 94, CardHigh = 134, Fan = 54;   // Fan: from one card behind another to the next
 
-constexpr QRect Grid(const QRect& r) { return QRect(r.x() * Dot, r.y() * Dot, r.width() * Dot, r.height() * Dot); }
+constexpr QRect Grid(const QRect& r) { return CardParts::Grid(r, Dot); }
 
 // Where the page's three parts begin. A phone has fewer rows: they move together, nothing gets smaller
 struct Rows { int head, body, foot; };
@@ -41,15 +40,12 @@ Rows RowsOf(const UiPage& page) { return page.onPhone() ? Rows{2, 59, 245} : Row
 void PaintHead(UiPage& page, const QRectF& window, const View& v, int y)
 {
     constexpr int High = 54;
-    const QPointF origin = page.toWindow(QRect(0, 0, 1, 1)).topLeft();
-    const QRectF seen = QRectF((window.topLeft() - origin) / page.unit(), window.size() / page.unit()).united(page.all());
-    const int left = int(std::floor(seen.left() / Dot)), right = int(std::ceil(seen.right() / Dot));
-    const QRect band = Grid(QRect(left, y, right - left, High));
+    const QRect seen = page.seen(window, Dot), dots(seen.x(), y, seen.width(), High), band = Grid(dots);
     page.piece(band, PictureKey("deck.head") << v.step << v.title << v.subtitle, [&](UiPainter& plain) {
         UiPainter ui = plain.at(Dot);
         // lines aslant, two pixels in six
         constexpr int Every = 6, Thick = 2;
-        QImage hatch(right - left, High, QImage::Format_RGB32);
+        QImage hatch(dots.size(), QImage::Format_RGB32);
         for (int row = 0; row < High; row++)
         {
             QRgb* to = reinterpret_cast<QRgb*>(hatch.scanLine(row));

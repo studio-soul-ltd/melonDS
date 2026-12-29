@@ -136,7 +136,7 @@ void MovesPage::pickRow(int row)
     if (!who.known[slotPick].move && (padUsed || !look->on())) { swapIn(row); return; }
     askRow = row;
     askOnLearn = true;
-    askedAt = host.clock().nowMs();
+    askPress.pressed(host.clock().nowMs());
     ver++;
 }
 
@@ -192,7 +192,7 @@ void MovesPage::onPad(const MenuPad& p)
     {
         padUsed = true;
         if (p.dx) askOnLearn = p.dx < 0;
-        else if (p.a && tooSoon()) askedAt = host.clock().nowMs();   // (A mashed: the pause starts again)
+        else if (p.a && tooSoon()) askPress.pressed(host.clock().nowMs());   // (A mashed: the pause starts again)
         else if (p.a) answer(askOnLearn);
         else if (p.b) answer(false);
         ver++;
@@ -304,7 +304,7 @@ void MovesPage::addState(QJsonObject& o) const
     o["ask"] = askLine();   // (the question's words; empty: none)
     o["ask_row"] = askRow;
     o["ask_on_learn"] = askOnLearn;
-    if (isOpen) o["too_soon"] = tooSoon();   // (an A now does nothing: DoublePressMs; shut, the offer's own stays)
+    if (isOpen) o["too_soon"] = tooSoon();   // (an A now does nothing: DoublePress; shut, the offer's own stays)
     o["scroll"] = list.json()["pos"];
     o["toast"] = toast;
     o["writes"] = writes;

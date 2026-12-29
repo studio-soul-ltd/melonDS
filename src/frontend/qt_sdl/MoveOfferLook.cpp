@@ -22,7 +22,7 @@ namespace
 {
 constexpr int Dot = 3, Gap = 4;   // Gap: between a line's parts, the game's pixels
 constexpr UiType Words = UiType::Body;
-constexpr int Line = 15 * Dot, SignWide = 32 * Dot, SignHigh = 16 * Dot;
+constexpr int Line = CardParts::Line * Dot, SignWide = 32 * Dot, SignHigh = 16 * Dot;
 
 // (the game's pixels, from inside the card's edge and rim)
 constexpr QRect On(int x, int y, int w, int h) { return QRect((x + 2) * Dot, (y + 2) * Dot, w * Dot, h * Dot); }
@@ -44,13 +44,12 @@ void Leather(UiPainter& ui, const QRect& r)
     ui.picture(r.topLeft(), Dot, tile);
 }
 
-int TagWide(const UiPainter& ui, const QString& word) { return (ui.width(word, Words) + Dot - 1) / Dot * Dot + 6 * Dot; }
+int TagWide(const UiPainter& ui, const QString& word) { return CardParts::TagWide(ui, word, Words, Dot, 6); }
 void Tag(UiPainter& ui, QPoint at, const QString& word, QRgb colour)
 {
     const QRect r(at, QSize(TagWide(ui, word), SignHigh));
-    ui.fill(r, UiColours::Black);
-    ui.fill(Inset(r, 1), colour);
-    ui.text(Inset(r, 1), word, UiInks::White, Words, UiPainter::Centre);
+    CardParts::TagPlate(ui, r, Dot, colour);
+    ui.text(r, word, UiInks::White, Words, UiPainter::Centre);
 }
 
 // Learn and Skip
@@ -263,7 +262,7 @@ void Paint(UiPage& page, const View& v, bool rosa, QPoint at)
         });
         page.touch(target, r);
     };
-    plate(on.learn, LearnTarget, "Learn", v.picked >= 0 || std::any_of(v.known.begin(), v.known.end(), [](const Move& m) { return m.name.isEmpty(); }));
+    plate(on.learn, LearnTarget, "Learn", v.picked >= 0);
     plate(on.skip, SkipTarget, "Skip", false);
 
     if (!v.cursor || v.picked < 0) return;

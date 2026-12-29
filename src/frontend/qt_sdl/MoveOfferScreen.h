@@ -98,7 +98,7 @@ private:
     void choose(int choice);                // the answer: 0-3 learn over that slot, 4 skip
     void moveSel(int dx, int dy);           // the 2 x 2 walk
     void onPad(int dx, int dy, bool a, bool b);   // the controller, in the battle's panel and on the card alike
-    bool tooSoon() const { return onLearn && host.clock().nowMs() - onLearnAt < DoublePressMs; }
+    bool tooSoon() const { return onLearn && learnPress.tooSoon(host.clock().nowMs()); }
     void hintStep(melonDS::NDS* nds, melonDS::u32 playerState);
     void paintCard(QPainter& p, const AppView& v);
     // the new look (MoveOfferLook.h)
@@ -114,7 +114,7 @@ private:
     melonDS::u32 seen = 0;                  // the link's serial() last taken
     int sel = -1;                           // the selected slot (0-3; -1: none picked yet)
     bool onLearn = false;                   // the controller is on Learn: sel is picked, A learns
-    qint64 onLearnAt = 0;                   // since when
+    DoublePress learnPress;                 // ... and the A that put it there
     bool padUsed = false;                   // the controller moved last (its glow shows on the card it is on)
     qint64 openedAt = 0;   // (overlay clock ms)
     MenuPadRepeat pad;

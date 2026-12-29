@@ -23,9 +23,10 @@ namespace
 // Everything here is laid out in the game's pixels, `Dot` of the grid's each
 constexpr int Dot = 3;
 constexpr UiType Words = UiType::Body;
-constexpr int Line = 15, TextLine = 14, Square = 5;
+constexpr int Square = 5;
+using CardParts::Line, CardParts::TextLine;
 
-constexpr QRect Grid(const QRect& r) { return QRect(r.x() * Dot, r.y() * Dot, r.width() * Dot, r.height() * Dot); }
+constexpr QRect Grid(const QRect& r) { return CardParts::Grid(r, Dot); }
 int Wide(const RomArt& art, const QString& words) { return (UiText::Width(art, words, Words) + Dot - 1) / Dot; }
 QStringList Wrap(const RomArt& art, const QString& words, int wide) { return UiText::Wrap(art, words, wide * Dot, Words); }
 
