@@ -216,8 +216,12 @@ bool UiNamePage::buttons(const AppButtons& b, const Field& field)
     const std::vector<Key> all = keys(field, field.text());
     if (b.pressed & A)
     {
-        if (const Key* k = picked(all)) use(*k, field);
-        else cursor.move(places(all), 0);
+        const Key* const k = picked(all);
+        if (!k) { cursor.move(places(all), 0); return true; }
+        use(*k, field);
+        if ((k->what == Key::Sign || k->what == Key::Space) && field.full(field.text()))
+            for (const Key& ok : all)
+                if (ok.what == Key::Ok) cursor.put(ok.at);
         return true;
     }
     const auto what = go & B ? Key::Erase : b.pressed & L ? Key::Shift : b.pressed & R ? Key::Page : b.pressed & Y ? Key::Space : Key::Ok;

@@ -27,6 +27,7 @@ public:
     int picked(const std::vector<QRect>& keys) const;
     // To the next key in the row, or the next row, round and round; not shown yet: it only shows itself
     void move(const std::vector<QRect>& keys, melonDS::u32 ways);
+    void put(const QRect& key) { at = key.center(); }  // onto this one, shown or not
 
 private:
     bool on = false;

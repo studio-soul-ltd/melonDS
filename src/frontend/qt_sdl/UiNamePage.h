@@ -57,9 +57,9 @@ public:
     bool drag(QPoint at);
     bool release(QPoint at, bool lost, const Field& field);
     bool key(int qtKey, const QString& text, const Field& field);   // a computer's own
-    // A controller's: the D-pad goes from key to key (the first press only shows which), A types it, B deletes (held:
-    // both go on), L Shift, R the signs and back, Y a space, Start OK. B with nothing typed does nothing here: the
-    // screen may close then
+    // A controller's: the D-pad goes from key to key (the first press only shows which), A types it (the last one
+    // that fits: on to OK, as in the game), B deletes (held: both go on), L Shift, R the signs and back, Y a space,
+    // Start OK. B with nothing typed does nothing here: the screen may close then
     bool buttons(const AppButtons& b, const Field& field);
 
     bool onSigns() const { return signs; }             // R goes back to the letters then

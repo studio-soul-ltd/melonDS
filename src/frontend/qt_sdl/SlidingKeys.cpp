@@ -69,7 +69,7 @@ void SlidingKeys::leave()
 
 bool SlidingKeys::Field::takes(QChar sign, const QString& now) const
 {
-    if (most && now.size() >= most) return false;
+    if (full(now)) return false;
     if (letters == Letters::Name && !NameSigns::Has(sign.unicode())) return false;
     return !may || may(sign);
 }
@@ -179,6 +179,13 @@ void SlidingKeys::use(Key::What what)
         if (k.what == what) return use(k);
 }
 
+void SlidingKeys::toOkWhenFull()
+{
+    if (!up || !field.full(field.text())) return;
+    for (const Key& k : keys())
+        if (k.what == Key::Ok) cursor.put(k.at);
+}
+
 // ---- input ---------------------------------------------------------------------------------------
 
 bool SlidingKeys::buttons(const AppButtons& b)
@@ -195,7 +202,11 @@ bool SlidingKeys::buttons(const AppButtons& b)
         const std::vector<Key> all = keys();
         const Key* k = picked(all);
         if (!cursor.shown()) { cursor.move(Places(all), 0); owner.changed(); }
-        else if (k) use(*k);
+        else if (k)
+        {
+            use(*k);
+            if (k->what == Key::Sign || k->what == Key::Space) toOkWhenFull();
+        }
     }
     else if (go & DsButton::B)
     {
