@@ -258,7 +258,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
     int shown = -1;   // the move described: held, highlighted, else the last one used here, else the first
     if (state.mode == Moves)
     {
-        if (movePress >= 0 && movePress < 4 && state.moves[movePress].id) shown = movePress;
+        if (heldMove() >= 0 && state.moves[heldMove()].id) shown = heldMove();
         else if (state.cursor >= 0 && state.cursor < 4 && state.moves[state.cursor].id) shown = state.cursor;
         else
         {

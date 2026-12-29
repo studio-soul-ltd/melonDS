@@ -1325,10 +1325,12 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
         paperView = paper.all ? page.toWindow(paper.view) : QRectF();
     }
     v.paperAt = std::min<qreal>(paperScroll.at(), std::max(0, paper.all - paper.view.height()));
-    PartyLook::Paint(p, page, *look, data.rosa, v, UiPrompts(hint, prompts()), asking);
+    const bool fits = PartyLook::Paint(p, page, *look, data.rosa, v, UiPrompts(hint, prompts()), asking);
     if (paper.all) paperMore.paint(page, paper.view, {qreal(paper.all), qreal(paper.view.height()), v.paperAt}, NowMs(h), keep);
     if (v.give.open) giveMore.paint(page, PartyLook::GivePlaces(page, v.give.all).scroll, {qreal(v.give.all), qreal(PartyLook::GiveRows), giveScroll.at()}, NowMs(h), keep);
-    if (keep) keepPlaces(page, v);
+    if (!keep) return;
+    keepPlaces(page, v);
+    if (monUse && !v.whole) monUse->placeTarget(cursor, fits, c.screen.size().toSize());
 }
 
 void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)

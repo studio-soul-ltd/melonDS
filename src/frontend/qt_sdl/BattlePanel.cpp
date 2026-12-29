@@ -164,7 +164,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
         o["cursor"] = state.cursor;   // the controller's highlight: 0-5, 6 Back, 7 Shift, 8 Mega, -1 none
         // the Mega button (battles on the engine): shown, on, where it was painted (window px)
         {
-            o["mega"] = QJsonObject{{"can", state.canMega}, {"on", state.megaOn}, {"used", megaUsed},
+            o["mega"] = QJsonObject{{"can", state.canMega}, {"on", state.megaOn}, {"used", megaUsed}, {"taken", state.megaTaken},
                                     {"rect", QJsonArray{megaRect.x(), megaRect.y(), megaRect.width(), megaRect.height()}}};
         }
         // the battle panel's buttons as last painted in the window (tests tap them with panel_click):
@@ -180,7 +180,8 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             o["panel_wide"] = !battleUpright;
             o["hp_scale"] = hsShown;
             o["text_box"] = QJsonArray{wideTextRect.x(), wideTextRect.y(), wideTextRect.width(), wideTextRect.height()};   // (empty: none)   // the HP boxes' size as painted (Settings, Game "HP box size", fitted per moment)
-            o["move_held"] = movePress >= 0 && moveInfoShown ? QJsonValue(movePress) : QJsonValue();   // a move held for its details
+            o["move_held"] = heldMove() >= 0 && heldShown ? QJsonValue(heldMove()) : QJsonValue();   // a move held for its details
+            o["box_held"] = heldButton >= BoxButton && heldShown;   // an HP box held long enough: letting go uses nothing
             o["move_described"] = describedMove();   // the move whose details show (-1: none)
             o["targets_by_circle"] = targetsByCircle;
             o["panel_mega_rect"] = rect(megaRect);

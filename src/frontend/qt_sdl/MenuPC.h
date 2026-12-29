@@ -116,6 +116,7 @@ public:
     bool read(const MenuReader& r) override;
     void readBag(const MenuReader& r);
     void opened() override {}
+    void forgetGame() override { serial = NoOpening; }   // (a save state brings back an old number: the next PC may have the last one's)
     void tick(MenuHost& host) override;
     // what the page does about a step's end (PcSteps::Done)
     void stepEnded(const PcSteps::Done& d);
@@ -328,7 +329,8 @@ private:
     StoreGrid storeGrid{game};      // the store's pages while it serves (MenuPCGrid.h)
     PcSteps steps;                  // every answer to the game, and the store steps (MenuPCSteps.h)
     std::vector<std::pair<int, int>> bagItems;
-    u32 bag = 0, playerInfo = 0, serial = 0xFFFFFFFF, lastChanges = 0;
+    static constexpr u32 NoOpening = 0xFFFFFFFF;
+    u32 bag = 0, playerInfo = 0, serial = NoOpening, lastChanges = 0;
     QString playerName, message, doneLine;
     // the Moves page for a stored Pokemon, asked by openNewMoves and opened by the next tick (it
     // needs the host); member 0: none

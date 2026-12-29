@@ -175,7 +175,7 @@ private:
     void battleButtons(melonDS::u32 pressed, melonDS::u32& mask);   // buttons()'s last piece: the battle's buttons
     bool introShown() const;                 // the intro's message, or (sideways) an ability tab, is up
     bool pressSidePanel(int x, int y);       // a press while the Bag / Pokemon panel is open (always taken)
-    bool pressHpBox(int x, int y);           // a press on an HP box: its affix pop-up (true = taken)
+    bool pressHpBox(int x, int y);           // a press on an HP box that opens its details at once (true = taken)
     bool pressBattle(int x, int y);          // the battle's own taps, last of its press
     QTransform topScreen;                    // DS top-screen pixels -> window (setTopScreen)
     bool topScreenShown = true;
@@ -251,6 +251,7 @@ public:
         bool canShift = false;              // a triple's left / right Pokemon: the move list has Shift (to the centre)
         bool canMega = false;               // the move list has Mega: the engine runs the battle, the chooser holds its own
                                             // Mega Stone, isn't Mega yet, and no Mega Evolution was used this battle
+        bool megaTaken = false;             // a battle together's one Mega is the partner's: no button (IronEngine::MegaTaken)
         melonDS::u16 megaStone = 0;         // the stone it holds then (an item)
         bool megaOn = false;                // Mega picked: it goes to the engine with the next move
         bool showMessage = false;           // the game's message box is up
@@ -368,7 +369,7 @@ public:
     bool actionMenuUp() const { return state.mode == Actions && state.sub == 4; }   // the first Pokemon's action menu
     bool foeFainted(int species) const;   // a foe on the field (left, right, centre) of this species has 0 HP
     void hoverTick();                    // the mouse has rested on a Pokemon's bars, or been off them, long enough
-    void holdTick();                     // a move pill held HoldMs: its details (version / paint / drag / release)
+    void holdTick();                     // a button held HoldMs: its details (version / paint / drag / release)
     void setMovesAtOnce(bool on) { movesAtOnce = on; }   // tests: AppShell::testKey
     void noteTap() { lastInputPad = false; }   // a tap: a Bag / Pokemon panel it opens shows no highlight until a press
     ChampionDemo& championDemo() { return champDemo; }   // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h)
@@ -392,7 +393,7 @@ private:
     // The move list: the move whose details show (held, else the highlight once something put it
     // there: the D-pad, the mouse over it, a first tap); -1 none
     int describedMove() const;
-    void describeMove(int slot);         // the highlight goes there, its details show
+    void describeMove(int slot, bool picked);   // the highlight goes there, its details show; picked: movePicked
     void pickMove(int slot);             // a press on a move: used, or first described where no target screen follows
     int requestFor(int button) const;   // the screen's button i (Actions, Moves, Targets, GiveUp) as a request
 
@@ -482,6 +483,8 @@ private:
     using Reached = std::array<bool, Targets6>;     // by panel target slot
     Reached reachedBy(const State& s, melonDS::u16 move) const;   // whom that move can go to
     Reached reachedInTriple(const State& s, const std::string& kind) const;
+    bool usedOnOnlyFoe(melonDS::u16 move, int foe) const;   // single battles: a tap on the foe's box uses that move
+    int targetOf(int id) const;                     // a battle ID's target slot (-1: none)
     void allowTargets(State& s) const;              // s.allowed: the chosen move's, or the ball's
     std::vector<int> fieldOrder(bool ours) const;   // one side's target slots, left to right on the field
     std::vector<int> foesThenOurs() const;
@@ -650,6 +653,7 @@ private:
     bool sideUseReady() const;           // the Bag's picked item can be used (its category open, still there)
     int lastMoveRow = 0;                 // (wide moves: Left from Mega goes back to this row)
     bool describeCursor = false;         // the move list describes the highlighted move (describedMove)
+    bool movePicked = false;             // ...and the player chose it (a tap, a key, the controller), not only the mouse passing over it
     bool movesAtOnce = false;            // tests (setMovesAtOnce)
     bool targetsByCircle = false;        // Settings, Game "Targets next to the circle" (Duotone.TargetsByCircle)
     bool actionOff(int i) const   // an action button greyed: a VS battle's Bag; direct controls: the game says no
@@ -686,8 +690,11 @@ private:
     qint64 hsAt = 0;
     int hpBoxSize = 0;                   // Settings, Game "HP box size" (Duotone.HpBoxSize): 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large
     qreal touchSlop() const;
-    int nearBattleButton(int x, int y) const;   // the battle button a tap means: 0-5 grid / targets, 10 Back, 11 Shift, 12 Mega, FastButton (the new look), -1 none
-    static constexpr int FastButton = 13;
+    int nearBattleButton(int x, int y) const;   // the battle button a tap means: 0-5 grid / targets, 10 Back, 11 Shift, 12 Mega, FastButton (the new look), BoxButton + target, -1 none
+    static constexpr int FastButton = 13, BoxButton = 20;
+    // Once a move is picked, a tap on an HP box aims it there and a hold shows that Pokemon's details
+    bool boxAims(int target) const;      // that is what this box's taps mean now (else they open its details)
+    void aimAtBox(int target);
     bool hitButton(int i, int x, int y) const            // a button's tap area: its shape (wide) or its rect
     { return buttonShapes[i].isEmpty() ? buttonRects[i].contains(x, y) : buttonShapes[i].contains(QPointF(x, y)); }
     bool hitBack(int x, int y) const { return backShape.isEmpty() ? backRect.contains(x, y) : backShape.contains(QPointF(x, y)); }
@@ -701,10 +708,13 @@ private:
     void paintBattle(QPainter& p, int winW, int winH);
     void paintMoveInfo(QPainter& p, const QRect& area, int slot, int bh);
 
-    // a move button held down: its details (power, accuracy, ... description) are shown
-    int movePress = -1;                  // button pressed (-1 none)
-    bool moveInfoShown = false;
-    std::chrono::steady_clock::time_point movePressAt;   // (real time: a hold is a finger's, not an animation)
+    // a button that acts when lifted and shows its details while held: a move (power, accuracy, ... description),
+    // an HP box a move can be aimed at (boxAims)
+    int heldButton = -1;                 // nearBattleButton's number (-1 none)
+    bool heldShown = false;              // held long enough: its details show, and lifting uses nothing
+    std::chrono::steady_clock::time_point heldSince;   // (real time: a hold is a finger's, not an animation)
+    int heldMove() const { return heldButton < 4 ? heldButton : -1; }
+    void letGo();                        // nothing is held any more
     static constexpr int HoldMs = 380;
     int tapA = 0;                        // frames left of an A press (a tap on the battle screen)
     // a tap made on a battle message (pressTapA): A only while that message is still up, never

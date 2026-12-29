@@ -20,7 +20,7 @@ PartyInPlay::Read PartyInPlay::read(NDS* nds, std::vector<u8>& records) const
     if (stamp)
     {
         const DuoGameMemory mem = GameData::Memory(nds);
-        if (duo_party_read(&mem, playerState, stamp, now.data(), &print) < 0) print = 0;
+        if (duo_party_read(&mem, playerState, stamp, now.data(), &print, nullptr) < 0) print = 0;
     }
     if (!print) return Read::HalfOpen;
     records = std::move(now);

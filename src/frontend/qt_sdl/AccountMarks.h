@@ -27,9 +27,14 @@ public:
     // The day the play data was last sent ("2027-01-04"): once a day is enough
     virtual QString playDataDay() const = 0;
     virtual void setPlayDataDay(const QString& day) = 0;
-    // The team whose pictures the service has (AccountTeam::pictureKey, a hash): sent again only when it changed
-    virtual QByteArray teamSent() const = 0;
-    virtual void setTeamSent(const QByteArray& key) = 0;
+    // The team whose pictures the service has, and since when: sent again only when it changed, and not too soon
+    struct Team
+    {
+        QByteArray key;    // AccountTeam::pictureKey, a hash. Empty: the service has none
+        qint64 at = 0;     // seconds since 1970
+    };
+    virtual Team teamSent() const = 0;
+    virtual void setTeamSent(const Team& team) = 0;
 
     // The app's settings (Duotone.Account...)
     static std::unique_ptr<AccountMarks> InSettings();

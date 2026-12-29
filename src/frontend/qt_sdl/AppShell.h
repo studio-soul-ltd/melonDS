@@ -85,6 +85,7 @@
 #include "AccountPage.h"
 #include "AccountTeamWatch.h"
 #include "CoopPage.h"
+#include "CoopTag.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
 #include "BattlePanel.h"
@@ -601,9 +602,7 @@ private:
     std::string coopFile;
     QString coopLine;
     QStringList coopToasts;              // chats and waves under the status line
-    QString coopTagName;                 // the partner's name over their head, at (dx, dz) tiles from us
-    double coopTagDx = 0, coopTagDz = 0;
-    bool coopTag = false;
+    CoopTag coopTag;                     // the partner's name over their head
     QTransform topScreen;                // DS top-screen pixels -> window (setTopScreen)
     float topAspectShown = 0, bottomAspectShown = 0;   // setScreenAspects
     melonDS::u32 viewMailbox = 0; int viewScan = 0;     // the game's IRONVIEW mailbox (writeViewMailbox)

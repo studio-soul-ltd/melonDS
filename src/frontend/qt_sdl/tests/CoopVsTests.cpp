@@ -3,6 +3,7 @@
       - each ends with its answer, and after a minute;
       - the partner leaves: theirs is gone at once and can't be answered, ours after a second;
       - one who is reconnecting, or we are: both stay;
+      - agreed on, then a connection drops: the battle doesn't start, and the partner is told once they are back;
       - a minute after a DECLINE that partner's next questions are quiet, nobody else's.
 
         cmake --build <build> --target duotone-coopvs-tests && <build>/duotone-coopvs-tests
@@ -78,6 +79,24 @@ void theyLeave()
     check(!vs.waiting(), "... and theirs, whoever comes next");
 }
 
+void agreed()
+{
+    CoopVs vs;
+    check(!vs.isAgreed() && !vs.start(true) && !vs.start(false) && !vs.owesWord(true), "nothing agreed on: nothing starts, nothing is owed");
+    vs.agree({7, false});
+    const auto battle = vs.isAgreed() ? vs.start(true) : std::nullopt;
+    check(battle && battle->number == 7 && !battle->level50 && !vs.isAgreed() && !vs.owesWord(true), "it starts, once");
+    vs.agree({8, true});
+    check(!vs.start(false) && !vs.isAgreed(), "a connection dropped since: it doesn't start");
+    frames(vs, 600, true);
+    check(!vs.owesWord(false) && vs.owesWord(true) && !vs.owesWord(true), "the partner is told once they are back, once");
+    check(!vs.start(true), "and it doesn't start then");
+    vs.agree({9, true});
+    vs.start(false);
+    frames(vs, CoopVs::Alone + 1, false);
+    check(!vs.owesWord(true), "they left for good: whoever comes next isn't told");
+}
+
 void quiet()
 {
     CoopVs vs;
@@ -100,6 +119,7 @@ int main()
     answers();
     aMinute();
     theyLeave();
+    agreed();
     quiet();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

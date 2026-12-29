@@ -130,7 +130,7 @@ public:
     void paint(QPainter& p, int winW, int winH, bool keep);   // keep: the player's window, not a picture (AppView::keeps)
     bool hitTier(int x, int y) const;     // the tier (opens the route Pokedex): GUI thread
     bool seasonCardUp() const { return seasonShown; }
-    // The new look: a dungeon's title is up or about to be; the effects card and its button wait for it (GameFacts::dungeonTitle)
+    // A dungeon's title is up or about to be; the effects card and its button wait for it (GameFacts::dungeonTitle)
     bool dungeonTitleUp() const;
     std::function<KeyBindings::Hint(int action)> controlHint;   // set once by the shell: what to press for an action (the new look)
     void dismissSeason();                 // A / a tap: the season card fades out now

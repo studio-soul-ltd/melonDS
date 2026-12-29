@@ -90,8 +90,8 @@ bool Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool fin
 struct LongPaper { QRect view; int all = 0; };
 LongPaper LongPaperOf(const UiPage& page, const RomArt& art, const PartyView& v);
 
-// asking: the header's prompt, how to see the affixes or their numbers
-void Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking);
+// asking: the header's prompt, how to see the affixes or their numbers. Whether all of the view's paper has room, or scrolls
+bool Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking);
 }
 
 #endif

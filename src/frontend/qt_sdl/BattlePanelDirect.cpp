@@ -171,7 +171,7 @@ void BattlePanel::directSend(int kind, int slot, int target, int move)
     // this Pokemon Mega Evolves before its move (the engine's host). The Mega button is on the move
     // list: a move sent from the target screen carries what it said when the move was picked
     // (canMega is only worked out on the move list; 2026-12-01: in a double every Mega was lost)
-    const bool mega = kind == Dirc::KindFight && ((megaOn && state.canMega) || directMegaArmed);
+    const bool mega = kind == Dirc::KindFight && ((megaOn && state.canMega) || (directMegaArmed && !state.megaTaken));
     directMegaArmed = false;
     if (mega)
     {

@@ -19,6 +19,7 @@
 namespace
 {
 const QString Report = "20261228-101500-ab12cd", Message = QString(32, 'c');
+constexpr qint64 HalfHour = 30 * 60;
 const QByteArray Mine = "POST /v1/reports/" + Report.toLatin1() + "/mine";
 
 const QByteArray& Png()   // the smallest there is
@@ -61,6 +62,8 @@ struct Errands
     enum class Draws { Pictures, NotNow, Never };
     std::atomic<Draws> draws{Draws::Pictures};
     QDate today{2026, 12, 28};
+    qint64 clock = 1798400000;     // (stands still unless a test moves it)
+    int againMs = 50;              // from the next start()
     std::unique_ptr<AccountErrands> run;
 
     explicit Errands(const QString& service, const QString& pieces = "all") : game(service, 500), pieces(pieces) { start(); }
@@ -77,7 +80,9 @@ struct Errands
         };
         p.today = [this] { return today; };
         p.version = "0.3.0";
-        p.reportAgainMs = p.pictures.stillMs = p.pictures.everyMs = 50;
+        p.pictures.now = [this] { return clock; };
+        p.reportAgainMs = p.pictures.stillMs = 50;
+        p.pictures.againMs = againMs;
         p.limitMs = 500;
         run = std::make_unique<AccountErrands>(*game.account, AccountPieces::Of(pieces), std::move(p));
     }
@@ -275,20 +280,88 @@ void theTeam()
     QStringList order;
     for (const QByteArray& h : b.heard) if (h.contains("/v1/team/")) order << QString::fromLatin1(h.left(h.indexOf(" HTTP")));
     check(order == QStringList({"PUT /v1/team/1", "PUT /v1/team/2", "PUT /v1/team/3", "PUT /v1/team/0", "DELETE /v1/team/4"}), "team: each one's, the whole team's, the places behind them: " + order.join(", ").toStdString());
-    check(e.drawn == 1 && !e.game.marks->team.isEmpty(), "team: drawn once, and remembered");
+    check(e.drawn == 1 && !e.game.marks->team.key.isEmpty(), "team: drawn once, and remembered");
     e.start();
     e.play(TeamOf(3));
     check(pictures(b) == 5, "team: the app starts again: the same team isn't sent again");
+    e.clock += HalfHour;
     check(e.playUntil(TeamOf(6), [&] { return pictures(b) == 12; }), "team: another one: seven pictures");
     e.play(TeamOf(6), 200);
     check(pictures(b) == 12 && b.count("DELETE /v1/team/4") == 1, "team: ... six: nothing behind them");
 
+    e.clock += HalfHour;
     b.says["PUT /v1/team/2"] = {{400, "{\"error\": \"no\"}"}};
     check(e.playUntil(TeamOf(2), [&] { return pictures(b) == 14; }), "team: the service doesn't take one");
     e.play(TeamOf(2));
     check(pictures(b) == 14, "team: ... it isn't sent over and over");
     b.says["PUT /v1/team/2"] = {{503, {}}, {204}};
-    check(e.playUntil(TeamOf(5), [&] { return b.count("DELETE /v1/team/6") == 1; }), "team: the service is away for a moment: later, all of it");
+    check(e.playUntil(TeamOf(5), [&] { return b.count("DELETE /v1/team/6") == 1; }), "team: the service is away for a moment: later, all of it, without waiting another half hour");
+
+    e.play(TeamOf(5), 200);   // (its last answer is in)
+    e.clock += HalfHour;
+    b.says["PUT /v1/team/2"] = {{400, "{\"error\": \"no\"}"}, {204}};
+    const int before = pictures(b);
+    check(e.playUntil(TeamOf(3), [&] { return pictures(b) == before + 2; }), "team: (another one breaks off half-way)");
+    check(e.playUntil(TeamOf(5), [&] { return pictures(b) == before + 9; }), "team: ... and the one before is back: all of it again, not a mix of both");
+}
+
+// At most one team in half an hour. What changed meanwhile isn't lost, and what the player does with the switch isn't held up
+void theTeamsHalfHour()
+{
+    Broken b;
+    allGood(b);
+    b.says["PATCH /v1/me"] = {Switches(false), Switches(true)};
+    Errands e(b.url(), "sync_team");
+    e.connectedBefore();
+    int sent = 0;
+    const auto comes = [&](int mons, const std::string& what) {
+        sent += mons + 1 + (mons < 6);
+        check(e.playUntil(TeamOf(mons), [&] { return pictures(b) == sent && !e.game.marks->team.key.isEmpty(); }), what);
+        e.play(TeamOf(mons), 200);
+        check(pictures(b) == sent, what + ", once");
+    };
+    const auto waits = [&](int mons, const std::string& what) {
+        e.play(TeamOf(mons));
+        check(pictures(b) == sent, what);
+    };
+    comes(3, "half an hour: the first team: at once");
+    e.clock += HalfHour - 1;
+    waits(4, "half an hour: another team, a second too early: not yet");
+    e.start();
+    waits(4, "half an hour: ... the app starts again: not yet either");
+    waits(5, "half an hour: ... and one more change");
+    e.clock += 1;
+    comes(5, "half an hour: it is over: the team as it is now");
+
+    waits(4, "half an hour: changed, and the game is closed");
+    e.run.reset();
+    e.clock += 24 * HalfHour;
+    e.start();
+    comes(4, "half an hour: ... the next time it is played: at once");
+
+    waits(2, "half an hour: changed ...");
+    e.clock += HalfHour;
+    waits(4, "half an hour: ... and back again: there is nothing to send");
+
+    e.againMs = 60 * 1000;   // (longer than the test: a try before doesn't hold it up either)
+    e.start();
+    comes(3, "half an hour: (another one)");
+    for (const bool on : {false, true})
+    {
+        e.game->change(Account::SyncTeam, on, 1);
+        check(until([&] { return e.game.view().on[Account::SyncTeam] == on && !e.game.view().changing; }), "(the switch)");
+    }
+    comes(3, "half an hour: switched off and on: at once");
+
+    b.says["DELETE /v1/me"] = {{204}};
+    e.game->disconnectAccount();
+    check(e.game.comesTo(Phase::NotConnected) && e.game.isGone(), "(disconnected)");
+    e.connectedBefore();
+    comes(3, "half an hour: connected again: at once");
+
+    e.start();
+    e.clock -= 100 * HalfHour;
+    comes(5, "half an hour: the clock was set back: it doesn't wait for the old time");
 }
 
 // Raise a grade changes neither the affixes' ids nor the stats in the record, but the card's words
@@ -315,7 +388,7 @@ void theTeamSwitched()
         check(until([&] { return e.game.view().on[Account::SyncTeam] == on && !e.game.view().changing; }), "(the switch)");
     };
     const auto all = [](Broken& b, Errands& e, int before, const std::string& what) {
-        check(e.playUntil(TeamOf(3), [&] { return pictures(b) == before + 5 && !e.game.marks->team.isEmpty(); }), what);
+        check(e.playUntil(TeamOf(3), [&] { return pictures(b) == before + 5 && !e.game.marks->team.key.isEmpty(); }), what);
         e.play(TeamOf(3), 200);
         check(pictures(b) == before + 5, what + ", once");
     };
@@ -418,6 +491,7 @@ void errandsWithTrouble()
     messages();
     playData();
     theTeam();
+    theTeamsHalfHour();
     theTeamsKey();
     theTeamSwitched();
     theTeamCannotBeDrawn();
@@ -449,7 +523,7 @@ void errandsAtTheService(const QString& script)
     service.leaveMessage("Hello from Playwright!");
     e.run->reportSent(Report);
     e.run->opened();
-    check(e.playUntil(TeamOf(3), [&] { return !e.game.marks->team.isEmpty() && !e.shown.empty(); }), "errands, service: the team is there, a message too");
+    check(e.playUntil(TeamOf(3), [&] { return !e.game.marks->team.key.isEmpty() && !e.shown.empty(); }), "errands, service: the team is there, a message too");
     kept = service.kept();
     check(kept["pictures"].toArray().size() == 4, "errands, service: it took four pictures");
     check(kept["teams"].toArray().size() == 1 && kept["teams"][0]["team"].toArray().size() == 3, "errands, service: it took the play data");

@@ -160,12 +160,12 @@ bool BattlePanel::press(QPoint at)
         return true;
     }
     if (affixPopup >= 0 && affixPopupBig && !detailsHovered) { openAffixPopup(-1); host.redraw(); return true; }   // the phone's middle card: any tap closes it
-    // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
-    // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
-    // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
-    const bool boxIsTarget = (lookShown ? onBoxes() : state.mode == Targets && !targetsByCircle) && !battleUpright;
-    if (!boxIsTarget && pressHpBox(x, y)) return true;
-    if (detailsHovered) openAffixPopup(-1);
+    // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except once a
+    // move is picked: then the box is where it goes (2026-12-01: a Trained foe's box opened the
+    // pop-up and the move never went, so the battle waited for ever)
+    const bool aims = nearBattleButton(x, y) >= BoxButton;
+    if (!aims && pressHpBox(x, y)) return true;
+    if (detailsHovered || (aims && affixPopup >= 0)) openAffixPopup(-1);
     // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing is held
     // (the new look names them in the details)
     if (!lookShown && SpriteCredits::HoldEnabled() && topScreenShown && pressSprite(x, y)) return true;
@@ -173,35 +173,35 @@ bool BattlePanel::press(QPoint at)
 }
 
 // The finger moved: a move pill held slides to another move's details (once they show), or
-// off before they showed (then no move)
+// off before they showed (then no move, and nothing from a box)
 void BattlePanel::drag(QPoint at)
 {
-    const int x = at.x(), y = at.y();
-    if (!host.game().inBattle || movePress < 0) return;
     holdTick();
-    const int nearBtn = battleUpright ? -1 : nearBattleButton(x, y);
-    if (hitButton(movePress, x, y) || nearBtn == movePress) return;
-    for (int i = 0; i < 4; i++)
-        if (moveInfoShown && (hitButton(i, x, y) || nearBtn == i)) { movePress = i; host.redraw(); return; }   // slide to another move's details
-    if (!moveInfoShown) movePress = -1;   // slid off before it showed: no move
+    if (heldButton < 0) return;
+    const int under = nearBattleButton(at.x(), at.y());
+    if (under == heldButton) return;
+    if (!heldShown) heldButton = -1;
+    else if (heldMove() >= 0 && under >= 0 && under < 4) { heldButton = under; host.redraw(); }
 }
 
-// Lifted: a held sprite's credits go; a move pill lifted before its details showed is picked
-// (a lost finger is at (-1, -1): on no button)
+// Lifted: a held sprite's credits go; a move pill or an HP box lifted before its details showed is
+// used (a lost finger is at (-1, -1): on no button)
 void BattlePanel::release(QPoint at, bool lost)
 {
     if (spriteHold.on) { spriteHold = SpriteHold(); host.redraw(); return; }
     if (affixAsked.release(lost, AffixLines::NowMs())) { host.redraw(); return; }
-    const int x = at.x(), y = at.y();
-    if (!host.game().inBattle || movePress < 0) return;
-    holdTick();   // (held long enough by now: its details, never picked)
-    if (!moveInfoShown && state.mode == Moves && (hitButton(movePress, x, y) || (!battleUpright && nearBattleButton(x, y) == movePress)))
-        pickMove(movePress);
-    if (moveInfoShown) host.redraw();
-    const int seen = moveInfoShown && state.noTargets ? movePress : -1;
-    movePress = -1;
-    moveInfoShown = false;
-    if (seen >= 0) describeMove(seen);   // (its details were seen: the next tap uses it)
+    holdTick();   // (held long enough by now: its details, never used)
+    if (heldButton < 0) return;
+    const int button = heldButton;
+    const bool shown = heldShown, tapped = !shown && nearBattleButton(at.x(), at.y()) == button;
+    letGo();
+    if (shown) host.redraw();
+    if (button >= BoxButton)
+    {
+        if (tapped) aimAtBox(button - BoxButton);
+    }
+    else if (tapped) pickMove(button);
+    else if (shown && state.noTargets) describeMove(button, true);   // (its details were seen: the next tap uses it)
 }
 
 // A touch here belongs to the battle, not the phone's on-screen buttons: the Bag / Pokemon panel
@@ -213,7 +213,7 @@ bool BattlePanel::wantsPoint(QPoint at) const
     if (sideUp() || driveHidden) return true;   // the Bag / Pokemon panel takes every touch
     if (onFast(x, y)) return true;   // >> (also while a message is up)
     if (affixAsked.at(at) >= 0) return true;
-    for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
+    for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up); one a move can be aimed at: nearBattleButton
         if (r.contains(x, y) && hasDetails(id)) return true;
     if (state.mode == Hidden || overlayVisible || faintShown || state.subMenu) return false;
     for (int i = 0; i < 6; i++) if (hitButton(i, x, y)) return true;
@@ -245,9 +245,9 @@ bool BattlePanel::hover(QPoint at)
     barsHover.at = at;
     barsHover.here = true;
     hoverBars(barsAt(at));
-    if (!menuUp() || state.mode != Moves || state.subMenu || sideUp() || driveHidden || movePress >= 0) return false;
+    if (!menuUp() || state.mode != Moves || state.subMenu || sideUp() || driveHidden || heldButton >= 0) return false;
     for (int i = 0; i < 4; i++)
-        if (state.moves[i].id && hitButton(i, at.x(), at.y())) { describeMove(i); return true; }
+        if (state.moves[i].id && hitButton(i, at.x(), at.y())) { describeMove(i, false); return true; }
     return false;
 }
 

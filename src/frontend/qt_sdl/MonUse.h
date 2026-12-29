@@ -77,6 +77,8 @@ public:
     struct OnCard { int rarity = -1; QString gain; };
     virtual OnCard onCard(int slot) const = 0;
     virtual MonPaper target(int slot, const QString& who) const = 0;
+    // How that paper was painted: all of its words fit, in a window of this size (tests)
+    virtual void placeTarget(int slot, bool fits, const QSize& window) { (void)slot; (void)fits; (void)window; }
     virtual QString headline() const { return {}; }   // the result's
     // The result; every: with all its affixes in numbers, whatever is asked for (does it fit even then?)
     virtual MonPaper outcome(bool every = false) const { (void)every; return {}; }
