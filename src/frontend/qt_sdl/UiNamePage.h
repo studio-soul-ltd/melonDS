@@ -57,9 +57,9 @@ public:
     bool drag(QPoint at);
     bool release(QPoint at, bool lost, const Field& field);
     bool key(int qtKey, const QString& text, const Field& field);   // a computer's own
-    // A controller's: the D-pad goes from key to key (the first press only shows which), A types it (the last one
-    // that fits: on to OK, as in the game), B deletes (held: both go on), L Shift, R the signs and back, Y a space,
-    // Start OK. B with nothing typed does nothing here: the screen may close then
+    // A controller's: the D-pad goes from key to key (the first press only shows which), A types it, B deletes (held:
+    // both go on), L Shift, R the signs and back, Y a space, Start OK. The last sign that fits goes on to OK, as in the
+    // game. B with nothing typed does nothing here: the screen may close then
     bool buttons(const AppButtons& b, const Field& field);
 
     bool onSigns() const { return signs; }             // R goes back to the letters then
@@ -80,6 +80,7 @@ private:
     static std::vector<QRect> places(const std::vector<Key>& all);
     void use(const Key& k, const Field& field);
     const Key* picked(const std::vector<Key>& all) const;   // the controller's; null: it isn't in use here
+    void toOkWhenFull(const Field& field);             // a controller's key
     void type(QChar sign, const Field& field);
     void erase(const Field& field);
 

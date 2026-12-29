@@ -219,16 +219,22 @@ bool UiNamePage::buttons(const AppButtons& b, const Field& field)
         const Key* const k = picked(all);
         if (!k) { cursor.move(places(all), 0); return true; }
         use(*k, field);
-        if ((k->what == Key::Sign || k->what == Key::Space) && field.full(field.text()))
-            for (const Key& ok : all)
-                if (ok.what == Key::Ok) cursor.put(ok.at);
+        if (k->what == Key::Sign || k->what == Key::Space) toOkWhenFull(field);
         return true;
     }
     const auto what = go & B ? Key::Erase : b.pressed & L ? Key::Shift : b.pressed & R ? Key::Page : b.pressed & Y ? Key::Space : Key::Ok;
     if (what == Key::Erase && field.text().isEmpty()) return false;
     for (const Key& k : all)
         if (k.what == what) { use(k, field); break; }   // (no Shift among the signs)
+    if (what == Key::Space) toOkWhenFull(field);
     return true;
+}
+
+void UiNamePage::toOkWhenFull(const Field& field)
+{
+    if (!field.full(field.text())) return;
+    for (const Key& k : keys(field, field.text()))
+        if (k.what == Key::Ok) cursor.put(k.at);
 }
 
 // ---- its picture ----------------------------------------------------------------------------------
