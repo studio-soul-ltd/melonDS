@@ -203,6 +203,7 @@ CommandColours::Rim RimOf(int type)
     if (type == Fire) return CommandColours::FireRim;
     if (type == Electric) return CommandColours::ElectricRim;
     if (type <= Normal || type >= int(std::size(CommandColours::Types))) return CommandColours::NormalRim;
+    // cppcheck-suppress arrayIndexOutOfBoundsCond ; the line above keeps `type` inside the list
     const QRgb c = CommandColours::Types[type];
     return {c, Shade(c, 0.72), Shade(c, 0.58), Shade(c, 0.44)};
 }
