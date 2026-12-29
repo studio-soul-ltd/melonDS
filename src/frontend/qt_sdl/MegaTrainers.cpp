@@ -3,8 +3,11 @@
 */
 #include "MegaTrainers.h"
 
+#include <algorithm>
+#include <cstring>
 #include <iterator>
 
+#include "DuoPaint.h"
 #include "GameData.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -58,9 +61,42 @@ const char* const NateRows[] = {
 };
 constexpr Hand NateHand {70, 32, int(std::size(NateRows)), NateRows};
 
+const char* const RosaRows[] = {
+    "......FFFFFFFF",
+    ".....FFFFFFFFFF",
+    "....FFFFFFFFFFFF",
+    "....---FFFFFFFFFFF",
+    "...-----FFFFFFFFFF",
+    "..------FFFFFFFFFFF",
+    ".--------FFF-FFFFFF",
+    ".-----------FFFFFFF",
+    "----------FFFFFFFFFF",
+    "---------FFFFFFFFFFF",
+    "---------FFFFFFFFFFF",
+    "----------FFF--FFFFF",
+    ".--------------FFFFFF",
+    ".--------------FFFFFF",
+    "..------------FFFFFFF",
+    "...----------FFFFFFFFF",
+    "....-------FFFFFFFFFFF",
+    "......FFFFFFFFFFFFFFFF",
+    ".......FFFFFFFFFFFFFFFF",
+    "........FFFFFFFFFFFFFFF",
+    "..........FFFFFFFFFFFFFFF",
+    "...............FFFFFFFFFFF",
+    "..............FFFFFFFFFFFFF",
+    "..............FFFFFFFFFFFFF",
+    "..............FFFFFFFFFFFFF",
+    "..............FFFFFFFFFFFFF",
+    "..............FFFFFFFFFFFFF",
+    "...............FFFFFFFFFFFF",
+    "...............FFFFFFFFFFFF",
+};
+constexpr Hand RosaHand {67, 34, int(std::size(RosaRows)), RosaRows};
+
 struct Trainer { int tiles, palette; QRgb colour; QPointF eyes, hand; const Hand* redrawn; };
 const Trainer Nate {47, 72, 0xFFDB1A24, {40, 22}, {81, 16}, &NateHand};
-const Trainer Rosa {50, 74, 0xFFF24785, {47, 30}, {77, 16}, nullptr};   // (her hand isn't redrawn yet: the stone covers the ball)
+const Trainer Rosa {50, 74, 0xFFF24785, {47, 30}, {75, 18}, &RosaHand};
 
 QImage VsPicture(melonDS::NDS* nds, const Trainer& who)
 {
@@ -88,10 +124,12 @@ QImage VsPicture(melonDS::NDS* nds, const Trainer& who)
     return PokeSprite::Trim(out);
 }
 
-// Moves the fingers of `body` into a picture of their own, the same size, and takes the Poke Ball out.
+// Moves the fingers of `body` into a picture of their own, as large as the redrawn hand, and takes the Poke Ball out.
 QImage TakeFingers(QImage& body, const Hand& hand)
 {
-    QImage fingers(body.size(), body.format());
+    size_t wide = 0;
+    for (int row = 0; row < hand.rows; row++) wide = std::max(wide, std::strlen(hand.row[row]));
+    QImage fingers(int(wide), hand.rows, body.format());
     fingers.fill(0);
     for (int row = 0; row < hand.rows; row++)
         for (int i = 0; hand.row[row][i]; i++)
@@ -99,7 +137,7 @@ QImage TakeFingers(QImage& body, const Hand& hand)
             const char what = hand.row[row][i];
             const QPoint at(hand.x + i, hand.y + row);
             if ((what != 'F' && what != '-') || !body.rect().contains(at)) continue;
-            if (what == 'F') fingers.setPixel(at, body.pixel(at));
+            if (what == 'F') fingers.setPixel(i, row, body.pixel(at));
             body.setPixel(at, 0);
         }
     return fingers;
@@ -117,6 +155,12 @@ MegaCutInPaint::Card MegaTrainers::CardOf(melonDS::NDS* nds, Who who)
     card.eyes = trainer.eyes;
     card.hand = trainer.hand;
     card.body = VsPicture(nds, trainer);
-    if (trainer.redrawn && !card.body.isNull()) card.fingers = TakeFingers(card.body, *trainer.redrawn);
+    if (card.body.isNull()) return card;
+    if (const Hand* hand = trainer.redrawn)
+    {
+        card.fingers = TakeFingers(card.body, *hand);
+        card.fingersAt = {qreal(hand->x), qreal(card.body.height() - hand->y - hand->rows)};
+    }
+    card.shadow = DuoPaint::Tinted(card.body, QColor(5, 5, 5), 1);
     return card;
 }

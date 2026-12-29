@@ -9,7 +9,6 @@
 #include <QPainterPath>
 
 #include "CutInCurves.h"
-#include "DuoPaint.h"
 #include "KeyStoneBurst.h"
 
 using namespace CutInCurves;
@@ -17,7 +16,6 @@ using KeyStoneBurst::Moment;
 
 namespace
 {
-constexpr double FramesPerSecond = 60;
 constexpr double BandTilt = 0.12, BladeTilt = -0.07;   // radians
 constexpr double WideFrom = 0.46, WideEnd = 0.68;      // from the eyes to the whole of them
 constexpr double Widens = 0.45;                        // how much wider the burst pushes the band
@@ -109,10 +107,12 @@ struct Stand
 void DrawTrainer(QPainter& p, const MegaCutInPaint::Card& card, const Stand& stand, const Moment& m)
 {
     const QPointF stone(card.hand.x(), card.body.height() - card.hand.y());   // (y down)
-    DrawPixels(p, DuoPaint::Tinted(card.body, QColor(5, 5, 5), 1), stand.corner - QPointF(0.035, 0), stand.pixel);
+    DrawPixels(p, card.shadow, stand.corner - QPointF(0.035, 0), stand.pixel);
     DrawPixels(p, KeyStoneBurst::Lit(card.body, stone, m.t), stand.corner, stand.pixel);
     DrawStone(p, card, m.at, stand.pixel, m.t);
-    if (!card.fingers.isNull()) DrawPixels(p, KeyStoneBurst::Lit(card.fingers, stone, m.t), stand.corner, stand.pixel);
+    if (card.fingers.isNull()) return;
+    const QPointF top(card.fingersAt.x(), card.body.height() - card.fingersAt.y() - card.fingers.height());   // (y down)
+    DrawPixels(p, KeyStoneBurst::Lit(card.fingers, stone - top, m.t), stand.corner + card.fingersAt * stand.pixel, stand.pixel);
 }
 
 // Axes in screen heights from the middle of `screen`, y up, and nothing drawn outside it.
@@ -138,6 +138,7 @@ void Turned(QPainter& p, double tilt, const Draw& draw)
 
 void MegaCutInPaint::Draw(QPainter& p, const QRectF& screen, const Card& card, int frame, bool light)
 {
+    if (frame >= KeyStoneBurst::WhiteFrame) return p.fillRect(screen, Qt::white);
     const double t = frame / FramesPerSecond;
     const Band band(t);
     const bool alone = card.body.isNull();
@@ -160,7 +161,8 @@ void MegaCutInPaint::Draw(QPainter& p, const QRectF& screen, const Card& card, i
         p.setBrush(Dark(card.colour, 0.42));
         p.drawPolygon(blade);
     });
-    KeyStoneBurst::Rays(p, m, 0.75 * KeyStoneBurst::Spread(t));   // past the band's edges
+    const KeyStoneBurst::Layer rays = KeyStoneBurst::Rays(m);
+    rays.show(p, 0.75 * KeyStoneBurst::Spread(t));   // past the band's edges
     QPainterPath inside;
     inside.addPolygon(band.shape(0.011));
     Turned(p, BandTilt, [&]
@@ -172,7 +174,7 @@ void MegaCutInPaint::Draw(QPainter& p, const QRectF& screen, const Card& card, i
     });
     p.save();
     p.setClipPath(QTransform().rotate(-BandTilt * 180 / Pi).map(inside), Qt::IntersectClip);
-    KeyStoneBurst::Rays(p, m, 1);
+    rays.show(p);
     if (alone) DrawStone(p, card, m.at, 0.019 * (1 + 0.10 * t), t);
     else DrawTrainer(p, card, stand, m);
     KeyStoneBurst::Gather(p, m);

@@ -42,7 +42,15 @@ QImage Stone(const QImage& own, double t);  // the item's picture (a ball fillin
 // `picture` in the light of the stone at `stone` (in its pixels, y down).
 QImage Lit(const QImage& picture, QPointF stone, double t);
 
-void Rays(QPainter& p, const Moment& m, double strength);   // the dark, then the wheel of colours
+// A finished layer of light over the whole picture: made once a frame, shown as often as it's needed.
+struct Layer
+{
+    QImage pixels, glow;   // the glow is blurred, and added at `bloom` (null: none)
+    double bloom = 0;
+    void show(QPainter& to, double strength = 1) const;
+};
+
+Layer Rays(const Moment& m);                                // the dark, then the wheel of colours (before the charge: nothing)
 void Gather(QPainter& p, const Moment& m);                  // the energy spiralling in, up to the burst
 void Glow(QPainter& p, const Moment& m);                    // the light around the stone
 void Burst(QPainter& p, const Moment& m);                   // rings, sparks and spikes, then the white

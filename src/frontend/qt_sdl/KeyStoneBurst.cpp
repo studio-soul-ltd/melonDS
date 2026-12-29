@@ -15,7 +15,6 @@ using namespace CutInCurves;
 
 namespace
 {
-constexpr double FramesPerSecond = 60;
 constexpr double Charge = KeyStoneBurst::ChargeFrame / FramesPerSecond, Off = KeyStoneBurst::BurstFrame / FramesPerSecond;
 constexpr double SpreadFrom = KeyStoneBurst::SpreadFrame / FramesPerSecond, White = KeyStoneBurst::WhiteFrame / FramesPerSecond;
 
@@ -27,8 +26,8 @@ double On(double t) { return Smooth(Off - 0.02, Off + 0.06, t); }   // it has go
 QColor Hue(double turn, double saturation, double alpha = 1) { return QColor::fromHsvF(Fract(turn), saturation, 1, Clamped(alpha)); }
 QPointF Around(double angle, double radius) { return {std::cos(angle) * radius, std::sin(angle) * radius}; }
 
-// A picture of large pixels over the game's, to draw in with the same measures. `show` puts it on the screen; `bloom`
-// adds that much of its own light around it, blurred, as a bright thing has in the battle's own effects.
+// A picture of large pixels over the game's, to draw in with the same measures. `done` ends the drawing;
+// `bloom` adds that much of its own light around it, blurred, as a bright thing has in the battle's own effects.
 class PixelLayer
 {
 public:
@@ -63,34 +62,20 @@ public:
         constexpr double Wide = 0.03;
         for (int i = 0; i < Bands; i++) ring(at, radius + Wide * (Bands - i), Wide, 0.35 + 0.25 * i, turn + i * 0.08);
     }
-    void show(QPainter& to, double bloom)
+    KeyStoneBurst::Layer done(double bloom)
     {
         p.end();
-        to.save();
-        put(to, img);
-        if (bloom > 0)
-        {
-            constexpr int Shrink = 8;
-            const QSize small(img.width() / Shrink, Rows / Shrink);
-            to.setCompositionMode(QPainter::CompositionMode_Plus);
-            to.setRenderHint(QPainter::SmoothPixmapTransform);
-            to.setOpacity(bloom);
-            put(to, img.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).scaled(small * 4, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
-        }
-        to.restore();
+        if (bloom <= 0) return {img, {}, 0};
+        constexpr int Shrink = 8;
+        const QSize small(img.width() / Shrink, Rows / Shrink);
+        return {img, img.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).scaled(small * 4, Qt::IgnoreAspectRatio, Qt::SmoothTransformation), bloom};
     }
-    QPainter p;
 
 private:
-    void put(QPainter& to, const QImage& picture) const
-    {
-        const double wide = double(img.width()) / Rows;
-        to.save();
-        to.scale(1, -1);
-        to.drawImage(QRectF(-wide / 2, -0.5, wide, 1), picture);
-        to.restore();
-    }
-    QImage img;
+    QImage img;   // (before its painter, which has to go first)
+
+public:
+    QPainter p;
 };
 
 // Where every piece comes from, thrown once: the same burst on every device and in every battle.
@@ -119,6 +104,25 @@ struct Pieces
 const Pieces& Thrown() { static const Pieces pieces; return pieces; }
 }  // namespace
 
+void KeyStoneBurst::Layer::show(QPainter& to, double strength) const
+{
+    if (pixels.isNull() || strength <= 0) return;
+    const double wide = double(pixels.width()) / Rows;
+    const QRectF all(-wide / 2, -0.5, wide, 1);
+    to.save();
+    to.scale(1, -1);
+    to.setOpacity(strength);
+    to.drawImage(all, pixels);
+    if (!glow.isNull())
+    {
+        to.setCompositionMode(QPainter::CompositionMode_Plus);
+        to.setRenderHint(QPainter::SmoothPixmapTransform);
+        to.setOpacity(strength * bloom);
+        to.drawImage(all, glow);
+    }
+    to.restore();
+}
+
 double KeyStoneBurst::Spread(double t) { return Smooth(SpreadFrom, White - 0.2, t); }
 
 QPointF KeyStoneBurst::Shake(const Moment& m)
@@ -143,7 +147,7 @@ QImage KeyStoneBurst::Stone(const QImage& own, double t)
             if (!qAlpha(row[x])) continue;
             const double bx = (x + 0.5) / radius - 1, by = 1 - (y + 0.5) / radius, l = std::hypot(bx, by);
             const double swirl = std::sin(std::atan2(by, bx) * 2 + l * 4 - t * 9);
-            const QColor glass(row[x]), rainbow = Hue(swirl * 0.18 + l * 0.45 + t * 0.7, 0.6);
+            const QColor glass = QColor::fromRgba(row[x]), rainbow = Hue(swirl * 0.18 + l * 0.45 + t * 0.7, 0.6);
             const double colours = Clamped(power * (1.35 - 0.4 * l));
             const double white = Clamped((0.30 + 0.22 * on + 0.08 * std::sin(t * 18)) * power * 1.5 - l * 1.1);
             const auto mixed = [&](double a, double b) { return Clamped(Mix(Mix(a, b, colours), 1, white)); };
@@ -178,12 +182,12 @@ QImage KeyStoneBurst::Lit(const QImage& picture, QPointF stone, double t)
     return lit;
 }
 
-void KeyStoneBurst::Rays(QPainter& p, const Moment& m, double strength)
+KeyStoneBurst::Layer KeyStoneBurst::Rays(const Moment& m)
 {
-    if (m.t < Charge || strength <= 0) return;
+    if (m.t < Charge) return {};
     PixelLayer layer(m.aspect);
-    layer.p.fillRect(QRectF(-m.aspect, -1, 2 * m.aspect, 2), QColor(5, 4, 14, int(215 * Power(m.t) * strength)));
-    const double on = On(m.t) * strength, length = RushIn(Off - 0.02, Off + 0.22, m.t) * (m.aspect + 0.5);
+    layer.p.fillRect(QRectF(-m.aspect, -1, 2 * m.aspect, 2), QColor(5, 4, 14, int(215 * Power(m.t))));
+    const double on = On(m.t), length = RushIn(Off - 0.02, Off + 0.22, m.t) * (m.aspect + 0.5);
     if (on > 0)
     {
         constexpr int Rays = 28;   // (turning so slowly that fewer than three of them a second cross a place)
@@ -195,7 +199,7 @@ void KeyStoneBurst::Rays(QPainter& p, const Moment& m, double strength)
             layer.p.drawPolygon(QPolygonF({m.at, m.at + Around(a - half, length), m.at + Around(a + half, length)}));
         }
     }
-    layer.show(p, m.light ? 0 : 0.25 * on);
+    return layer.done(m.light ? 0 : 0.25 * on);
 }
 
 void KeyStoneBurst::Gather(QPainter& p, const Moment& m)
@@ -217,7 +221,7 @@ void KeyStoneBurst::Gather(QPainter& p, const Moment& m)
         const double way = Fract(since * 2.5 + double(i) / rings);
         layer.ring(m.at, 0.5 * (1 - way) + 0.12, 0.008, power * way, m.t);
     }
-    layer.show(p, m.light ? 0 : 0.9);
+    layer.done(m.light ? 0 : 0.9).show(p);
 }
 
 void KeyStoneBurst::Glow(QPainter& p, const Moment& m)
@@ -274,7 +278,7 @@ void KeyStoneBurst::Burst(QPainter& p, const Moment& m)
         layer.p.setBrush(Qt::white);
         layer.p.drawEllipse(m.at, grown, grown);
     }
-    layer.show(p, m.light ? 0 : 0.7);
+    layer.done(m.light ? 0 : 0.7).show(p);
 }
 
 void KeyStoneBurst::Opening(QPainter& p, const Moment& m, double frames)
@@ -287,5 +291,5 @@ void KeyStoneBurst::Opening(QPainter& p, const Moment& m, double frames)
     layer.p.setCompositionMode(QPainter::CompositionMode_Clear);
     layer.p.setBrush(Qt::white);
     layer.p.drawEllipse(m.at, hole, hole);
-    layer.show(p, m.light ? 0 : 0.35);
+    layer.done(m.light ? 0 : 0.35).show(p);
 }

@@ -14,10 +14,10 @@
 
 namespace MegaCutInPaint
 {
-// A trainer and how they are shown: the band's colour; their picture and, the same size, the fingers that go over the
-// stone (null: none); where it has the eyes and the hand with the stone (from its bottom left corner, y up, in
-// its pixels); the Key Stone's own picture. Without a body the stone is alone in the band, larger.
-struct Card { QRgb colour = 0; QPointF eyes, hand; QImage body, fingers, stone; };
+// A trainer and how they are shown: the band's colour; their picture and its shadow; the fingers that go over the stone
+// (null: none); where the picture has the eyes, the hand with the stone and the fingers' corner (from its bottom left corner,
+// y up, in its pixels); the Key Stone's own picture. Without a body the stone is alone in the band, larger.
+struct Card { QRgb colour = 0; QPointF eyes, hand, fingersAt; QImage body, shadow, fingers, stone; };
 
 constexpr double OpenSeconds = 0.28;   // the band is open
 constexpr int Frames = 122;            // how long the game waits: the burst's white (KeyStoneBurst::WhiteFrame) stands two of them

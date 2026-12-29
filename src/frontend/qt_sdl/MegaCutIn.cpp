@@ -11,6 +11,7 @@
 
 #include "IRONMEGA_reader.h"
 #include "Config.h"
+#include "CutInCurves.h"
 #include "IronFx.h"
 #include "KeyStoneBurst.h"
 #include "MenuScreens.h"
@@ -22,10 +23,10 @@ using melonDS::u8;
 using melonDS::u16;
 using melonDS::u32;
 namespace Mega = IronMailbox::Mega;
+using CutInCurves::FramesPerSecond;
 
 namespace
 {
-constexpr double FramesPerSecond = 60;
 const int BandOpen = int(std::ceil(MegaCutInPaint::OpenSeconds * FramesPerSecond));
 
 // The effect scripts that aren't moves': 115 of the game's, then the scene's (Duotone's src/battle_effects.json)
