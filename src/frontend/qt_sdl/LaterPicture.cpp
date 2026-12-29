@@ -6,7 +6,8 @@
 #include <cstring>
 
 #include <QOpenGLContext>
-#include <QOpenGLExtraFunctions>
+
+#include "GlNames.h"
 
 namespace
 {
