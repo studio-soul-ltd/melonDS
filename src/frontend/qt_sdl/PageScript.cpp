@@ -40,12 +40,13 @@ void PageScript::end(const QString& how)
     fprintf(stderr, "%s%s\n", Said, qPrintable(how));
 }
 
-// One line, then two paints (the first may have begun before it) with the page still
+// One line, then two paints (the first may have begun before it) of the page once it is still
 void PageScript::step()
 {
     pad = 0;
     page->update();
-    if (paints < waitedFor || !still()) return;
+    if (!still()) waitedFor = paints + 2;
+    if (paints < waitedFor) return;
     if (next > 0)
     {
         QJsonObject now = state();
