@@ -51,6 +51,7 @@ void MenuPokedexCryResult(bool ok);
 #include "IronLeave.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
+#include "SummaryLook.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuGadgets.h"
@@ -75,6 +76,7 @@ void AppShell::cartGoes()
 {
     std::lock_guard<ShellMutex> lock(mutex);
     menus.cartGoes();
+    moves.cartGoes();
     evolvedOutfits = EvolvedOutfits();
 #ifndef IRON_RELEASE
     testRoom.close();
@@ -219,6 +221,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
         teamPreview.load(romDir);
+        teamPreview.setStage(inst ? &inst->cartLease : nullptr, QString::fromStdString(IronFx::ShaderDir()), routeDex.playerState(nds), &world);
         if (teamPreview.update(nds, playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) stateVersion++;
         if (teamPreview.takeLessonAnswered()) playBits.ask(NewGameSetup::PickFourTaught, true);
         // the play bits asked for, into the settings' story variable (the save keeps them at its next
@@ -472,6 +475,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.levelCap = facts.levelCap;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
+        bf.talkUp = textUI.talkUp();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
         playerFree = bf.field && !facts.fieldEvent && !bf.choiceUp && !placeBanner.animating();
@@ -569,6 +573,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         {
             battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
             coopWait.setPartner(QString::fromStdString(cs.peers[0].name), cs.peers[0].model);
+            teamPreview.setPartnerModel(cs.peers[0].model);
         }
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
@@ -667,8 +672,16 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 void AppShell::noteScreenFacts()
 {
     facts.seasonCard = placeBanner.enabled() && placeBanner.seasonCardUp();
+    facts.dungeonTitle = placeBanner.dungeonTitleUp();
     facts.training = training.active();
     facts.naming = textUI.namingUp();
+    // (the round menu button stands elsewhere meanwhile: the window is drawn again. Between two pages of a talk no box
+    // is up: it stays where it was until the event is over)
+    if (const bool now = textUI.boxAtFoot().value_or(facts.boxAtFoot && facts.fieldEvent); now != facts.boxAtFoot)
+    {
+        facts.boxAtFoot = now;
+        stateVersion++;
+    }
     facts.coop = coop.status().phase != CoopSession::Off;
     facts.devRoom = isDevRoomZone(routeDex.zone());
 }
@@ -1155,6 +1168,10 @@ AppShell::AppShell()
     };
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
     affixScreens.controlHint = [this](int action) { return controlHint(action); };
+    placeBanner.controlHint = [this](int action) { return controlHint(action); };
+    textUI.controlHint = [this](int action) { return controlHint(action); };
+    caught.summaryOf = [this](const DuoMon& record, int moveFocus) { return affixScreens.viewOf(record, moveFocus); };
+    moves.page.summaryOf = [this](const DuoMon& record, int moveFocus) { return affixScreens.viewOf(record, moveFocus); };
     affixScreens.learnable = [this](int species, int form, int level) {
         MovesMon m;
         m.species = species;
@@ -1219,6 +1236,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
     o["report_cover"] = reportCover.state();   // the report page over a battle that runs on (ReportCover.h)
     o["battle_bug"] = battleBug.state();   // the red "!" in battles (BattleBugButton.h)
+    o["camera_bar"] = cameraBar.state();   // the bar where a phone's camera is (CameraBar.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
@@ -1301,7 +1319,7 @@ QJsonObject AppShell::controlState(NDS* nds)
             QJsonArray lw;
             for (qreal w : m.lineW) lw.append(std::round(w * 10) / 10);
             boxes.append(QJsonObject{{"box", rf(m.box)}, {"game", rf(m.game)}, {"font_px", m.fontPx}, {"line_h", std::round(m.lineH * 10) / 10},
-                                     {"line_w", lw}, {"style", m.style}, {"text", m.text}, {"more", m.more}});
+                                     {"line_w", lw}, {"style", m.style}, {"text", m.text}, {"more", m.more}, {"look", m.look}});
         }
         o["text_boxes"] = boxes;
     }
@@ -1579,6 +1597,12 @@ bool AppShell::takeTouchScreenToggle()
     bool r = touchToggleReq;
     touchToggleReq = false;
     return r;
+}
+
+void AppShell::keepFromGame(u32& mask, bool& touching)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    battle.keepFromGame(mask, touching);
 }
 
 void AppShell::watchMenuKey(u32 mask)

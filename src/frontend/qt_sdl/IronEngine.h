@@ -147,6 +147,7 @@ struct PreviewMon
     unsigned gender = 2;               // 0 male, 1 female, 2 none
     unsigned item = 0, hp = 0, maxHP = 0;   // ours only (0 for the foe's: a preview doesn't show them)
     unsigned short nick[11] = {};      // ours: the nickname (0 = none), from the party Pokemon
+    bool egg = false;                  // an Egg: all the rest is 0 (its species is a secret), it can't be picked
 };
 struct Preview
 {

@@ -1433,7 +1433,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 }
                 o["naming"] = nm;
                 if (in.choiceSet >= 0)   // the starter's (set 0) / the gift's (set 1) choice screen (tests)
-                    o["choice"] = QJsonObject{{"set", in.choiceSet}, {"sel", in.choiceSel}, {"step", in.choiceStep}, {"chosen", in.choiceChosen}, {"open", in.choiceOpen}};
+                    o["choice"] = QJsonObject{{"set", in.choiceSet}, {"sel", in.choiceSel}, {"step", in.choiceStep}, {"chosen", in.choiceChosen}, {"open", in.choiceOpen}, {"no", in.choiceNo}, {"waits", in.choiceWaits}};
             }
             o["caught"] = inst->appShell.caughtState();   // the caught screen (CaughtScreen.h)
             o["cutscene"] = inst->appShell.cutsceneState();   // a cutscene a script asked for (FieldCutscene.h)
@@ -1881,6 +1881,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.battleBugAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+        else if (cmd == "camera_bar")   // tests: the bar where a phone's camera is (CameraBar.h): {"act": "battery", "percent", "charging"}
+        {
+            const QString err = inst->appShell.cameraBarAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "run_card")   // a dungeon run's card (RunCard.h): {"act": "open" | "close" | "preview"}
         {
             const QString err = inst->appShell.runCardAct(c);
@@ -2006,7 +2011,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             TouchControls::ScreenInsets in;
             in.left = c["left"].toDouble(); in.top = c["top"].toDouble(); in.right = c["right"].toDouble();
             in.bottom = c["bottom"].toDouble(); in.corner = c["corner"].toDouble();
-            QMetaObject::invokeMethod(inst->getMainWindow(), [in]() { TouchControls::SetInsets(in); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, in]() { TouchControls::SetInsets(in); inst->appShell.repaint(); }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
         else if (cmd == "naming_pad")   // tests: controller buttons for the name keyboard (pressed in turn, 3 frames each)

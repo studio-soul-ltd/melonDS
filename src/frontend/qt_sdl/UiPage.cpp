@@ -120,6 +120,14 @@ qreal UiPage::unit() const { return canvas.toWindow(QRect(0, 0, PixelCanvas::Wid
 
 QRect UiPage::all() const { return QRect(-move(Middle), canvas.size()); }
 
+QRect UiPage::seen(const QRectF& window, int dot) const
+{
+    const QPointF origin = toWindow(QRect(0, 0, 1, 1)).topLeft();
+    const QRectF grid = QRectF((window.topLeft() - origin) / unit(), window.size() / unit()).united(all());
+    const QPoint first(int(std::floor(grid.left() / dot)), int(std::floor(grid.top() / dot)));
+    return QRect(first, QSize(int(std::ceil(grid.right() / dot)) - first.x(), int(std::ceil(grid.bottom() / dot)) - first.y()));
+}
+
 // (further than any window goes: on a phone the room is only its clear area, and the page stands in the middle of more)
 void UiPage::back(QRgb colour) { p.fillRect(room.at.adjusted(-room.at.width(), -room.at.height(), room.at.width(), room.at.height()), QColor::fromRgba(colour)); }
 

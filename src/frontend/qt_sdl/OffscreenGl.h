@@ -42,6 +42,10 @@ public:
     void bind(QSize size);
     // what was drawn into it, then unbound
     QImage readBack();
+    // the same brought down to `size` on the graphics chip first: smooth when it was drawn finer
+    QImage readBack(QSize size);
+    // only brought down to `size`, and that framebuffer bound, for a caller that reads it itself (LaterPicture.h)
+    void bringDown(QSize size);
     // everything freed: the framebuffer with the context current while it is valid (a lost
     // context: only Qt's records)
     void drop();
@@ -53,6 +57,7 @@ private:
     QOpenGLContext* ctx = nullptr;
     QOffscreenSurface* surface = nullptr;
     QOpenGLFramebufferObject* fbo = nullptr;
+    QOpenGLFramebufferObject* smaller = nullptr;   // readBack(size)'s
 };
 
 #endif

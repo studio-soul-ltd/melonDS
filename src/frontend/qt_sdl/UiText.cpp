@@ -60,6 +60,36 @@ QStringList UiText::Wrap(const RomArt& art, const QString& words, int wide, UiTy
     return lines;
 }
 
+std::vector<UiLine> UiText::Wrap(const RomArt& art, const UiLine& words, int wide, UiType type)
+{
+    QString all;
+    for (const UiRun& run : words) all += run.words;
+    std::vector<UiLine> lines;
+    size_t run = 0;
+    qsizetype in = 0, at = 0;   // the next sign: in words[run], in all of them
+    auto next = [&] {
+        while (run < words.size() && in >= words[run].words.size()) { run++; in = 0; }
+    };
+    for (const QString& wrapped : Wrap(art, all, wide, type))
+    {
+        UiLine line;
+        size_t last = words.size();   // the run its last sign is of
+        for (const QChar sign : wrapped)
+        {
+            // what the break swallowed: spaces and the \n
+            while (at < all.size() && all[at] != sign) { next(); in++; at++; }
+            next();
+            if (run >= words.size()) break;
+            if (run != last) line.push_back({QString(), words[run].ink, words[run].theirs});
+            last = run;
+            line.back().words += sign;
+            in++; at++;
+        }
+        lines.push_back(line);
+    }
+    return lines;
+}
+
 UiLine UiText::Fit(const RomArt& art, const UiLine& line, int wide, UiType type)
 {
     int all = 0;

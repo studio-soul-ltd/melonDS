@@ -29,7 +29,7 @@ using namespace PanelStyle;
 
 namespace
 {
-// the heap block's name sits 0x1C or 0x18 bytes before its data (TextUI.cpp HeapNameToData),
+// the heap block's name sits 0x1C or 0x18 bytes before its data (TextUIShared.h HeapNameToData),
 // in use = 0x5544 0x14 bytes before the name
 bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
 {
@@ -158,15 +158,29 @@ bool PlaceBanner::partyKnown(const Frame& f) const
 void PlaceBanner::begin(int zone, int season, const Frame& f)
 {
     held = Held();
+    awaited = 0;
     if (DungeonAccent(zone).isValid() && !partyKnown(f)) held = {zone, season, HeldFrames};
     else start(zone, season, f, false);
+}
+
+void PlaceBanner::awaitTitle(int zone)
+{
+    if (zone != lastZone)
+    {
+        // (a room with the name of the one before it gets no band)
+        const bool entered = DungeonAccent(zone).isValid() && (lastZone < 0 || PlaceOf(zone) != PlaceOf(lastZone));
+        awaited = entered ? AwaitedFrames : 0;
+        lastZone = zone;
+    }
+    else if (awaited > 0) awaited--;
+    if (namesHidden) awaited = 0;
 }
 
 bool PlaceBanner::stepHeld(const Frame& f)
 {
     if (held.zone < 0) return false;
-    // a battle, a menu screen, another map or a choice: the card isn't wanted any more
-    if (!on || !f.field || f.choiceUp || !f.playerState || Rd16(nowNds, f.playerState) != held.zone) { held = Held(); return false; }
+    // a battle, a menu screen, another map, a choice or a talk: the card isn't wanted any more
+    if (!on || !f.field || f.choiceUp || f.talkUp || !f.playerState || Rd16(nowNds, f.playerState) != held.zone) { held = Held(); return false; }
     if (!partyKnown(f) && --held.frames > 0) return false;
     const Held h = held;
     held = Held();
@@ -211,6 +225,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     static const char* sx = getenv("IRON_PANEL_SEX");   // (tests: Rosa's colours)
     if (sx) rosa = std::atoi(sx) == 1;
 
+    if (ps) awaitTitle(Rd16(nds, ps));
     // a first visit's NEW notice (the route Pokedex found Pokemon not seen in other areas)
     if (f.freshCount > 0) { pendingFresh = f.freshCount; pendingPlace = f.freshPlace; pendingFrames = 0; }
     if (on && w && gameState == 2 && lastGameState != 2)   // the game's band starts sliding in
@@ -233,8 +248,9 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     {
         // (counted only while the map's place-name work is idle: after a door the band comes once
         // the field has faded in, which takes longer than walking over a border; and not during a
-        // scene that hides place names: back in another place at its end, the notice is dropped)
-        if (!f.field || !w || gameState != 0 || namesHidden) pendingFrames = 0;
+        // scene that hides place names: back in another place at its end, the notice is dropped; nor
+        // during a talk, which would cut it)
+        if (!f.field || !w || gameState != 0 || namesHidden || f.talkUp) pendingFrames = 0;
         else if (++pendingFrames > 150)
         {
             pendingFrames = 0;
@@ -248,6 +264,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     }
     // a choice is up (Frame::choiceUp): ours never covers it, it just goes
     if (cur.valid && f.field && f.choiceUp) { cur.valid = false; cutForChoice++; changed = true; }
+    if (cur.valid && f.field && f.talkUp) { cur.valid = false; cutForTalk++; changed = true; }
     if (!on && cur.valid) { cur.valid = false; changed = true; }
     if (!f.field && cur.valid) { cur.valid = false; changed = true; }   // a battle / a menu screen / leaving the map
     if (cur.valid && elapsed() > (cur.kind == KDungeon ? CardOutAt + CardOut : outAt + LetterOut) + 0.05) { cur.valid = false; changed = true; }
@@ -366,12 +383,20 @@ void PlaceBanner::dismissSeason()
     if (seasonShown) seasonOutAt = std::min(seasonOutAt, std::max<qreal>(SeasonIn, seasonClock.elapsed() / 1000.0));
 }
 
-void PlaceBanner::paint(QPainter& p, int winW, int winH)
+void PlaceBanner::paint(QPainter& p, int winW, int winH, bool keep)
 {
+    const RomArt* art = sideways.at(QSizeF(winW, winH), phone, keep);
     tierRect = bandRect = seasonBandRect = QRectF();
     lastW = winW; lastH = winH;
     if (!on) return;
     p.save();
+    if (art)
+    {
+        p.setRenderHint(QPainter::Antialiasing, false);
+        paintLook(p, winW, winH, *art);
+        p.restore();
+        return;
+    }
     p.setRenderHint(QPainter::Antialiasing);
     QElapsedTimer tm;
     if (cur.valid)
@@ -453,11 +478,13 @@ QJsonObject PlaceBanner::state() const
                   {"season_card_forced", seasonShown && seasonForced}, {"season_card_hold", seasonShown && seasonOutAt > 1e8},
                   {"season_particles", seasonShown ? seasonParticles : 0},
                   {"season_effect", SeasonEffect[seasonCardSeason & 3]},
+                  {"look", sideways.now(phone) != nullptr},
                   {"style", !cur.valid ? "" : cur.kind == KDungeon ? "dungeon" : "lettering"},
                   {"stats", QJsonArray{cur.kinds, cur.seenN, cur.caughtN, cur.fresh}}, {"dex_read", cur.dexRead},
                   {"toast", toastClock.isValid()}, {"toast_text", toastName + " -> " + toastPlace}, {"toast_count", toastCount},
                   {"phone", phone}, {"rosa", rosa}, {"own", ownTrigger}, {"names_hidden", namesHidden}, {"hidden_frames", hiddenFrames},
                   {"cut_for_choice", cutForChoice},
+                  {"cut_for_talk", cutForTalk},
                   {"paint_ms", QJsonObject{{"lettering", avgPaint(PaintedLettering)}, {"season", avgPaint(PaintedSeason)}, {"dungeon", avgPaint(PaintedDungeon)},
                                           {"lettering_max", paintMax[PaintedLettering]}, {"season_max", paintMax[PaintedSeason]},
                                           {"n", QJsonArray{paintN[PaintedLettering], paintN[PaintedSeason], paintN[PaintedDungeon]}},

@@ -52,8 +52,10 @@ struct GameFacts
     // Two of the app's own moments every screen may need (the shell keeps them current where they
     // change: AppShell::noteScreenFacts)
     bool seasonCard = false;            // the place banner's season card is up (PlaceBanner.h)
+    bool dungeonTitle = false;          // the new look: a dungeon's title is up or about to be; the effects card waits (PlaceBanner.h)
     bool training = false;              // stat training is open (StatTraining.h)
     bool naming = false;                // a name screen is up (TextUI::namingUp: the player's, Hugh's, a nickname)
+    bool boxAtFoot = false;             // the new look has a box along the foot (TextUI::boxAtFoot), or had and its event still runs
     bool rosa = false;                  // the save's player is Rosa (the save's player block +0x21: cards' colours)
     bool coop = false;                  // a co-op session is on (CoopSession: not Off)
     bool devRoom = false;               // in one of the dev rooms (isDevRoomZone)

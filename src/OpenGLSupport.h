@@ -44,6 +44,11 @@ bool CompileVertexFragmentProgram(GLuint& result,
     const std::initializer_list<AttributeTarget>& vertexInAttrs,
     const std::initializer_list<AttributeTarget>& fragmentOutAttrs);
 
+#ifdef MELONDS_GLES
+// A stage written for desktop GLSL 1.40 as OpenGL ES 3.0's; the functions here do it themselves
+std::string ToGLES(const std::string& src, const std::initializer_list<AttributeTarget>& outs);
+#endif
+
 bool CompileComputeProgram(GLuint& result, const std::string& source, const std::string& name);
 
 // What was bound, put back at the scope's end: for a stage that is built in the middle of a frame (its first use),

@@ -328,6 +328,7 @@ public:
     bool hintExpired();                           // lock held: the >> hint's time is up (redraw)
     void store(const State& s);                   // lock held: the snapshot becomes the GUI's
     bool levelUpFrame(melonDS::NDS* nds, const State& s);   // lock held: the level-up card (after the text overlay)
+    void keepFromGame(melonDS::u32& mask, bool& touching) { levelUp.keepFromGame(mask, touching); }   // lock held: a page nobody has seen yet
     void runGame(EmuInstance* inst, melonDS::NDS* nds, const State& s);   // lock held: the game's screens, requests, taps
     // the emulator's fast forward as the battle screen's >> shows it (on, x the normal speed with 0
     // = Max; locked: a co-op guest's, the room's host decides). true = changed (redraw)
@@ -637,6 +638,8 @@ private:
     void sidePad(melonDS::u32 pressed);
     void sideReopenLast();               // sideOpen(Bag): on the last item used, if it is still there
     void sideCursorOn(int id);           // the controller's highlight on a part (by its tap id)
+    void sidePickMon(int k);             // the Pokemon panel: k picked, the highlight on Switch in
+    void sideUnpickMon();                // nobody picked, the highlight on who was
     int sideCursorId() const;            // the part the highlight is on (its tap id; -1 none; also state side_panel.cursor_id)
     void sidePickHovered();              // the Bag's highlight on an item picks it
     std::vector<std::pair<QRectF, int>> sidePadHits() const;   // the parts the controller walks (tap ids >= 0)

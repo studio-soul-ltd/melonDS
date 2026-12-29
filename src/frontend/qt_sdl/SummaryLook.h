@@ -35,6 +35,7 @@ struct SummaryView
     std::array<Place, 6> party;
     int shown = 0, count = 0;              // the party's place on show, of so many
     QString place;                         // instead of the party: where a Pokemon in the PC is
+    bool alone = false;                    // it is in no list (just caught): Back is the only button, and `place` says where it goes
     QString credit;                        // who made its picture
 
     QString foot;                          // at the page's foot: what was just done, or how to see the numbers

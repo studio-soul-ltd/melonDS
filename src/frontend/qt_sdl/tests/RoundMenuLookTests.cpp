@@ -99,13 +99,13 @@ void taps()
     RoundMenuView shut;
     const UiTargets battle = paint(shut).targets;
     check(battle.rect("round.button") == QRectF(30, 30, 72, 72) && battle.rect("round.card").isEmpty(), "in battle the button stands top left, alone");
-    shut.inBattle = false;
+    shut.topLeft = false;
     check(paint(shut).targets.rect("round.button") == QRectF(1816, 976, 72, 72), "on a phone's map bottom right");
     check(paint(shut, WindowGlass({2340, 1080})).targets.rect("round.button").right() == 2340 - 32, "... in the corner of a wider one too");
     for (const Glass& glass : PhoneGlasses(UiPage::Low))
     {
         const RoundMenuView open = menu(true, false);
-        shut.inBattle = true;
+        shut.topLeft = true;
         check(paint(shut, glass).targets.rect("round.button") == paint(open, glass).targets.rect("round.button"), glass.name + ": the button stays as it is when its menu opens");
     }
 }

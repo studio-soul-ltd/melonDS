@@ -10,7 +10,7 @@ constexpr QRgb PhoneShade = 0x80000000;   // darker than beside a computer's lis
 namespace
 {
 constexpr int Side = 72;
-constexpr QRect InBattle(30, 30, Side, Side), OnMap(1816, 976, Side, Side);
+constexpr QRect TopLeft(30, 30, Side, Side), OnMap(1816, PixelCanvas::High - RoundMenuLook::FootRows, Side, Side);
 constexpr QPoint BesideButton(34, 118);
 
 // The button in the game's pixels: # its edge, o the ring, i a groove, u and l the face, w the three lines
@@ -41,8 +41,8 @@ void DrawButton(UiPainter& ui, QPoint at, bool open, bool rosa)
 
 void RoundMenuLook::Paint(UiPage& page, const RoundMenuView& v, const UiPrompts& tips)
 {
-    const QRect button = v.inBattle ? InBattle : OnMap;
-    const UiPlace corner = v.inBattle ? UiPlace{UiPlace::Left, UiPlace::Top} : UiPlace{UiPlace::Right, UiPlace::Foot};
+    const QRect button = v.topLeft ? TopLeft : OnMap;
+    const UiPlace corner = v.topLeft ? UiPlace{UiPlace::Left, UiPlace::Top} : UiPlace{UiPlace::Right, UiPlace::Foot};
     const auto drawButton = [&](bool open) {
         page.piece(button, PictureKey("round.button") << open, [&](UiPainter& ui) { DrawButton(ui, button.topLeft(), open, v.rosa); }, corner);
     };

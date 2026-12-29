@@ -36,6 +36,7 @@
 
 #include "AppScreen.h"
 #include "TestBattles.h"
+#include "UiLook.h"
 #include "UiPage.h"
 #include "types.h"
 
@@ -122,8 +123,9 @@ private:
     QString nameAt(QPoint at) const;
     void tap(const QString& name);       // what it does; none: a tap beside the menu closes it
     // the new look (RoundMenuLook.h), sideways only: an upright window keeps today's
-    static const RomArt* look(const AppView& v);
+    UiLook::Sideways sideways{UiLook::Screen::RoundMenu};
     void paintLook(QPainter& p, const AppView& v, const RomArt& art);
+    bool topLeft() const;                // a sideways window's button, in both looks: in battle, or a box is along the foot
     bool newPainted() const { return !targets.rect("round.button").isEmpty(); }
     UiTargets targets;                   // as last painted; empty with today's look
     // today's look (RoundMenuPaint.cpp): the button itself (layout() placed it), the open menu

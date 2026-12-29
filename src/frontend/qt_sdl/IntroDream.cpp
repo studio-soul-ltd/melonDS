@@ -416,13 +416,13 @@ IntroDream::Talk IntroDream::follow(quint32 cmd, long long now)
     return talk;
 }
 
-IntroDream::Placement IntroDream::Place(const QPainter& p, int winH, int figureH, long long shownMs, Slide slide)
+IntroDream::Placement IntroDream::place(const QPainter& p, int winH, int figureH, long long shownMs, Slide slide) const
 {
     Placement at;
     if (figureH <= 0) return at;
     at.dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
     at.k = std::max(1, int(std::floor(winH * MaxHeight * at.dpr / figureH)));
-    at.feetY = winH * FeetRow;
+    at.feetY = boxTop ? *boxTop - at.size(figureH) * ShadowBelow : winH * FeetRow;
     at.opacity = EaseOut(double(shownMs) / SlideMs);
     const qreal lift = (1 - at.opacity) * winH * SlideBy;
     at.dy = slide == Slide::Up ? lift : -lift;
@@ -436,7 +436,7 @@ IntroDream::Stage IntroDream::stage(const QPainter& p, int winW, int winH, const
     // her idle figure sets the scale (her throw reaches higher: the same size). Slide::Down: she
     // settles down into place, where Hugh and the player rise (kept on purpose: Playwright approved
     // her entrance as it is in the video, 2026-12-10; re-review 2 S1: to be confirmed with them)
-    st.at = Place(p, winH, idle.box.height(), talk.shownMs, Slide::Down);
+    st.at = place(p, winH, idle.box.height(), talk.shownMs, Slide::Down);
     // stepped aside, the two stand as a pair round the middle: she on the right, it on the left
     const qreal half = pokemon.ok ? st.at.size(idle.box.width() / 2.0 + GapPixels + pokemon.box.width() / 2.0) / 2 : 0;
     st.juniperX = winW / 2.0 + half * EaseOut(talk.aside);
@@ -487,7 +487,7 @@ QRectF IntroDream::paintFigure(QPainter& p, int winW, int winH, const QImage& fr
 {
     scale = 0;
     if (frame.isNull()) return QRectF();
-    const Placement at = Place(p, winH, frame.height(), shownMs, Slide::Up);
+    const Placement at = place(p, winH, frame.height(), shownMs, Slide::Up);
     const qreal W = winW, dpr = at.dpr;
     const int k = at.k;
     const qreal w = at.size(frame.width()), h = at.size(frame.height());

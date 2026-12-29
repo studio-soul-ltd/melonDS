@@ -25,6 +25,7 @@
 #include <QRect>
 
 #include "AppScreen.h"
+#include "UiLook.h"
 #include "UiPage.h"
 #include "VsAnswers.h"
 
@@ -86,6 +87,7 @@ private:
     void give(VsAnswers::Answer a);
     // the new look
     void paintLook(QPainter& p, const AppView& v, const RomArt& art);
+    UiLook::Sideways sideways{UiLook::Screen::Vs};
     bool newPainted() const { return !targets.rect("vs.accept").isEmpty(); }
     VsAnswers answers;
     UiTargets targets;     // as last painted; empty with today's look

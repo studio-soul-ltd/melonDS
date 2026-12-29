@@ -7,6 +7,7 @@
 
 #include <QDateTime>
 #include <QFontMetrics>
+#include <QJsonArray>
 
 #include "PanelStyle.h"
 #include "RoundMenu.h"
@@ -15,6 +16,7 @@ void ReportNote::show(const QString& t, bool good, int ms)
 {
     ok = good;
     text = t;
+    drawn = QRect();
     until = QDateTime::currentMSecsSinceEpoch() + ms;
 }
 
@@ -30,7 +32,7 @@ bool ReportNote::visible() const
     return up() && round.visible();
 }
 
-void ReportNote::paint(QPainter& p, const AppView&)
+void ReportNote::paint(QPainter& p, const AppView& v)
 {
     if (!until) return;
     p.setRenderHint(QPainter::Antialiasing);
@@ -41,14 +43,17 @@ void ReportNote::paint(QPainter& p, const AppView&)
     PanelStyle::SetGameFont(font, ph);
     p.setFont(font);
     const int nw = QFontMetrics(font).horizontalAdvance(text) + ph * 2, nh = ph * 2;
-    QRect r(button.x() - nw - ph / 2, button.center().y() - nh / 2, nw, nh);
+    // on the button's inner side: a button at the window's left (in battle, over a box at the foot) has no room left of it
+    const bool rightOf = button.center().x() < v.winW / 2;
+    const QRect r(rightOf ? button.right() + 1 + ph / 2 : button.x() - nw - ph / 2, button.center().y() - nh / 2, nw, nh);
+    if (v.keeps()) drawn = r;
     PanelStyle::GameButton(p, r, ok ? QColor(52, 168, 112) : QColor(200, 70, 60), nh * 0.3);
     PanelStyle::OutlinedText(p, r, Qt::AlignCenter, text);
 }
 
 QJsonObject ReportNote::state() const
 {
-    return QJsonObject{{"up", up()}, {"ok", ok}, {"text", text}};
+    return QJsonObject{{"up", up()}, {"ok", ok}, {"text", text}, {"rect", QJsonArray{drawn.x(), drawn.y(), drawn.width(), drawn.height()}}};
 }
 
 QString ReportNote::act(const QJsonObject& args)

@@ -2,45 +2,16 @@
 
 #include <algorithm>
 
+#include "MovePlate.h"
 #include "SummaryToday.h"
 
 using namespace MonShapes;
 using namespace MonTables;
 
-namespace MonTableColours
-{
-// a move's plate, from outside: its edge, its line (lighter at the top, darker at the foot), the line's shade, the face
-struct PlateTones { QRgb edge, top, line, foot, shade, inner, face; };
-constexpr PlateTones PlatePlain = {0xFF202020, 0xFFC369F3, 0xFFBA59F3, 0xFFB249EB, 0xFF7130AA, 0xFF202020, 0xFF303030},
-                     PlateNate = {0xFF202020, 0xFFA8D8FF, 0xFFA8D8FF, 0xFFA8D8FF, 0xFF1C4F9C, 0xFF202020, 0xFF215A9C},
-                     PlateRosa = {0xFF202020, 0xFFFFB8C8, 0xFFFFB8C8, 0xFFFFB8C8, 0xFF9C2440, 0xFF202020, 0xFFB8304E},
-                     PlateLifted = {0xFF202020, 0xFFF8E038, 0xFFF8E038, 0xFFF8E038, 0xFFA08000, 0xFF202020, 0xFF303030};
-}
 using namespace MonTableColours;
 
 namespace
 {
-// A plate pointed at both ends, a column every two rows
-void DrawPlate(UiPainter& ui, const QRect& r, const PlateTones& t)
-{
-    constexpr int Dot = 2, Deep = 10, Least = 2;
-    const int high = r.height() / Dot, wide = r.width() / Dot;
-    const auto in = [&](int row) { return std::max(Least, Deep - std::min(row, high - 1 - row) / 2); };
-    const auto span = [&](int row, int from, int to, QRgb colour) { ui.fill(QRect(r.x() + from * Dot, r.y() + row * Dot, (to - from) * Dot, Dot), colour); };
-    for (int row = 0; row < high; row++)
-    {
-        const int end = std::min(row, high - 1 - row), from = in(row);
-        if (end == 0) { span(row, from, wide - from, t.edge); continue; }
-        // where the edge steps the line is as long as the step, so it stays whole
-        const int line = from + 1, next = line + 1 + (end > 1 && in(end - 1) > from ? 1 : 0);
-        span(row, from, wide - from, t.edge);
-        span(row, line, wide - line, row < 12 || end == 1 ? t.top : row < 27 ? t.line : t.foot);
-        if (end == 1) continue;
-        span(row, next, wide - next, row == high - 3 ? t.shade : t.inner);
-        if (end > 2) span(row, next + 1, wide - next - 1, t.face);
-    }
-}
-
 // The first that all of them fit with
 constexpr AffixRows Roomy = {24, 80, 40, 34, UiType::Note}, Tight = {12, 50, 34, 12, UiType::Note}, Smallest = {12, 48, 24, 12, Fine};
 
@@ -101,7 +72,7 @@ int MonTables::Strips(UiPainter& ui, const MonStrips& s)
 
 void MonTables::Move(UiPainter& ui, const QRect& r, MoveState state, bool rosa, const QString& name, const QImage& sign)
 {
-    DrawPlate(ui, r, state == MoveState::Lifted ? PlateLifted : state == MoveState::Plain ? PlatePlain : rosa ? PlateRosa : PlateNate);
+    MovePlate::DrawPlate(ui, r, state == MoveState::Lifted ? MovePlate::Lifted : state == MoveState::Plain ? MovePlate::Plain : rosa ? MovePlate::Rosa : MovePlate::Nate);
     const int middle = r.y() + (r.height() - 32) / 2;
     const QRect at(r.x() + 120, middle, 320, Line);
     if (name.isEmpty()) { ui.text(at, "-", UiInks::Dim, UiType::Note); return; }

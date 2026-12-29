@@ -4,9 +4,7 @@
 */
 
 #include <algorithm>
-#include "Platform.h"
 #include <chrono>
-#include <climits>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -14,26 +12,22 @@
 #include <QJsonArray>
 #include "GameData.h"
 
-#include <QDir>
 #include <QFont>
-#include <QFontDatabase>
-#include <QFontInfo>
 #include <QFontMetricsF>
 #include <QPainterPath>
-#include <QAbstractTextDocumentLayout>
-#include <QRegularExpression>
-#include <QTextDocument>
 
 #include "TextUI.h"
+#include "TextUIShared.h"
 #include "BattleLayers.h"
 #include "PanelStyle.h"
-#include "IronFx.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PokeSprite.h"
-#include "MenuScreens.h"
 
 using namespace melonDS;
+using namespace TextUIShared;
 
 namespace
 {
@@ -49,7 +43,6 @@ const u32 PrinterTask = 0x02021FB5, PrinterTaskFromCursor = 0x38, PrinterWinFrom
 // the game waits for A, and stays there until the box has scrolled. Read only there (readMessage).
 const u32 PrinterWaitFromCursor = 0x14, PrinterScrolledFromCursor = 0xB;
 const u8 PrinterWaits = 1, PrinterRuns = 0;
-const int LinePx = 16;   // a text line in the game's window (DS pixels)
 // GFL BMPWIN: u16 magic, u8 frame (BG 0-3 main engine, 4-7 sub engine), x, y, w, h in tiles.
 // A freed window loses the magic.
 const u16 BmpWinMagic = 0x7FB2;
@@ -64,11 +57,6 @@ const char MenuListName[] = "bmp_menulist.c";
 // +0x0C the STRBUF with the whole text. (State 1 of 2026-11-18: Aspertia City sign.)
 const char MsgBgName[] = "field_msgbg.c";
 const u32 MsgBgText = 0x0C;
-// The data doesn't always start the same distance after the name (alignment): 0x1C for the
-// choice lists, 0x18 for the Poke Mart's Buy / Sell menu (state 2 of 2026-11-18), so both
-// are tried. The block is in use while its header (name - 0x14) reads 0x5544.
-const u32 HeapNameToData[2] = {0x1C, 0x18}, HeapNameFromHeader = 0x14;
-const u16 HeapUsed = 0x5544;
 // Poke Mart: the list's caller work is the shop struct, which points back at the list
 // (+0x1CC). +0x0C -> money (u32), +0x20 items (u32 item, u32 price; count u32 at +0x188),
 // windows: +0x18C "Money", +0x190 the amount, +0x1A0 the item description.
@@ -165,27 +153,6 @@ bool JuniperTalks(u32 cmd)
 const char NameinGraphicName[] = "namein_graphic.c";
 const u32 NameinName = 0x74, NameinLength = 0x92, NameinMax = 0x96, NameinPage = 0x1CC;
 
-const u32 BtnB = 1 << 1;
-const u32 BtnA = 1 << 0, BtnRight = 1 << 4, BtnLeft = 1 << 5, BtnUp = 1 << 6, BtnDown = 1 << 7,
-          BtnR = 1 << 8, BtnL = 1 << 9;
-
-bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
-u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; }
-u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 2); return v; }
-u8  Rd8 (NDS* nds, u32 a) { return nds->MainRAM[a & nds->MainRAMMask]; }
-
-// `data` belongs to a heap block named `name` that is in use (see HeapNameToData).
-bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
-{
-    if (!InRAM(data)) return false;
-    for (u32 d : HeapNameToData)
-    {
-        u32 at = data - d;
-        if (memcmp(&nds->MainRAM[at & nds->MainRAMMask], name, strlen(name)) == 0)
-            return Rd16(nds, at - HeapNameFromHeader) == HeapUsed;
-    }
-    return false;
-}
 
 bool ValidStrbuf(NDS* nds, u32 sb)
 {
@@ -209,10 +176,6 @@ void TextUI::setFontDir(const std::string& dir)
     fontDir = dir;
 }
 
-// The pixel font (Pixelbasel) is drawn on a 16-pixel em (64 units per pixel), the size of the
-// game's own text. Scaled by a whole number of window pixels per font pixel, without
-// antialiasing, it stays crisp.
-const int FontEm = 16;
 QFont TextUI::pixelFont(int unit) const
 {
     QFont f;
@@ -731,7 +694,7 @@ void TextUI::frame(NDS* nds, bool enabled)
             s.intro.input = false;
         }
         else { introHold = 0; introAfterNaming = false; }
-        readStarter(nds, s.starter);
+        if (readStarter(nds, s.starter)) tellStarterCursor(nds, s.starter);
     }
     if (enabled && readBag(nds, s.bag))
     {
@@ -893,7 +856,7 @@ void TextUI::frame(NDS* nds, bool enabled)
     }
     // (no text overlay: nothing kept; this else belongs to `if (enabled)`: a block between them
     // made it clear the kept text every frame, so a question vanished when its Yes / No opened)
-    else { lastText.clear(); partnerPhase = 0; }
+    else { lastText.clear(); partnerPhase = partnerMenuFor = 0; }
     if (s.starter.valid)
     {
         // the player (Nate / Rosa): Yes / No in their colours. Player status +0x1D (the sex: 1 =
@@ -951,6 +914,12 @@ void TextUI::frame(NDS* nds, bool enabled)
         else if (yesNo && introQuestionValid) s.messages.push_back(introQuestion);
     }
     else introQuestionValid = false;
+    // (the game's own boy / girl screen, which our ROM cuts, has no drawing: today's look)
+    const bool boyOrGirl = s.intro.valid && s.intro.who == 0;
+    if (enabled && !boyOrGirl && !s.starter.valid && !s.naming.valid && !s.bag.valid && !(s.shop.valid && s.shopList.valid))
+        s.look = UiLook::For(UiLook::Screen::Popups, TouchControls::PhoneLayout());
+    // no tail in the opening: whoever speaks fills the screen (Playwright)
+    if (s.look && !s.intro.valid && !introWork && nds->GPU.GPU3D.IronTail.on) s.tail = nds->GPU.GPU3D.IronTail.x;
     hide(nds, s);
 
     std::lock_guard<std::mutex> lock(mutex);
@@ -1004,9 +973,14 @@ void TextUI::hide(NDS* nds, const State& s)
     const bool shopTalkHide = shopTalkNow && !s.bag.valid && !s.naming.valid && !s.intro.valid && !s.starter.valid;
     if (shopTalkHide) want = ShopTalkLayers;
     // (and a message the item card stands in for: no box, no tail)
-    bool cardHides = false;
-    for (const Message& m : s.messages) cardHides |= m.cardHidden;
-    nds->GPU.GPU3D.IronDropTail = shopTalkHide || cardHides;   // the tail is a 3D polygon (GPU3D::IronIsTail)
+    // (nor one the new look draws: its box has a tail of its own)
+    bool cardHides = false, ownTail = false;
+    for (const Message& m : s.messages)
+    {
+        cardHides |= m.cardHidden;
+        ownTail |= s.look && m.style == Speech && !m.panel;
+    }
+    nds->GPU.GPU3D.IronDropTail = shopTalkHide || cardHides || ownTail;   // the tail is a 3D polygon (GPU3D::IronIsTail)
     if (layersHidden)   // only undo what was set here (the battle panel hides OBJ too)
     {
         units[0]->HideLayers &= ~layersHidden;
@@ -1064,6 +1038,7 @@ QString TextUI::signature(const State& s)
         sig += QString::number(m.style);
         for (const Line& l : m.lines) { for (const Run& r : l) sig += QString::number(r.color) + r.text; sig += '\n'; }
     }
+    if (s.look) sig += QString("L%1").arg(s.tail && !s.messages.empty() ? *s.tail : -1);
     if (s.menu.valid)
     {
         box(s.menu.box);
@@ -1085,7 +1060,7 @@ void TextUI::gamepad(u32& mask)
 {
     std::lock_guard<std::mutex> lock(mutex);
     keyboard.pad(mask, state.naming.valid, state.naming.len);
-    if (state.menu.valid && fieldPopups.on() && fieldPopups.horizontalYesNo() && FieldPopups::IsYesNo(QStringList(state.menu.items.begin(), state.menu.items.end())))
+    if (state.menu.valid && ownAnswers() && fieldPopups.horizontalYesNo() && FieldPopups::IsYesNo(QStringList(state.menu.items.begin(), state.menu.items.end())))
     {
         // the phone's Yes / No sit side by side: Left / Right walk the game's Up / Down
         if (~mask & BtnLeft) mask &= ~BtnUp;
@@ -1109,7 +1084,7 @@ void TextUI::gamepad(u32& mask)
             else { presses.push_back(menuWalk > state.menu.cursor ? BtnDown : BtnUp); pressTimer = 0; }
         }
     }
-    if (presses.empty()) return;
+    if (presses.empty() || starterKeeps()) return;
     // each press: held 3 frames, then released 3 frames (the game reacts to the press edge)
     if (pressTimer < 3) mask &= ~presses.front();
     if (++pressTimer >= 6) { presses.pop_front(); pressTimer = 0; }
@@ -1227,6 +1202,12 @@ bool TextUI::choiceUp()
     return state.menu.valid || state.shopList.valid || state.bag.valid;
 }
 
+bool TextUI::talkUp()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return !state.messages.empty();
+}
+
 QStringList TextUI::menuRows()
 {
     std::lock_guard<std::mutex> lock(mutex);
@@ -1265,7 +1246,7 @@ u32 TextUI::version(u32& popups)
 void TextUI::choose(int index)
 {
     if (!state.menu.valid || index < 0 || index >= (int)state.menu.items.size() || !presses.empty()) return;
-    if (fieldPopups.on() && !state.starter.valid && !state.intro.valid)
+    if (ownAnswers() && !state.starter.valid && (!state.intro.valid || state.look))
     {
         // the field popups: walk the game's cursor there one press at a time, checking where it is
         // after each (a press made while the menu was still settling was lost: Yes taken for No), then A
@@ -1391,7 +1372,8 @@ bool TextUI::clickAt(int x, int y)
                     else if (c.second == 11 && st.step == 11) choose(1);
                     else if (c.second < 3 && st.step == 4)
                     {
-                        if (c.second == st.sel) choose(c.second);   // tap the picked one again to choose
+                        if (c.second == st.sel && starterKeeps()) presses.push_back(BtnA);
+                        else if (c.second == st.sel) choose(c.second);   // tap the picked one again to choose
                         else { int d = c.second - st.sel; for (int k = 0; k < std::abs(d); k++) presses.push_back(d > 0 ? BtnDown : BtnUp); }
                     }
                     pressTimer = 0;
@@ -1484,7 +1466,7 @@ bool TextUI::clickAt(int x, int y)
     for (int i = 0; i < (int)rowRects.size(); i++)
         if (rowRects[i].contains(x, y))
         {
-            if ((int)state.menu.items.size() > state.menu.rows && state.menu.rows > 0)
+            if (((int)state.menu.items.size() > state.menu.rows && state.menu.rows > 0) || rowsHidden())
             {
                 // a list longer than its window: a drag scrolls it, a tap (on release) picks
                 menuPress = MenuPress();
@@ -1492,6 +1474,7 @@ bool TextUI::clickAt(int x, int y)
                 menuPress.index = state.menu.top + i;
                 menuPress.start = QPointF(x, y);
                 menuPress.startTop = state.menu.top;
+                menuPress.middle = middleRow();
                 menuPress.pitch = std::max<qreal>(1, rowRects[i].height());
                 menuWalk = -1; menuPickA = false;
                 return true;
@@ -1548,8 +1531,8 @@ void TextUI::drag(int x, int y)
         qreal dy = y - menuPress.start.y();
         if (!menuPress.dragged && std::abs(dy) < std::max<qreal>(8, menuPress.pitch * 0.4)) return;
         menuPress.dragged = true;
-        int top = menuPress.startTop - (int)std::lround(dy / menuPress.pitch);   // finger up = later rows
-        int walk = menuCursorFor(top);
+        const int rows = -(int)std::lround(dy / menuPress.pitch);   // finger up = later rows
+        const int walk = rowsHidden() ? menuWalkTo(menuPress.middle, rows) : menuCursorFor(menuPress.startTop + rows);
         if (walk >= 0) menuWalk = walk;
         return;
     }
@@ -1602,6 +1585,11 @@ void TextUI::release(int x, int y)
 void TextUI::wheel(int steps)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    if (state.menu.valid && rowsHidden())
+    {
+        menuWalk = menuWalkTo(menuWalk >= 0 ? menuWalk : middleRow(), steps);
+        return;
+    }
     if (state.menu.valid && (int)state.menu.items.size() > state.menu.rows && !state.shopList.valid && !state.bag.valid)
     {
         int base = menuWalk >= 0 ? std::clamp(menuWalk - (steps > 0 ? state.menu.rows - 1 : 0), 0, (int)state.menu.items.size() - 1)
@@ -1663,13 +1651,13 @@ bool TextUI::key(int digit)
 
 // --- drawing: the game's white text windows, redrawn at window resolution ----------------
 
-namespace
+// an item's facts and words from the game data reader (GameData.h: battle_data.tsv I lines)
+QString TextUI::itemName(int item)
 {
-// the drop shadow is faint: at full strength it smears the pixel font
-const QColor TextColor(64, 64, 72), ShadowColor(120, 128, 150, 55), HighlightColor(40, 104, 224);
+    const std::optional<Item> it = itemOf(item);
+    return it ? it->name : QString("Item %1").arg(item);
 }
 
-// an item's facts and words from the game data reader (GameData.h: battle_data.tsv I lines)
 std::optional<TextUI::Item> TextUI::itemOf(int item)
 {
     DuoItemFacts f;
@@ -1925,13 +1913,6 @@ void TextUI::paintShop(QPainter& p, int winW, int winH, int)
     }
 }
 
-QRectF TextUI::frameRect(const Box& b, int winW, int winH) const
-{
-    qreal sx = winW / 256.0, sy = winH / 192.0;
-    qreal x0 = std::max(0, (b.x - 1) * 8), y0 = std::max(0, (b.y - 1) * 8);
-    qreal x1 = std::min(256, (b.x + b.w + 1) * 8), y1 = std::min(192, (b.y + b.h + 1) * 8);
-    return QRectF(x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy).adjusted(2 * sx, 2 * sy, -2 * sx, -2 * sy);
-}
 
 // A held card: the item large, with its name, price / count and description, over the grid
 void TextUI::paintItemPopup(QPainter& p, const QRectF& area, int item, qreal s, const QString& extra)
@@ -1978,63 +1959,10 @@ void TextUI::paintItemPopup(QPainter& p, const QRectF& area, int item, qreal s, 
     p.restore();
 }
 
-void TextUI::paintBox(QPainter& p, const QRectF& r, int style) const
-{
-    qreal rad = std::min(r.height(), r.width()) * 0.12;
-    // outline widths follow the box height; shop / bag panels (boxRadius set) use fixed ones
-    qreal h = r.height();
-    if (boxRadius >= 0) { rad = std::min(rad, boxRadius); h = std::min(h, boxRadius * 7); }
-    QPainterPath path;
-    path.addRoundedRect(r, rad, rad);
-    if (style == Speech)
-    {
-        // all white, like the game's speech tail that points at the speaker, so the two join
-        p.fillPath(path, QColor(252, 252, 252));
-        p.setPen(QPen(Qt::white, std::max(2.0, h * 0.03)));
-        p.drawPath(path);
-        return;
-    }
-    if (style == Sign)
-    {
-        // the game's sign: light blue with a dark blue frame and a pale inner line
-        p.fillPath(path, QColor(184, 222, 248));
-        p.setPen(QPen(QColor(40, 72, 144), std::max(2.0, h * 0.035)));
-        p.drawPath(path);
-        QPainterPath inner;
-        qreal in = std::max(3.0, r.height() * 0.04);
-        inner.addRoundedRect(r.adjusted(in, in, -in, -in), rad * 0.8, rad * 0.8);
-        p.setPen(QPen(QColor(236, 246, 255), std::max(1.0, h * 0.014)));
-        p.drawPath(inner);
-        return;
-    }
-    p.fillPath(path, QColor(250, 250, 252, 245));
-    p.setPen(QPen(QColor(96, 112, 136), std::max(2.0, h * 0.03)));
-    p.drawPath(path);
-    QPainterPath inner;
-    qreal in = std::max(3.0, h * 0.035);
-    inner.addRoundedRect(r.adjusted(in, in, -in, -in), rad * 0.8, rad * 0.8);
-    p.setPen(QPen(QColor(200, 208, 220), std::max(1.0, h * 0.012)));
-    p.drawPath(inner);
-}
-
-void TextUI::paintLine(QPainter& p, const Line& line, QPointF pos) const
-{
-    // the game's drop shadow: one font pixel right and down
-    qreal sh = std::max(1.0, p.font().pixelSize() / qreal(FontEm));
-    QFontMetricsF fm(p.font());
-    for (const Run& r : line)
-    {
-        p.setPen(ShadowColor);
-        p.drawText(pos + QPointF(sh, sh), r.text);
-        p.setPen(r.color ? HighlightColor : TextColor);
-        p.drawText(pos, r.text);
-        pos.rx() += fm.horizontalAdvance(r.text);
-    }
-}
 
 void TextUI::paint(QPainter& p, int winW, int winH)
 {
-    paint(p, winW, winH, QRectF(0, 0, winW, winH));
+    paint(p, winW, winH, QRectF(0, 0, winW, winH), true);
 }
 
 // The new-game screens (boy / girl, a character alone, the name card, Hugh) change with a
@@ -2070,15 +1998,6 @@ Fade PickFade(bool fromGame, bool toGame, bool dreamOld, bool dreamNew)
     return f;
 }
 }
-namespace
-{
-// A species' name from the reader's tables, `fallback` when they don't have it.
-QString SpeciesOr(int species, const QString& fallback)
-{
-    const QString n = GameData::SpeciesName(species);
-    return n.isEmpty() ? fallback : n;
-}
-}
 
 QString TextUI::sceneKey(const State& s)
 {
@@ -2088,9 +2007,10 @@ QString TextUI::sceneKey(const State& s)
     return QString();
 }
 
-void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
+void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe, bool keep)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    starterArt = starterLook.at(QSizeF(winW, winH), TouchControls::PhoneLayout(), keep);
     const QString key = sceneKey(state);
     const qint64 now = clock.nowMs();
     if (key != fadeKey)
@@ -2222,55 +2142,6 @@ void TextUI::paintScene(QPainter& p, int winW, int winH, const QRectF& safe)
     }
 }
 
-// Lines wider than maxW broken at spaces (colours kept; a word wider than maxW stays whole).
-std::vector<TextUI::Line> TextUI::WrapLines(const std::vector<Line>& in, const QFontMetricsF& fm, qreal maxW)
-{
-    std::vector<Line> out;
-    for (const Line& l : in)
-    {
-        qreal lw = 0;
-        for (const Run& r : l) lw += fm.horizontalAdvance(r.text);
-        if (lw <= maxW || maxW <= 0) { out.push_back(l); continue; }
-        // words with the spaces after them, each with its run's colour
-        std::vector<Run> words;
-        for (const Run& r : l)
-        {
-            int i = 0;
-            while (i < r.text.size())
-            {
-                int j = i;
-                while (j < r.text.size() && r.text[j] != ' ') j++;
-                while (j < r.text.size() && r.text[j] == ' ') j++;
-                words.push_back({r.text.mid(i, j - i), r.color});
-                i = j;
-            }
-        }
-        Line cur;
-        qreal cw = 0;
-        auto add = [&](const Run& w) {
-            if (!cur.empty() && cur.back().color == w.color) cur.back().text += w.text;
-            else cur.push_back(w);
-            cw += fm.horizontalAdvance(w.text);
-        };
-        for (const Run& w : words)
-        {
-            // (a word starting a run in the middle of a word, e.g. a coloured name before "'s", joins it)
-            const bool joins = !cur.empty() && !cur.back().text.endsWith(' ');
-            const qreal ww = fm.horizontalAdvance(QString(w.text).remove(QRegularExpression(" +$")));
-            if (!cur.empty() && !joins && cw + ww > maxW)
-            {
-                while (!cur.empty() && cur.back().text.endsWith(' ')) { cur.back().text.chop(1); if (cur.back().text.isEmpty()) cur.pop_back(); }
-                out.push_back(cur);
-                cur.clear();
-                cw = 0;
-            }
-            add(w);
-        }
-        while (!cur.empty() && cur.back().text.endsWith(' ')) { cur.back().text.chop(1); if (cur.back().text.isEmpty()) cur.pop_back(); }
-        if (!cur.empty()) out.push_back(cur);
-    }
-    return out;
-}
 
 void TextUI::paintArea(QPainter& p, int winW, int winH)
 {
@@ -2291,7 +2162,6 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     const int unit = fontUnit(sy);
     QFont font = pixelFont(unit);
     p.setFont(font);
-    QFontMetricsF fm(font);
 
     gridRects.clear();
     bagCells.clear(); bagTabs.clear(); bagMenuRows.clear();
@@ -2305,105 +2175,9 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     if (state.bag.valid) paintBag(p, winW, winH, unit);
     if (state.shop.valid && state.shopList.valid) paintShop(p, winW, winH, unit);
     p.setFont(font);
+    if (state.look) { paintLook(p); p.restore(); return; }
 
-    std::vector<PaintedMessage> paintedNow;
-    for (const Message& m0 : state.messages)
-    {
-        if (m0.panel) continue;   // drawn by the shop / bag panel
-        if (m0.cardHidden) continue;   // the field popups' item card stands in for it (FieldPopups::frame)
-        // a line wider than the window can hold is wrapped at its spaces (2026-12-03, the lead on the
-        // phone: the professor's lines ran past the box in the start's narrower text area, where the
-        // pixel font's whole-pixel size is a little larger than the area's DS pixel); the box grows
-        // taller for the extra lines, the text stays one size
-        Message m = m0;
-        m.lines = WrapLines(m0.lines, fm, winW - 2 * 4 * sx - 10 * sx);
-        const QRectF gameRect = frameRect(m.box, winW, winH);
-        QRectF r = frameRect(m.box, winW, winH);
-        if (m.style == Speech && !shopTalkNow)   // (a shop's talk: no tail to reach, the game's is hidden)
-        {
-            // taller on the speaker's side, so it overlaps the end of the game's speech tail
-            const qreal reach = 7;   // DS pixels
-            if (m.box.y >= 12) r.setTop(std::max(0.0, r.top() - reach * sy));
-            else r.setBottom(std::min<qreal>(winH, r.bottom() + reach * sy));
-        }
-        // the text is always the same size (user, 2026-11-26: shrinking it to fit looked odd); the
-        // box changes shape instead: wider for a long line (both sides, inside the window), taller
-        // for more lines (away from the screen edge it sits on: a box at the bottom grows up into
-        // the speaker's side, overlapping more of the game's speech tail, so the two stay joined)
-        const qreal lineH = LinePx * sy;
-        // mid-scroll the first line is the one going out: the box keeps its size meanwhile
-        const size_t rows = m.lines.size() - (m.scrollPx > 0 ? 1 : 0);
-        qreal x = (m.box.x * 8 + 4) * sx;
-        {
-            qreal textW = 0;
-            for (const Line& l : m.lines) { qreal lw = 0; for (const Run& run : l) lw += fm.horizontalAdvance(run.text); textW = std::max(textW, lw); }
-            const qreal pad = 6 * sx, margin = 4 * sx;
-            const qreal needW = (x - r.left()) + textW + pad;
-            if (needW > r.width())
-            {
-                const qreal grow = std::min(needW, winW - 2 * margin) - r.width();
-                r.adjust(-grow / 2, 0, grow / 2, 0);
-                if (r.left() < margin) r.moveLeft(margin);
-                if (r.right() > winW - margin) r.moveRight(winW - margin);
-                x = r.left() + 4 * sx;
-            }
-            const qreal needH = lineH * std::max<qreal>(2, rows) + 10 * sy;
-            if (needH > r.height())
-            {
-                const qreal grow = needH - r.height();
-                if (m.box.y >= 12) r.setTop(std::max(0.0, r.top() - grow));
-                else r.setBottom(std::min<qreal>(winH, r.bottom() + grow));
-            }
-        }
-        paintBox(p, r, m.style);
-        messageRects.push_back(r);
-        QFont mf = font;
-        p.setFont(mf);
-        QFontMetricsF mfm(mf);
-        // the text block centred in the box as drawn (it is taller than the game's)
-        qreal y = r.center().y() - lineH * rows / 2;
-        p.save();
-        if (m.scrollPx > 0)
-        {
-            // a scroll, as the game's: every line moves up by the game's own count (4 DS pixels a
-            // frame), the top one out of the text's rows, the next one in from below them
-            p.setClipRect(QRectF(r.left(), y, r.width(), lineH * rows));
-            y -= m.scrollPx * sy;
-        }
-        for (const Line& l : m.lines)
-        {
-            paintLine(p, l, QPointF(x, y + (lineH + mfm.ascent() - mfm.descent()) / 2));
-            y += lineH;
-        }
-        p.restore();
-        p.setFont(font);
-        const bool arrow = m.more && !state.menu.valid;   // one condition: drawn, and exported to the tests
-        {   // tests: what was drawn (paintedMessages)
-            PaintedMessage pm;
-            pm.box = r; pm.game = gameRect; pm.fontPx = QFontInfo(mf).pixelSize(); pm.lineH = lineH; pm.style = m.style;
-            pm.more = arrow;   // (the arrow below)
-            for (const Line& l : m.lines)
-            {
-                qreal lw = 0;
-                for (const Run& run : l) { lw += mfm.horizontalAdvance(run.text); pm.text += run.text; }
-                pm.lineW.push_back(lw);
-                pm.text += QChar('\n');
-            }
-            paintedNow.push_back(pm);
-        }
-        if (arrow)   // waiting for A: the game's red arrow
-        {
-            qreal a = 5 * sy, cx = r.right() - 10 * sx, cy = r.bottom() - 9 * sy;
-            QPainterPath tri;
-            tri.moveTo(cx - a, cy - a * 0.6); tri.lineTo(cx + a, cy - a * 0.6); tri.lineTo(cx, cy + a * 0.6); tri.closeSubpath();
-            p.fillPath(tri, QColor(232, 72, 56));
-        }
-    }
-
-    {
-        std::lock_guard<std::mutex> lk(paintedLock);
-        painted = std::move(paintedNow);
-    }
+    paintMessages(p, winW, winH, font);
     if (state.intro.valid) paintIntroButtons(p, winW, winH);
     const bool popupPlace = !state.intro.valid && !state.starter.valid && !state.bag.valid
                             && !(state.shop.valid && state.shopList.valid);
@@ -2412,7 +2186,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     if (popupPlace)   // the item card, the notes (FieldPopups.h; the app's own with the setting off too)
         popupCardRect = fieldPopups.paintCards(p, QRectF(0, 0, winW, winH), QSizeF(paintW, paintH), messageRects,
                                [](int item) { return GameData::ItemIcon(item); },
-                               [](int item) { const std::optional<Item> it = itemOf(item); return it ? it->name : QString("Item %1").arg(item); });
+                               itemName);
     if (state.menu.valid && duoPopups)
     {
         // the game's Yes / No and lists as Duotone popups; the rows' rects take the taps as before
@@ -2424,64 +2198,10 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     }
     else if (state.menu.valid && !(state.shop.valid && state.shopList.valid) && !introYesNo())
     {
-        const Menu& m = state.menu;
-        QRectF r = frameRect(m.box, winW, winH);
-        paintBox(p, r);
-        qreal rowH = std::min(16.0, m.box.h * 8.0 / m.rows) * sy;
-        qreal y0 = m.box.y * 8 * sy + (m.box.h * 8 * sy - rowH * m.rows) / 2;
-        bool numbers = m.rows <= 9;
-        for (int i = 0; i < m.rows; i++)
-        {
-            int idx = m.top + i;
-            QRectF row(m.box.x * 8 * sx, y0 + i * rowH, m.box.w * 8 * sx, rowH);
-            if (row.bottom() > r.bottom()) break;   // cut off by the quantity windows
-            rowRects.push_back(row);
-            if (idx == m.cursor)
-            {
-                QPainterPath hl;
-                hl.addRoundedRect(row.adjusted(-2 * sx, sy, 2 * sx, -sy), rowH * 0.25, rowH * 0.25);
-                p.fillPath(hl, QColor(72, 136, 232, 60));
-                QPainterPath tri;   // the game's cursor arrow
-                qreal a = 3.2 * sy, cx = row.x() + 4 * sx, cy = row.center().y();
-                tri.moveTo(cx - a * 0.6, cy - a); tri.lineTo(cx + a * 0.6, cy); tri.lineTo(cx - a * 0.6, cy + a); tri.closeSubpath();
-                p.fillPath(tri, TextColor);
-            }
-            qreal base = row.y() + (rowH + fm.ascent() - fm.descent()) / 2;
-            paintLine(p, {{m.items[idx], 0}}, QPointF(row.x() + 10 * sx, base));
-            QString right = m.prices[idx] >= 0 ? QString::fromUtf8("\u20BD%1").arg(m.prices[idx]) : QString();
-            if (!right.isEmpty())
-            {
-                qreal w = fm.horizontalAdvance(right);
-                paintLine(p, {{right, 0}}, QPointF(row.right() - w - 4 * sx, base));
-            }
-            else if (numbers)   // the 1-9 key that picks this row
-            {
-                QFont small = pixelFont(std::max(1, unit * 2 / 3));
-                p.setFont(small);
-                p.setPen(QColor(150, 156, 170));
-                p.drawText(row.adjusted(0, 0, -4 * sx, 0), Qt::AlignRight | Qt::AlignVCenter, QString::number(i + 1));
-                p.setFont(font);
-            }
-        }
-        auto arrow = [&](qreal cy, bool up) {   // more rows above / below
-            qreal a = 3.5 * sy, cx = r.center().x();
-            QPainterPath t;
-            t.moveTo(cx - a, cy + (up ? a * 0.5 : -a * 0.5)); t.lineTo(cx + a, cy + (up ? a * 0.5 : -a * 0.5));
-            t.lineTo(cx, cy + (up ? -a * 0.5 : a * 0.5)); t.closeSubpath();
-            p.fillPath(t, QColor(232, 72, 56));
-        };
-        if (m.top > 0) arrow(r.top() + 4 * sy, true);
-        if (m.top + m.rows < (int)m.items.size()) arrow(r.bottom() - 4 * sy, false);
+        paintGameMenu(p, winW, winH, unit, font);
     }
 
     p.restore();
-}
-
-
-std::vector<TextUI::PaintedMessage> TextUI::paintedMessages()
-{
-    std::lock_guard<std::mutex> lk(paintedLock);
-    return painted;
 }
 
 
@@ -3120,7 +2840,7 @@ TextUI::NamingShown TextUI::namingShownNoLock() const
 {
     const Naming& nm = state.naming;
     if (!nm.valid) return {};
-    return {true, namingQuestion(), nm.codes, nm.max, nm.species, nm.gender, nm.rival};
+    return {true, namingQuestion(), nm.codes, nm.max, nm.species, nm.gender, nm.rival, keyboard.waits() || !taps.empty()};
 }
 
 TextUI::NamingShown TextUI::namingShown()
@@ -3174,7 +2894,7 @@ TextUI::IntroInfo TextUI::introInfo()
     i.sel = state.intro.sel;
     i.who = state.intro.who;
     i.cmd = lastIntroCmd;
-    if (state.starter.valid) { i.choiceSet = state.starter.set; i.choiceSel = state.starter.sel; i.choiceStep = state.starter.step; i.choiceChosen = state.starter.chosen; i.choiceOpen = descOpen; }
+    if (state.starter.valid) { i.choiceSet = state.starter.set; i.choiceSel = state.starter.sel; i.choiceStep = state.starter.step; i.choiceChosen = state.starter.chosen; i.choiceOpen = descOpen; i.choiceWaits = state.starter.waits; i.choiceNo = (state.starter.set ? state.starter.yesNo : starterYesNo) == 1; }
     if (rivalScene()) { i.rivalRect = rivalSprite; i.rivalScale = rivalScale; }
     i.dream = dreamScene();
     i.dreamTown = dream.hasTown();
@@ -3210,1461 +2930,4 @@ bool TextUI::typeKey(const QString& text, int qtKey)
     std::lock_guard<std::mutex> lock(mutex);
     if (!state.naming.valid) return false;
     return keyboard.typeKey(text, qtKey);
-}
-
-void TextUI::paintIntro(QPainter& p, int winW, int winH)
-{
-    paintGender(p, winW, winH);   // the boy / girl screen, and the screens with one character, in the game's style
-    return;
-    syncRomPictures();
-    const Intro& in = state.intro;
-    const qreal s = panelScale(winH);
-    const int unit = std::max(1, int(s + 0.5));
-    // a backdrop like the game's: dark, lighter at the top
-    QLinearGradient bg(0, 0, 0, winH);
-    bg.setColorAt(0, QColor(40, 84, 150));
-    bg.setColorAt(0.35, QColor(22, 28, 44));
-    bg.setColorAt(1, QColor(14, 16, 24));
-    p.fillRect(QRectF(0, 0, winW, winH), bg);
-
-    QFont big = pixelFont(unit), small = pixelFont(std::max(1, unit * 2 / 3));
-    // portraits end above the labels, which sit just above the game's message box (DS row 144)
-    const qreal top = winH * 0.06, bottom = winH * (144.0 / 192.0) - 34 * panelScale(winH);
-    const char* labels[2] = {"Boy", "Girl"};
-    // "Your name is ..., right?" shows the player, the rival's "..., right?" shows Hugh
-    int single = in.who == 2 ? 2 : in.who == 1 ? in.sel : -1;   // the intro keeps the choice
-    for (int i = 0; i < 3; i++)
-    {
-        bool on = in.pre || (single >= 0 ? i == single : i == in.sel);
-        if (single >= 0 ? !on : i == 2) continue;
-        if (single < 0 && !in.choosing && !on) continue;   // "You're a boy, right?": only the one picked
-        qreal cx = (in.choosing || in.pre) ? winW * (i == 0 ? 0.33 : 0.67) : winW * 0.5;
-        qreal h = (bottom - top) * (on ? 1.0 : 0.9);
-        const QImage& img = portraits[i];
-        QRectF dst;
-        if (!img.isNull())
-        {
-            qreal w = h * img.width() / img.height();
-            dst = QRectF(cx - w / 2, bottom - h, w, h);
-            if (on && !in.pre)   // a soft light under the one picked
-            {
-                QRadialGradient glow(QPointF(cx, bottom - h * 0.45), h * 0.55);
-                glow.setColorAt(0, QColor(255, 255, 255, 70));
-                glow.setColorAt(1, QColor(255, 255, 255, 0));
-                p.fillRect(QRectF(cx - h * 0.6, bottom - h * 1.0, h * 1.2, h * 1.05), glow);
-            }
-            p.save();
-            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-            p.setOpacity(on ? 1.0 : 0.4);
-            p.drawImage(dst, img);
-            p.restore();
-        }
-        else dst = QRectF(cx - h * 0.2, bottom - h, h * 0.4, h);
-        if (in.choosing)
-        {
-            // the label under the figure: highlighted on the one picked
-            QFontMetricsF fm(big);
-            qreal lw = fm.horizontalAdvance(labels[i]) + 20 * s, lh = fm.height() + 6 * s;
-            QRectF lr(cx - lw / 2, bottom + 4 * s, lw, lh);
-            QPainterPath path;
-            path.addRoundedRect(lr, lh / 2, lh / 2);
-            p.fillPath(path, on ? QColor(250, 250, 252) : QColor(255, 255, 255, 40));
-            p.setFont(big);
-            p.setPen(on ? QColor(40, 104, 224) : QColor(220, 224, 236));
-            p.drawText(lr, Qt::AlignCenter, labels[i]);
-            introRects.push_back({dst.united(lr), i});
-        }
-    }
-    if (in.choosing)
-    {
-        p.setFont(small);
-        p.setPen(QColor(200, 208, 224));
-        p.drawText(QRectF(0, 2 * s, winW, 14 * s), Qt::AlignCenter,
-                   QString::fromUtf8("← → or click to choose   ·   A / click again to confirm"));
-    }
-}
-
-// The boy / girl screen like the game's own (save state of 2026-11-19 22:16): dark, a blue band
-// at the top, a white chevron frame each side pointing at the middle, a grey line behind, and
-// the two characters as large busts. Here the busts are their battle sprites from the ROM; the one
-// picked fades up to full and the other fades down (out, once it's confirmed).
-bool TextUI::introYesNo() const
-{
-    const Menu& m = state.menu;
-    return state.intro.valid && m.valid && m.items.size() == 2 && m.items[0].compare("Yes", Qt::CaseInsensitive) == 0
-           && m.items[1].compare("No", Qt::CaseInsensitive) == 0;
-}
-
-// A touch on the boy / girl screen (or its Yes / No). Picking a side moves the game's choice with
-// Left / Right, OK presses A; a tap while the game isn't taking keys (mid-slide) is kept and sent
-// when it is (the game drops presses then).
-void TextUI::introTap(int code)
-{
-    const Intro& in = state.intro;
-    if (code == 3 || code == 4) { if (introYesNo()) choose(code - 3); return; }
-    if (!in.choosing) return;
-    int want = code == 2 ? 2 : (code == in.sel ? -1 : code);   // the side already picked: nothing to move
-    if (want < 0) return;
-    if (in.input && presses.empty())
-    {
-        presses.push_back(want == 0 ? BtnLeft : want == 1 ? BtnRight : BtnA);
-        pressTimer = 0;
-    }
-    else introPending = want;
-    stateVersion++;
-}
-
-// Large buttons for touch, in the safe area (clear of the on-screen controls): Boy / Girl / OK
-// while choosing; Yes / No instead of the game's small menu whenever the intro asks.
-void TextUI::paintIntroButtons(QPainter& p, int winW, int winH)
-{
-    const Intro& in = state.intro;
-    const bool yesNo = introYesNo();
-    if (!in.choosing && !yesNo) return;
-    const qreal s = panelScale(winH);
-    const int unit = std::max(1, int(s + 0.5));
-    QFont f = pixelFont(unit);
-    const qreal bh = 34 * s, gap = 10 * s;
-    // above the game's message box (its bottom 6 tile rows)
-    qreal y = winH * (1 - 52.0 / 192) - bh - 6 * s;
-    for (const QRectF& mr : messageRects)   // (a message box grown taller: above it)
-        if (mr.bottom() > winH * 0.5) y = std::min(y, mr.top() - bh - 6 * s);
-    // the player (Rosa once the girl is picked, and on every later Yes / No), Nate before
-    const bool youRosa = !in.pre && in.sel == 1;
-    // the highlighted button in a player's colours (2026-12-03, the lead: "pink for Rosa"): the
-    // menus' MenuStyle::ForPlayer, its primary fill and bright rim; Boy / Girl each their own,
-    // Yes / No the player's once picked (Nate's before)
-    auto button = [&](const QRectF& r, const QString& label, bool on, bool rosa, int code) {
-        const MenuStyle::Theme t = MenuStyle::ForPlayer(rosa);
-        // the Duo look (2026-12-03, the lead picked it from three): a dark game button, the
-        // highlighted one tinted in the player's colour with the menus' animated selection rim
-        const QRectF rr = r.translated(0, -2 * s);
-        const qreal rad = 10 * s;
-        if (on) PanelStyle::GameButton(p, rr.toRect(), t.you, rad);
-        else PanelStyle::GameButton(p, rr.toRect(), PanelStyle::Duo::Line, rad, false);
-        if (on)
-        {
-            QPainterPath sel;
-            sel.addRoundedRect(rr.adjusted(-3 * s, -3 * s, 3 * s, 3 * s), rad + 3 * s, rad + 3 * s);
-            MenuStyle::DrawSelection(p, sel, std::max<qreal>(2, 1.4 * s), t, true);
-        }
-        p.setFont(f);
-        PanelStyle::OutlinedText(p, rr.toRect(), Qt::AlignCenter, label, on ? QColor(Qt::white) : PanelStyle::Duo::Dim, PanelStyle::Duo::Edge);
-        introButtons.push_back({r, code});
-    };
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    if (yesNo)
-    {
-        const qreal bw = 150 * s;
-        // (in.sel: the picked one on the boy / girl screen, the player's sex after it, also on Hugh's)
-        const bool rosa = youRosa;
-        qreal x = winW - 12 * s - 2 * bw - gap;
-        button(QRectF(x, y, bw, bh), "Yes", state.menu.cursor == 0, rosa, 3);
-        button(QRectF(x + bw + gap, y, bw, bh), in.who == 0 ? "No, go back" : "No", state.menu.cursor == 1, rosa, 4);
-    }
-    else
-    {
-        const qreal bw = 120 * s, okW = 100 * s;
-        qreal total = 2 * bw + okW + 2 * gap, x = (winW - total) / 2;
-        int sel = in.pre ? -1 : (introPending == 0 || introPending == 1) ? introPending : in.sel;
-        button(QRectF(x, y, bw, bh), QString::fromUtf8("♂ Boy"), sel == 0, false, 0);
-        button(QRectF(x + bw + gap, y, bw, bh), QString::fromUtf8("♀ Girl"), sel == 1, true, 1);
-        button(QRectF(x + 2 * (bw + gap), y, okW, bh), "OK", introPending == 2, sel == 1, 2);
-    }
-    p.restore();
-}
-
-void TextUI::paintGender(QPainter& p, int winW, int winH)
-{
-    syncRomPictures();
-    const Intro& in = state.intro;
-    const qreal W = winW, H = winH, sy = H / 192.0;
-    // one character alone (after the choice; "Your name is ..., right?"; the rival's "..., right?")
-    const int alone = in.who == 2 ? 2 : in.who == 1 ? in.sel : -1;
-
-    // the one picked grows and brightens, the other shrinks back and dims (out once confirmed).
-    // Eased out (fast start, settles in ~0.15 s) so it answers the key at once.
-    long long now = clock.nowMs();
-    double targetA[2], targetS[2];
-    for (int i = 0; i < 2; i++)
-    {
-        bool picked = !in.pre && i == in.sel;
-        targetA[i] = alone >= 0 ? 0.0 : in.pre ? 1.0 : picked ? 1.0 : in.choosing ? 0.3 : 0.0;
-        targetS[i] = in.pre ? 1.0 : picked ? 1.22 : 0.9;
-    }
-    // the picked side takes more of the screen: the two sides meet at 62% / 38%
-    // ...and once it's picked ("You're a girl, right?") its panel slides out to fill the screen, the
-    // other one off the edge, and the picked character into the middle
-    bool confirmed = !in.pre && !in.choosing;
-    double targetSplit = in.pre ? 0.5 : confirmed ? (in.sel == 0 ? 1.15 : -0.15) : in.sel == 0 ? 0.62 : 0.38;
-    // Nothing is redrawn while it stands still, so the first frame of a switch can come long after
-    // the last one: count that gap as one frame (or it would jump straight to the end). Only the
-    // screen's first frame jumps (genderLastMs = 0: reset when the screen isn't shown).
-    bool first = genderLastMs == 0;
-    long long dt = first ? 0 : std::min<long long>(now - genderLastMs, 33);
-    genderLastMs = now;
-    bool moving = false;
-    double k = first ? 1.0 : 1.0 - std::exp(-dt / 40.0);
-    for (int i = 0; i < 2; i++)
-    {
-        genderAlpha[i] += (targetA[i] - genderAlpha[i]) * k;
-        if (std::fabs(targetA[i] - genderAlpha[i]) < 0.004) genderAlpha[i] = targetA[i];
-        moving |= genderAlpha[i] != targetA[i];
-        // the sizes: a timed tween from where it is now (see genderSFrom); the screen's first frame jumps
-        if (first) genderSFrom[i] = genderSTo[i] = genderSNow[i] = targetS[i];
-        else if (targetS[i] != genderSTo[i]) { genderSFrom[i] = genderSNow[i]; genderSTo[i] = targetS[i]; genderSStartMs[i] = now; }
-        if (now - genderSStartMs[i] < GenderTweenMs && genderSFrom[i] != genderSTo[i]) moving = true;
-    }
-    genderSplit += (targetSplit - genderSplit) * k;
-    if (std::fabs(targetSplit - genderSplit) < 0.0005) genderSplit = targetSplit;
-    moving |= genderSplit != targetSplit;
-    // the bands: blue while the boy is picked (or nobody yet, and for Hugh), pink for the girl;
-    // the colour eases across a little slower than the panels move
-    const double targetTint = (in.who == 2 || (in.who == 0 && in.pre)) ? 0.0 : in.sel == 1 ? 1.0 : 0.0;
-    double kt = first ? 1.0 : 1.0 - std::exp(-dt / 90.0);
-    genderTint += (targetTint - genderTint) * kt;
-    if (std::fabs(targetTint - genderTint) < 0.003) genderTint = targetTint;
-    moving |= genderTint != targetTint;
-    genderAnimating = moving;
-    auto tint = [&](QColor blue, QColor pink) {
-        const double t = genderTint;
-        return QColor(int(blue.red() + (pink.red() - blue.red()) * t), int(blue.green() + (pink.green() - blue.green()) * t),
-                      int(blue.blue() + (pink.blue() - blue.blue()) * t));
-    };
-    const QColor bandHi = tint(QColor(34, 88, 170), QColor(206, 74, 140)), bandMid = tint(QColor(30, 70, 140), QColor(168, 58, 116));
-
-    // backdrop: dark grey, the game's blue band (pink for the girl) fading into it at the top
-    p.fillRect(QRectF(0, 0, W, H), QColor(26, 26, 28));
-    QLinearGradient band(0, 0, 0, H * 0.16);
-    band.setColorAt(0, bandHi);
-    band.setColorAt(0.45, bandMid);
-    band.setColorAt(1, QColor(26, 26, 28));
-    p.fillRect(QRectF(0, 0, W, H * 0.16), band);
-    // the bottom mirrors the top: a white line, then the band fading in to the bottom edge
-    QLinearGradient band2(0, H * 0.84, 0, H);
-    band2.setColorAt(0, QColor(26, 26, 28));
-    band2.setColorAt(0.55, bandMid);
-    band2.setColorAt(1, bandHi);
-    p.fillRect(QRectF(0, H * 0.84, W, H * 0.16), band2);
-
-    // the game's checkered panel: 8 DS-pixel squares in two dark greys, shaded darker downward
-    const qreal cell = 8 * sy;
-    const qreal lineY = H * 0.6;   // the grey line: checkered above it, solid black below (like the game)
-    // blackBelow: the one-character screens are solid black under the grey line; the boy / girl
-    // panels stay checkered all the way down
-    auto checker = [&](const QPainterPath& fullArea, bool blackBelow) {
-        QPainterPath area = fullArea;
-        if (blackBelow)
-        {
-            QPainterPath above, below;
-            above.addRect(QRectF(0, 0, W, lineY));
-            below.addRect(QRectF(0, lineY, W, H - lineY));
-            p.fillPath(fullArea.intersected(below), QColor(14, 14, 16));
-            area = fullArea.intersected(above);
-        }
-        // the pattern and its shading are drawn once per window size into an image (the panels
-        // are then filled from it, which is much cheaper than a scaled pattern every frame)
-        qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-        QSize need(int(W * dpr), int(H * dpr));
-        if (checkerCache.size() != need)
-        {
-            checkerCache = QImage(need, QImage::Format_ARGB32_Premultiplied);
-            checkerCache.setDevicePixelRatio(dpr);
-            QPainter cp(&checkerCache);
-            QImage tile(2, 2, QImage::Format_RGB32);
-            tile.setPixel(0, 0, qRgb(37, 37, 40)); tile.setPixel(1, 1, qRgb(37, 37, 40));
-            tile.setPixel(1, 0, qRgb(31, 31, 34)); tile.setPixel(0, 1, qRgb(31, 31, 34));
-            QBrush b(tile);
-            b.setTransform(QTransform::fromScale(cell, cell));
-            cp.fillRect(QRectF(0, 0, W, H), b);
-            QLinearGradient shade(0, H * 0.075, 0, H * 0.925);
-            shade.setColorAt(0, QColor(40, 60, 110, 70));    // a hint of the blue band at the top
-            shade.setColorAt(0.25, QColor(0, 0, 0, 0));
-            shade.setColorAt(1, QColor(0, 0, 0, 40));
-            cp.fillRect(QRectF(0, 0, W, H), shade);
-        }
-        p.save();
-        p.fillPath(area, QBrush(checkerCache));
-        p.restore();
-    };
-    const QPen borderPen(QColor(248, 248, 248), std::max(2.0, 2.4 * sy), Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
-    // the panel runs from the top white line to a matching bottom one; the characters stand in
-    // it at full length (the message box covers their legs when it's up, as in the game)
-    const qreal topY = H * 0.075, bottomY = H * 0.925, tipY = (topY + bottomY) / 2, panelBottom = bottomY;
-    (void)lineY;
-    if (alone == 2) { paintRival(p, winW, winH); return; }   // Hugh: our own red screen
-    if (in.who == 3) { paintDream(p, winW, winH); return; }   // Juniper's own talk: the dream
-    if (alone >= 0)
-    {
-        // one character, in the middle of Juniper's dream (2026-12-10, card ub0etf90) when the ROM
-        // has the choice cut; an uncut ROM keeps the full-width checkered panel between white lines
-        if (dreamScene()) paintDreamBackdrop(p, winW, winH);
-        else
-        {
-            QPainterPath panel;
-            panel.addRect(QRectF(0, topY, W, bottomY - topY));
-            checker(panel, false);
-            p.setPen(borderPen);
-            p.drawLine(QPointF(0, topY), QPointF(W, topY));
-            p.drawLine(QPointF(0, bottomY), QPointF(W, bottomY));
-        }
-        // Nate / Rosa: their battle sprite standing whole as Hugh's does (Playwright, 2026-12-10:
-        // their intro art moved to the name card), its battle intro once as it slides in, on the
-        // dream's light and shadow (IntroDream::paintFigure)
-        const long long ms = playAlone.elapsed(alone, now);
-        playerRect = QRectF();
-        playerScale = 0;
-        if (const QImage* img = trainerFrame(alone, ms, now))
-            playerRect = dream.paintFigure(p, winW, winH, *img, trainerAnim[alone].originX, ms, playerScale);
-        return;
-    }
-    // the two panels and their chevron frames (mirrored), the grey line behind the busts
-    const qreal split = genderSplit;
-    // x of a point `f` in from the left (side 0) or the right (side 1), the frame shapes measured
-    // from where the sides meet (the game's: corner 14.5%, tip 2.3%, lower end 9.5% of the width)
-    auto sideX = [&](int side, qreal fromMiddle) { return side == 0 ? W * (split - fromMiddle) : W * (split + fromMiddle); };
-    QPainterPath panelPath[2];
-    for (int side = 0; side < 2; side++)
-    {
-        auto X = [&](qreal f) { return f == 0 ? (side == 0 ? 0.0 : W) : sideX(side, 0.5 - f); };
-        QPolygonF panel;
-        panel << QPointF(X(0), topY) << QPointF(X(0.355), topY) << QPointF(X(0.477), tipY)
-              << QPointF(X(0.355), panelBottom) << QPointF(X(0), panelBottom);
-        QPainterPath area;
-        area.addPolygon(panel);
-        area.closeSubpath();
-        panelPath[side] = area;
-        checker(area, false);
-    }
-    for (int side = 0; side < 2; side++)
-    {
-        auto X = [&](qreal f) { return f == 0 ? (side == 0 ? 0.0 : W) : sideX(side, 0.5 - f); };
-        // a full border: along the top, in to the tip, back out and along the bottom
-        QPolygonF frame;
-        frame << QPointF(X(0), topY) << QPointF(X(0.355), topY) << QPointF(X(0.477), tipY)
-              << QPointF(X(0.355), bottomY) << QPointF(X(0), bottomY);
-        QPen pen = borderPen;
-        // (the picked side's frame in its player's colour: the Duo look the lead picked)
-        const bool pickedSide = !in.pre && side == in.sel;
-        if (pickedSide) pen.setColor(MenuStyle::ForPlayer(side == 1).you);
-        p.setPen(pen);
-        p.setBrush(Qt::NoBrush);
-        p.drawPolyline(frame);
-    }
-
-    // the characters: their battle sprites, pixel-sharp at whole device pixels per DS pixel at
-    // rest; the grow / shrink is a timed tween drawn smoothly at fractional sizes (2026-12-03:
-    // stepping by whole pixels made it snap on a phone, where a step is a third bigger)
-    qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-    auto easeOut = [](double t) { t = std::clamp(t, 0.0, 1.0); return 1 - (1 - t) * (1 - t) * (1 - t); };
-    // a size in device pixels per picture pixel within 6% of a whole number is drawn at that
-    // number (pixel-sharp); applied to both ends of the tween, so it lands with no jump
-    auto snapK = [](double k) { const double n = std::max(1.0, std::round(k)); return std::fabs(n - k) <= 0.06 * k ? n : k; };
-    // the picked one plays its battle intro once (on a switch, or when the screen shows), then
-    // stands on its last frame; the other stands (2026-12-02)
-    const long long pickedMs = playGender.elapsed(in.pre ? -1 : in.sel, now);
-    for (int i = 0; i < 2; i++)
-    {
-        // the battle sprite playing its intro (Playwright, 2026-12-10: their intro art is the
-        // name card's portrait now)
-        const QImage* img = trainerFrame(i, !in.pre && i == in.sel ? pickedMs : -1, now);
-        if (!img || genderAlpha[i] <= 0.001) continue;
-        // the whole figure (the ROM's battle sprite, 2026-12-02: was a bust of official art), 58%
-        // of the height (71% once picked) from just under the top line
-        const qreal perPx = H * 0.58 / img->height(), top = H * 0.11;
-        const qreal h = H * 0.58, w = img->width() * perPx;
-        qreal cx = i == 0 ? W * std::min(0.5, split * 0.5) : W * std::max(0.5, split + (1 - split) * 0.5);   // the middle of its side (at most the screen's)
-        QRectF base(cx - w / 2, top, w, h);
-        // its size now in device pixels per picture pixel: the tween between its two ends
-        const double unit = perPx * dpr;
-        const double kA = snapK(genderSFrom[i] * unit), kB = snapK(genderSTo[i] * unit);
-        const double e = easeOut(double(now - genderSStartMs[i]) / GenderTweenMs);
-        const double kf = e >= 1 ? kB : kA + (kB - kA) * e;
-        genderSNow[i] = kf / unit;
-        genderK[i] = kf;
-        const double kRest = snapK(unit);
-        const qreal dw = img->width() * kf / dpr, dh = img->height() * kf / dpr;
-        // grow around its middle; shrink toward its feet, so it stays standing on the edge of its
-        // panel (measured from its resting picture, so the two meet with no jump at rest size)
-        const qreal restH = img->height() * kRest / dpr, restMid = base.center().y();
-        qreal dy = kf < kRest ? restMid + restH / 2 - dh : restMid - dh / 2;
-        p.save();
-        // each stays on its own side: the upper half a little past the middle (the game's busts
-        // overlap the frames there), the lower half inside its panel
-        qreal over = W * 0.05;
-        QPainterPath clip;
-        clip.addRect(i == 0 ? QRectF(0, 0, std::min(W, W * split + over), tipY) : QRectF(std::max(0.0, W * split - over), 0, W, tipY));
-        clip = clip.united(panelPath[i]);
-        p.setRenderHint(QPainter::Antialiasing, false);   // the white border covers the clip's edge; much faster
-        p.setClipPath(clip);
-        p.setOpacity(genderAlpha[i]);
-        if (kf == std::floor(kf))
-            DrawSprite(p, *img, QPointF(cx - dw / 2, dy), int(kf), dpr);   // at rest: pixel-sharp
-        else
-        {
-            // mid-tween: the picture blown up by whole pixels to the next size up (kept while the
-            // frame and size stay), drawn smoothly down to the exact size: every frame a new size
-            const int kc = int(std::ceil(kf));
-            if (genderBigKey[i] != img->cacheKey() || genderBigK[i] != kc || genderBig[i].isNull())
-            {
-                genderBig[i] = img->scaled(img->width() * kc, img->height() * kc, Qt::IgnoreAspectRatio, Qt::FastTransformation);
-                genderBigKey[i] = img->cacheKey(); genderBigK[i] = kc;
-            }
-            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-            p.drawImage(QRectF(cx - dw / 2, dy, dw, dh), genderBig[i]);
-        }
-        p.restore();
-        if (in.input) introRects.push_back({base, i});
-    }
-    genderLog.push_back({double(now), genderK[0], genderK[1]});
-    if (genderLog.size() > 120) genderLog.pop_front();
-}
-
-// --- Hugh's screens (2026-12-03) ----------------------------------------------------------------
-// The professor asking his name, his name card and "Hugh? Did I get that right?". The game's own
-// screen there is a red checkered strip across the middle with Hugh's 2D sprite, black below:
-// stretched to the window it looked awful (the lead, on the phone, 2026-12-03). Ours keeps its
-// idea, red and checkered, but fills the window and moves: a deep red gradient with a vignette
-// (drawn once per window size), the checker drifting slowly on the diagonal (one small tile,
-// offset by whole device pixels), two soft light bands gliding across and a brighter sweep every
-// few seconds, the intro's white lines top and bottom over red bands. Hugh (his battle front from
-// the ROM, PokeSprite::renderTrainer) stands whole in the middle on a soft shadow, a light behind
-// him, his battle intro played once as he slides up and fades in.
-
-namespace
-{
-// the reds (a rich red under the Duotone pink): top, middle, bottom of the gradient; the bands
-const QColor RivalTop(84, 12, 28), RivalMid(158, 28, 44), RivalLow(44, 6, 16);
-const QColor RivalBand(196, 40, 58), RivalBandDeep(120, 18, 34);
-double EaseOut(double t) { t = std::clamp(t, 0.0, 1.0); return 1 - (1 - t) * (1 - t) * (1 - t); }
-}
-
-void TextUI::paintRivalBackdrop(QPainter& p, int winW, int winH, long long now)
-{
-    const qreal W = winW, H = winH, sy = H / 192.0;
-    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-    const double t = double(now % 3600000) / 1000.0;   // seconds (wraps hourly: no float drift)
-    const QSize need(int(std::ceil(W * dpr)), int(std::ceil(H * dpr)));
-    if (rivalBase.size() != need || rivalTileDpr != dpr)
-    {
-        rivalBase = QImage(need, QImage::Format_ARGB32_Premultiplied);
-        rivalBase.setDevicePixelRatio(dpr);
-        QPainter c(&rivalBase);
-        QLinearGradient g(0, 0, 0, H);
-        g.setColorAt(0, RivalTop);
-        g.setColorAt(0.42, RivalMid);
-        g.setColorAt(0.7, QColor(126, 20, 38));
-        g.setColorAt(1, RivalLow);
-        c.fillRect(QRectF(0, 0, W, H), g);
-        QRadialGradient v(QPointF(W / 2, H * 0.46), std::hypot(W, H) * 0.62);
-        v.setColorAt(0, QColor(0, 0, 0, 0));
-        v.setColorAt(0.55, QColor(0, 0, 0, 0));
-        v.setColorAt(1, QColor(16, 0, 6, 190));
-        c.fillRect(QRectF(0, 0, W, H), v);
-        c.end();
-        // the checker: 8 DS-pixel squares (whole device pixels), every other one a little lighter
-        const int cell = std::max(2, int(std::lround(8 * sy * dpr)));
-        rivalTile = QImage(2 * cell, 2 * cell, QImage::Format_ARGB32_Premultiplied);
-        rivalTile.fill(Qt::transparent);
-        const QRgb lite = qPremultiply(qRgba(255, 214, 220, 22)), dark = qPremultiply(qRgba(40, 0, 10, 26));
-        for (int y = 0; y < 2 * cell; y++)
-        {
-            QRgb* row = (QRgb*)rivalTile.scanLine(y);
-            for (int x = 0; x < 2 * cell; x++) row[x] = ((x < cell) == (y < cell)) ? lite : dark;
-        }
-        rivalTileDpr = dpr;
-    }
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing, false);
-    p.drawImage(QRectF(0, 0, W, H), rivalBase);
-
-    // the checker drifting down-left at ~10 DS pixels a second (whole device pixels: stays crisp)
-    {
-        const int span = rivalTile.width();
-        const int off = int(std::fmod(t * 10 * sy * dpr, double(span)));
-        QBrush b(rivalTile);
-        QTransform tr;
-        tr.scale(1 / dpr, 1 / dpr);
-        tr.translate(-off, off);
-        b.setTransform(tr);
-        p.fillRect(QRectF(0, 0, W, H), b);
-    }
-    // soft light bands on the diagonal, gliding slowly, and a brighter sweep every 6 s
-    {
-        const qreal len = std::max(W, H) * 0.9;
-        const qreal shift = std::fmod(t * 0.045, 1.0) * len;
-        QLinearGradient bands(QPointF(-shift, 0), QPointF(-shift + len * 0.8, len * 0.45));
-        bands.setSpread(QGradient::RepeatSpread);
-        bands.setColorAt(0, QColor(255, 150, 170, 0));
-        bands.setColorAt(0.22, QColor(255, 150, 170, 26));
-        bands.setColorAt(0.38, QColor(255, 150, 170, 0));
-        bands.setColorAt(0.62, QColor(255, 150, 170, 0));
-        bands.setColorAt(0.74, QColor(255, 180, 196, 16));
-        bands.setColorAt(0.86, QColor(255, 150, 170, 0));
-        bands.setColorAt(1, QColor(255, 150, 170, 0));
-        p.fillRect(QRectF(0, 0, W, H), bands);
-        const double ph = std::fmod(t, 6.0) / 1.6;   // the sweep crosses in 1.6 s, then rests
-        if (ph < 1)
-        {
-            const qreal x = -W * 0.3 + W * 1.6 * EaseOut(ph);
-            QLinearGradient sw(QPointF(x - H * 0.5, 0), QPointF(x + H * 0.15, H * 0.35));
-            const int a = int(46 * std::sin(ph * 3.14159265));
-            sw.setColorAt(0, QColor(255, 210, 220, 0));
-            sw.setColorAt(0.5, QColor(255, 220, 228, a));
-            sw.setColorAt(1, QColor(255, 210, 220, 0));
-            p.fillRect(QRectF(0, 0, W, H), sw);
-        }
-    }
-    // the bands top and bottom (the intro's look, red here) and the white lines
-    const qreal topY = H * 0.075, bottomY = H * 0.925;
-    {
-        QLinearGradient top(0, 0, 0, topY + H * 0.05);
-        top.setColorAt(0, RivalBand);
-        top.setColorAt(topY / (topY + H * 0.05), RivalBandDeep);
-        top.setColorAt(1, QColor(RivalBandDeep.red(), RivalBandDeep.green(), RivalBandDeep.blue(), 0));
-        p.fillRect(QRectF(0, 0, W, topY + H * 0.05), top);
-        QLinearGradient bot(0, bottomY - H * 0.05, 0, H);
-        bot.setColorAt(0, QColor(RivalBandDeep.red(), RivalBandDeep.green(), RivalBandDeep.blue(), 0));
-        bot.setColorAt(H * 0.05 / (H - bottomY + H * 0.05), RivalBandDeep);
-        bot.setColorAt(1, RivalBand);
-        p.fillRect(QRectF(0, bottomY - H * 0.05, W, H - bottomY + H * 0.05), bot);
-        const qreal lw = std::max(2.0, 2.4 * sy);
-        p.setPen(QPen(QColor(255, 122, 168, 70), lw * 2.6));   // a pink glow under each line (Duo::Pink)
-        p.drawLine(QPointF(0, topY), QPointF(W, topY));
-        p.drawLine(QPointF(0, bottomY), QPointF(W, bottomY));
-        p.setPen(QPen(QColor(248, 248, 248), lw, Qt::SolidLine, Qt::FlatCap));
-        p.drawLine(QPointF(0, topY), QPointF(W, topY));
-        p.drawLine(QPointF(0, bottomY), QPointF(W, bottomY));
-    }
-    p.restore();
-}
-
-void TextUI::paintDreamBackdrop(QPainter& p, int winW, int winH)
-{
-    syncRomPictures();
-    const long long now = clock.nowMs();
-    // the bloom only as the dream first comes (not between its own screens)
-    dream.paintBackdrop(p, winW, winH, dreamUp.elapsed(0, now), now);
-}
-
-void TextUI::paintDream(QPainter& p, int winW, int winH)
-{
-    paintDreamBackdrop(p, winW, winH);
-    const long long now = clock.nowMs();
-    // her Pokemon from where the intro's own commands are (IntroDream::follow); her entrance from
-    // when her talk shows (again after a gap: back from a name screen)
-    IntroDream::Talk talk = dream.follow(state.intro.cmd, now);
-    talk.shownMs = playDream.elapsed(3, now);
-    juniperRect = dream.paintProfessor(p, winW, winH, talk, juniperScale);
-    pokemonRect = dream.paintPokemon(p, winW, winH, talk, pokemonScale);
-}
-
-void TextUI::paintRival(QPainter& p, int winW, int winH)
-{
-    const long long now = clock.nowMs();
-    const qreal W = winW;
-    paintRivalBackdrop(p, winW, winH, now);
-    // his battle intro from when the screen shows (again after a gap: the name card, the confirm)
-    const long long ms = playAlone.elapsed(2, now);
-    const QImage* img = trainerFrame(2, ms, now);
-    rivalSprite = QRectF();
-    rivalScale = 0;
-    if (!img) return;
-    const TrainerAnim& a = trainerAnim[2];
-    // standing whole as Juniper and the player do (IntroDream::Place: whole device pixels, at most
-    // 55 % of the height, feet on DS row 133 above the message box, where his shadow shows),
-    // rising into place and fading in over 0.45 s
-    const IntroDream::Placement at = IntroDream::Place(p, winH, img->height(), ms, IntroDream::Slide::Up);
-    const qreal dpr = at.dpr, feetY = at.feetY;
-    const int k = at.k;
-    const double e = at.opacity;
-    const qreal w = at.size(img->width()), h = at.size(img->height());
-    const qreal footX = W / 2;
-    const qreal left = footX - at.size(a.originX), top = feetY - h + at.dy;
-    // a light behind him, and his shadow on the floor (a soft dark ellipse, breathing slowly)
-    {
-        p.save();
-        p.setOpacity(e);
-        const QPointF mid(footX, feetY - h * 0.5);
-        QRadialGradient glow(mid, h * 0.75);
-        glow.setColorAt(0, QColor(255, 196, 206, 70));
-        glow.setColorAt(0.5, QColor(255, 140, 160, 26));
-        glow.setColorAt(1, QColor(255, 140, 160, 0));
-        p.fillRect(QRectF(mid.x() - h, mid.y() - h, 2 * h, 2 * h), glow);
-        const double breathe = 1 + 0.04 * std::sin(now / 700.0);
-        const qreal sw = std::max(w, h * 0.55) * 0.62 * breathe, sh = h * 0.07;
-        QRadialGradient sh_(QPointF(footX, feetY), sw);
-        sh_.setColorAt(0, QColor(20, 0, 6, 150));
-        sh_.setColorAt(0.6, QColor(20, 0, 6, 70));
-        sh_.setColorAt(1, QColor(20, 0, 6, 0));
-        p.setPen(Qt::NoPen);
-        p.setBrush(sh_);
-        p.save();
-        p.translate(footX, feetY);
-        p.scale(1, sh / sw);
-        p.translate(-footX, -feetY);
-        p.drawEllipse(QPointF(footX, feetY), sw, sw);
-        p.restore();
-        p.restore();
-    }
-    p.save();
-    p.setOpacity(e);
-    DrawSprite(p, *img, QPointF(left, top), k, dpr);
-    p.restore();
-    rivalSprite = QRectF(std::round(left * dpr) / dpr, std::round(top * dpr) / dpr, w, h);
-    rivalScale = k;
-}
-
-// --- the starter choice (Bianca's gift box, psel) ----------------------------------------------
-// Found 2026-11-20 from save states 2-6: the screen's work is a procsys.c block whose +0x14 points
-// at the psel_graphic.c block and +0x38 at the psel.c block. +0xC step: 4 choosing (Left / Right
-// move, A picks), 5-10 the pick animation, 11 "Is this the Pokemon you want?" (A = Yes, B = No:
-// back to 4), 12-15 then 1 after Yes, then it closes. +0x224 cursor: 0 Snivy, 1 Tepig, 2 Oshawott.
-
-namespace
-{
-const u32 PselStep = 0x0C, PselGraphic = 0x14, PselMain = 0x38, PselCursor = 0x224;
-const u32 PselChoose = 4, PselAsk = 11, PselNo = 12, PselAfterYes = 14;   // No: 12, 13, 3, then 4
-struct StarterInfo { const char* file; const char* name; const char* type; QColor band; };
-const StarterInfo Starters[3] = {
-    {"snivy", "Snivy", "Grass", QColor(64, 158, 72)},
-    {"tepig", "Tepig", "Fire", QColor(220, 96, 44)},
-    {"oshawott", "Oshawott", "Water", QColor(48, 112, 214)},
-};
-// the support gift (src/events/support_gift.py): menu rows "Name - Role", in this order
-const StarterInfo Partners[3] = {
-    {"scraggy", "Scraggy", "Fighter", QColor(112, 78, 72)},          // Dark / Fighting
-    {"mienfoo", "Mienfoo", "Speed control", QColor(200, 150, 60)},   // Fighting
-    {"cleffa", "Cleffa", "Redirection", QColor(226, 110, 160)},      // Fairy
-};
-const char* const PartnerExplain[3] = {"you'd like Scraggy", "you'd like Mienfoo", "you'd like Cleffa"};   // support_gift.py EXPLANATIONS
-
-// The description box: what each one is good for, and the moves it knows when it's received
-// (Lv. 5, from the built ROM's learnsets a/0/1/8: the last 4 learned by then)
-struct DescMove { const char* name; int type; };
-struct MonDesc { const char* tag; const char* text; DescMove moves[4]; };
-const MonDesc StarterDesc[3] = {
-    {"Grass · fast and sturdy", "Outlasts foes and wears them down. Mud Shot hits Fire-types hard and slows the target.",
-     {{"Tackle", 0}, {"Leer", 0}, {"Mud Shot", 4}, {nullptr, 0}}},
-    {"Fire · hard hitter", "Strong attacks from the start. Thunder Fang hits Water-types; it becomes a Fire / Fighting-type.",
-     {{"Tackle", 0}, {"Tail Whip", 0}, {"Thunder Fang", 12}, {nullptr, 0}}},
-    {"Water · all-rounder", "Balanced stats. Icy Wind hits Grass-types and slows both foes: great in Double Battles.",
-     {{"Tackle", 0}, {"Tail Whip", 0}, {"Icy Wind", 14}, {nullptr, 0}}},
-};
-const MonDesc PartnerDesc[3] = {
-    {"Fighter · Fake Out + Shed Skin", "Fake Out makes a foe flinch on the first turn, and Shed Skin can shake off a status problem each turn. Payback hits Ghost-types hard. At Lv. 39 it becomes Scrafty.",
-     {{"Fake Out", 0}, {"Leer", 0}, {"Low Kick", 1}, {"Payback", 16}}},
-    {"Speed control · Fake Out", "Fast. Fake Out makes a foe flinch on the first turn, Rock Tomb slows a foe down, and Detect keeps it safe for a turn. At Lv. 50 it becomes Mienshao.",
-     {{"Fake Out", 0}, {"Low Kick", 1}, {"Rock Tomb", 5}, {"Detect", 1}}},
-    {"Redirection · Friend Guard", "Follow Me draws attacks away from your partner, and Friend Guard softens the hits your partner takes. Helping Hand powers it up; Sing puts a foe to sleep. At Lv. 10 it becomes Clefairy.",
-     {{"Disarming Voice", 17}, {"Follow Me", 0}, {"Helping Hand", 0}, {"Sing", 0}}},
-};
-const QColor MonTypeColors[18] = {
-    QColor(0x9F, 0xA1, 0x9F), QColor(0xFF, 0x80, 0x00), QColor(0x81, 0xB9, 0xEF),
-    QColor(0x91, 0x41, 0xCB), QColor(0x91, 0x51, 0x21), QColor(0xAF, 0xA9, 0x81),
-    QColor(0x91, 0xA1, 0x19), QColor(0x70, 0x41, 0x70), QColor(0x60, 0xA1, 0xB8),
-    QColor(0xE6, 0x28, 0x29), QColor(0x29, 0x80, 0xEF), QColor(0x3F, 0xA1, 0x29),
-    QColor(0xFA, 0xC0, 0x00), QColor(0xEF, 0x41, 0x79), QColor(0x3D, 0xCE, 0xF3),
-    QColor(0x50, 0x60, 0xE1), QColor(0x62, 0x4D, 0x4E), QColor(0xEF, 0x70, 0xEF)};
-}
-
-
-// "Is this the Pokemon you want?": the game's own Yes / No cursor isn't in its work, so the
-// overlay keeps one: Up / Down move it (taken from the game), A sends A for Yes and B for No.
-void TextUI::starterInput(u32& mask)
-{
-    // Y opens / closes the description card (the round button's key), never seen by the game
-    const u32 BtnY = 1u << 11;
-    if (state.starter.valid)
-    {
-        const bool y = !(mask & BtnY);
-        if (y && !descYHeld && !state.starter.chosen) { descOpen = !descOpen; stateVersion++; }
-        descYHeld = y;
-        mask |= BtnY;
-    }
-    else descYHeld = false;
-    const u32 pad = mask;
-    if (state.starter.valid && state.starter.set == 1)
-    {
-        // the gift's menu is a list: Left / Right (the panels' direction) move it too; its
-        // Yes / No is the game's own menu, so the buttons go to the game as they are
-        starterSwapA = false;
-        if (state.starter.step == (int)PselChoose)
-        {
-            if (!(pad & BtnLeft)) mask = (mask | BtnLeft) & ~BtnUp;
-            if (!(pad & BtnRight)) mask = (mask | BtnRight) & ~BtnDown;
-        }
-        starterLastPad = pad;
-        return;
-    }
-    const bool asking = state.starter.valid && state.starter.step == (int)PselAsk;
-    if (!asking)
-    {
-        if (starterYesNo) { starterYesNo = 0; stateVersion++; }
-        starterSwapA = false;
-        starterLastPad = pad;
-        return;
-    }
-    auto pressed = [&](u32 b) { return !(pad & b) && (starterLastPad & b); };
-    if (pressed(BtnUp) || pressed(BtnDown)) { starterYesNo ^= 1; stateVersion++; }
-    mask |= BtnUp | BtnDown;
-    if (pressed(BtnA)) starterSwapA = starterYesNo == 1;
-    if (pad & BtnA) starterSwapA = false;   // released
-    if (starterSwapA && !(pad & BtnA)) { mask |= BtnA; mask &= ~BtnB; }
-    starterLastPad = pad;
-}
-
-// Bianca's support gift (Scraggy / Mienfoo / Cleffa) is a script scene: her offer with a
-// list menu, her explanation of the pick, a Yes / No window, "No problem!" back to the menu,
-// or the "received" fanfare and her reply. It's drawn as the starter screen (set 1): the menu
-// gives the choice and its cursor, her messages the step.
-bool TextUI::readPartner(State& s)
-{
-    auto textOf = [](const Message& m) { QString t; for (const Line& l : m.lines) { for (const Run& r : l) t += r.text; t += ' '; } return t; };
-    const Message* msg = s.messages.empty() ? nullptr : &s.messages.back();
-    const QString t = msg ? textOf(*msg) : QString();
-    bool giftMenu = s.menu.valid && s.menu.items.size() == 3;
-    for (int i = 0; giftMenu && i < 3; i++) giftMenu = s.menu.items[i].startsWith(QString(Partners[i].name) + " - ");
-    const bool yesNo = s.menu.valid && s.menu.items.size() == 2 && s.menu.items[0].compare("Yes", Qt::CaseInsensitive) == 0 && s.menu.items[1].compare("No", Qt::CaseInsensitive) == 0;
-    if (giftMenu) { partnerPhase = 1; partnerSel = std::clamp(s.menu.cursor, 0, 2); }
-    else if (partnerPhase)
-    {
-        int ex = -1, got = -1;
-        for (int i = 0; i < 3; i++)
-        {
-            if (t.contains(PartnerExplain[i])) ex = i;
-            if (t.contains(QString("received %1!").arg(Partners[i].name))) got = i;
-        }
-        // the Yes / No opens under her check ("So you'd like X? Does that sound good?"), so it
-        // comes first: tested after the check, the step never got to Yes / No
-        if (yesNo && (partnerPhase == 2 || partnerPhase == 3)) partnerPhase = 3;
-        else if (ex >= 0) { partnerPhase = 2; partnerSel = ex; }
-        else if (t.contains("No problem! Take your time")) partnerPhase = 1;
-        // after "received", the game asks for a nickname (support_gift.py, 2026-11-28): the
-        // screen steps aside so its question, Yes / No and the name screen show (and the auto
-        // A below never answers it)
-        else if (t.contains("nickname")) partnerPhase = 0;
-        else if (got >= 0) { partnerPhase = 4; partnerSel = got; }
-        else if (t.contains("Great pick")) partnerPhase = 0;   // her reply is the game's own dialogue again
-        // between two messages nothing is up for a moment: keep the screen
-        if (!msg && !s.menu.valid) { if (++partnerIdle > 45) partnerPhase = 0; }
-        else partnerIdle = 0;
-    }
-    // like the starter screen, no game text shows: "<player> received <it>!" is moved on by
-    // the overlay (A once printed; the game takes it after the fanfare). After No the menu
-    // comes back by itself ("No problem! Take your time." + the menu): nothing to press there
-    const bool autoA = msg && msg->more && !s.menu.valid && partnerPhase == 4;
-    if (!autoA) partnerAutoA = 0;
-    else if (++partnerAutoA >= 8 && presses.empty()) { presses.push_back(BtnA); pressTimer = 0; partnerAutoA = 0; }
-    if (!partnerPhase) return false;
-    Starter& st = s.starter;
-    st = Starter();
-    st.valid = true;
-    st.set = 1;
-    st.sel = partnerSel;
-    st.step = partnerPhase == 1 ? (int)PselChoose : partnerPhase == 3 ? (int)PselAsk : (int)PselAsk - 1;
-    st.chosen = partnerPhase >= 4;
-    if (partnerPhase == 3) st.yesNo = std::clamp(s.menu.cursor, 0, 1);
-    return true;
-}
-
-void TextUI::loadStarterImages(int set)
-{
-    syncRomPictures();
-    if (starterImgSet == set) return;
-    starterImgSet = set;
-    for (int i = 0; i < 3; i++)
-    {
-        starterImg[i] = romMon[set ? 1 : 0][i];   // from the ROM (renderRomPictures)
-        const TrainerAnim& a = monAnim[set ? 1 : 0][i];
-        starterFrames[i] = a.frames;
-        starterDur[i] = a.dur;
-        starterTotal[i] = a.total;
-        starterSil[i].clear();
-        for (const QImage& f : a.frames)
-        {
-            QImage sil = f.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            QPainter sp(&sil);
-            sp.setCompositionMode(QPainter::CompositionMode_SourceIn);
-            sp.fillRect(sil.rect(), QColor(12, 12, 16));
-            sp.end();
-            starterSil[i].push_back(sil);
-        }
-    }
-}
-
-bool TextUI::readStarter(NDS* nds, Starter& st)
-{
-    st = Starter();
-    auto valid = [&](u32 w) {
-        return InRAM(w) && HeapBlockUsed(nds, w, "procsys.c") && HeapBlockUsed(nds, Rd32(nds, w + PselGraphic), "psel_graphic.c")
-            && HeapBlockUsed(nds, Rd32(nds, w + PselMain), "psel.c");
-    };
-    if (!(pselWork && valid(pselWork)))
-    {
-        pselWork = 0;
-        for (u32 g : pselGraphics)
-        {
-            if (!HeapBlockUsed(nds, g, "psel_graphic.c")) continue;
-            for (u32 a = 0x02200000; a < 0x023F0000 && !pselWork; a += 4)
-                if (Rd32(nds, a + PselGraphic) == g && valid(a)) pselWork = a;
-            if (pselWork) break;
-        }
-        if (!pselWork) { pselChosen = pselBacking = false; pselOpening = false; return false; }
-    }
-    st.step = (int)Rd32(nds, pselWork + PselStep);
-    u32 sel = Rd32(nds, pselWork + PselCursor);
-    st.sel = sel <= 2 ? (int)sel : 0;
-    // after the question the game goes on through steps 12, 13 and 3 back to 4 (No) or through
-    // 14, 15, 16, 0 and 1 (Yes; it shows the chosen one and fades to white in step 1)
-    if (st.step == (int)PselNo || st.step == (int)PselNo + 1) pselBacking = true;
-    if (st.step >= (int)PselAfterYes && st.step < 0x40) { pselChosen = true; pselBacking = false; }
-    if (st.step == (int)PselChoose) pselChosen = pselBacking = false;
-    st.chosen = pselChosen;
-    pselOpening = st.step < (int)PselChoose && !pselChosen && !pselBacking;
-    // steps 0-3 before the first choice are the game's own opening (Bianca holds out the box
-    // and opens it, on the bottom screen): those stay the game's. The overlay is the choice
-    // (4), the pick (5-10), the question (11), the way back after No (drawn as the choice, so
-    // the panels slide straight back) and everything after Yes (the chosen one alone, faded
-    // to white with the game's own fade, so the map fades in from white after it)
-    if (pselBacking) st.step = (int)PselChoose;
-    else if (pselChosen) st.step = (int)PselAsk - 1;
-    else if (st.step < (int)PselChoose || st.step > (int)PselAsk) return false;
-    // the game's fade (master brightness of the top screen's engine: mode 1 = to white, 2 = to black)
-    const IronFx::Fade fade = IronFx::TopFade(nds);
-    st.white = fade.white;
-    st.black = fade.black;
-    st.valid = true;
-    return true;
-}
-
-void TextUI::paintStarter(QPainter& p, int winW, int winH)
-{
-    const Starter& st = state.starter;
-    const qreal W = winW, H = winH, sy = H / 192.0;
-    if (!fontTried && !fontDir.empty())
-    {
-        fontTried = true;
-        PanelStyle::LoadGameFont(QString::fromStdString(fontDir));
-        fontFamily = PanelStyle::GameFontFamily();
-    }
-    p.setRenderHint(QPainter::TextAntialiasing, fontFamily.isEmpty());
-    // the pictures: their battle sprites, rendered from the ROM (renderRomPictures)
-    loadStarterImages(st.set);
-    const StarterInfo* set = st.set ? Partners : Starters;
-
-    const bool pre = st.step < (int)PselChoose && !st.chosen;
-    const bool choosing = st.step == (int)PselChoose;
-    const bool confirming = !pre && !choosing;   // the pick animation, the question, after Yes
-    // the description card (below): its button shows while choosing and asking, the card while open
-    const bool cardBtnOn = !pre && !st.chosen && st.msg.empty();
-    const bool cardOn = cardBtnOn && descOpen;
-
-    // targets: while choosing the picked one's panel widens and it grows, the others shrink to
-    // silhouettes; once picked its panel fills the screen and the others slide off
-    double tW[3], tS[3], tA[3];
-    for (int i = 0; i < 3; i++)
-    {
-        bool on = i == st.sel;
-        tW[i] = pre ? 1.0 : choosing ? (on ? 1.8 : 0.6) : (on ? 1.0 : 0.0);
-        tS[i] = pre ? 1.0 : choosing ? (on ? 1.12 : 0.86) : (on ? 1.2 : 0.8);
-        tA[i] = pre ? 1.0 : choosing ? (on ? 1.0 : 0.0) : (on ? 1.0 : 0.0);   // 0 = silhouette while choosing
-    }
-    const QColor tc = pre ? QColor(34, 88, 170) : set[st.sel].band;
-    const double tT[3] = {double(tc.red()), double(tc.green()), double(tc.blue())};
-    long long now = clock.nowMs();
-    bool first = starterLastMs == 0;
-    long long dt = first ? 0 : std::min<long long>(now - starterLastMs, 33);
-    starterLastMs = now;
-    double k = first ? 1.0 : 1.0 - std::exp(-dt / 45.0), kt = first ? 1.0 : 1.0 - std::exp(-dt / 90.0);
-    bool moving = false;
-    auto ease = [&](double& v, double t, double kk, double eps) { v += (t - v) * kk; if (std::fabs(t - v) < eps) v = t; moving |= v != t; };
-    for (int i = 0; i < 3; i++)
-    {
-        ease(starterW[i], tW[i], k, 0.0005);
-        ease(starterScale[i], tS[i], k, 0.0008);
-        ease(starterAlpha[i], tA[i], k, 0.004);
-        ease(starterTint[i], tT[i], kt, 0.4);
-    }
-    ease(descRoom, cardOn ? 1.0 : 0.0, k, 0.002);
-    // confirmed (Yes): the picked one hops and wiggles for a moment, happy to come along
-    if (!st.chosen) happyStartMs = 0;
-    else if (!happyStartMs) happyStartMs = now;
-    const double happyT = happyStartMs ? (now - happyStartMs) / 1000.0 : 1e9;
-    const bool happy = happyT < HappySecs;
-    starterAnimating = moving || happy;
-    // the idle loops' clock (1/60 s steps from when the screen opened); each Pokemon a little out
-    // of step with the others, so the three don't bob together. starterNextMs = the next frame
-    // change of any of them (version() asks for a redraw then, not every frame)
-    if (first || starterLoopMs == 0) starterLoopMs = now;
-    const long long loopT = (now - starterLoopMs) * 60 / 1000;
-    int loopFrame[3] = {0, 0, 0};
-    long long nextStep = LLONG_MAX;
-    for (int i = 0; i < 3; i++)
-    {
-        if (starterFrames[i].size() < 2 || starterTotal[i] <= 0) continue;
-        const long long t = (loopT + i * 23) % starterTotal[i];
-        long long r = t;
-        int f = int(starterDur[i].size()) - 1;
-        long long left = 1;
-        for (size_t j = 0; j < starterDur[i].size(); j++)
-        {
-            if (r < starterDur[i][j]) { f = int(j); left = starterDur[i][j] - r; break; }
-            r -= starterDur[i][j];
-        }
-        loopFrame[i] = std::clamp(f, 0, int(starterFrames[i].size()) - 1);
-        nextStep = std::min(nextStep, loopT + left);
-    }
-    starterNextMs = nextStep == LLONG_MAX ? 0 : starterLoopMs + (nextStep * 1000 + 59) / 60;
-    const QColor bandHi = QColor((int)starterTint[0], (int)starterTint[1], (int)starterTint[2]);
-    const QColor bandMid = bandHi.darker(122);
-
-    // backdrop and the bands (the type's colour), as on the boy / girl screen
-    p.fillRect(QRectF(0, 0, W, H), QColor(26, 26, 28));
-    QLinearGradient band(0, 0, 0, H * 0.16);
-    band.setColorAt(0, bandHi); band.setColorAt(0.45, bandMid); band.setColorAt(1, QColor(26, 26, 28));
-    p.fillRect(QRectF(0, 0, W, H * 0.16), band);
-    QLinearGradient band2(0, H * 0.84, 0, H);
-    band2.setColorAt(0, QColor(26, 26, 28)); band2.setColorAt(0.55, bandMid); band2.setColorAt(1, bandHi);
-    p.fillRect(QRectF(0, H * 0.84, W, H * 0.16), band2);
-
-    // the checkered pattern, drawn once per window size (shared with the boy / girl screen)
-    const qreal cell = 8 * sy;
-    qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-    QSize need(int(W * dpr), int(H * dpr));
-    if (checkerCache.size() != need)
-    {
-        checkerCache = QImage(need, QImage::Format_ARGB32_Premultiplied);
-        checkerCache.setDevicePixelRatio(dpr);
-        QPainter cp(&checkerCache);
-        QImage tile(2, 2, QImage::Format_RGB32);
-        tile.setPixel(0, 0, qRgb(37, 37, 40)); tile.setPixel(1, 1, qRgb(37, 37, 40));
-        tile.setPixel(1, 0, qRgb(31, 31, 34)); tile.setPixel(0, 1, qRgb(31, 31, 34));
-        QBrush b(tile);
-        b.setTransform(QTransform::fromScale(cell, cell));
-        cp.fillRect(QRectF(0, 0, W, H), b);
-        QLinearGradient shade(0, H * 0.075, 0, H * 0.925);
-        shade.setColorAt(0, QColor(40, 60, 110, 70));
-        shade.setColorAt(0.25, QColor(0, 0, 0, 0));
-        shade.setColorAt(1, QColor(0, 0, 0, 40));
-        cp.fillRect(QRectF(0, 0, W, H), shade);
-    }
-
-    // the pictures: each loop's current frame at 1x and its dark silhouette (the game shows the
-    // ones not picked as silhouettes), scaled as they're drawn with sharp pixels
-    const qreal topY = H * 0.075, bottomY = H * 0.925, panelH = bottomY - topY;
-
-    // three slanted panels across the screen; the widths follow starterW
-    const qreal lean = H * 0.10, gap = std::max<qreal>(4, W * 0.012);
-    const double sumW = starterW[0] + starterW[1] + starterW[2];
-    // laid out in the safe area (on a phone the on-screen controls cover the window's sides, so
-    // the outer panels would be out of reach); the outer ones still reach the window's edges
-    const QRectF safeArea = safeRect.isEmpty() ? QRectF(0, 0, W, H) : safeRect;
-    // (the open description card takes the left of the safe area, the panels the rest)
-    const qreal cardW = safeArea.width() * 0.42 * descRoom;
-    const qreal span = safeArea.width() - cardW + lean;   // the slant needs a little more than the width
-    qreal x = safeArea.left() + cardW - lean * 0.5;
-    const QPen borderPen(QColor(248, 248, 248), std::max(2.0, 2.4 * sy), Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
-    for (int i = 0; i < 3; i++)
-    {
-        qreal w = span * starterW[i] / sumW;
-        qreal l = x, r = x + w;
-        x = r;
-        if (i > 0) l += gap / 2;
-        if (i < 2) r -= gap / 2;
-        const qreal tapL = l, tapR = r;   // the tap area: the panel's middle strip within the safe area
-        if (i == 0) l = std::min(l, qreal(0)) - lean * 2;
-        if (i == 2) r = std::max(r, W) + lean * 2;
-        if (r - l < 3) continue;
-        QPainterPath panel;
-        panel.moveTo(l + lean, topY);
-        panel.lineTo(r + lean, topY);
-        panel.lineTo(r, bottomY);
-        panel.lineTo(l, bottomY);
-        panel.closeSubpath();
-        p.fillPath(panel, QBrush(checkerCache));
-        // the Pokemon, centred in its panel
-        static const QImage none;
-        const QImage& img = starterFrames[i].empty() ? none : starterFrames[i][loopFrame[i]];
-        const QImage& sil = starterSil[i].empty() ? none : starterSil[i][loopFrame[i]];
-        if (!img.isNull())
-        {
-            // (the ROM's battle sprite, cropped tight: 60% of the panel; the official art it replaced
-            // had a margin and took 74%)
-            qreal h = panelH * 0.60 * starterScale[i], iw = h * img.width() / img.height();
-            // (with the card open the left panel reaches behind the card to the window's edge, so it's
-            // centred on the part beside the card, eased with the card)
-            const qreal cl = (i == 0 && cardW > 0) ? l + (tapL - l) * descRoom : l;
-            qreal cx = (cl + r) / 2 + lean * 0.45, cy = topY + panelH * 0.46;
-            p.save();
-            p.setClipPath(panel);
-            p.setRenderHint(QPainter::SmoothPixmapTransform, false);   // pixel art: sharp pixels
-            // a silhouette fades into the colour picture as it's picked
-            const qreal a = starterAlpha[i];
-            QRectF dst(cx - iw / 2, cy - h / 2, iw, h);
-            if (happy && i == st.sel)
-            {
-                // three quick hops with a side-to-side wiggle, dying away
-                const double fade = 1.0 - happyT / HappySecs;
-                const double hop = std::fabs(std::sin(happyT * M_PI * 3.0 / HappySecs)) * h * 0.07 * fade;
-                const double tilt = std::sin(happyT * 2 * M_PI * 5.0) * 7.0 * fade;
-                p.translate(cx, cy + h / 2 - hop);   // tilt about its feet
-                p.rotate(tilt);
-                p.translate(-cx, -(cy + h / 2));
-            }
-            if (pre || a >= 0.999) p.drawImage(dst, img);
-            else
-            {
-                p.setOpacity(0.85);
-                p.drawImage(dst, sil);
-                p.setOpacity(a);
-                p.drawImage(dst, img);
-            }
-            p.restore();
-        }
-        p.setPen(borderPen);
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(panel);
-        // tap area: the panel's middle strip (its slanted edges' midpoints), so the wide picked
-        // panel's bounding box doesn't cover its neighbours
-        starterRects.push_back({QRectF(tapL + lean * 0.5, topY, tapR - tapL, panelH).intersected(QRectF(safeArea.left(), topY, safeArea.width(), panelH)), i});
-    }
-
-    // the caption bar (as the game's: "The Grass-type Pokemon / Snivy"), kept clear of the
-    // on-screen controls; then the question with Yes / No
-    const QRectF sr = safeRect.isEmpty() ? QRectF(0, 0, W, H) : safeRect;
-    const qreal s = panelScale(int(sr.height()));
-    const int unit = std::max(1, int(s + 0.5));
-    QFont big = pixelFont(unit), small = pixelFont(std::max(1, unit * 3 / 4));
-    const qreal barH = 34 * s, barY = std::min(bottomY, sr.bottom()) - barH - 6 * s;
-    QRectF bar(sr.left() + 8 * s, barY, sr.width() - 16 * s, barH);
-    auto shadowText = [&](const QRectF& r, int align, const QString& t, const QColor& c = QColor(248, 248, 248)) {
-        p.setPen(QColor(0, 0, 0, 160));
-        p.drawText(r.translated(std::max(1.0, s * 0.8), std::max(1.0, s * 0.8)), align, t);
-        p.setPen(c);
-        p.drawText(r, align, t);
-    };
-    QPainterPath bp;
-    bp.addRoundedRect(bar, 7 * s, 7 * s);
-    p.fillPath(bp, QColor(10, 10, 14, 190));
-    const StarterInfo& info = set[st.sel];
-    // the gift: Bianca's message in a speech box above the bar
-    if (st.set == 1 && !st.msg.empty() && st.step != (int)PselAsk)
-    {
-        QFontMetricsF mfm(big);
-        const qreal lineH = 16 * s, boxH = lineH * 2 + 12 * s;
-        QRectF box(bar.left(), bar.top() - 6 * s - boxH, bar.width(), boxH);
-        QPainterPath mp;
-        mp.addRoundedRect(box, 7 * s, 7 * s);
-        p.fillPath(mp, QColor(250, 250, 252, 245));
-        p.setPen(QPen(info.band, std::max(1.5, 1.4 * s)));
-        p.drawPath(mp);
-        p.setFont(big);
-        qreal y = box.top() + 6 * s;
-        for (size_t li = 0; li < st.msg.size() && li < 2; li++, y += lineH)
-            paintLine(p, st.msg[li], QPointF(box.left() + 12 * s, y + (lineH + mfm.ascent() - mfm.descent()) / 2));
-        if (st.more)
-        {
-            const qreal a = 5 * s;
-            QPointF c(box.right() - 14 * s, box.bottom() - 9 * s);
-            QPainterPath tri;
-            tri.moveTo(c + QPointF(-a, -a * 0.6)); tri.lineTo(c + QPointF(a, -a * 0.6)); tri.lineTo(c + QPointF(0, a * 0.6)); tri.closeSubpath();
-            p.fillPath(tri, info.band);
-        }
-    }
-    // The description card (2026-12-05: the lead picked "B" of three in-game mock-ups, then asked
-    // for it folded behind a round button). A round button top left with a little monster on it
-    // (tap it, or Y) opens it: the card grows out of the button as an opening circle, a dark sheet
-    // from off the left edge to a slant parallel to the panels', and the panels move right to make
-    // room (cardW above), so nothing ever covers the Pokemon. The button stays where it is (it
-    // closes the card again). The card: what it's good for, its evolutions (pictures from the ROM,
-    // how each is reached), the moves it knows at Lv. 5 and the next ones it learns (the ROM's
-    // learnset; renderRomPictures). When the pick changes the old contents fade out (FadeOut ms),
-    // then the new in (FadeIn ms), by the clock, so it looks the same whatever the paint rate (a
-    // headless test window paints only for its pictures). Not once it's been received.
-    const int want = cardBtnOn ? (st.set ? 4 : 0) + st.sel : -1;
-    const long long nowMs = clock.nowMs();
-    if (want != descShown)
-    {
-        // (the first card of a screen, or back from Yes / No: no fade out, it just fades in)
-        descPrev = (descShown >= 0 && want >= 0) ? descShown : -1;
-        descShown = want;
-        descChangeMs = nowMs;
-    }
-    const qreal FadeOut = 110, FadeIn = 170;
-#if defined(__ANDROID__) || defined(IRON_PHONE_LAYOUT)
-    const bool phoneUi = true;
-#else
-    static const bool phoneUi = qEnvironmentVariableIsSet("IRON_PHONE_LAYOUT");
-#endif
-    const qreal br = 15 * s;   // the button's radius
-    const QPointF btnC(safeArea.left() + 14 * s + br, topY + 12 * s + br);
-    const qreal cardLeftX = safeArea.left() + safeArea.width() * 0.42 - lean * 0.5 - gap / 2;   // the sheet's slanted edge, bottom
-    const QRectF cardBox(safeArea.left() + 14 * s, topY + 12 * s, cardLeftX - safeArea.left() - 26 * s, bar.top() - 8 * s - (topY + 12 * s));
-    // the circle the card opens in: from the button to the sheet's farthest corner
-    QPainterPath reveal;
-    {
-        qreal farthest = 0;   // (not "far": a macro in Windows' headers)
-        for (const QPointF& c : {QPointF(cardLeftX + lean, topY), QPointF(cardLeftX, bottomY), QPointF(-lean * 2, bottomY), QPointF(-lean * 2, topY)})
-            farthest = std::max(farthest, std::hypot(c.x() - btnC.x(), c.y() - btnC.y()));
-        const qreal rr = std::max<qreal>(br, farthest * descRoom);
-        reveal.addEllipse(btnC, rr, rr);
-    }
-    const int shownNow = descShown >= 0 ? descShown : descPrev;
-    const QColor cardBand = shownNow >= 0 ? (shownNow / 4 ? Partners : Starters)[shownNow % 4].band : info.band;
-    auto drawCardBack = [&]()
-    {
-        if (descRoom <= 0.01) return;
-        p.save();
-        p.setClipPath(reveal);
-        QPainterPath sheet;
-        sheet.moveTo(-lean * 2, topY);
-        sheet.lineTo(cardLeftX + lean, topY);
-        sheet.lineTo(cardLeftX, bottomY);
-        sheet.lineTo(-lean * 2, bottomY);
-        sheet.closeSubpath();
-        QLinearGradient g(0, topY, 0, bottomY);
-        g.setColorAt(0, QColor(18, 20, 28, 246));
-        g.setColorAt(1, QColor(10, 11, 16, 246));
-        p.fillPath(sheet, g);
-        // a stripe in the type's colour inside the slanted edge, then the panels' white border
-        const qreal sw = 4 * s;
-        QPainterPath stripe;
-        stripe.moveTo(cardLeftX + lean - sw * 2.2, topY);
-        stripe.lineTo(cardLeftX + lean - sw * 1.2, topY);
-        stripe.lineTo(cardLeftX - sw * 1.2, bottomY);
-        stripe.lineTo(cardLeftX - sw * 2.2, bottomY);
-        stripe.closeSubpath();
-        p.fillPath(stripe, cardBand);
-        p.setPen(borderPen);
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(sheet);
-        p.restore();
-    };
-    // how a stage is reached (the game's evolution methods; tools/species/evolutions.py)
-    auto howText = [&](int method, int param) -> QString {
-        if (method == 4) return QString("Lv. %1").arg(param);
-        if (method >= 1 && method <= 3) return "Friendship";
-        if (method == 8 || method == 19 || method == 20)
-        {
-            const std::optional<Item> it = itemOf(param);
-            return it ? it->name : QString("An item");
-        }
-        if (method == 5 || method == 6) return "Trade";
-        return "Special";
-    };
-    auto moveOf = [&](int id) -> std::pair<QString, int> {
-        GameData::MoveInfo mi;
-        return GameData::Move(id, mi) ? std::pair<QString, int>{mi.name, mi.type} : std::pair<QString, int>{QString("Move %1").arg(id), 0};
-    };
-    auto drawCard = [&](int which, qreal alpha)
-    {
-        if (which < 0 || alpha <= 0.01 || descRoom <= 0.01) return;
-        const MonDesc& d = (which / 4 ? PartnerDesc : StarterDesc)[which % 4];
-        const StarterInfo& in = (which / 4 ? Partners : Starters)[which % 4];
-        const MonMore& more = monMore[which / 4][which % 4];
-        p.save();
-        p.setClipPath(reveal);
-        p.setOpacity(alpha * std::min<qreal>(1, descRoom * 1.6));
-        const qreal pad = 6 * s;
-        const QRectF R = cardBox.adjusted(pad, 0, -pad, -pad);
-        const QFont titleF = pixelFont(unit), textF = pixelFont(std::max(1, int(s * 0.66)));
-        QFontMetricsF tfm(titleF), sfm(textF);
-        const QString tag = QString::fromUtf8(d.tag);
-        const QString title = tag.section(QString::fromUtf8(" · "), 0, 0), sub = tag.section(QString::fromUtf8(" · "), 1);
-        // the title and its line beside the button
-        const qreal hx = btnC.x() + br + 8 * s;
-        const QRectF head(hx, btnC.y() - br, R.right() - hx, 2 * br);
-        const qreal headH = tfm.height() + (sub.isEmpty() ? 0 : sfm.height());
-        qreal y = head.center().y() - headH / 2;
-        p.setFont(titleF);
-        shadowText(QRectF(head.left(), y, head.width(), tfm.height()), Qt::AlignLeft | Qt::AlignVCenter, title, in.band.lighter(165));
-        y += tfm.height();
-        if (!sub.isEmpty())
-        {
-            p.setFont(textF);
-            shadowText(QRectF(head.left(), y, head.width(), sfm.height()), Qt::AlignLeft | Qt::AlignVCenter, sub, QColor(170, 176, 196));
-        }
-        y = std::max(head.bottom(), y + sfm.height()) + 6 * s;
-        p.setPen(QPen(QColor(255, 255, 255, 40), std::max(1.0, s * 0.7)));
-        p.drawLine(QPointF(R.left(), y), QPointF(R.right(), y));
-        y += 6 * s;
-        // the moves: the 4 known at Lv. 5 (the last 4 learned by then; the hand-written list
-        // without a ROM) and the next ones it learns
-        std::vector<std::pair<QString, int>> nowMoves;
-        std::vector<std::tuple<int, QString, int>> later;
-        if (!more.learn.empty())
-        {
-            std::vector<int> ids;
-            for (const auto& [lv, mv] : more.learn)
-                if (lv <= 5) { ids.erase(std::remove(ids.begin(), ids.end(), mv), ids.end()); ids.push_back(mv); }
-                else if (std::find(ids.begin(), ids.end(), mv) == ids.end()) { auto [n, t] = moveOf(mv); later.push_back({lv, n, t}); }
-            if (ids.size() > 4) ids.erase(ids.begin(), ids.end() - 4);
-            for (int mv : ids) nowMoves.push_back(moveOf(mv));
-        }
-        else
-            for (const DescMove& m : d.moves) if (m.name) nowMoves.push_back({QString::fromUtf8(m.name), m.type});
-        // the text (the evolution sentence goes: the row below shows it), every move it names
-        // in that move's type colour
-        QString plain = QString::fromUtf8(d.text);
-        plain.remove(QRegularExpression("\\s*At Lv\\. \\d+ it becomes [^.]+\\."));
-        std::vector<std::pair<QString, int>> named = nowMoves;
-        for (const DescMove& m : d.moves) if (m.name) named.push_back({QString::fromUtf8(m.name), m.type});
-        QString html = plain.toHtmlEscaped();
-        for (const auto& nm : named)
-            html.replace(QRegularExpression("\\b" + QRegularExpression::escape(nm.first) + "\\b(?![^<]*</span>)"),
-                         QString("<span style=\"color:%1\">%2</span>").arg((nm.second == 0 ? QColor(214, 204, 140) : MonTypeColors[nm.second % 18].lighter(135)).name()).arg(nm.first));   // Normal: khaki (its grey reads as white)
-        QTextDocument doc, shade;
-        for (QTextDocument* dd : {&doc, &shade}) { dd->setDefaultFont(textF); dd->setDocumentMargin(0); dd->setTextWidth(R.width()); }
-        doc.setHtml(html);
-        shade.setPlainText(plain);
-        auto drawDoc = [&](QTextDocument& dd, const QColor& c, qreal off) {
-            p.save();
-            p.translate(R.left() + off, y + off);
-            QAbstractTextDocumentLayout::PaintContext ctx;
-            ctx.palette.setColor(QPalette::Text, c);
-            dd.documentLayout()->draw(&p, ctx);
-            p.restore();
-        };
-        drawDoc(shade, QColor(0, 0, 0, 160), std::max(1.0, s * 0.8));
-        drawDoc(doc, QColor(232, 234, 240), 0);
-        y += doc.size().height() + 8 * s;
-        // what's left: the evolution row's pictures get what the move lists don't need
-        const qreal labelH = sfm.height() + 3 * s, rowGap = 2.5 * s, rowH = sfm.height() + 2.5 * s;
-        const int moveRows = 4;
-        const qreal movesNeed = labelH + moveRows * rowH + (moveRows - 1) * rowGap;
-        const bool evoRow = more.evo.size() > 1;
-        qreal picH = 0;
-        if (evoRow) picH = std::clamp<qreal>(R.bottom() - y - movesNeed - labelH - sfm.height() - 10 * s, 0, 44 * s);
-        if (evoRow && picH >= 12 * s)
-        {
-            p.setFont(textF);
-            shadowText(QRectF(R.left(), y, R.width(), sfm.height()), Qt::AlignLeft | Qt::AlignVCenter, "Evolves", QColor(150, 156, 176));
-            y += labelH;
-            const int n = int(more.evo.size());
-            const qreal cw = R.width() / n;
-            for (int k = 0; k < n; k++)
-            {
-                const MonStage& stg = more.evo[k];
-                const QRectF cell(R.left() + k * cw, y, cw, picH);
-                if (!stg.pic.isNull())
-                {
-                    // whole pixels when it fits, else scaled down to the row
-                    const qreal f = std::min<qreal>({picH / stg.pic.height(), (cw - 28 * s) / stg.pic.width(), qreal(std::max(1, int(picH / stg.pic.height())))});
-                    const QSizeF sz(stg.pic.width() * f, stg.pic.height() * f);
-                    p.save();
-                    p.setRenderHint(QPainter::SmoothPixmapTransform, false);
-                    if (k > 0) p.setOpacity(p.opacity() * 0.85);
-                    p.drawImage(QRectF(cell.center().x() - sz.width() / 2, cell.bottom() - sz.height(), sz.width(), sz.height()), stg.pic);
-                    p.restore();
-                }
-                const QString nm = SpeciesOr(stg.species, QString("#%1").arg(stg.species));
-                shadowText(QRectF(cell.left(), cell.bottom() + 2 * s, cw, sfm.height()), Qt::AlignHCenter | Qt::AlignVCenter,
-                           sfm.elidedText(nm, Qt::ElideRight, cw - 4 * s), k == 0 ? QColor(248, 248, 250) : QColor(200, 204, 216));
-                if (k > 0)
-                {
-                    // the arrow between two stages, how it's reached above it
-                    const QPointF a(cell.left(), cell.center().y() + 4 * s);
-                    const qreal aw = 4 * s;
-                    QPainterPath tri;
-                    tri.moveTo(a + QPointF(-aw * 0.6, -aw)); tri.lineTo(a + QPointF(aw * 0.8, 0)); tri.lineTo(a + QPointF(-aw * 0.6, aw)); tri.closeSubpath();
-                    p.fillPath(tri, in.band.lighter(140));
-                    shadowText(QRectF(a.x() - cw * 0.5, a.y() - aw - 2 * s - sfm.height(), cw, sfm.height()), Qt::AlignHCenter | Qt::AlignVCenter,
-                               howText(stg.method, stg.param), in.band.lighter(165));
-                }
-            }
-            y += picH + sfm.height() + 8 * s;
-        }
-        // two columns: what it knows now, what it learns next (the level on the right)
-        const qreal colGap = 6 * s, colW = (R.width() - colGap) / 2;
-        p.setFont(textF);
-        shadowText(QRectF(R.left(), y, colW, sfm.height()), Qt::AlignLeft | Qt::AlignVCenter, "Knows at Lv. 5", QColor(150, 156, 176));
-        if (!later.empty())
-            shadowText(QRectF(R.left() + colW + colGap, y, colW, sfm.height()), Qt::AlignLeft | Qt::AlignVCenter, "Learns next", QColor(150, 156, 176));
-        y += labelH;
-        const int fit = std::clamp(int((R.bottom() - y + rowGap) / (rowH + rowGap)), 0, moveRows);
-        auto pill = [&](const QRectF& row, const QString& name, int type, const QString& right)
-        {
-            QPainterPath rp;
-            rp.addRoundedRect(row, 4 * s, 4 * s);
-            const QColor col = name.isEmpty() ? QColor(70, 70, 78) : MonTypeColors[type % 18];
-            p.fillPath(rp, QColor(255, 255, 255, 14));
-            p.save();
-            p.setClipPath(rp);
-            QLinearGradient g(row.left(), 0, row.left() + row.width() * 0.7, 0);
-            g.setColorAt(0, QColor(col.red(), col.green(), col.blue(), 120));
-            g.setColorAt(1, QColor(col.red(), col.green(), col.blue(), 0));
-            p.fillRect(row, g);
-            p.fillRect(QRectF(row.left(), row.top(), 3 * s, row.height()), col.lighter(115));
-            p.restore();
-            p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 150), std::max(1.0, s * 0.8)));
-            p.setBrush(Qt::NoBrush);
-            p.drawPath(rp);
-            const QRectF tr = row.adjusted(8 * s, 0, -5 * s, 0);
-            const qreal rw = right.isEmpty() ? 0 : sfm.horizontalAdvance(right) + 4 * s;
-            shadowText(tr.adjusted(0, 0, -rw, 0), Qt::AlignLeft | Qt::AlignVCenter,
-                       name.isEmpty() ? QString::fromUtf8("—") : sfm.elidedText(name, Qt::ElideRight, tr.width() - rw), QColor(248, 248, 250));
-            if (!right.isEmpty()) shadowText(tr, Qt::AlignRight | Qt::AlignVCenter, right, QColor(170, 176, 196));
-        };
-        for (int r = 0; r < fit; r++)
-        {
-            const qreal ry = y + r * (rowH + rowGap);
-            if (r < int(nowMoves.size())) pill(QRectF(R.left(), ry, colW, rowH), nowMoves[r].first, nowMoves[r].second, QString());
-            else pill(QRectF(R.left(), ry, colW, rowH), QString(), 0, QString());
-            if (r < int(later.size()))
-                pill(QRectF(R.left() + colW + colGap, ry, colW, rowH), std::get<1>(later[r]), std::get<2>(later[r]), QString("Lv. %1").arg(std::get<0>(later[r])));
-        }
-        p.restore();
-    };
-    // the button: dark, a ring in the type's colour, a little monster (drawn here: a round body,
-    // two pointed ears, big eyes, cheeks, a smile, feet) in that colour; closed, a soft ring
-    // pulses out of it now and then so it's found; Y beside it on a computer
-    auto drawButton = [&]()
-    {
-        if (!cardBtnOn) return;
-        p.save();
-        p.setRenderHint(QPainter::Antialiasing, true);
-        const QColor band = info.band;
-        if (!descOpen)
-        {
-            const qreal ph = (nowMs % 2400) / 2400.0;
-            if (ph < 0.6)
-            {
-                const qreal q = ph / 0.6;
-                p.setPen(QPen(QColor(band.red(), band.green(), band.blue(), int(150 * (1 - q))), std::max(1.5, 1.6 * s)));
-                p.setBrush(Qt::NoBrush);
-                p.drawEllipse(btnC, br * (1 + 0.45 * q), br * (1 + 0.45 * q));
-            }
-        }
-        QRadialGradient bg(btnC - QPointF(br * 0.3, br * 0.4), br * 1.4);
-        bg.setColorAt(0, QColor(40, 44, 58, 245));
-        bg.setColorAt(1, QColor(14, 15, 21, 245));
-        p.setBrush(bg);
-        p.setPen(QPen(descOpen ? QColor(248, 248, 248) : band.lighter(130), std::max(1.5, 1.8 * s)));
-        p.drawEllipse(btnC, br, br);
-        const qreal u = br / 10.0;
-        const QPointF c = btnC + QPointF(0, 0.6 * u);
-        const QColor body = band.lighter(150), edge = band.darker(170);
-        QPainterPath ears;
-        ears.moveTo(c + QPointF(-5.6 * u, -1.5 * u)); ears.lineTo(c + QPointF(-5.2 * u, -7.6 * u)); ears.lineTo(c + QPointF(-1.2 * u, -4.2 * u)); ears.closeSubpath();
-        ears.moveTo(c + QPointF(5.6 * u, -1.5 * u)); ears.lineTo(c + QPointF(5.2 * u, -7.6 * u)); ears.lineTo(c + QPointF(1.2 * u, -4.2 * u)); ears.closeSubpath();
-        QPainterPath mon;
-        mon.addRoundedRect(QRectF(c.x() - 6.2 * u, c.y() - 5 * u, 12.4 * u, 10.4 * u), 5.2 * u, 5.2 * u);
-        mon.addEllipse(c + QPointF(-3.2 * u, 5.4 * u), 2 * u, 1.3 * u);   // feet
-        mon.addEllipse(c + QPointF(3.2 * u, 5.4 * u), 2 * u, 1.3 * u);
-        mon = mon.united(ears);
-        p.setPen(QPen(edge, std::max(1.0, 0.9 * u)));
-        p.setBrush(body);
-        p.drawPath(mon);
-        p.setPen(Qt::NoPen);
-        for (int side : {-1, 1})
-        {
-            const QPointF e = c + QPointF(side * 2.4 * u, -0.8 * u);
-            p.setBrush(QColor(255, 255, 255));
-            p.drawEllipse(e, 1.7 * u, 2.0 * u);
-            p.setBrush(QColor(28, 30, 40));
-            p.drawEllipse(e + QPointF(side * 0.2 * u, 0.4 * u), 1.0 * u, 1.25 * u);
-            p.setBrush(QColor(255, 255, 255));
-            p.drawEllipse(e + QPointF(side * 0.2 * u - 0.4 * u, -0.2 * u), 0.4 * u, 0.4 * u);
-            p.setBrush(QColor(255, 140, 170, 170));
-            p.drawEllipse(c + QPointF(side * 4.2 * u, 1.8 * u), 1.1 * u, 0.7 * u);   // cheeks
-        }
-        QPainterPath smile;
-        smile.moveTo(c + QPointF(-1.4 * u, 2.0 * u));
-        smile.quadTo(c + QPointF(0, 3.4 * u), c + QPointF(1.4 * u, 2.0 * u));
-        p.setPen(QPen(QColor(28, 30, 40), std::max(1.0, 0.7 * u), Qt::SolidLine, Qt::RoundCap));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(smile);
-        if (!phoneUi && !descOpen)
-        {
-            // the key, as a small badge on its lower right
-            const QPointF kc = btnC + QPointF(br * 0.78, br * 0.78);
-            const qreal kr = 6 * s;
-            p.setBrush(QColor(248, 248, 248));
-            p.setPen(Qt::NoPen);
-            p.drawEllipse(kc, kr, kr);
-            p.setFont(pixelFont(std::max(1, int(s * 0.66))));
-            p.setPen(QColor(20, 22, 30));
-            p.drawText(QRectF(kc.x() - kr, kc.y() - kr, 2 * kr, 2 * kr), Qt::AlignCenter, "Y");
-        }
-        p.restore();
-        const qreal hit = br + 6 * s;
-        starterRects.push_back({QRectF(btnC.x() - hit, btnC.y() - hit, 2 * hit, 2 * hit), 20});
-    };
-    drawCardBack();
-    {
-        const qreal t = qreal(nowMs - descChangeMs);
-        const qreal inStart = descPrev >= 0 ? FadeOut : 0;
-        if (descPrev >= 0 && t < FadeOut) drawCard(descPrev, 1 - t / FadeOut);
-        const qreal kk = std::clamp((t - inStart) / FadeIn, qreal(0), qreal(1));
-        drawCard(descShown, kk * kk * (3 - 2 * kk));   // smoothstep
-        if ((descShown >= 0 && t < inStart + FadeIn) || (descRoom > 0 && descRoom < 1) || (cardBtnOn && !descOpen))
-            starterAnimating = true;   // keep redrawing while it fades, opens or pulses
-    }
-    drawButton();
-    if (st.step == (int)PselAsk)
-    {
-        p.setFont(big);
-        shadowText(bar.adjusted(12 * s, 0, -12 * s, 0), Qt::AlignLeft | Qt::AlignVCenter,
-                   st.set ? "Does that sound good to you?" : "Is this the Pokémon you want?");
-        // Yes / No above the bar, right
-        const qreal bw = 64 * s, bh = 22 * s;
-        const MenuStyle::Theme you = MenuStyle::ForPlayer(st.rosa);
-        for (int k2 = 0; k2 < 2; k2++)
-        {
-            QRectF b(bar.right() - bw, bar.top() - (2 - k2) * (bh + 5 * s), bw, bh);
-            QPainterPath pp;
-            pp.addRoundedRect(b, bh / 2, bh / 2);
-            const bool on = k2 == (st.set ? st.yesNo : starterYesNo);
-            // the highlighted one in the player's colours (2026-12-03, the lead: "pink for Rosa";
-            // MenuStyle::ForPlayer, as the menus and the field's Yes / No): their colour down to a
-            // darker tone, the selection ring, text on the accent
-            if (on)
-            {
-                QLinearGradient fill(b.topLeft(), b.bottomLeft());
-                fill.setColorAt(0, you.you);
-                fill.setColorAt(1, QColor::fromRgbF(you.you.redF() * 0.6, you.you.greenF() * 0.6, you.you.blueF() * 0.6));
-                p.fillPath(pp, fill);
-                MenuStyle::DrawSelection(p, pp, std::max<qreal>(2.0, 2.0 * s), you, true);
-            }
-            else
-            {
-                p.fillPath(pp, QColor(250, 250, 252));
-                p.setPen(QPen(QColor(248, 248, 248), std::max(1.5, 1.2 * s)));
-                p.drawPath(pp);
-            }
-            p.setFont(big);
-            p.setPen(on ? you.onAccent : TextColor);
-            p.drawText(b, Qt::AlignCenter, k2 == 0 ? "Yes" : "No");
-            starterRects.push_back({b, 10 + k2});
-        }
-    }
-    else if (pre)
-    {
-        p.setFont(big);
-        shadowText(bar, Qt::AlignCenter, "Choose a Pokémon.");
-    }
-    else
-    {
-        // the type in its colour, then the name
-        QRectF in = bar.adjusted(12 * s, 2 * s, -12 * s, -2 * s);
-        p.setFont(small);
-        QFontMetricsF sfm(small);
-        QString pre1 = "The ", typeWord = st.set ? QString(info.type) : QString("%1-type").arg(info.type), post = QString::fromUtf8(" Pokémon");
-        qreal tw = sfm.horizontalAdvance(pre1 + typeWord + post);
-        qreal tx = in.center().x() - tw / 2, ty = in.top(), th = in.height() / 2;
-        shadowText(QRectF(tx, ty, tw, th), Qt::AlignLeft | Qt::AlignVCenter, pre1);
-        tx += sfm.horizontalAdvance(pre1);
-        shadowText(QRectF(tx, ty, tw, th), Qt::AlignLeft | Qt::AlignVCenter, typeWord, info.band.lighter(150));
-        tx += sfm.horizontalAdvance(typeWord);
-        shadowText(QRectF(tx, ty, tw, th), Qt::AlignLeft | Qt::AlignVCenter, post);
-        p.setFont(big);
-        shadowText(QRectF(in.left(), in.top() + th, in.width(), th), Qt::AlignCenter, info.name);
-        if (choosing)
-        {
-            p.setFont(small);
-            shadowText(in, Qt::AlignRight | Qt::AlignVCenter, "A: choose");   // (Y: the card, on its button)
-        }
-    }
 }

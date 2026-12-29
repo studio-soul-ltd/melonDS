@@ -104,6 +104,22 @@ void BattlePanel::sideCursorOn(int id)
         if (hits[k].second == id) { sideCursor = k; return; }
 }
 
+// A Pokemon picked: the highlight goes on to Switch in, so A sends it in (it can't come in: the
+// highlight stays on it, to walk on from).
+void BattlePanel::sidePickMon(int k)
+{
+    sideMon = k;
+    sideCursorOn(SideMon + k);
+    sideCursorOn(SideSwitch);   // (not among the parts when it can't come in)
+}
+
+void BattlePanel::sideUnpickMon()
+{
+    const int was = sideMon;
+    sideMon = -1;
+    sideCursorOn(SideMon + was);
+}
+
 // The parts the controller walks (the panel's tap areas that do something), in reading order
 std::vector<std::pair<QRectF, int>> BattlePanel::sidePadHits() const
 {
@@ -214,12 +230,13 @@ void BattlePanel::sideAction(int id)
             sidePanel = Side::None;
             sideUseItem = 0;
         }
-        else sideMon = sideMon == k ? -1 : k;
+        else if (sideMon == k) sideUnpickMon();
+        else sidePickMon(k);
     }
     else if (game == Side::Mon && id == SideBack)
     {
         if (sideUseItem) { sideUseItem = 0; sidePanel = Side::Bag; sideCursorOn(SideItem + sideItem); }   // back to the Bag, on the item
-        else if (sideMon >= 0) sideMon = -1;
+        else if (sideMon >= 0) sideUnpickMon();
         else sidePanel = Side::None;
     }
     else if (game == Side::Mon && (id == SideSwitch || id == SideSummary) && sideMon >= 0)
@@ -321,14 +338,17 @@ void BattlePanel::sidePad(u32 pressed)
         return;
     }
     // A presses the highlighted part, B goes back (from Use: to its item); sideAction puts the
-    // highlight where the step leads (else the first part), and on the Bag's items it picks
+    // highlight where the step leads (else it stays where it was; that part gone: the first), and
+    // on the Bag's items it picks
+    const int at = hits[c].second;
     int id = -1;
     if (pressed & BtnA) id = hits[c].second;
     else if (pressed & BtnB && sidePanel == Side::Bag && hits[c].second == SideUse) { sideCursorOn(SideItem + sideItem); host.redraw(); return; }
     else if (pressed & BtnB) id = sidePanel == Side::Bag ? (sideCat >= 0 ? SideBack : SideClose) : SideBack;
     if (id < 0) return;
-    sideCursor = 0;
+    sideCursor = -1;
     sideAction(id);
+    if (sideCursor < 0) { sideCursor = 0; sideCursorOn(at); }
     sidePickHovered();
 }
 
@@ -454,6 +474,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
     // the tap areas, in reading order (the controller walks it); the highlight = the cursor's one
     const std::vector<std::pair<QRectF, int>> hits = [&] { auto h = sideParts(g); if (!h.empty()) h.pop_back(); return h; }();
     if (picture == AppPicture::Window && t >= 1) sideDrawn = sideParts(g);   // (at rest: what a tap should hit)
+    if (sidePanel == Side::Outside && sideFrom->drawsFrame()) { sideFrom->paintSide(p, panel, k, acc, accHi, playerSex == 1); return; }
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     QPainterPath pp = RoundBox(panel, 20 * k);
@@ -648,6 +669,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             const Mon& ch = state.targets[ram.tagLayout ? ram.tagSelf : (state.triple && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1)];
             const QString line1 = !cd.valid ? QString() : cd.out ? QString("%1 is in battle already.").arg(displayName(cd.m.species, cd.m.nick))
                                 : cd.m.hp == 0 ? QString("%1 can't battle.").arg(displayName(cd.m.species, cd.m.nick))
+                                : state.replace ? QString("%1 goes in.").arg(displayName(cd.m.species, cd.m.nick))   // (the game doesn't say for whom)
                                 : QString("%1 replaces %2.").arg(displayName(cd.m.species, cd.m.nick)).arg(ch.valid ? displayName(ch.species, ch.nick) : QString("the one choosing"));
             WText(p, box.adjusted(14 * k, 0, -14 * k, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, line1, 15 * k, can ? Duo::Text : Duo::Dim);
             button(g.switchIn, "Switch in", true, can, 19);

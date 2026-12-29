@@ -32,6 +32,7 @@ struct XMenuView
     std::vector<Button> buttons;                       // Duotone's own, side by side under them (two)
     int picked = -1;                                   // a row, or rows.size() + a button; -1 none
     QString clock, money;
+    bool moneyAlone = false;                           // the camera bar says the clock, CO-OP and the battery (CameraBar.h)
     bool battery = false, batteryLow = false;          // battery: the device has one
     bool coop = false;                                 // in a co-op room now
     std::vector<Mon> party;                            // icon: GameData::MonIconSheet's number (an egg's: EggIcon)

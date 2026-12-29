@@ -15,7 +15,8 @@
         at the right (phone: the name at the top beside L, the season at the bottom beside the
         right-hand buttons). Out at 3.0 s. The pill / the NEW line (tierRect) opens the route
         Pokedex (P on a desk).
-        A choice that takes input (Frame::choiceUp) cuts it: ours never covers one.
+        A choice that takes input (Frame::choiceUp) or a talk / sign box (Frame::talkUp) cuts it:
+        ours never covers one.
     Generated dungeons (Floccesy Woods, the Rift Grotto) keep their centred title card. In co-op
     a small toast when the partner reaches another place on their own (at most once every 10 s).
     After a quick start (Continue) in a new season: a season card.
@@ -43,6 +44,7 @@
 #ifndef PLACEBANNER_H
 #define PLACEBANNER_H
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -56,12 +58,15 @@
 #include <QStringList>
 
 #include "types.h"
+#include "KeyBindings.h"
 #include "MenuScreens.h"
 #include "PartyTierView.h"
+#include "UiLook.h"
 #include "UnovaMap.h"
 
 namespace melonDS { class NDS; }
 class RouteDex;
+class RomArt;
 
 // A clock in emulated frames (60 a second): ours moves with the game (fast forward too, and a
 // recording, which runs at the game's speed, shows it as the player sees it)
@@ -106,6 +111,9 @@ public:
         // cards, Bianca's question; our menu screens, the tier deck, the shop, the bag, our panels).
         // Ours never covers one: it just goes (2026-12-04)
         bool choiceUp = false;
+        // a talk's or a sign's box is up: ours goes too (it stood over a box at the top), and a NEW
+        // notice waits until it has closed (2026-12-28)
+        bool talkUp = false;
         // a scene hides place names (GameFacts::placeNamesHidden): a banner of ours already up goes,
         // none starts (a pending notice waits; one whose place the scene left is dropped)
         bool namesHidden = false;
@@ -119,9 +127,12 @@ public:
     bool takeButtons(melonDS::u32 mask);
 
     bool animating() const;               // something of ours is on screen or moving
-    void paint(QPainter& p, int winW, int winH);
+    void paint(QPainter& p, int winW, int winH, bool keep);   // keep: the player's window, not a picture (AppView::keeps)
     bool hitTier(int x, int y) const;     // the tier (opens the route Pokedex): GUI thread
     bool seasonCardUp() const { return seasonShown; }
+    // The new look: a dungeon's title is up or about to be; the effects card and its button wait for it (GameFacts::dungeonTitle)
+    bool dungeonTitleUp() const;
+    std::function<KeyBindings::Hint(int action)> controlHint;   // set once by the shell: what to press for an action (the new look)
     void dismissSeason();                 // A / a tap: the season card fades out now
     // Tests (control `season_card`, IRON_SEASON_CARD=0-3): the season card for `season` (0 spring ..
     // 3 winter) at the next update; `hold` = it stays until A (or a request with season < 0 closes it)
@@ -148,6 +159,8 @@ private:
     // The game's band asks for `zone`: starts ours, or holds a dungeon's card (`held`) until its
     // levels can be told
     void begin(int zone, int season, const Frame& f);
+    // Another dungeon entered: its title is on its way before the game's band is (dungeonTitleUp)
+    void awaitTitle(int zone);
     // The held card: starts it once the levels can be told or its time is up; true = it started
     bool stepHeld(const Frame& f);
     // The party and the level cap can be read: a dungeon's strong wild Pokemon are measured by both
@@ -155,6 +168,7 @@ private:
     Kind kindOf(int zone, const QString& name) const;
     qreal elapsed() const;   // seconds since ours started
 
+    void paintLook(QPainter& p, int winW, int winH, const RomArt& art);   // all of them in the new look (PlaceBannerLook.cpp)
     void paintDungeon(QPainter& p, int winW, int winH);
     void paintLettering(QPainter& p, int winW, int winH);   // a route / town / ranch
     void paintSeason(QPainter& p, int winW, int winH);
@@ -181,12 +195,15 @@ private:
     Shown cur;
     BannerClock clock;        // started with ours
     int cutForChoice = 0;       // cut by a choice (Frame::choiceUp; tests)
+    int cutForTalk = 0;         // cut by a talk or a sign (Frame::talkUp; tests)
     double outAt = 2.82;        // when ours slides out (s; earlier when the game's band is cut short)
     bool ownTrigger = false;
     int hiddenFrames = 0;
     mutable melonDS::u32 dbgPs = 0, dbgField = 0, dbgWork = 0;   // (state(): how the work was found)       // frames the game's band was cut out while ours showed (tests)    // shown on our own (a NEW area the game shows no band for)
     bool rosa = false, phone = false;
-    int lastZone = -1;
+    UiLook::Sideways sideways{UiLook::Screen::Places};
+    int lastZone = -1;        // where the field was last
+    int awaited = 0;          // frames left in which the game's band for a dungeon just entered may still come
     // a first visit's tier waiting for the game's band (if none comes: ours on its own)
     int pendingFresh = 0, pendingFrames = 0;
     std::string pendingPlace;

@@ -550,6 +550,7 @@ bool TeamPreview(melonDS::NDS* nds, Preview& out)
         o.species = m.species; o.form = m.form; o.level = m.level; o.gender = m.gender;
         o.item = m.item; o.hp = m.hp; o.maxHP = m.max_hp;
         std::memcpy(o.nick, m.nick, sizeof(o.nick));
+        o.egg = m.egg;
         return o;
     };
     out.status = p.status;

@@ -39,6 +39,7 @@ struct MovesMon
     int slot = 0, species = 0, form = 0, level = 0;
     QString name;
     MoveKnown known[4];
+    DuoMon whole{};                     // all of its record
     int taught = 0;                     // the move Mew taught it, known now or not (0 none)
     bool knows(int move) const { for (const MoveKnown& k : known) if (k.move == move) return true; return false; }
 };
@@ -50,6 +51,7 @@ struct MoveRow
     // levels of rows that are not in its list
     static constexpr int Asked = -1, ByMew = -2;   // asked for; "Taught by Mew" gave it
     int move = 0, level = 0, from = 0;
+    QString whenWords() const;   // "Lv. 9", "Tepig Lv. 15", "On evolving", "Taught by Mew", "New"
 };
 
 class MovesRom
@@ -63,6 +65,9 @@ public:
 
     // Emulator thread, every frame: the running cart's files (looked up again only when the cart changes)
     void load(melonDS::NDS* nds);
+    void cartGoes() { *this = MovesRom(); }   // ... and nothing of them is read again
+    const melonDS::u8* file() const { return rom; }   // the running ROM itself (null: none), for a Pokemon's picture
+    melonDS::u32 fileLen() const { return romLen; }
     // a move's PP from the ROM's move data (GameData's battle_data.tsv when unknown; 0 = unknown)
     int basePp(int move) const;
     // the record at `record` (party place `slot`); false = not a Pokemon (an egg, no record)
@@ -80,7 +85,7 @@ public:
     std::vector<int> newMoves(const MovesMon& m, int fromLevel) const;
 
 private:
-    const melonDS::u8* rom = nullptr;
+    const melonDS::u8* rom = nullptr; melonDS::u32 romLen = 0;
     const melonDS::u8* personal = nullptr; melonDS::u32 personalLen = 0;
     const melonDS::u8* learnsets = nullptr; melonDS::u32 learnsetsLen = 0;
     const melonDS::u8* evolutions = nullptr; melonDS::u32 evolutionsLen = 0;

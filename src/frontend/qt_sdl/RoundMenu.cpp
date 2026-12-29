@@ -150,6 +150,8 @@ void RoundMenu::stepFling()
     scroll = std::clamp<qreal>(scroll, 0, maxScroll);
 }
 
+bool RoundMenu::topLeft() const { return host.game().inBattle || host.game().boxAtFoot; }
+
 // (was the first half of paintButton: the place, then the drawing)
 void RoundMenu::layout(const AppView& v)
 {
@@ -169,10 +171,11 @@ void RoundMenu::layout(const AppView& v)
     if (inBattle) d = std::max(24, int(d * 0.75));   // smaller: only Debug report
     if (PhoneLayout() && winW > winH) d = std::max(d, 40);   // a phone: big enough for a finger (Start ends just left of it)
     buttonRect = QRect(winW - d - mx, atTop ? my : winH - d - my, d, d);
-    if (inBattle && winW >= winH)
+    if (topLeft() && winW >= winH)
     {
         // the sideways battle screen (2026-12-01): the foes' HP boxes are top right and the
-        // buttons bottom right, so the round button goes top left (clear of a phone's corner / cutout)
+        // buttons bottom right, so the round button goes top left (clear of a phone's corner / cutout).
+        // So too while the new look has a box along the bottom (a talk, a sign, an item, a choice)
         const int lx = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.left));
         const int ty = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.top));
         buttonRect = QRect(lx, ty, d, d);
@@ -199,14 +202,12 @@ void RoundMenu::layout(const AppView& v)
 
 void RoundMenu::paint(QPainter& p, const AppView& v)
 {
-    if (const RomArt* art = look(v)) { paintLook(p, v, *art); return; }
+    if (const RomArt* art = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps())) { paintLook(p, v, *art); return; }
     if (v.keeps()) targets = {};
     p.setRenderHint(QPainter::Antialiasing);
     paintButton(p);
     paintOpen(p, v.winW, v.winH);
 }
-
-const RomArt* RoundMenu::look(const AppView& v) { return v.upright ? nullptr : UiLook::For(UiLook::Screen::RoundMenu, v.phone); }
 
 void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
 {
@@ -217,8 +218,8 @@ void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
         return;
     }
     RoundMenuView view;
-    view.inBattle = host.game().inBattle;
-    view.open = open && view.inBattle;
+    view.topLeft = topLeft();
+    view.open = open && host.game().inBattle;
     view.phone = v.phone;
     view.rosa = v.game.rosa;
     view.card.title = "BATTLE MENU";
