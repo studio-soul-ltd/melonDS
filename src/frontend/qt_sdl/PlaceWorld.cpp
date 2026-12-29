@@ -9,6 +9,9 @@
 
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
+#ifdef __ANDROID__
+#include <GLES3/gl3.h>      // (Qt's header stops at OpenGL ES 2's names there)
+#endif
 
 #include "GPU3D_OpenGL_WorldText.h"
 #include "duo_engine.h"
