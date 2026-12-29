@@ -64,7 +64,8 @@ void StopLeave();
 bool LeaveActive();                 // (tests, IronLeave) one is running
 // Mega Evolution's scene in the battle (MegaCutIn.h, shaders/mega_glow.glsl), told anew every frame while
 // the game plays it: `seconds` = where the scene's clock stands, taken from the game's own frames, so it
-// needs no Tick (negative = the scene plays, nothing glows). The burst of a Mega Evolution without
+// needs no Tick (below 0 = until the charge begins, with the light the Key Stone's burst left; NoGlow =
+// the scene plays, nothing glows). The burst of a Mega Evolution without
 // the scene (StartMega) ends with it: the scene has its own.
 void SetMegaScene(float seconds);
 void EndMegaScene();
@@ -74,6 +75,8 @@ namespace MegaScene
 {
 constexpr float StoneBurst = 3.2f;          // seconds on that clock: the stone bursts (StoneBurst; mega_glow.glsl MG_BURST)
 constexpr float SignOut = 130 / 60.0f;      // seconds after the burst: the sign has gone (SignGoes and the 32 frames it takes)
+constexpr float NoGlow = -100;
+constexpr float Arrival = 32 / 60.0f;       // seconds before the charge: the cut-in has opened on the place (TurnFrames)
 constexpr float SignY = 0.82f;              // the sign's middle in the picture, from the bottom ((SignHeight - MegaLookHeight) from the middle)
 }
 // Ends every effect (a battle ending).

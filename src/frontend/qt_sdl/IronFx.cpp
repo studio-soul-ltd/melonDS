@@ -81,7 +81,7 @@ struct Leave
     float seed = 0;
 } leave;
 int leaveCount = 0;
-float glow = -1;            // SetMegaScene: the scene's clock, negative = nothing glows
+float glow = MegaScene::NoGlow;   // SetMegaScene: the scene's clock
 bool glowBuilt = false;     // the program in use has the glow (its file was there: BuildFragment)
 }
 
@@ -121,20 +121,20 @@ void SetMegaScene(float seconds)
 {
     std::lock_guard<std::mutex> g(lock);
     fx.active = false;
-    glow = battleEffects ? seconds : -1;
+    glow = battleEffects ? seconds : MegaScene::NoGlow;
 }
 
 void EndMegaScene()
 {
     std::lock_guard<std::mutex> g(lock);
-    glow = -1;
+    glow = MegaScene::NoGlow;
 }
 
 void StopAll()
 {
     std::lock_guard<std::mutex> g(lock);
     fx.active = false;
-    glow = -1;
+    glow = MegaScene::NoGlow;
 }
 
 void StartLeave(int style, float x, float y, float size, float length, float hideAt)
@@ -233,7 +233,7 @@ bool Current(float shownAspect, Params& out)
     // the game widens its 3D camera to the shown shape (widescreen.cpp): across the middle, a
     // place's distance from the centre shrinks by (4/3) / shown
     float k = shownAspect > 0.1f ? (4.0f / 3.0f) / shownAspect : 1.0f;
-    if (glow >= 0 && glowBuilt)
+    if (glow > MegaScene::NoGlow && glowBuilt)
     {
         out.time = glow;
         out.focusX = 0.5f;   // the sign over the Mega form: the scene's camera looks at one place (the game's stone.cpp)
