@@ -39,6 +39,7 @@ bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
     GPU3D& gpu3d = nds->GPU.GPU3D;
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     shown = wantedLook();
+    if (shown == Lens && renderer.GetWorldStatus().Refused) shown = Lit;     // (its stages are the lighter one's and more)
     const bool wanted = shown != None && renderer.HasWorldPass() && !shaderDir.empty();
     const u32 view = wanted ? Rd32(nds, BattleView) : 0, camera = InMainRam(view) ? Rd32(nds, view + ViewCamera) : 0;
     if (!InMainRam(camera))
@@ -75,12 +76,15 @@ bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
     const float back = at.part == Mega::MegaReturn ? 1 - Smooth(4, 32, float(at.frame)) : 1;
     float stands[3];
     for (int i = 0; i < 3; i++) stands[i] = s32(Rd32(nds, at.box + Mega::OffStands + 4 * i)) / Fx;
-    if (light.Air) addDust(light, stands);
+    // how high over the ground the light's middle is: the ribbons and the stone at the Pokemon's height, the sign higher
+    // up as it leaves
+    const float lamp = 5 + 5 * Smooth(0.3f, 1.1f, clock - IronFx::MegaScene::StoneBurst);
+    if (light.Air) addDust(light, stands, lamp);
     light.SpeckFocus = 36;
     light.SpeckBlur = 0.16f;
     const float values[][4] = {
-        {std::max(clock, -1.0f), float(shown), back, float(at.part)},
-        {stands[0], stands[1], stands[2], 0},
+        {std::max(clock, -1.0f), float(shown), back, 0},
+        {stands[0], stands[1], stands[2], lamp},
     };
     light.NumValues = int(std::size(values));
     for (int i = 0; i < light.NumValues; i++) std::copy(values[i], values[i] + 4, light.Values[i]);
@@ -88,9 +92,9 @@ bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
     return true;
 }
 
-// Dust round the stone, each speck on a circle of its own, rising. Its strength is how much of the light it catches (the
-// middle of the light: mega_world.glsl mw_light_at), its turn how large it is, in world units.
-void MegaWorld::addDust(WorldLook& light, const float* stands) const
+// Dust round the stone, each speck on a circle of its own, rising. Its strength is how much of the light it catches,
+// its turn how large it is, in world units.
+void MegaWorld::addDust(WorldLook& light, const float* stands, float lamp) const
 {
     constexpr int Specks = 34;
     constexpr float High = 17;
@@ -101,7 +105,6 @@ void MegaWorld::addDust(WorldLook& light, const float* stands) const
         h = (h ^ (h >> 12)) * 0x297A2D39u;
         return float((h ^ (h >> 15)) >> 8) / 16777216.0f;
     };
-    const float lamp = 5 + 5 * Smooth(0.3f, 1.1f, clock - IronFx::MegaScene::StoneBurst);
     for (u32 i = 0; i < Specks; i++)
     {
         const float x = chance(i, 1), y = chance(i, 2), z = chance(i, 3);

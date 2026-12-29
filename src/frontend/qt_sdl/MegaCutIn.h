@@ -42,6 +42,7 @@ public:
     const char* name() const override { return "mega_cut_in"; }
     MegaWorld::Moment moment() const { return {part, now, float(glow), level, watch.box}; }
     void frame(const AppFrame& f) override;
+    void forgetGame();      // another game is in memory (AppShell::forgetGame), or no battle
     bool inGame() const { return built; }   // the running game has the scene
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool visible() const override { return shown || scene; }

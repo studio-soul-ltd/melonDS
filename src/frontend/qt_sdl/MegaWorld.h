@@ -33,7 +33,7 @@ public:
 private:
     int wantedLook() const;
     void moveCamera(melonDS::NDS* nds, melonDS::u32 camera, bool moves);
-    void addDust(melonDS::WorldLook& light, const float* stands) const;
+    void addDust(melonDS::WorldLook& light, const float* stands, float lamp) const;
 
     Moment at;
     WatchedFiles files;

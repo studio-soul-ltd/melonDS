@@ -347,7 +347,7 @@ const char* kWorldSpecksFS = R"(
 smooth in vec2 fOn;
 flat in vec2 fSpeck;    // its distance, how much of it there is
 
-void main() { oColor = vec4(duo_speck(fUv, fSpeck.x) * smoothstep(1.0, 0.35, length(fOn)) * fSpeck.y, 0.0); }
+void main() { oColor = vec4(duo_speck(fUv, fSpeck.x) * (1.0 - smoothstep(0.35, 1.0, length(fOn))) * fSpeck.y, 0.0); }
 )";
 
 // one direction of a 9-wide blur (five samples between pixels)

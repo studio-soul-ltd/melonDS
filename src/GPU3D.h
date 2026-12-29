@@ -580,6 +580,7 @@ struct WorldStatus
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
     int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     std::string Error;          // why the shader isn't used ("" = fine)
+    bool Refused = false;       // the graphics card doesn't compile a stage of the shader that was asked for
 };
 
 class SurfaceKinds;

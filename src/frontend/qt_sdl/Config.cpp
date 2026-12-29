@@ -939,6 +939,21 @@ static void KeyDefaults()
     if (!moved) global.SetBool("Duotone.TouchKeyMoved", true);
 }
 
+// Duotone: until 2026-12-29 the Mega Evolution scene was a switch, Duotone.MegaScene. A player who had it off keeps it off
+// (MegaSceneLevel.h); on was the default, so it says nothing.
+static void KeepMegaSceneOff()
+{
+    bool off;
+    {
+        std::lock_guard<std::mutex> hold(DataLock);
+        const toml::value* old = Find(RootTable, "Duotone.MegaScene");
+        off = old && old->is_boolean() && !old->as_boolean();
+    }
+    Table global = GetGlobalTable();
+    if (off && global.GetInt("Duotone.MegaSceneLevel") == MegaSceneLevel::NotChosen)
+        global.SetInt("Duotone.MegaSceneLevel", MegaSceneLevel::Off);
+}
+
 bool Load(const std::string& firstStart)
 {
     const std::string path = Platform::GetLocalFilePath(kConfigFile);
@@ -967,6 +982,7 @@ bool Load(const std::string& firstStart)
 #endif
     VideoDefaultsOnce();   // every load path and platform, a fresh install included
     KeyDefaults();
+    KeepMegaSceneOff();
     if (writable && from != SettingsFile::From::File) Save();
     return writable;
 }

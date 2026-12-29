@@ -130,6 +130,7 @@ WorldStatus GLWorldPass::Status() const
         s.Discs = DiscCount;
         std::copy(PlayerShadows.begin(), PlayerShadows.end(), s.Player);
     }
+    s.Refused = !Dirty && !Error.empty();
     s.Error = !Error.empty() ? Error : !SunMap.Error().empty() ? SunMap.Error() : PeopleMap.Error();
     return s;
 }

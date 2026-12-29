@@ -85,10 +85,7 @@ void MegaCutIn::frame(const AppFrame& f)
     shown = scene = opening = false;
     if (!built || !f.game.battleLoaded)   // the game's side comes with each battle
     {
-        watch = {};
-        part = 0;
-        trainer = MegaTrainers::Who::Nobody;
-        endGlow();
+        forgetGame();
         if (was) host.redraw();
         return;
     }
@@ -115,6 +112,14 @@ void MegaCutIn::frame(const AppFrame& f)
     if (part == 0) endGlow();
     else IronFx::SetMegaScene(float(glow = GlowClock(part, now, glow)));
     if (visible() || was) host.redraw();
+}
+
+void MegaCutIn::forgetGame()
+{
+    watch = {};
+    part = 0;
+    trainer = MegaTrainers::Who::Nobody;
+    endGlow();
 }
 
 void MegaCutIn::endGlow()
