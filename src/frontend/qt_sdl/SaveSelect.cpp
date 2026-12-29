@@ -539,10 +539,11 @@ void SaveSelect::finishPlay()
     emit chosen(sel + 1);
 }
 
-// the menus hidden or shown (they fade over ~0.25 s; uiAlpha eases in gamepad(), every frame)
+// the menus hidden or shown (they fade over ~0.25 s; uiAlpha eases in gamepad(), every frame).
+// Only over Kyurem: without him nothing stands behind them, and the page has no HIDE
 void SaveSelect::toggleUi()
 {
-    if (picked) return;
+    if (picked || !kyurem) return;
     uiHidden = !uiHidden;
     if (volume) volume->update();
     update();
@@ -603,13 +604,14 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
 {
     if (picked) return;   // (the pick is running)
     onPad = false;
-    if (writesName())     // (before the player's own keys: a letter may be one of them)
+    auto* mw = qobject_cast<MainWindow*>(parentWidget());
+    if (writesName())     // (before the player's own keys: a letter may be one of them; Alt+Enter is the window's)
     {
-        if (deleteKey(*e)) e->accept();
+        if (!(mw && mw->fullScreenKeys(e)) && deleteKey(*e)) e->accept();
         else QWidget::keyPressEvent(e);
         return;
     }
-    if (auto* mw = qobject_cast<MainWindow*>(parentWidget()); mw && mw->takesKey(e))
+    if (mw && mw->takesKey(e))
     {
         QWidget::keyPressEvent(e);   // the player's own keys (gamepad(), by way of the window) and Alt+Enter
         return;

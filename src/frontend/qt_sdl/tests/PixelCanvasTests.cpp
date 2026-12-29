@@ -211,6 +211,7 @@ void threads(const QString& rom)
 
 void theSwitch()
 {
+    UiLook::Switch({"none"});
     UiLook::SetGame("/no/such.nds");
     check(!UiLook::For(UiLook::Screen::XMenu, false), "nothing on: today's look");
     check(UiLook::State()["reads"].toInt() == 0, "nothing on: the ROM isn't read");

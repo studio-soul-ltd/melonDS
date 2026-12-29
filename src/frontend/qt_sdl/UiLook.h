@@ -18,9 +18,10 @@
     the same run is given them too. Only Duotone's own screens ask.)
 
     A screen is on for players when Released names it. Developers have a switch (not in a player build):
-        IRON_UI_LOOK=xmenu,bag:phone,-bag     changes Released: on; on with a phone's layout; today's look
+        IRON_UI_LOOK=-bag,-bag:phone          changes Released, word by word: today's look for the Bag
+        IRON_UI_LOOK=none,xmenu,bag:phone     "none": today's look everywhere; then these are on
         control ui_look {"on": [...]}         exactly these are on, while running (without "on": how it is)
-    (-bag: today's look on a computer; -bag:phone: with a phone's layout.)
+    (bag, -bag: on a computer; bag:phone, -bag:phone: with a phone's layout.)
 
     A page that is drawn for a sideways window only asks through UiLook::Sideways: in an upright window it is
     today's page as a whole: its paint, its input and its state. No page decides that by itself.
