@@ -1809,7 +1809,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }
             req->reply.set_value(answer({{"units", units}, {"powcnt1", int(nds->PowerControl9)}}));
         }
-        else if (cmd == "vram")   // texture memory (512 KB as the 3D engine sees it, with our pictures in it) to a file + the bank map
+        else if (cmd == "vram")   // texture memory (512 KB as the 3D engine sees it, with our pictures in it) to a file + the bank map + the outfits drawn in that frame
         {
             QByteArray b(512 * 1024, 0);
             for (u32 a = 0; a < 512 * 1024; a += 4) *(u32*)(b.data() + a) = nds->GPU.ReadVRAM_Texture<u32>(a);
@@ -1820,7 +1820,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             QJsonArray map, cnt;
             for (int i = 0; i < 4; i++) map.append(int(nds->GPU.VRAMMap_Texture[i]));
             for (int i = 0; i < 9; i++) cnt.append(int(nds->GPU.VRAMCNT[i]));
-            req->reply.set_value(ok ? answer({{"map", map}, {"vramcnt", cnt}}) : failure("couldn't save"));
+            req->reply.set_value(ok ? answer({{"map", map}, {"vramcnt", cnt}, {"battle_outfits", inst->appShell.outfitsState()}}) : failure("couldn't save"));
         }
         else if (cmd == "panel_click")   // tests: a click on the overlay at window (x, y), as the mouse would
         {

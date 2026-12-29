@@ -1219,7 +1219,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     // no App screen took it); the tap tests of the list's order (tools/debug/app_order.py)
     o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)},
                                   {"buttons", QString::fromStdString(took.buttons)}};
-    o["battle_outfits"] = battlePicture->outfitsState();   // (BattleOutfits.h)
+    o["battle_outfits"] = outfitsState();
     o["outfits_shown"] = int(outfitsShown);                // (BattleOutfits::Choice)
     o["outfits_friend"] = bool(outfitCoop.friends());      // something the co-op friend's party wears is here (OutfitCoop.h)
     {
