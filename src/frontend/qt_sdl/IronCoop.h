@@ -220,7 +220,7 @@ private:
     std::vector<Toast> toasts;
     bool lastA = false;
     std::optional<std::vector<melonDS::u8>> partySent;   // the party the others have from us (none: they have nothing yet)
-    int able = -1;             // how many of our party can fight (duo_party_able; -1 = not read yet)
+    int able = -1;             // how many of our party can fight (HP left, no Egg; -1 = not read yet)
     melonDS::u32 partyPrint = 0;   // which version of our party our game has now (duo_party_print; 0 = not read this frame)
     bool shareParty(melonDS::NDS* nds, melonDS::u32 playerState);
     melonDS::u32 stampOfParty(melonDS::NDS* nds) const;   // (partyStamp, under the lock)
@@ -276,7 +276,7 @@ private:
     bool roomLeft = false;            // leave() has no game at hand: the next frame ends it
     void roomEnded(melonDS::NDS* nds);
     CoopFree freeWord;        // busy or free, as we tell the others
-    int lastSelf = -1;        // selfState last frame (a VS battle's refusal; the debug recorder's events)
+    int lastSelf = -1;        // selfState last frame (the debug recorder's events)
     melonDS::u16 selfState(melonDS::NDS* nds) const;
     // the game-side mailbox is live: its frame counter moved in the last half second
     bool mailboxLive() const { return mailbox && mailboxStill < 30; }
@@ -302,6 +302,7 @@ private:
     void enginePump(melonDS::NDS* nds);
     void tellArrival();
     bool refuseTooFew(bool partnerWaits);
+    bool partnerTooFew();
     // what we last told the others in our `engine` message (protocol 15 `on`, 22 our level cap
     // and "level cap off"; -1 = not said), and the cap the game last published (IRONCOOP v12
     // levelCap / capOff: kept while the mailbox is gone, in a battle)
