@@ -121,6 +121,17 @@ void NoRoom()
     Check("with room again it comes", f.bring() == 1 && Get(f.now("Duotone.sav")) == "a longer save");
 }
 
+void EmptyFiles()
+{
+    Folders f;
+    Put(f.old("Duotone.sav"), "one");
+    Put(f.old("Duotone.pocket.bak"), "");
+    Put(f.old("Duotone.slot2.sav"), "");
+    const TesterData::Brought b = TesterData::BringSaves(f.from, f.to);
+    Check("an empty store holds no save back, an empty save is no failure", b.came == 1 && b.failed.isEmpty()
+        && Get(f.now("Duotone.sav")) == "one" && !QFile::exists(f.now("Duotone.pocket.bak")) && !QFile::exists(f.now("Duotone.slot2.sav")));
+}
+
 void ReadOnly()
 {
     Folders f;
@@ -149,6 +160,7 @@ int main()
     NothingYet();
     TakesTheRescue();
     NoRoom();
+    EmptyFiles();
     ReadOnly();
     TriesAgain();
     printf("%d failed\n", failed);

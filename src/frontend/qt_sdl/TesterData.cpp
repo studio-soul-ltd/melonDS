@@ -21,7 +21,7 @@ struct Copy
 {
     QString name;
     QByteArray bytes;
-    bool operator==(const Copy&) const = default;
+    bool operator==(const Copy& o) const { return name == o.name && bytes == o.bytes; }
 };
 using Slot = std::vector<Copy>;
 
@@ -42,31 +42,31 @@ std::optional<Slot> Read(const QString& from, const QString& save)
         if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
         const QByteArray bytes = file.readAll();
         if (file.error() != QFileDevice::NoError) return std::nullopt;
+        if (name != save && bytes.isEmpty()) continue;   // (a store with nothing in it is no store)
         slot.push_back({name, bytes});
     }
     if (const auto newer = SaveFile(build.filePath(save), Rescues(from)).waiting()) slot.back().bytes = *newer;
     return slot;
 }
 
-// The save comes last: a slot with a save is a slot that came whole
-bool CopySlot(const QString& from, const QString& to, const QString& save)
+// The save comes last, once the installed Duotone is seen not to have saved in the middle: a slot with a
+// save is a slot that came whole
+bool CopySlot(const Slot& slot, const QString& from, const QString& to)
 {
-    const std::optional<Slot> slot = Read(from, save);
-    if (!slot) return false;
-
     const QDir build(to + "/build");
+    const QString& save = slot.back().name;
     QStringList put;
     bool whole = true;
-    for (const Copy& copy : *slot)
+    for (const Copy& copy : slot)
     {
         QString why;
         // (SaveFile: a new file, on the disk before it has its name)
-        whole = SaveFile::Written(SaveFile(build.filePath(copy.name), Rescues(to)).write(copy.bytes, why));
+        whole = (copy.name != save || Read(from, save) == slot)
+            && SaveFile::Written(SaveFile(build.filePath(copy.name), Rescues(to)).write(copy.bytes, why));
         if (!whole) break;
         put.append(copy.name);
     }
-    // the installed Duotone may have saved in the middle
-    if (whole && Read(from, save) == slot) return true;
+    if (whole) return true;
     for (const QString& name : put) QFile::remove(build.filePath(name));
     return false;
 }
@@ -85,7 +85,9 @@ Brought BringSaves(const QString& from, const QString& to)
     for (const QString& save : saves)
     {
         if (now.exists(save)) continue;
-        if (CopySlot(from, to, save)) brought.came++;
+        const std::optional<Slot> slot = Read(from, save);
+        if (slot && slot->back().bytes.isEmpty()) continue;   // (an empty file: there is no game to bring)
+        if (slot && CopySlot(*slot, from, to)) brought.came++;
         else brought.failed.append(save);
     }
     QFile done(note);
