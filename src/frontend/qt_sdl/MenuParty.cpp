@@ -1175,6 +1175,7 @@ MonPaper MenuParty::affixPaper(const Mon& m) const
     {
         const AffixLines::Shown& shown = lines[i].shown(true);
         PaperPart part = PaperPart::Affix(shown.name, lines[i].prefix ? PaperPart::Tone::Prefix : PaperPart::Tone::Suffix);
+        part.subtitle = shown.subtitle;
         part.text = shown.text;
         part.split = shown.split;
         part.affix = int(i);

@@ -31,6 +31,7 @@ struct MonAffix
     bool prefix = true;
     QString name, often, text, split;
     QString plain, numbers, numbersSplit;   // the words it has either way: their room is kept
+    QString subtitle;                       // the line under its name; often empty
 };
 
 // small words on paper

@@ -30,6 +30,7 @@
 #include "MenuPictures.h"
 #include "SummaryLook.h"
 #include "SummarySteps.h"
+#include "WordsWritten.h"
 
 namespace
 {
@@ -379,6 +380,8 @@ void facts()
     check(!changed(paint(moves()).picture, paint(moves(), {1920, 1080}, true).picture).isNull(), "Rosa's plate is hers");
 }
 
+QStringList written(const SummaryView& v) { return wordsWritten([&] { paint(v); }); }
+
 void still()
 {
     SummaryView v = info();
@@ -400,6 +403,14 @@ void still()
         check(same, std::to_string(count) + " affixes stand still while their numbers show");
         const QRectF last = numbers.targets.rect(QString("summary.affix.%1").arg(count - 1));
         check(last.bottom() <= 1004 && last.height() >= 84, std::to_string(count) + " affixes have room on their table");
+        // line breaks of a text's own: as many lines as one of src/affixes.json may have
+        SummaryView broken = affixes(count);
+        for (auto& a : broken.affixes) a.text = a.plain = "The wanderer\nIts attacks ignore 12.5% of the target's defenses and its raised stats. It is faster.";
+        const QStringList lines = written(broken);
+        check(lines.count("The wanderer") == count && lines.filter("...").isEmpty(), std::to_string(count) + " affixes keep their own line breaks, whole");
+        for (auto& a : broken.affixes) a.subtitle = "Dialga's Champion";
+        const QStringList titled = written(broken);
+        check(titled.count("Dialga's Champion") == count && titled.count("The wanderer") == count && titled.filter("...").isEmpty(), std::to_string(count) + " affixes have their subtitles too");
     }
 }
 

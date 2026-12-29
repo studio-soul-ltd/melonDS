@@ -3,6 +3,8 @@
 */
 #include "MenuPCLook.h"
 
+#include "MenuPCAffixes.h"
+#include "MonShapes.h"
 #include "UiCentred.h"
 #include "UiWindows.h"
 
@@ -383,67 +385,18 @@ void addFacts(PictureKey& key, const Facts& f)
 
 // ---- what opens over it ----------------------------------------------------------------------------
 
-// Details. One or two affixes: as in the approved picture. More: smaller, in two columns, and what is over them closer
-// together, with BACK beside their heading. On a phone always so
-bool close(const View& v, const Places& in) { return in.low || v.affixes.size() > 2; }
-UiLine affixName(const View::Affix& a) { return {{a.name, Ink, true}}; }
-
-// (as many lines as there is room for: a text of ours that is longer ends in "...")
-void words(Pen& ui, const QRect& r, const QString& text, UiType type)
-{
-    QStringList lines = UiText::Wrap(ui.rom, text, r.width(), type);
-    const int high = UiText::High(type), most = std::max(1, r.height() / high);
-    if (lines.size() > most)
-    {
-        lines = lines.mid(0, most);
-        lines.last() += "...";
-    }
-    for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(r.x(), r.y() + i * high, r.width(), high), UiLine{{lines[i], Ink, true}}, type);
-}
-
-std::vector<QRect> affixPlaces(const RomArt& art, const View& v, const Places& in)
-{
-    std::vector<QRect> at;
-    const int count = int(v.affixes.size());
-    if (!close(v, in))
-    {
-        bool longer = false;   // than the one line the picture has for it, plain or in numbers: the same places for both
-        for (const View::Affix& a : v.affixes) longer = longer || UiText::Wrap(art, a.longest, 220 * Dot, UiType::Body).size() > 1;
-        for (int i = 0; i < count; i++) at.push_back(At(130, 150 + (longer ? 34 : 28) * i, i ? 230 : 316, longer ? 34 : 28));
-        return at;
-    }
-    if (!count) return at;
-    const int Top = in.low ? 88 : 120, rows = (count + 1) / 2, high = ((in.low ? 184 : 218) - Top) / rows;
-    for (int i = 0; i < count; i++) at.push_back(At(130 + 162 * (i / rows), Top + high * (i % rows), 154, in.low ? high - 1 : high));
-    return at;
-}
-
+// Details. The affixes' own places: MenuPCAffixes.h
 void drawAffixes(Pen& ui, const View& v)
 {
-    const bool closer = close(v, ui.in);
+    const bool closer = AffixesClose(v, ui.in.low);
     const int y = ui.in.low ? 74 : closer ? 100 : 134, word = write(ui, 130, y, 90, "AFFIXES", Male) / Dot;
     if (v.affixes.empty()) { write(ui, 130, y + 18, 300, "None: a plain Pokémon.", Ink, UiType::Body); return; }
     write(ui, 142 + word, y + 4, (closer ? 212 : 304) - word, v.help, Pale, UiType::Note, UiPainter::Left, true);
-    const std::vector<QRect> places = affixPlaces(ui.rom, v, ui.in);
-    for (size_t i = 0; i < places.size(); i++)
+    const auto line = [&](const AffixLaid::Line& l) { ui.text(l.at, UiLine{{l.words, l.quiet ? Pale : Ink, true}}, l.type); };
+    for (const AffixLaid& a : LayAffixes(ui.rom, v, ui.in.low))
     {
-        const View::Affix& a = v.affixes[i];
-        const QRect& r = places[i];
-        if (closer)
-        {
-            const UiType name = places.size() > 4 ? UiType::Note : UiType::Body;
-            const int high = UiText::High(name);
-            ui.text(QRect(r.x(), r.y(), r.width(), high), affixName(a), name);
-            const QRect room = r.adjusted(3 * Dot, high, 0, 0);
-            // (a phone's few have the room for larger letters)
-            const bool large = ui.in.low && places.size() <= 4 && UiText::Wrap(ui.rom, a.longest, room.width(), UiType::Body).size() * UiText::High(UiType::Body) <= room.height();
-            words(ui, room, a.text, large ? UiType::Body : UiType::Note);
-            continue;
-        }
-        ui.text(QRect(r.x(), r.y(), r.width(), UiText::High(UiType::Large)), affixName(a), UiType::Large);
-        const QRect room = r.adjusted(10 * Dot, 14 * Dot, 0, 0);
-        const bool one = UiText::Wrap(ui.rom, a.longest, room.width(), UiType::Body).size() == 1;
-        words(ui, room, a.text, one ? UiType::Body : UiType::Note);
+        line(a.name);
+        for (const AffixLaid::Line& l : a.lines) line(l);
     }
 }
 
@@ -508,7 +461,7 @@ void drawDetails(Pen& ui, const View& v)
         write(ui, 130, 90, 300, "An Egg. Keep it in the party to hatch it.", Ink, UiType::Body);
         return;
     }
-    if (close(v, ui.in)) drawStrip(ui, f, 82);
+    if (AffixesClose(v, ui.in.low)) drawStrip(ui, f, 82);
     else
     {
         const std::pair<const char*, QString> rows[] = {{"NATURE", f.nature}, {"ABILITY", f.ability}, {"ITEM", f.item}};
@@ -694,7 +647,7 @@ std::vector<QRect> buttonPlaces(const View& v, const Places& in)
 {
     switch (v.over)
     {
-    case View::Over::Details: return {in.low ? in.above(3) : At(364, close(v, in) ? 99 : 199, 83, 19)};
+    case View::Over::Details: return {in.low ? in.above(3) : At(364, AffixesClose(v, in.low) ? 99 : 199, 83, 19)};
     case View::Over::Items:
         if (in.low) return {in.above(2), in.above(3)};
         return {At(232, 196, 108, 22), At(342, 196, 108, 22), At(128, 196, 24, 22), At(154, 196, 24, 22)};
@@ -738,7 +691,7 @@ void addOpen(PictureKey& key, const View& v)
 {
     key << v.over << v.heading << v.help << v.typed << v.room << v.marks << v.markFocus << v.wanted << v.wantedFocus << v.found << v.tierFocus << v.items.empty();
     for (const Button& b : v.buttons) add(key, b);
-    for (const View::Affix& a : v.affixes) key << a.name << a.text << a.longest;
+    for (const View::Affix& a : v.affixes) key << a.name << a.text << a.plain << a.numbers << a.subtitle << a.otherName;
     for (const View::Box& b : v.all)
     {
         key << b.name << b.count << b.found << b.wall << b.now << b.focus << b.empty;
@@ -761,9 +714,11 @@ void touchOpen(const UiCentred& page, const RomArt& art, const View& v, const Pl
     using Over = View::Over;
     // (a question has no window of its own: the place round its two buttons, clear of their ends)
     page.touch("pc.dialog", v.over == Over::Search ? in.mid() : v.over == Over::Marks ? in.smallFolder() : v.over == Over::Ask ? At(342, in.ask[0] - 2, 112, in.ask[1] + in.askHigh - in.ask[0] + 4) : in.openFolder());
-    const std::vector<QRect> places = affixPlaces(art, v, in);
     if (v.over == Over::Details)
-        for (int i = 0; i < int(places.size()); i++) page.touch(QString("pc.affix.%1").arg(i), places[i]);
+    {
+        const std::vector<AffixLaid> affixes = LayAffixes(art, v, in.low);
+        for (size_t i = 0; i < affixes.size(); i++) page.touch(QString("pc.affix.%1").arg(i), affixes[i].at);
+    }
     const QRect list = besideSign(page.page, v, in);
     for (int k = 0; k < int(v.items.size()); k++)
         if (const QRect r = itemAt(v, in, list, k).intersected(list); r.height() >= in.itemStep * Dot / 2) page.touch(v.items[k].target, r);

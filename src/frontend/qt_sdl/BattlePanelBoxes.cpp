@@ -373,8 +373,8 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
             const qreal nh = QFontMetricsF(name).height();
             ShadowText(p, QRectF(x, y, colW, nh), Qt::AlignLeft | Qt::AlignVCenter, r.shown->name, r.col);
             p.setFont(text);
-            AffixLines::PaintWords(QRectF(x, y + nh, colW, r.h - nh), *r.shown, wordsHeight, [&](const QRectF& at, const QString& words, bool split) {
-                p.setPen(r.shown->numbers && !split ? PanelStyle::Duo::Text : PanelStyle::Duo::Dim);
+            AffixLines::PaintWords(QRectF(x, y + nh, colW, r.h - nh), *r.shown, wordsHeight, [&](const QRectF& at, const QString& words, bool quiet) {
+                p.setPen(r.shown->bright() && !quiet ? PanelStyle::Duo::Text : PanelStyle::Duo::Dim);
                 p.drawText(at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextDontClip, words);   // (as MenuAffixes.cpp)
             });
             if (a.affixes[k + c].shown(true).numbers) places[k + c] = QRectF(x, y, colW, r.h).translated(QPointF(battleOff));

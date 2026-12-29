@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "AffixScreens.h"
 #include "BattleDraw.h"
 #include "GameData.h"
 #include "MenuScreens.h"
@@ -153,7 +154,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         Text(p, QRectF(r.x() + c.u(282), r.y(), r.width() - c.u(282 + 130), r.height()), Qt::AlignLeft | Qt::AlignVCenter,
              knows ? QString("Knows it") : has ? MoveFacts(mi, -1, 0) : QString(), t.textDim);
         const bool byMew = row.level == MoveRow::ByMew;
-        const QString when = byMew ? QString("Taught by Mew") : row.level == MoveRow::Asked ? QString("New") : row.from ? QString("%1 Lv. %2").arg(GameData::SpeciesNamed(row.from)).arg(row.level)
+        const QString when = byMew ? AffixScreens::NameOf(AffixScreens::Mews) : row.level == MoveRow::Asked ? QString("New") : row.from ? QString("%1 Lv. %2").arg(GameData::SpeciesNamed(row.from)).arg(row.level)
                            : row.level == 0 ? QString("On evolving") : QString("Lv. %1").arg(row.level);
         Text(p, QRectF(r.right() - c.u(140), r.y(), c.u(128), r.height()), Qt::AlignRight | Qt::AlignVCenter, when,
              row.from ? Duo::Pink : byMew ? Duo::Blue : row.level == MoveRow::Asked ? Duo::Amber : t.textDim);

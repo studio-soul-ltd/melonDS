@@ -49,9 +49,9 @@ void DetailsWindow::look(PcLook::View& v, const LookAt& at)
     const std::vector<AffixLines::Line>& all = lines.of(m->record);
     for (int i = 0; i < int(all.size()) && !m->egg; i++)
     {
-        const AffixLines::Shown now = all[size_t(i)].shown(asked.numbers(i));
+        const bool asks = asked.numbers(i);
         const QString plain = joined(all[size_t(i)].shown(false)), numbered = joined(all[size_t(i)].shown(true));
-        v.affixes.push_back({now.name, joined(now), plain.size() > numbered.size() ? plain : numbered});
+        v.affixes.push_back({all[size_t(i)].shown(asks).name, asks ? numbered : plain, plain, numbered, all[size_t(i)].plain.subtitle, all[size_t(i)].shown(!asks).name});
     }
     v.help = AffixLines::HelpFor(view.affixKey(), "an affix").full();
     v.buttons = {button(at, 1, "BACK", true)};

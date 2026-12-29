@@ -112,8 +112,10 @@ std::optional<AffixScreens::Affix> AffixScreens::affixOf(int id)
     const QString kind = GameData::Text(DUO_TEXT_AFFIX_KIND, id);
     if (kind.isEmpty()) return std::nullopt;
     return Affix{id, kind == "prefix", GameData::Text(DUO_TEXT_AFFIX_WEIGHT, id), GameData::Text(DUO_TEXT_AFFIX_NAME, id),
-                 GameData::Text(DUO_TEXT_AFFIX_TEXT, id)};
+                 GameData::Text(DUO_TEXT_AFFIX_TEXT, id), GameData::Text(DUO_TEXT_AFFIX_SUBTITLE, id)};
 }
+
+QString AffixScreens::NameOf(int id) { return GameData::Text(DUO_TEXT_AFFIX_NAME, id); }
 
 std::optional<AffixScreens::Affix> AffixScreens::affixByName(const QString& name)
 {

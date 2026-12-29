@@ -503,8 +503,8 @@ void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool p
     const qreal wordsH = open >= 0 ? AffixLines::WordsHeight(mon.affixes[open], wordsHeight) + 8 * s : 0;
     const auto colour = [&](int i) { return mon.affixes[i].prefix ? Duo::Blue : Duo::Pink; };
     const auto paintWords = [&](const QRectF& r) {
-        AffixLines::PaintWords(r, mon.affixes[open].shown(asked.numbers(open)), wordsHeight, [&](const QRectF& to, const QString& words, bool split) {
-            Write(p, to, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextDontClip, words, textPx, split ? Duo::Dim : Duo::Text);
+        AffixLines::PaintWords(r, mon.affixes[open].shown(asked.numbers(open)), wordsHeight, [&](const QRectF& to, const QString& words, bool quiet) {
+            Write(p, to, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextDontClip, words, textPx, quiet ? Duo::Dim : Duo::Text);
         });
     };
     const qreal room = area.bottom() - y - gap * (down - (beside ? 0 : 1)) - wordsH;

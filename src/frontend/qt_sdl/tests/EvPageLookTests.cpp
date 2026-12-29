@@ -238,8 +238,7 @@ void facts()
     check(!changed(before.picture, paint(v, {1920, 1080}, true).picture).isNull(), "Rosa's stat is hers");
 }
 
-// How high the letters of an affix's sentence are, its first line's
-qreal lettersOf(const EvPageView& v, const QString& starts)
+QJsonArray audited(const EvPageView& v)
 {
     MenuPictures::ClearThisThread();   // (a kept piece writes nothing)
     QJsonArray texts, targets;
@@ -247,7 +246,20 @@ qreal lettersOf(const EvPageView& v, const QString& starts)
         const TextAudit listening(texts, targets);
         paint(v);
     }
-    for (const QJsonValue& text : texts)
+    return texts;
+}
+
+QStringList written(const EvPageView& v)
+{
+    QStringList all;
+    for (const QJsonValue& text : audited(v)) all << text["t"].toString();
+    return all;
+}
+
+// How high the letters of an affix's sentence are, its first line's
+qreal lettersOf(const EvPageView& v, const QString& starts)
+{
+    for (const QJsonValue& text : audited(v))
         if (text["t"].toString().startsWith(starts)) return text["px"].toDouble();
     return 0;
 }
@@ -262,6 +274,17 @@ void letters()
         check(lettersOf(four, a.text.section(' ', 0, 1)) == name, a.text.toStdString() + ": in the letters of its name");
     const qreal low = lettersOf(lengthy, Longest.section(' ', 0, 1));
     check(low > 0 && low < name, "a sentence too long for two lines: in the small letters");
+    // line breaks of a text's own: as many lines as one of src/affixes.json may have
+    for (int count : {2, 4})
+    {
+        EvPageView broken = tepig(4, count);
+        for (EvPageView::Affix& a : broken.affixes) a.text = "The wanderer\nWhen it comes out, the Speed of every foe next to it falls by one stage, and its own rises.";
+        const QStringList lines = written(broken);
+        check(lines.count("The wanderer") == count && lines.filter("...").isEmpty(), std::to_string(count) + " affixes keep their own line breaks, whole");
+        for (EvPageView::Affix& a : broken.affixes) a.subtitle = "Dialga's Champion";
+        const QStringList titled = written(broken);
+        check(titled.count("Dialga's Champion") == count && titled.count("The wanderer") == count && titled.filter("...").isEmpty(), std::to_string(count) + " affixes have their subtitles too");
+    }
 }
 
 void still()

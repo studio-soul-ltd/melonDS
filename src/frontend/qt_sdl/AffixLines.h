@@ -35,7 +35,10 @@ struct Shown
     QString name, text;
     QString split;             // "15% + 2.5% from Speed EVs", under the text; often empty
     bool numbers = false;
-    bool operator==(const Shown& o) const { return name == o.name && text == o.text && split == o.split && numbers == o.numbers; }
+    QString subtitle;          // the line under the name, over the text; often empty
+    bool operator==(const Shown& o) const { return name == o.name && subtitle == o.subtitle && text == o.text && split == o.split && numbers == o.numbers; }
+    // The text in the brighter colour: in numbers, and beside a subtitle, which has the quiet one
+    bool bright() const { return numbers || !subtitle.isEmpty(); }
 };
 
 struct Line
@@ -54,7 +57,7 @@ struct Line
 };
 
 // The words an id has without its grade (battle_data.tsv's A lines); none: an id the tables don't have
-struct Words { bool prefix = true; QString weight, name, text; };
+struct Words { bool prefix = true; QString weight, name, text, subtitle; };
 using Lookup = std::function<std::optional<Words>(int id)>;
 
 // The engine's duo_mon_affix_strengths, in the record's order. `type`: the Veteran's, for "%type%"
@@ -110,12 +113,12 @@ private:
 
 // How high words are over the lines they need, in the screen's own font and width
 using Measure = std::function<qreal(const QString& words)>;
-// An affix's text with the split under it, `gap` between them
+// An affix's subtitle, its text and the split under it, `gap` over the split
 qreal WordsHeight(const Shown& s, const Measure& height, qreal gap = 0);
 // ... of the longer of plain and in numbers: with this much room nothing moves as they change
 qreal WordsHeight(const Line& l, const Measure& height, qreal gap = 0);
-// Draws them in r, from its top: the text, then the split
-using DrawWords = std::function<void(const QRectF& at, const QString& words, bool split)>;
+// Draws them in r, from its top: the subtitle, the text, then the split. quiet: any but the text
+using DrawWords = std::function<void(const QRectF& at, const QString& words, bool quiet)>;
 void PaintWords(const QRectF& r, const Shown& s, const Measure& height, const DrawWords& draw, qreal gap = 0);
 
 // --- how to ask --------------------------------------------------------------------------------
