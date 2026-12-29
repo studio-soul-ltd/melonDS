@@ -1193,7 +1193,7 @@ QJsonObject TextUI::gameMenuState()
 {
     std::lock_guard<std::mutex> lock(mutex);
     const Box& b = state.menu.box;
-    return QJsonObject{{"valid", state.menu.valid}, {"box", QJsonArray{b.frm, b.x, b.y, b.w, b.h}}, {"prearmed", preArmedNow}};
+    return QJsonObject{{"valid", state.menu.valid}, {"box", QJsonArray{b.frm, b.x, b.y, b.w, b.h}}, {"top", state.menu.top}, {"prearmed", preArmedNow}};
 }
 
 bool TextUI::choiceUp()
