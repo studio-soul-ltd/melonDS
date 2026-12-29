@@ -28,6 +28,7 @@
 
 #include <QRect>
 
+#include "MegaWorld.h"
 #include "AppScreen.h"
 #include "DsRam.h"
 #include "IronFx.h"
@@ -39,6 +40,7 @@ class MegaCutIn : public AppScreen
 public:
     explicit MegaCutIn(AppShellHost& host) : host(host) {}
     const char* name() const override { return "mega_cut_in"; }
+    MegaWorld::Moment moment() const { return {part, now, float(glow)}; }
     void frame(const AppFrame& f) override;
     bool inGame() const { return built; }   // the running game has the scene
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;

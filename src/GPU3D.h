@@ -408,6 +408,9 @@ public:
         bool WBuffer = false;           // the depth buffer holds W, not Z
     };
     u32 IronCameraAddr = 0;
+    // A battle's own camera (its eye and target, two fx32 places in a row; 0 none), while the frontend lights a scene in
+    // one (MegaWorld.h): in place of IronCameraAddr, and every picture with something in perspective is Ours.
+    u32 IronBattleCameraAddr = 0;
     Scene IronScene {};
     void IronLatchScene() noexcept;             // (VBlank's swap)
     s32 IronFirstProjection[16] {};             // this frame's so far

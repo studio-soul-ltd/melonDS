@@ -195,6 +195,15 @@ void GPU3D::IronLatchScene() noexcept
     next.CameraAddr = IronCameraAddr;
     next.Ours = IronCameraAddr && IronScene.CameraAddr == IronCameraAddr && IronFirstProjectionSeen
         && next.Camera.Count != IronScene.Camera.Count;
+    if (IronBattleCameraAddr)
+    {
+        const u8* at = &NDS.MainRAM[IronBattleCameraAddr & NDS.MainRAMMask & ~3u];
+        memcpy(next.Camera.Eye, at, sizeof(next.Camera.Eye));
+        memcpy(next.Camera.Target, at + sizeof(next.Camera.Eye), sizeof(next.Camera.Target));
+        next.Camera.Up[1] = 4096;
+        next.CameraAddr = IronBattleCameraAddr;
+        next.Ours = IronFirstProjectionSeen;
+    }
     memcpy(next.Projection, IronFirstProjection, sizeof(next.Projection));
     next.WBuffer = RenderNumPolygons && RenderPolygonRAM[0]->WBuffer;
     IronScene = next;

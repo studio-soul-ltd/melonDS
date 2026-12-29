@@ -30,6 +30,7 @@
 #include "GPU3D.h"
 #include "Drift.h"
 #include "Outlook.h"
+#include "MegaWorld.h"
 #include "OverlayClock.h"
 #include "RoomLights.h"
 #include "Surfaces.h"
@@ -52,6 +53,7 @@ public:
     void setStrengths(const WorldLooks::Strengths& s) { strengths = s; }
     void setCart(CartLease* c) { cart = c; }    // where a room's ways out are looked up (Outlook.h)
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
+    MegaWorld mega;                             // Mega Evolution's scene lights its place with the same pass
     void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
 

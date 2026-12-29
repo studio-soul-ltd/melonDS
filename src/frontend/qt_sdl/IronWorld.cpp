@@ -367,6 +367,14 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
+    if (mega.frame(nds, shaderDir))
+    {
+        renderer.SetWorldTimed(timed);
+        nds->GPU.GPU3D.IronCameraAddr = 0;
+        nds->GPU.GPU3D.IronKeepSent = false;
+        toldRenderer = nullptr;     // (its shader is in the pass now: ours is handed over again after it)
+        return;
+    }
     const Strengths strong = strengthsNow();
     // Off, or a renderer without the pass: nothing is read, asked or copied; all of it is
     // there again a frame after it's on
@@ -575,6 +583,8 @@ std::string IronWorld::set(const QJsonObject& how)
         askedDay = asked.isEmpty() ? -1 : day.toJulianDay();
     }
     if (how.contains("minute")) askedMinute = std::min(how["minute"].toInt(-1), 24 * 60 - 1);
+    if (how.contains("mega_look")) mega.look = how["mega_look"].toInt();
+    if (how.contains("mega_camera")) mega.moves = how["mega_camera"].toBool();
     if (how.contains("grid")) grid = how["grid"].toBool();
     if (how.contains("marks")) marks = how["marks"].toBool();
     if (how.contains("noise")) noise = how["noise"].toBool();
