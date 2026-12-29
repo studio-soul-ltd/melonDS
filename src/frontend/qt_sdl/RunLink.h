@@ -6,7 +6,7 @@
     The game owns the run (record 4 of its save block); the engine owns the effects (the lists,
     the draw, every rule); the app only carries and shows. This is the carrying part, one per game
     (AppShell::runs), stepped every emulated frame:
-      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 6 or
+      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 7 or
         later) and reads the run through its `record` pointer (record 4: the dungeon, the run
         number, its Rolls and their states, the run loot);
       - answers the game's asks for a Roll: rollAsk names the run and rollIndex which of its Rolls,
@@ -37,6 +37,8 @@
         Each find held and each prize held is an event (takeEvents: the card's notes);
       - says which outfit props the run has (duo_run_props: once, at the run's start) and how likely
         one turns up; the game holds them itself (run.cpp rule 18), and each one held is an event.
+      - takes the dungeons a new badge opened again for the notice (takeReopened; the words are the
+        engine's, duo_run_open_again).
     Nothing here decides a rule: what a roll does and which battle it touches are the engine's;
     what is held, paid and owed is the game's (run.cpp rules 12-14); where the store puts a thing
     is the store's; what the partner's run means for ours is the co-op client's
@@ -143,6 +145,10 @@ public:
     // The last run won's payout, and a number that changes with each new one.
     const Payout& payout() const { return paid; }
     melonDS::u32 payoutVersion() const { return paidVer; }
+    // The dungeons a new badge opened again that the player hasn't been told of yet (the game's
+    // `reopened`: bit id - 1 each; run.cpp rule 19), taken once `free` (the player walks) has held for
+    // FreeFrames: not in the gap between a Gym's battle, its words and its scene. 0 = none.
+    melonDS::u32 takeReopened(melonDS::NDS* nds, bool free);
     // Developer builds (control port run_find): a find handed to the game as a run battle's would
     // be (kind IRONRUNS LootItem / LootMaterial), for the run on now.
     void addTestFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count);
@@ -151,7 +157,7 @@ public:
     // rolls [{state, codes}], roll_count, run_rolls, held, money, fresh,
     // answered, answers, handed, finds_waiting, finds_handed, find_batches, find_results,
     // store_answers, payout {run, money, bag, props, materials, crates, waiting},
-    // joined, first_owner, first_number, coop {join, rolled, help}}
+    // reopened (not told yet), joined, first_owner, first_number, coop {join, rolled, help}}
     QJsonObject state() const;
 
 private:
@@ -218,6 +224,9 @@ private:
     Payout coming;                       // a clear's store part (run: its storeClear), until its report comes
     Payout paid;
     melonDS::u32 paidVer = 0;
+    static constexpr int FreeFrames = 30;   // (half a second)
+    int freeFor = 0;                     // frames the player has been free with a notice due
+    melonDS::u32 reopened = 0;           // the mailbox's, as last seen (tests)
     std::vector<Event> events;
 };
 

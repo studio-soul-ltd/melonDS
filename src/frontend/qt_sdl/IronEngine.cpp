@@ -691,6 +691,8 @@ QJsonObject RunView(unsigned dungeon, const unsigned short* codes, int count)
     return QJsonDocument::fromJson(QByteArray::fromStdString(takeJson(duo_run_view(uint16_t(dungeon), codes, size_t(count))))).object();
 }
 
+std::string RunOpenAgain(unsigned reopened) { return takeJson(duo_run_open_again(reopened)); }
+
 // --- battle logs (Engine 11) ------------------------------------------------------------------
 int SaveBattleLogs(const std::string& dir)
 {

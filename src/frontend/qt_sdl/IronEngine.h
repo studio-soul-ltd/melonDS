@@ -224,6 +224,8 @@ int RunDraw(unsigned dungeon, unsigned long long seed, unsigned index, unsigned 
 // What the run card and badge show for a run's Rolls (`count` codes, four a Roll; duo_run_view):
 // {"dungeon", "fixed", "effects", "words"}.
 QJsonObject RunView(unsigned dungeon, const unsigned short* codes, int count);
+// The notice for the dungeons a new badge opened again (IRONRUNS `reopened`; duo_run_open_again): "" = none.
+std::string RunOpenAgain(unsigned reopened);
 
 // The live mailbox's address in the first game (0 = none found in this battle).
 unsigned RelayMailbox();
