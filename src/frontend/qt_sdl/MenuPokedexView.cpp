@@ -72,7 +72,7 @@ void MenuPokedex::pickForm(int row)
 {
     const std::vector<Shown> all = rowsOfForms();
     if (row < 0 || row >= int(all.size()) || !all[row].known) return;
-    (newLook && tab == TabMega ? megaNow : lookNow) = {all[row].form, all[row].female, all[row].shiny};
+    (newLook && tab == TabMega ? megaNow : lookNow) = LookKey{all[row].form, all[row].female, all[row].shiny};
 }
 
 void MenuPokedex::stepForm(int by)
