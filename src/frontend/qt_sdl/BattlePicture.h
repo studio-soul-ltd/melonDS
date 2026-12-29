@@ -24,6 +24,7 @@ public:
     // This ROM has outfits (from its first frame here).
     bool hasOutfits() const { return outfits != nullptr; }
     void Collect(const melonDS::GPU3D& gpu3d) override;
+    bool Repaint(const melonDS::GPU& gpu) override;
 
     // For tests: the sprites dressed in the last picture, and those with an effect.
     QJsonArray outfitsState() const { return outfits ? outfits->state() : QJsonArray(); }

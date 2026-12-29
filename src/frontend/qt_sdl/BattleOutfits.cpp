@@ -11,7 +11,6 @@
 #include "GameData.h"
 #include "IRONFLIP_reader.h"
 #include "NDS.h"
-#include "SpriteMosaic.h"
 #include "Wardrobe.h"
 
 using namespace melonDS;
@@ -103,14 +102,16 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
 
     OutfitPolygons::Sprite found = OutfitPolygons::Find(gpu3d.RenderPolygonRAM.data(), gpu3d.RenderNumPolygons, sprite.texture, sprite.palette, known.cells);
     if (!found.body.like) return;
-    Shown now{sprite, known.which, flipFrame(sprite.slot), blocksOf(sprite, found.body), {}, {}};
+    // (a sprite that changes is see-through from the first step to the last)
+    const int owner = found.body.like->Translucent ? sprite.slot : Anyones;
+    Shown now{sprite, known.which, flipFrame(sprite.slot), owner, 1, found.body.pieces, {}, {}};
     const OutfitDraw::Side side{known.which.species, known.which.form, known.which.back};
     const auto place = [&](OutfitPolygons::Parts& parts) {
         parts.pose.flipFrame = now.flipFrame;
         return outfits.place(parts.pose, side, *outfit);
     };
     const auto texture = [&](const OutfitDraw::Placed& p, int& at) {
-        at = keep(p.picture, now.blocks, TextureOf(to));
+        at = keep(p.picture, owner, TextureOf(to));
         return at < 0 ? 0 : (OurTextureAt + u32(at) * PictureBytes) >> 3 | Side64 | EightBitColours | FirstClear;
     };
 
@@ -190,22 +191,32 @@ int BattleOutfits::flipFrame(int slot)
     return flipMailbox && u32(slot) < Flip::ShownCount ? Rd16(nds, flipMailbox + Flip::OffShown + 2 * u32(slot)) : 0;
 }
 
-int BattleOutfits::blocksOf(const BattleSprites::Sprite& sprite, const OutfitPolygons::Parts& body) const
+bool BattleOutfits::repaint(const GPU& gpu, AddedPolygons& picture)
 {
-    // (see-through from the first step to the last, which has no strength left)
-    if (!body.like->Translucent) return 1;
-    std::array<u8, SpriteMosaic::SheetBytes> sheet;
-    for (u32 i = 0; i < sheet.size(); i++) sheet[i] = nds->GPU.ReadVRAM_Texture<u8>(sprite.texture + i);
-    return SpriteMosaic::BlockSide(sheet.data(), body.pieces, sprite.mosaic);
+    bool changed = false;
+    for (Shown& s : shown)
+    {
+        if (s.owner == Anyones) continue;
+        std::array<u8, SpriteMosaic::SheetBytes> sheet;
+        for (u32 i = 0; i < sheet.size(); i++) sheet[i] = gpu.ReadVRAM_Texture<u8>(s.sprite.texture + i);
+        s.blocks = SpriteMosaic::BlockSide(sheet.data(), s.pieces, s.sprite.mosaic);
+        for (size_t i = 0; i < kept.size(); i++)
+        {
+            if (kept[i].owner != s.owner || kept[i].used != pictures || kept[i].blocks == s.blocks) continue;
+            paint(i, s.blocks, TextureOf(picture));
+            changed = true;
+        }
+    }
+    return changed;
 }
 
-int BattleOutfits::keep(const QImage& picture, int blocks, Slot& to)
+int BattleOutfits::keep(const QImage& picture, int owner, Slot& to)
 {
     const qint64 key = picture.cacheKey();
     size_t at = 0;
     for (size_t i = 0; i < kept.size(); i++)
     {
-        if (kept[i].key == key && kept[i].blocks == blocks)
+        if (kept[i].key == key && kept[i].owner == owner)
         {
             kept[i].used = pictures;
             to.Used = std::max(to.Used, u32(i + 1) * PictureBytes);
@@ -216,14 +227,17 @@ int BattleOutfits::keep(const QImage& picture, int blocks, Slot& to)
     Kept& place = kept[at];
     if (place.used == pictures || picture.width() > int(PictureSide) || picture.height() > int(PictureSide)) return -1;
 
-    place = {key, blocks, {}, pictures};
-    u8* texels = to.Texels + at * PictureBytes;
-    std::fill_n(texels, PictureBytes, u8(0));
-    for (int y = 0; y < picture.height(); y++)
-        for (int x = 0; x < picture.width(); x++)
+    place = {key, owner, picture.width(), picture.height(), 1, {}, {}, pictures};
+    place.pixels.reserve(size_t(place.width * place.height));
+    for (int y = 0; y < place.height; y++)
+        for (int x = 0; x < place.width; x++)
         {
-            const QRgb pixel = picture.pixel(SpriteMosaic::Shown(x, blocks, picture.width()), SpriteMosaic::Shown(y, blocks, picture.height()));
-            if (!qAlpha(pixel)) continue;
+            const QRgb pixel = picture.pixel(x, y);
+            if (!qAlpha(pixel))
+            {
+                place.pixels.push_back(0);
+                continue;
+            }
             const u16 colour = Colour555(pixel);
             auto known = std::find(place.colours.begin(), place.colours.end(), colour);
             if (known == place.colours.end())
@@ -231,10 +245,25 @@ int BattleOutfits::keep(const QImage& picture, int blocks, Slot& to)
                 if (place.colours.size() < MostColours) known = place.colours.insert(known, colour);
                 else --known;
             }
-            texels[y * int(PictureSide) + x] = u8(known - place.colours.begin() + 1);
+            place.pixels.push_back(u8(known - place.colours.begin() + 1));
         }
+    paint(at, 1, to);
     to.Used = std::max(to.Used, u32(at + 1) * PictureBytes);
     return int(at);
+}
+
+void BattleOutfits::paint(size_t at, int blocks, Slot& to)
+{
+    Kept& place = kept[at];
+    place.blocks = blocks;
+    u8* texels = to.Texels + at * PictureBytes;
+    std::fill_n(texels, PictureBytes, u8(0));
+    for (int y = 0; y < place.height; y++)
+        for (int x = 0; x < place.width; x++)
+        {
+            const int fromX = SpriteMosaic::Shown(x, blocks, place.width), fromY = SpriteMosaic::Shown(y, blocks, place.height);
+            texels[y * int(PictureSide) + x] = place.pixels[size_t(fromY * place.width + fromX)];
+        }
 }
 
 QJsonArray BattleOutfits::state() const
@@ -245,7 +274,7 @@ QJsonArray BattleOutfits::state() const
         QJsonArray props;
         for (const OutfitDraw::Placed& p : s.placed)
         {
-            const auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.key == p.picture.cacheKey() && k.blocks == s.blocks; });
+            const auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.key == p.picture.cacheKey() && k.owner == s.owner; });
             const int texture = it == kept.end() ? 0 : int(OurTextureAt + u32(it - kept.begin()) * PictureBytes);
             props.append(QJsonObject{{"prop", p.prop}, {"layer", int(p.layer)}, {"texture", texture}});
         }

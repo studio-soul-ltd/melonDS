@@ -37,3 +37,8 @@ void BattlePicture::Collect(const GPU3D& gpu3d)
     if (outfits) outfits->collect(gpu3d, onScreen, *this, ids);
     affixes.collect(nds->GPU, onScreen, *this, ids);
 }
+
+bool BattlePicture::Repaint(const GPU& gpu)
+{
+    return outfits && outfits->repaint(gpu, *this);
+}

@@ -24,6 +24,7 @@
 #include "OutfitDraw.h"
 #include "OutfitPolygons.h"
 #include "PokeSprite.h"
+#include "SpriteMosaic.h"
 #include "Wardrobe.h"
 
 namespace melonDS { class NDS; }
@@ -48,15 +49,37 @@ public:
     void collect(const melonDS::GPU3D& gpu3d, const std::vector<BattleSprites::Sprite>& onScreen,
                  melonDS::AddedPolygons& picture, OutfitPolygons::Ids& ids);
 
+    // The picture is drawn now: the props of a sprite the game has in blocks (SpriteMosaic.h) get them too.
+    // Whether any prop's picture changed.
+    bool repaint(const melonDS::GPU& gpu, melonDS::AddedPolygons& picture);
+
     // For tests: the sprites dressed in the last picture and where each prop was put.
     QJsonArray state() const;
 
 private:
-    // a prop's picture in our texture memory, in blocks of this many pixels a side, and its colours
-    struct Kept { qint64 key = 0; int blocks = 1; std::vector<melonDS::u16> colours; melonDS::u32 used = 0; };
+    // A prop's picture in our texture memory: whose it is (a sprite's slot while the sprite changes, as its
+    // blocks are its own; else Anyones), its pixels as numbers of its colours (0: clear, 1: the first), and
+    // the side of the blocks it is in.
+    static constexpr int Anyones = -1;
+    struct Kept
+    {
+        qint64 key = 0;
+        int owner = Anyones, width = 0, height = 0, blocks = 1;
+        std::vector<melonDS::u8> pixels;
+        std::vector<melonDS::u16> colours;
+        melonDS::u32 used = 0;
+    };
     // the sprite last seen in a texture slot
     struct Seen { int cellsFile = -1; PokeSprite::Which which; OutfitPolygons::Cells cells; };
-    struct Shown { BattleSprites::Sprite sprite; PokeSprite::Which which; int flipFrame = 0, blocks = 1; std::vector<OutfitDraw::Placed> placed; std::vector<melonDS::AddedQuad> quads; };
+    struct Shown
+    {
+        BattleSprites::Sprite sprite;
+        PokeSprite::Which which;
+        int flipFrame = 0, owner = Anyones, blocks = 1;     // (owner: of its props' pictures, Kept)
+        std::vector<SpriteMosaic::Piece> pieces;
+        std::vector<OutfitDraw::Placed> placed;
+        std::vector<melonDS::AddedQuad> quads;
+    };
     using Slot = melonDS::AddedPolygons::TextureSlot;
     static constexpr melonDS::u32 PictureSide = 64, PictureBytes = PictureSide * PictureSide;
 
@@ -71,10 +94,10 @@ private:
     // Our party's Pokemon with this PID; of several, the one of the sprite's species.
     Ours ourMember(melonDS::u32 pid, int species);
     int flipFrame(int slot);
-    // The side of the blocks the sprite is drawn in (SpriteMosaic.h).
-    int blocksOf(const BattleSprites::Sprite& sprite, const OutfitPolygons::Parts& body) const;
     // The picture's place in texture memory (-1: too big, or no room).
-    int keep(const QImage& picture, int blocks, Slot& to);
+    int keep(const QImage& picture, int owner, Slot& to);
+    // Writes the kept picture into texture memory, in blocks of this side.
+    void paint(size_t at, int blocks, Slot& to);
 
     melonDS::NDS* nds = nullptr;
     bool battle = false;

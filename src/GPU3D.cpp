@@ -2742,7 +2742,7 @@ void GPU3D::VBlank() noexcept
 
 void GPU3D::VCount215(GPU& gpu) noexcept
 {
-    if (IronAdded && !IronAdded->Keep(gpu)) RenderFrameIdentical = false;
+    if (IronAdded && (!IronAdded->Keep(gpu) || IronAdded->Repaint(gpu))) RenderFrameIdentical = false;
     CurrentRenderer->RenderFrame(gpu);
 }
 

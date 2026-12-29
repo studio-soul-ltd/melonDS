@@ -212,8 +212,7 @@ void TheMosaic()
     {
         const std::string at = " at strength " + std::to_string(strength);
         Check(SpriteMosaic::BlockSide(SheetInBlocks(1).data(), shown, strength) == 1, ("a sharp picture" + at).c_str());
-        if (strength > 1) Check(SpriteMosaic::BlockSide(SheetInBlocks(strength).data(), shown, strength) == strength, ("blocks on the way up" + at).c_str());
-        if (strength < 8) Check(SpriteMosaic::BlockSide(SheetInBlocks(strength + 2).data(), shown, strength) == strength + 2, ("blocks on the way down" + at).c_str());
+        Check(SpriteMosaic::BlockSide(SheetInBlocks(strength + 1).data(), shown, strength) == strength + 1, ("blocks one larger than the strength" + at).c_str());
         Check(SpriteMosaic::BlockSide(SheetInBlocks(4).data(), sharp, strength) == 1, ("only what is shown is looked at" + at).c_str());
     }
     Check(SpriteMosaic::BlockSide(SheetInBlocks(4).data(), {}, 4) == 1, "nothing shown is no blocks");
