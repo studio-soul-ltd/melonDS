@@ -539,10 +539,11 @@ void SaveSelect::finishPlay()
     emit chosen(sel + 1);
 }
 
-// the menus hidden or shown (they fade over ~0.25 s; uiAlpha eases in gamepad(), every frame)
+// the menus hidden or shown (they fade over ~0.25 s; uiAlpha eases in gamepad(), every frame).
+// Only over Kyurem: without him nothing stands behind them, and the page has no HIDE
 void SaveSelect::toggleUi()
 {
-    if (picked) return;
+    if (picked || !kyurem) return;
     uiHidden = !uiHidden;
     if (volume) volume->update();
     update();
