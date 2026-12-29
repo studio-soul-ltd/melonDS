@@ -28,8 +28,8 @@ public:
     {
         // (not over a fade, nor in what is left of the event that faded: a battle or a warp comes)
         eventFaded = f.fieldEvent && (eventFaded || f.faded);
-        const bool near = std::fabs(f.dx) <= 9 && f.dz >= -6 && f.dz <= 6;   // near enough to be on screen
-        const bool show = f.onMap && !eventFaded && near && !f.name.empty();
+        const bool close = std::fabs(f.dx) <= 9 && f.dz >= -6 && f.dz <= 6;   // near enough to be on screen
+        const bool show = f.onMap && !eventFaded && close && !f.name.empty();
         const auto moved = [](double a, double b) { return std::lround(a * 32) != std::lround(b * 32); };
         if (show == isShown && (!show || (f.name == partner && !moved(f.dx, tilesX) && !moved(f.dz, tilesZ)))) return false;
         isShown = show;
