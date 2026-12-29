@@ -12,8 +12,8 @@
 
     Whose card it is and its pictures: MegaTrainers.h.
 
-    The ribbons, the stone and the sign after the cut-in are the game's own 3D; the glow round them
-    (IronFx::SetMegaScene, shaders/mega_glow.glsl) runs on the same frame count.
+    The ribbons, the stone and the sign after the cut-in are the game's own 3D; the light round them
+    (MegaWorld.h) runs on the same frame count.
 
     The player may skip the scene: B, or a small Skip button in the window's corner. The button shows as the
     scene begins and goes after a moment; a tap anywhere or the mouse brings it back. Only the button skips, as
@@ -31,7 +31,6 @@
 #include "MegaWorld.h"
 #include "AppScreen.h"
 #include "DsRam.h"
-#include "IronFx.h"
 #include "MegaCutInPaint.h"
 #include "MegaTrainers.h"
 
@@ -40,7 +39,7 @@ class MegaCutIn : public AppScreen
 public:
     explicit MegaCutIn(AppShellHost& host) : host(host) {}
     const char* name() const override { return "mega_cut_in"; }
-    MegaWorld::Moment moment() const { return {part, now, float(glow), level, watch.box}; }
+    MegaWorld::Moment moment() const { return {part, now, float(clock), level, watch.box}; }
     void frame(const AppFrame& f) override;
     void forgetGame();      // another game is in memory (AppShell::forgetGame), or no battle
     bool inGame() const { return built; }   // the running game has the scene
@@ -56,13 +55,12 @@ public:
     bool press(QPoint at) override;
     bool hover(QPoint at) override;
     bool tapAnywhere() override;
-    // control port state.mega_cut_in: known (this battle has the scene), shown, scene, frame, scenes (how many were drawn), glow,
+    // control port state.mega_cut_in: known (this battle has the scene), shown, scene, frame, scenes (how many were drawn), clock,
     // part (the game's), in_game, skippable, skipping, trainer (of the last cut-in: "ours", "foe" or null),
     // skip_button (window pixels, or null)
     QJsonObject state() const override;
 
 private:
-    void endGlow();
     void lookInRom(const AppFrame& f);
     void findTrainer(const AppFrame& f);
     bool skippable() const { return scene && !skipping && canSkip; }
@@ -86,7 +84,7 @@ private:
     bool canSkip = false, skipping = false;
     int lasted = 0, buttonUntil = 0;   // frames since the scene covers the battle; the button shows until then
     QRect skipRect, savedRect;    // the button as last painted (empty: none)
-    double glow = IronFx::MegaScene::NoGlow;   // where the glow's clock stands (seconds)
+    double clock = MegaScene::Stopped;   // where the light's clock stands (seconds)
 };
 
 #endif

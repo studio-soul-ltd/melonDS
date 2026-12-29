@@ -29,9 +29,45 @@ float Smooth(float from, float to, float x)
 int MegaWorld::wantedLook() const
 {
     if (at.part < Mega::MegaTurn || at.part > Mega::MegaReturn) return None;
+    return lookOf(at.level);
+}
+
+int MegaWorld::lookOf(MegaSceneLevel::Level level) const
+{
     if (asked >= 0) return asked;
     if (!IronFx::BattleEffects()) return DarkRims;
-    return at.level == MegaSceneLevel::Full ? Lens : Lit;
+    return level == MegaSceneLevel::Full ? Lens : Lit;
+}
+
+// The pass's stages for a look.
+static WorldLook StagesFor(int look)
+{
+    WorldLook light;
+    light.Place = true;
+    light.Glow = look >= MegaWorld::Lit;
+    light.Lens = light.Air = look >= MegaWorld::Lens;
+    return light;
+}
+
+void MegaWorld::readShader(const std::string& shaderDir)
+{
+    if (!files.changed({shaderDir + "/include/duo.glsl", shaderDir + "/mega_world.glsl"})) return;
+    std::string helpers, shader;
+    if (WatchedFiles::Read(shaderDir + "/include/duo.glsl", helpers) && WatchedFiles::Read(shaderDir + "/mega_world.glsl", shader))
+        source = helpers + "\n#line 1 1\n" + shader + "\n";
+    else files.refused();
+    told = nullptr;
+}
+
+// A battle that can have the scene: its shader is compiled as the battle begins, as a phone would stand still for it
+// (up to 0.3 s) where the cut-in opens on the place.
+void MegaWorld::prepare(Renderer3D& renderer, const std::string& shaderDir)
+{
+    if (!at.box) { prepared = nullptr; return; }
+    if (prepared == &renderer || at.level == MegaSceneLevel::Off || !renderer.HasWorldPass() || shaderDir.empty()) return;
+    prepared = &renderer;
+    readShader(shaderDir);
+    renderer.PrepareWorldShader(source, StagesFor(lookOf(at.level)));
 }
 
 bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
@@ -48,37 +84,28 @@ bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
         on = false;
         told = nullptr;
         frames = 0;
+        if (shown == None) prepare(renderer, shaderDir);
         return false;
     }
     on = true;
-    if (frames++ % 30 == 0 && files.changed({shaderDir + "/include/duo.glsl", shaderDir + "/mega_world.glsl"}))
-    {
-        std::string helpers, shader;
-        if (WatchedFiles::Read(shaderDir + "/include/duo.glsl", helpers) && WatchedFiles::Read(shaderDir + "/mega_world.glsl", shader))
-            source = helpers + "\n#line 1 1\n" + shader + "\n";
-        else files.refused();
-        told = nullptr;
-    }
+    if (frames++ % 30 == 0) readShader(shaderDir);
     if (&renderer != told)
     {
         renderer.SetWorldShader(source);
         told = &renderer;
     }
-    if (at.clock > IronFx::MegaScene::NoGlow) clock = at.clock;
+    if (at.clock > MegaScene::Stopped) clock = at.clock;
     moveCamera(nds, camera + CameraPlaces, shown >= Lit);
     gpu3d.IronBattleCameraAddr = camera + CameraPlaces;
 
-    WorldLook light;
+    WorldLook light = StagesFor(shown);
     light.On = !source.empty();
-    light.Place = true;
-    light.Glow = shown >= Lit;
-    light.Lens = light.Air = shown >= Lens;
     const float back = at.part == Mega::MegaReturn ? 1 - Smooth(4, 32, float(at.frame)) : 1;
     float stands[3];
     for (int i = 0; i < 3; i++) stands[i] = s32(Rd32(nds, at.box + Mega::OffStands + 4 * i)) / Fx;
     // how high over the ground the light's middle is: the ribbons and the stone at the Pokemon's height, the sign higher
     // up as it leaves
-    const float lamp = 5 + 5 * Smooth(0.3f, 1.1f, clock - IronFx::MegaScene::StoneBurst);
+    const float lamp = 5 + 5 * Smooth(0.3f, 1.1f, clock - MegaScene::StoneBurst);
     if (light.Air) addDust(light, stands, lamp);
     light.SpeckFocus = 36;
     light.SpeckBlur = 0.16f;
@@ -133,7 +160,7 @@ void MegaWorld::moveCamera(NDS* nds, u32 places, bool moves)
         for (int i = 0; i < 6; i++) Wr32(nds, places + 4 * i, u32(wrote[i] = stood[i]));
         return;
     }
-    const float t = clock, burst = IronFx::MegaScene::StoneBurst, past = t - burst;
+    const float t = clock, burst = MegaScene::StoneBurst, past = t - burst;
     // nearer and nearer to the stone; after the burst from further away to where the game stands
     const float away = past < 0 ? 1 - 0.17f * Smooth(0, burst, t) : 1 + 0.10f * (1 - Smooth(0, 2.2f, past));
     // once round a little, there and back

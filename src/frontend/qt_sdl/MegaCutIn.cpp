@@ -35,19 +35,19 @@ constexpr int SceneScript = 115;
 
 constexpr int SkipAction = 1;   // B, as KeyBindings counts the DS's buttons
 
-// The glow's clock (seconds) by the scene's part and its frames, as the game's stone goes: it runs through the
+// The light's clock (seconds) by the scene's part and its frames, as the game's stone goes: it runs through the
 // charge and stands just before the burst until the Mega's picture is up, however long that took. `last` = where
-// it stood a frame ago. NoGlow: nothing glows.
+// it stood a frame ago. Stopped: the sign is out.
 // During the turn, before the charge, it counts up to 0: the light the burst left in the place.
-double GlowClock(int part, int frames, double last)
+double LightClock(int part, int frames, double last)
 {
-    const double t = frames / FramesPerSecond, beforeBurst = IronFx::MegaScene::StoneBurst - 1 / FramesPerSecond;
-    if (part == Mega::MegaTurn) return std::min(0.0, t - IronFx::MegaScene::Arrival);
+    const double t = frames / FramesPerSecond, beforeBurst = MegaScene::StoneBurst - 1 / FramesPerSecond;
+    if (part == Mega::MegaTurn) return std::min(0.0, t - MegaScene::Arrival);
     if (part == Mega::MegaCharge) return std::min(t, beforeBurst);
     if (part == Mega::MegaSwap) return beforeBurst;
-    if (part == Mega::MegaShow) return IronFx::MegaScene::StoneBurst + t;
+    if (part == Mega::MegaShow) return MegaScene::StoneBurst + t;
     const double on = last + 1 / FramesPerSecond;
-    return part == Mega::MegaReturn && last >= 0 && on < IronFx::MegaScene::StoneBurst + IronFx::MegaScene::SignOut ? on : IronFx::MegaScene::NoGlow;
+    return part == Mega::MegaReturn && last >= 0 && on < MegaScene::StoneBurst + MegaScene::SignOut ? on : MegaScene::Stopped;
 }
 
 }  // namespace
@@ -109,8 +109,8 @@ void MegaCutIn::frame(const AppFrame& f)
     skipping = scene && (skipping || part == Mega::MegaSkip);
     if (!scene) lasted = buttonUntil = 0;
     else if (lasted++ == 0) showButton();
-    if (part == 0) endGlow();
-    else IronFx::SetMegaScene(float(glow = GlowClock(part, now, glow)));
+    clock = part == 0 ? MegaScene::Stopped : LightClock(part, now, clock);
+    if (part != 0) IronFx::EndMega();
     if (visible() || was) host.redraw();
 }
 
@@ -121,13 +121,7 @@ void MegaCutIn::forgetGame()
     shown = scene = opening = canSkip = skipping = false;   // (a skip under way was the game before's)
     lasted = buttonUntil = 0;
     trainer = MegaTrainers::Who::Nobody;
-    endGlow();
-}
-
-void MegaCutIn::endGlow()
-{
-    glow = IronFx::MegaScene::NoGlow;
-    IronFx::EndMegaScene();
+    clock = MegaScene::Stopped;
 }
 
 bool MegaCutIn::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
@@ -212,7 +206,7 @@ void MegaCutIn::paint(QPainter& p, const AppView& v)
 
 QJsonObject MegaCutIn::state() const
 {
-    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}, {"glow", glow},
+    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}, {"clock", clock},
             {"part", part}, {"in_game", built}, {"skippable", skippable()}, {"skipping", skipping},
             {"trainer", trainer == MegaTrainers::Who::Nobody ? QJsonValue() : QJsonValue(trainer == MegaTrainers::Who::Foe ? "foe" : "ours")},
             {"skip_button", skipRect.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray{skipRect.x(), skipRect.y(), skipRect.width(), skipRect.height()})}};

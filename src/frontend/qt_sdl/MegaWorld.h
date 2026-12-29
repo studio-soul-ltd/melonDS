@@ -15,12 +15,22 @@
 
 namespace melonDS { class NDS; class Renderer3D; struct WorldLook; }
 
+// The game's numbers that the light goes by, in seconds: Duotone's src/code/mega/stone.h has them in frames, and Duotone's
+// tests/test_mega_scene.py keeps the two the same.
+namespace MegaScene
+{
+constexpr float StoneBurst = 3.2f;          // on the scene's clock, which starts with the charge: the stone bursts (StoneBurst)
+constexpr float SignOut = 130 / 60.0f;      // after the burst: the sign has gone (SignGoes and the 32 frames it takes)
+constexpr float Arrival = 32 / 60.0f;       // before the charge: the cut-in has opened on the place (TurnFrames)
+constexpr float Stopped = -100;             // the clock doesn't run
+}
+
 class MegaWorld
 {
 public:
-    // Where the scene stands: the game's MegaPart, its frames, the glow's clock (MegaCutIn.cpp GlowClock; NoGlow once the
+    // Where the scene stands: the game's MegaPart, its frames, the light's clock (MegaCutIn.cpp LightClock; Stopped once the
     // sign is out), the player's choice, and the IRONMEGA mailbox
-    struct Moment { int part = 0, frame = 0; float clock = 0; MegaSceneLevel::Level level = MegaSceneLevel::Off; melonDS::u32 box = 0; };
+    struct Moment { int part = 0, frame = 0; float clock = MegaScene::Stopped; MegaSceneLevel::Level level = MegaSceneLevel::Off; melonDS::u32 box = 0; };
     void tell(const Moment& m) { at = m; }
     // One emulated frame. True: the pass is the scene's.
     bool frame(melonDS::NDS* nds, const std::string& shaderDir);
@@ -32,6 +42,9 @@ public:
 
 private:
     int wantedLook() const;
+    int lookOf(MegaSceneLevel::Level level) const;
+    void prepare(melonDS::Renderer3D& renderer, const std::string& shaderDir);
+    void readShader(const std::string& shaderDir);
     void moveCamera(melonDS::NDS* nds, melonDS::u32 camera, bool moves);
     void addDust(melonDS::WorldLook& light, const float* stands, float lamp) const;
 
@@ -39,6 +52,7 @@ private:
     WatchedFiles files;
     std::string source;
     melonDS::Renderer3D* told = nullptr;
+    melonDS::Renderer3D* prepared = nullptr;    // it has the shader for this battle's scene
     bool on = false;
     int shown = None;
     float clock = 0;        // the scene's own: the light stays while the camera goes back

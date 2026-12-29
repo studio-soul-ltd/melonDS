@@ -10,8 +10,8 @@
     look off, nothing here runs and nothing is allocated.
 
     The stages of a picture:
-      1. the picture is copied (a pass can't read what it draws on); depth and attributes are the
-         renderer's own copies (GLRenderer::CopyForFinalPasses)
+      1. the picture is copied (a pass can't read what it draws on); the depth is the
+         renderer's copy (GLRenderer::CopyDepth), the attributes are read themselves (they aren't drawn on)
       2. the sun's shadow map, when the look asks for it (GPU3D_OpenGL_Sun.h): the shader reads it
          with duo_sunlit. The shadows the game painted are left out of the picture before it is drawn
          (Shown), as far as ours are up. In a room with windows people's shadows instead
@@ -73,8 +73,11 @@ public:
     GLWorldPass(const GLWorldPass&) = delete;
     GLWorldPass& operator=(const GLWorldPass&) = delete;
 
-    // The frontend's GLSL (compiled at the next picture that needs it) and this frame's numbers.
+    // The frontend's GLSL (compiled at the next picture that needs it) and this frame's numbers. The one before stays
+    // compiled, so two can take turns.
     void SetShader(const std::string& glsl);
+    // The stages a look needs of a shader that comes later, compiled ahead: one stage with each picture.
+    void Prepare(const std::string& glsl, const WorldLook& look);
     void SetLook(const WorldLook& look) { Look = look; }
     bool Unfogged() const { return Look.Unfogged; }
     void SetSurfaces(const SurfaceKinds& kinds) { Kinds = kinds; }
@@ -103,8 +106,8 @@ public:
     // What the renderer lends for one picture.
     struct Target
     {
-        GLuint Framebuffer;             // the 3D picture: colour (BGR), attributes, depth
-        GLuint DepthCopy, AttrCopy;     // copies of its depth and attributes, made for this picture
+        GLuint Framebuffer;             // the 3D picture: colour (BGR) and depth
+        GLuint DepthCopy, Attributes;   // a copy of its depth, made for this picture; its attributes
         GLuint QuadBuffer, QuadArray;   // two triangles over the screen
         GLuint Textures, Palettes;      // copies of the DS's texture and palette memory
         int Width, Height;
@@ -132,11 +135,23 @@ private:
     };
 
     enum Stage { Picture, Glow, Blur, Place, Far, Lens, Air, Specks, Stages };
-    Program Programs[Stages];
-    unsigned Tried = 0;             // the stages built, or that didn't compile, since the shader changed (bits)
-    unsigned StagesOf(const WorldLook& look) const;
-    bool Build(Program& p, const char* name, const std::string& vertex, const std::string& fragment);
-    void DeletePrograms();
+    struct Shader
+    {
+        std::string Source, Error;
+        bool Dirty = false;             // Source is new: Programs and Error are the last one's
+        Program Programs[Stages];
+        unsigned Tried = 0;             // the stages built, or that didn't compile (bits)
+        void Take(const std::string& glsl);
+        void Freshen();                 // (the renderer's context)
+        bool Build(int stage);          // false: it doesn't compile
+        void Delete();
+    };
+    Shader Shaders[2];
+    int Up = 0;                         // the one pictures go through; the other waits
+    unsigned Ahead = 0;                 // Prepare: the stages of the waiting one still to build (bits)
+    void BuildAhead();
+    static unsigned StagesOf(const WorldLook& look);
+    static bool Compile(Program& p, const char* name, const std::string& vertex, const std::string& fragment);
     void Resize(int width, int height);
     void MakeGlowTargets();
     void MakeSoftTarget(GLuint& fb, GLuint& tex);
@@ -150,8 +165,6 @@ private:
     void UsePieces(const Program& p, const ScenePlaces& view) const;
     void DrawGlow(const GPU3D::Scene& scene, const Target& to);
 
-    std::string Source, Error;
-    bool Dirty = false;
     WorldLook Look;
     bool Drawn = false;
 

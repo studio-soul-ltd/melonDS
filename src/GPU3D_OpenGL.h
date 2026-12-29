@@ -54,6 +54,7 @@ public:
     // Duotone: the world pass (GPU3D_OpenGL_World.h). Emulator thread only, as the hooks above.
     bool HasWorldPass() const override { return true; }
     void SetWorldShader(const std::string& glsl) override { World.SetShader(glsl); }
+    void PrepareWorldShader(const std::string& glsl, const WorldLook& look) override { World.Prepare(glsl, look); }
     void SetWorldLook(const WorldLook& look) override { World.SetLook(look); }
     void SetWorldTimed(bool on) override { World.SetTimed(on); }
     void SetWorldSurfaces(const SurfaceKinds& kinds) override { World.SetSurfaces(kinds); }
@@ -134,7 +135,7 @@ private:
     int RenderPolygonBatch(int i) const;
     int RenderPolygonEdgeBatch(int i) const;
     void RenderSceneChunk(const GPU3D& gpu3d, int y, int h);
-    void CopyForFinalPasses();
+    void CopyDepth();
 
     enum
     {
@@ -217,12 +218,14 @@ private:
     GLuint PixelbufferID {};
 
     GLuint MainFramebuffer {}, DownscaleFramebuffer {};
-    // Duotone: copies of the depth and attribute buffers that the final passes (fog, edge
-    // marking) read. They used to sample the textures still attached to MainFramebuffer
-    // (a feedback loop: undefined in GL, and macOS / Android drivers read nothing useful,
-    // so no DS fog was drawn at all)
-    GLuint FinalPassFramebuffer {}, DepthCopyTex {}, AttrCopyTex {};
-    bool FinalCopiesMade = false;   // this picture's copies are made (CopyForFinalPasses)
+    // Duotone: the passes over the finished picture (edge marking, fog, the world pass) read its depth and
+    // attributes, and a pass can't read what is attached to the framebuffer it draws on (a feedback loop:
+    // undefined in GL, and macOS / Android drivers gave no DS fog at all). So they draw on PictureFramebuffer,
+    // MainFramebuffer's colour and depth without the attributes, and read a copy of the depth. Never a copy of
+    // the attributes: on a phone's GPU (Adreno 840) each way to make one gave noise.
+    GLuint PictureFramebuffer {};
+    GLuint DepthCopyFramebuffer {}, DepthCopyTex {};
+    bool DepthCopied = false;       // this picture's depth is copied (CopyDepth)
     GLWorldPass World;              // the effects on the game's map
     bool PlacePending = false;      // its look lights this picture's place, and hasn't yet
     void LightPlace(const GPU3D& gpu3d);

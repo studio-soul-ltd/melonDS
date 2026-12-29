@@ -270,12 +270,11 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
     glGenTextures(1, &result->AttrBufferTex);
     SetupDefaultTexParams(result->AttrBufferTex);
 
-    // Duotone: what the final passes read (see FinalPassFramebuffer in the header)
-    glGenFramebuffers(1, &result->FinalPassFramebuffer);
+    // Duotone: what the final passes draw on and read (see PictureFramebuffer in the header)
+    glGenFramebuffers(1, &result->PictureFramebuffer);
+    glGenFramebuffers(1, &result->DepthCopyFramebuffer);
     glGenTextures(1, &result->DepthCopyTex);
     SetupDefaultTexParams(result->DepthCopyTex);
-    glGenTextures(1, &result->AttrCopyTex);
-    SetupDefaultTexParams(result->AttrCopyTex);
 
     // downscale framebuffer for display capture (always 256x192)
     glGenTextures(1, &result->DownScaleBufferTex);
@@ -327,9 +326,9 @@ GLRenderer::~GLRenderer()
     glDeleteTextures(1, &ColorBufferTex);
     glDeleteTextures(1, &DepthBufferTex);
     glDeleteTextures(1, &AttrBufferTex);
-    glDeleteFramebuffers(1, &FinalPassFramebuffer);
+    glDeleteFramebuffers(1, &PictureFramebuffer);
+    glDeleteFramebuffers(1, &DepthCopyFramebuffer);
     glDeleteTextures(1, &DepthCopyTex);
-    glDeleteTextures(1, &AttrCopyTex);
     glDeleteTextures(1, &DownScaleBufferTex);
 
     glDeleteVertexArrays(1, &VertexArrayID);
@@ -382,14 +381,14 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
     glBindTexture(GL_TEXTURE_2D, AttrBufferTex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-    // Duotone: the final passes' copies, same formats (a blit needs equal depth formats)
+    // Duotone: the final passes' copy, same format (a blit needs equal depth formats)
     glBindTexture(GL_TEXTURE_2D, DepthCopyTex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
-    glBindTexture(GL_TEXTURE_2D, AttrCopyTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-    glBindFramebuffer(GL_FRAMEBUFFER, FinalPassFramebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, AttrCopyTex, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, DepthCopyFramebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, DepthCopyTex, 0);
+    const GLenum noColour = GL_NONE;
+    glDrawBuffers(1, &noColour);
+    glReadBuffer(GL_NONE);
 
     glBindFramebuffer(GL_FRAMEBUFFER, DownscaleFramebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, DownScaleBufferTex, 0);
@@ -401,6 +400,11 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, DepthBufferTex, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, AttrBufferTex, 0);
     glDrawBuffers(2, fbassign);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, PictureFramebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ColorBufferTex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, DepthBufferTex, 0);
+    glDrawBuffers(1, fbassign);
 
     glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
     glBufferData(GL_PIXEL_PACK_BUFFER, 256*192*4, NULL, GL_DYNAMIC_READ);
@@ -1159,10 +1163,10 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
     if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
     {
-        CopyForFinalPasses();
+        CopyDepth();
+        glBindFramebuffer(GL_FRAMEBUFFER, PictureFramebuffer);
 
         glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 
         glEnable(GL_BLEND);
         glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
@@ -1176,7 +1180,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, DepthCopyTex);
         glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, AttrCopyTex);
+        glBindTexture(GL_TEXTURE_2D, AttrBufferTex);
 
         glBindBuffer(GL_ARRAY_BUFFER, ClearVertexBufferID);
         glBindVertexArray(ClearVertexArrayID);
@@ -1216,6 +1220,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
             glDrawArrays(GL_TRIANGLES, 0, 2*3);
         }
+        glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer);
     }
 
 #ifndef MELONDS_GLES
@@ -1228,42 +1233,32 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 }
 
 
-// Duotone: copies of the depth and attribute buffers, for the passes over the finished picture (edge
-// marking, fog, the world pass) to read: sampling textures attached to the framebuffer being drawn
-// is a feedback loop (undefined), and on macOS GL / Android GLES it gave no fog at all (2026-12-02).
-// The scissor (scene chunks) limits the copy to the chunk, which is all its passes read.
-void GLRenderer::CopyForFinalPasses()
+// Duotone: a copy of the depth for the passes over the finished picture (PictureFramebuffer in the header).
+// The scissor (scene chunks) limits it to the chunk, which is all its passes read.
+void GLRenderer::CopyDepth()
 {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
-    glReadBuffer(GL_COLOR_ATTACHMENT1);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FinalPassFramebuffer);
-    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);   // masks reset by the passes anyway
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DepthCopyFramebuffer);
     glDepthMask(GL_TRUE);
     glStencilMask(0xFF);
-    {
-        GLenum att = GL_COLOR_ATTACHMENT0;
-        glDrawBuffers(1, &att);
-    }
-    glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH,
-                      GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
-    glReadBuffer(GL_COLOR_ATTACHMENT0);   // MainFramebuffer's read buffer as it was
+    glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH, GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
-    FinalCopiesMade = true;
+    DepthCopied = true;
 }
 
 GLWorldPass::Target GLRenderer::WorldTarget() const
 {
-    return {MainFramebuffer, DepthCopyTex, AttrCopyTex, ClearVertexBufferID, ClearVertexArrayID, TexMemID, TexPalMemID, ScreenW, ScreenH};
+    return {PictureFramebuffer, DepthCopyTex, AttrBufferTex, ClearVertexBufferID, ClearVertexArrayID, TexMemID, TexPalMemID, ScreenW, ScreenH};
 }
 
 // The world pass's light on the place, in the middle of the translucent pixels: these go on as if nothing had been there.
 void GLRenderer::LightPlace(const GPU3D& gpu3d)
 {
     PlacePending = false;
-    CopyForFinalPasses();
+    CopyDepth();
     World.DrawPlace(gpu3d, WorldTarget());
-    FinalCopiesMade = false;    // (what comes now has depths of its own)
+    DepthCopied = false;    // (what comes now has depths of its own)
     glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer);
     glViewport(0, 0, ScreenW, ScreenH);
     glBindBuffer(GL_ARRAY_BUFFER, VertexBufferID);
@@ -1514,13 +1509,13 @@ void GLRenderer::RenderFrame(GPU& gpu)
         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
 
-        FinalCopiesMade = false;
+        DepthCopied = false;
         PlacePending = world && World.LightsPlace();
         RenderSceneChunk(gpu.GPU3D, 0, 192);
 
         if (world)
         {
-            if (!FinalCopiesMade) CopyForFinalPasses();
+            if (!DepthCopied) CopyDepth();
             World.Draw(gpu.GPU3D, WorldTarget());
         }
     }

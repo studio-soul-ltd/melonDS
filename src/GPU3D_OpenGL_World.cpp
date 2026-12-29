@@ -92,7 +92,7 @@ void GLWorldPass::CpuTime::EndPicture()
 
 GLWorldPass::~GLWorldPass()
 {
-    DeletePrograms();
+    for (Shader& s : Shaders) s.Delete();
     glDeleteTextures(1, &SceneTex);
     glDeleteTextures(1, &ViewsTex);
     glDeleteFramebuffers(1, &SceneFB);
@@ -108,9 +108,35 @@ GLWorldPass::~GLWorldPass()
 
 void GLWorldPass::SetShader(const std::string& glsl)
 {
+    if (glsl == Shaders[Up].Source) return;
+    if (!Shaders[Up].Source.empty() || glsl == Shaders[!Up].Source)
+    {
+        Up = !Up;
+        Ahead = 0;
+    }
+    Shaders[Up].Take(glsl);
+}
+
+void GLWorldPass::Prepare(const std::string& glsl, const WorldLook& look)
+{
+    if (glsl.empty() || glsl == Shaders[Up].Source) return;
+    Shaders[!Up].Take(glsl);
+    Ahead = StagesOf(look);
+}
+
+void GLWorldPass::Shader::Take(const std::string& glsl)
+{
     if (glsl == Source) return;
     Source = glsl;
     Dirty = true;
+}
+
+void GLWorldPass::Shader::Freshen()
+{
+    if (!Dirty) return;
+    Dirty = false;
+    Delete();
+    Error.clear();
 }
 
 WorldStatus GLWorldPass::Status() const
@@ -130,12 +156,13 @@ WorldStatus GLWorldPass::Status() const
         s.Discs = DiscCount;
         std::copy(PlayerShadows.begin(), PlayerShadows.end(), s.Player);
     }
-    s.Refused = !Dirty && !Error.empty();
-    s.Error = !Error.empty() ? Error : !SunMap.Error().empty() ? SunMap.Error() : PeopleMap.Error();
+    const std::string& error = Shaders[Up].Error;
+    s.Refused = !Shaders[Up].Dirty && !error.empty();
+    s.Error = !error.empty() ? error : !SunMap.Error().empty() ? SunMap.Error() : PeopleMap.Error();
     return s;
 }
 
-void GLWorldPass::DeletePrograms()
+void GLWorldPass::Shader::Delete()
 {
     for (Program& p : Programs)
     {
@@ -145,7 +172,7 @@ void GLWorldPass::DeletePrograms()
     Tried = 0;
 }
 
-bool GLWorldPass::Build(Program& p, const char* name, const std::string& vertex, const std::string& fragment)
+bool GLWorldPass::Compile(Program& p, const char* name, const std::string& vertex, const std::string& fragment)
 {
     GLuint id = 0;
     if (!OpenGL::CompileVertexFragmentProgram(id, vertex, fragment, name, {{"vPosition", 0}}, {{"oColor", 0}}))
@@ -177,13 +204,6 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& vertex,
     p.LampCount = glGetUniformLocation(id, "duo_lamp_count");
     p.PeopleMap = glGetUniformLocation(id, "duo_people_map");
     p.Views = glGetUniformLocation(id, "duo_views");
-    if (!PiecesUBO)
-    {
-        glGenBuffers(1, &PiecesUBO);
-        glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
-        glBufferData(GL_UNIFORM_BUFFER, PiecesSize, nullptr, GL_DYNAMIC_DRAW);
-        glBindBufferBase(GL_UNIFORM_BUFFER, PiecesBinding, PiecesUBO);      // (the glow's program has the block too, and is drawn first)
-    }
     const GLuint pieces = glGetUniformBlockIndex(id, "uPieces");
     if (pieces != GL_INVALID_INDEX) glUniformBlockBinding(id, pieces, PiecesBinding);
     p.PieceCount = glGetUniformLocation(id, "duo_piece_count");
@@ -202,7 +222,7 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& vertex,
     return true;
 }
 
-unsigned GLWorldPass::StagesOf(const WorldLook& look) const
+unsigned GLWorldPass::StagesOf(const WorldLook& look)
 {
     unsigned stages = 1 << Picture | 1 << Glow | 1 << Blur;
     if (look.Place) stages |= 1 << Place;
@@ -211,32 +231,49 @@ unsigned GLWorldPass::StagesOf(const WorldLook& look) const
     return stages;
 }
 
-bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
+bool GLWorldPass::Shader::Build(int stage)
 {
-    if (!Look.On || !scene.Ours) return false;
-    if (Dirty)
-    {
-        Dirty = false;
-        DeletePrograms();
-        Error.clear();
-    }
-    if (Source.empty()) return false;
     static constexpr struct { const char* Name; const char* const& Text; } Texts[Stages] = {
         {"WorldPass", WorldText::Picture}, {"WorldGlow", WorldText::Glow}, {"WorldBlur", WorldText::Blur}, {"WorldPlace", WorldText::Place},
         {"WorldFar", WorldText::Far}, {"WorldLens", WorldText::Lens}, {"WorldAir", WorldText::Air}, {"WorldSpecks", WorldText::Specks}};
+    if (!(Tried >> stage & 1))
+    {
+        Tried |= 1 << stage;
+        const char* const& text = Texts[stage].Text;
+        if (!Compile(Programs[stage], Texts[stage].Name, stage == Specks ? WorldText::SpecksVertex() : WorldText::Vertex, stage == Blur ? text : WorldText::Prelude() + Source + text))
+            Error = "the world shader doesn't compile (melonDS's log has the compiler's message)";
+    }
+    return Programs[stage].Id != 0;
+}
+
+void GLWorldPass::BuildAhead()
+{
+    if (!Ahead) return;
+    Shader& next = Shaders[!Up];
+    next.Freshen();
+    int stage = 0;
+    while (!(Ahead >> stage & 1)) stage++;
+    Ahead = next.Build(stage) ? Ahead & ~(1 << stage) : 0;
+}
+
+bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
+{
+    BuildAhead();
+    if (!Look.On || !scene.Ours) return false;
+    Shader& shader = Shaders[Up];
+    shader.Freshen();
+    if (shader.Source.empty()) return false;
+    if (!PiecesUBO)
+    {
+        glGenBuffers(1, &PiecesUBO);
+        glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
+        glBufferData(GL_UNIFORM_BUFFER, PiecesSize, nullptr, GL_DYNAMIC_DRAW);
+        glBindBufferBase(GL_UNIFORM_BUFFER, PiecesBinding, PiecesUBO);      // (the glow's program has the block too, and is drawn first)
+    }
     const unsigned asked = StagesOf(Look);
     bool built = true;
     for (int s = 0; s < Stages && built; s++)
-    {
-        if (!(asked >> s & 1)) continue;
-        if (!(Tried >> s & 1))
-        {
-            Tried |= 1 << s;
-            if (!Build(Programs[s], Texts[s].Name, s == Specks ? WorldText::SpecksVertex() : WorldText::Vertex, s == Blur ? Texts[s].Text : WorldText::Prelude() + Source + Texts[s].Text))
-                Error = "the world shader doesn't compile (melonDS's log has the compiler's message)";
-        }
-        built = Programs[s].Id != 0;
-    }
+        if (asked >> s & 1) built = shader.Build(s);
     return built;
 }
 
@@ -506,7 +543,7 @@ void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
 
     // each size: across from the size above (the first: from itself), then down
     const float narrow = (4.0f / 3.0f) / ScenePlaces(scene).Aspect();   // (a wide picture's pixels are wide: fewer of them across)
-    const Program& blur = Programs[Blur];
+    const Program& blur = Shaders[Up].Programs[Blur];
     glUseProgram(blur.Id);
     for (int s = 0; s < GlowSizes; s++)
     {
@@ -546,8 +583,8 @@ void GLWorldPass::DrawStage(Stage stage, GLuint fb, int width, int height, const
     glViewport(0, 0, width, height);
     Bind(UnitScene, SceneTex);
     Bind(UnitDepth, to.DepthCopy);
-    Bind(UnitAttr, to.AttrCopy);
-    Use(Programs[stage], scene, width, height);
+    Bind(UnitAttr, to.Attributes);
+    Use(Shaders[Up].Programs[stage], scene, width, height);
     glDrawArraysInstanced(GL_TRIANGLES, 0, 6, times);
 }
 
@@ -567,7 +604,6 @@ void GLWorldPass::OntoPicture(const Target& to) const
 {
     glBindFramebuffer(GL_FRAMEBUFFER, to.Framebuffer);
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
-    glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 }
 
 // As the renderer has them after a picture.

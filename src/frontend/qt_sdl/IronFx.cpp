@@ -81,8 +81,6 @@ struct Leave
     float seed = 0;
 } leave;
 int leaveCount = 0;
-float glow = MegaScene::NoGlow;   // SetMegaScene: the scene's clock
-bool glowBuilt = false;     // the program in use has the glow (its file was there: BuildFragment)
 }
 
 void StartMega(int side, int slot, bool single, bool hold, int typeColor)
@@ -117,24 +115,16 @@ void Swap(int delayFrames)
     fx.rate = (FlashTime - fx.t) / left;
 }
 
-void SetMegaScene(float seconds)
+void EndMega()
 {
     std::lock_guard<std::mutex> g(lock);
     fx.active = false;
-    glow = battleEffects ? seconds : MegaScene::NoGlow;
-}
-
-void EndMegaScene()
-{
-    std::lock_guard<std::mutex> g(lock);
-    glow = MegaScene::NoGlow;
 }
 
 void StopAll()
 {
     std::lock_guard<std::mutex> g(lock);
     fx.active = false;
-    glow = MegaScene::NoGlow;
 }
 
 void StartLeave(int style, float x, float y, float size, float length, float hideAt)
@@ -233,14 +223,6 @@ bool Current(float shownAspect, Params& out)
     // the game widens its 3D camera to the shown shape (widescreen.cpp): across the middle, a
     // place's distance from the centre shrinks by (4/3) / shown
     float k = shownAspect > 0.1f ? (4.0f / 3.0f) / shownAspect : 1.0f;
-    if (glow > MegaScene::NoGlow && glowBuilt)
-    {
-        out.time = glow;
-        out.focusX = 0.5f;   // the sign over the Mega form: the scene's camera looks at one place (the game's stone.cpp)
-        out.focusY = MegaScene::SignY;
-        out.effect = 4;
-        return true;
-    }
     if (!fx.active && leave.active)
     {
         // a trainer leaving (on the map: never with a battle's effects)
@@ -271,12 +253,11 @@ bool Current(float shownAspect, Params& out)
     return true;
 }
 
-constexpr size_t GlowFile = 3;   // in ShaderFiles()
 std::vector<std::string> ShaderFiles()
 {
     const std::string dir = ShaderDir();
     if (dir.empty()) return {};
-    return {dir + "/include/duo.glsl", dir + "/mega_burst.glsl", dir + "/trainer_leave.glsl", dir + "/mega_glow.glsl"};
+    return {dir + "/include/duo.glsl", dir + "/mega_burst.glsl", dir + "/trainer_leave.glsl"};
 }
 
 // The host's part of the shared shader interface (shaders/README.md, "What a hook can use"),
@@ -286,17 +267,10 @@ std::string BuildFragment(bool es, const char* varying, std::string& error)
 {
     const std::vector<std::string> files = ShaderFiles();
     if (files.empty()) { error = "no shader folder"; return ""; }
-    std::string texts[4];
+    std::string texts[3];
     for (size_t i = 0; i < files.size(); i++)
-        if (!WatchedFiles::Read(files[i], texts[i]) && i != GlowFile) { error = "can't read " + files[i]; return ""; }
-    // (shaders older than the app, as a phone's own copy may be: the other effects stay)
-    const bool hasGlow = !texts[GlowFile].empty();
-    if (!hasGlow)
-    {
-        ReportError("can't read " + files[GlowFile] + ": Mega Evolution's scene goes without its glow");
-        texts[GlowFile] = "vec4 duo_post(vec2 uv) { return duo_sample(uv); }\n";
-    }
-    const auto& [include, effect, leaving, glowing] = texts;
+        if (!WatchedFiles::Read(files[i], texts[i])) { error = "can't read " + files[i]; return ""; }
+    const auto& [include, effect, leaving] = texts;
     std::string s = es ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
                        : "#version 140\n";
     s += "#define DUO_STAGE_POST 1\n#define DUO_HOOK_POST 1\n#define DUO_HOST_MELONDS 1\n#define DUO_HAS_FX 1\n";
@@ -322,15 +296,13 @@ vec4 duo_sample(vec2 uv) {
     return vec4(texture(ScreenTex, vec2(uv.x, (1.0 - uv.y) * DUO_TOP_V)).bgr, 1.0);
 }
 )";
-    // every effect in one program: each file's duo_post under its own name (sources 1 to 3 in
+    // every effect in one program: each file's duo_post under its own name (sources 1 and 2 in
     // the compiler's messages)
     s += include;
     s += "\n#define duo_post duo_post_mega\n#line 1 1\n";
     s += effect;
     s += "\n#undef duo_post\n#define duo_post duo_post_leave\n#line 1 2\n";
     s += leaving;
-    s += "\n#undef duo_post\n#define duo_post duo_post_glow\n#line 1 3\n";
-    s += glowing;
     s += "\n#undef duo_post\n";
     s += "\nin vec2 ";
     s += varying;
@@ -338,9 +310,7 @@ vec4 duo_sample(vec2 uv) {
     s += varying;
     s += ".x, 1.0 - ";
     s += varying;
-    s += ".y / DUO_TOP_V);\n    oColor = vec4((duo_effect == 4 ? duo_post_glow(uv) : duo_effect >= 2 ? duo_post_leave(uv) : duo_post_mega(uv)).rgb, 1.0);\n}\n";
-    std::lock_guard<std::mutex> g(lock);
-    glowBuilt = hasGlow;
+    s += ".y / DUO_TOP_V);\n    oColor = vec4((duo_effect >= 2 ? duo_post_leave(uv) : duo_post_mega(uv)).rgb, 1.0);\n}\n";
     return s;
 }
 

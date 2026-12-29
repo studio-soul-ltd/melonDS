@@ -41,6 +41,40 @@ struct Band
     }
 };
 
+// The halftone along the band's lower edge, smaller further up: one picture, made once and moved with that edge. A phone's
+// QPainter sends every shape to the graphics chip by itself, and these are thousands of dots.
+namespace Halftone
+{
+constexpr double Pitch = 1 / 46.0;
+constexpr double Low = -4 * Pitch, High = 9 * Pitch;   // from the edge's middle: past its deepest notch, and where the dots end
+constexpr double Half = 51 * Pitch;                    // sideways
+constexpr int Rows = 1080;                             // the picture's pixels to a screen height
+
+const QImage& Dots()
+{
+    static const QImage dots = []
+    {
+        QImage img(int(2 * Half * Rows), int((High - Low) * Rows), QImage::Format_ARGB32_Premultiplied);
+        img.fill(0);
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 140));
+        p.scale(img.width() / (2 * Half), img.height() / (High - Low));
+        p.translate(Half, -Low);   // (upside down, as the card's axes are: y up)
+        bool odd = false;
+        for (double y = Low; y < High; y += Pitch / 2, odd = !odd)
+        {
+            const double size = 0.42 * Clamped(0.5 - y * 1.7) * Pitch;
+            if (size < Pitch / 12) break;
+            for (double x = -Half + (odd ? Pitch / 2 : 0); x < Half; x += Pitch) p.drawEllipse(QPointF(x, y), size, size);
+        }
+        return img;
+    }();
+    return dots;
+}
+}  // namespace Halftone
+
 // Slanted shards in the trainer's colour flying past over black, as flat as ink.
 void PaintShards(QPainter& p, const Band& band, QRgb colour, double t)
 {
@@ -60,16 +94,9 @@ void PaintShards(QPainter& p, const Band& band, QRgb colour, double t)
         const auto x = [&](int side, double y) { return slant(k + 0.5 + side * (0.52 - (y + 0.2) * 0.5) / 2, y); };
         p.drawPolygon(QPolygonF({{x(-1, low), low}, {x(1, low), low}, {x(1, high), high}, {x(-1, high), high}}));
     }
-    // halftone dots, smaller further up
-    constexpr double Pitch = 1 / 46.0;
-    p.setBrush(QColor(0, 0, 0, 140));
-    for (double y = low; y < 0.05; y += Pitch / 2)
-    {
-        const double size = 0.42 * Clamped(0.5 - (y + 0.29 * band.open) * 1.7) * Pitch;
-        if (size < Pitch / 12) break;
-        const bool odd = int(std::lround((y - low) / (Pitch / 2))) & 1;
-        for (double x = -1.1 + (odd ? Pitch / 2 : 0); x < 1.1; x += Pitch) p.drawEllipse(QPointF(x, y), size, size);
-    }
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawImage(QRectF(-Halftone::Half, Halftone::Low - 0.29 * band.open, 2 * Halftone::Half, Halftone::High - Halftone::Low), Halftone::Dots());
+    p.setRenderHint(QPainter::SmoothPixmapTransform, false);
 }
 
 // `img` with its bottom left corner there, a pixel of it `pixel` screen heights large.

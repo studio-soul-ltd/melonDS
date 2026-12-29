@@ -623,6 +623,7 @@ public:
     // Duotone: the world pass (GPU3D_OpenGL_World.h). Only the GL renderer has it.
     virtual bool HasWorldPass() const { return false; }
     virtual void SetWorldShader(const std::string& glsl) {}
+    virtual void PrepareWorldShader(const std::string& glsl, const WorldLook& look) {}     // one that a SetWorldShader will ask for
     virtual void SetWorldLook(const WorldLook& look) {}
     virtual void SetWorldTimed(bool on) {}      // WorldStatus: GpuMs, CpuMs
     virtual void SetWorldSurfaces(const SurfaceKinds& kinds) {}    // what the game's polygons are made of
