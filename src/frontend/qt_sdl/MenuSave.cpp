@@ -170,6 +170,8 @@ public:
         shownProgress = 0;
         openedAt = QDateTime::currentMSecsSinceEpoch();
         bubbleUp = false;
+        form.forget();
+        formDrawn = nullptr;
         savingAt = savedAtMs = 0;
         // nothing of it is drawn yet: what the last one drew is no place to tap, and not what state() tells
         targets = {};
@@ -286,12 +288,14 @@ public:
         lights = h.saveLights();
         shownProgress = saved ? 1 : data.phase == PhaseSaving ? lights.progress : 0;   // (only told: the ring at the feet shows it)
         const qreal in = std::clamp<qreal>((now - openedAt) / 160.0, 0, 1), out = saved ? std::clamp<qreal>((now - savedAtMs - 750) / 260.0, 0, 1) : 0;
-        UiPage page(p, c.room(), *look, data.rosa, targets, keep);
+        const UiRoom room = c.room();
+        UiPage page(p, room, *look, data.rosa, targets, keep);
+        const MenuSaveLook::Places at(page, player, form.in(room, page, player, keep && h.playerSteady()));
         using namespace UiButton;
         const MenuSaveView view = viewNow();
         noteDrawn = view.warns || !view.note.isEmpty();
         titleDrawn = view.title;
-        MenuSaveLook::Paint(p, page, view, player, UiPrompts([&](int a) { return h.controlHint(a); }, {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}}), in * (1 - out));
+        MenuSaveLook::Paint(p, page, view, at, UiPrompts([&](int a) { return h.controlHint(a); }, {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}}), in * (1 - out));
         if (in < 1 || saved || data.phase == PhaseSaving) h.redraw();
         if (!keep) return;
         saveRect = targets.rect("save.yes");
@@ -299,6 +303,7 @@ public:
         closeRect = QRectF();
         panelRect = bubbleRect = targets.rect("save.card");
         headAt = player.head;
+        formDrawn = at.form.name();
     }
 
     void paintPanel(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
@@ -462,7 +467,7 @@ public:
                            {"head", QJsonArray{int(headAt.x()), int(headAt.y())}}, {"head_f", QJsonArray{headAt.x(), headAt.y()}},
                            {"progress", shownProgress}, {"game_progress", lights.known ? QJsonValue(lights.progress) : QJsonValue()},
                            {"writer", writerJson()}, {"save_note", saveNoteJson()},
-                           {"look", look != nullptr}, {"held", targets.pressed()}};
+                           {"look", look != nullptr}, {"form", formDrawn ? QJsonValue(formDrawn) : QJsonValue()}, {"held", targets.pressed()}};
     }
 
     // menu_act: {"act": "save"}, {"act": "cancel"}
@@ -834,6 +839,8 @@ private:
     SaveAge saveAge;
     const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read())
     UiTargets targets;              // the new look's, as last painted
+    MenuSaveLook::KeptForm form;    // its card's, from the first paint at rest until the page opens again
+    const char* formDrawn = nullptr;   // ... as last painted, for state()
     QRectF saveRect, cancelRect, closeRect, panelRect;
 };
 

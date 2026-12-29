@@ -9,6 +9,7 @@
 #ifndef MENUSAVELOOK_H
 #define MENUSAVELOOK_H
 
+#include <optional>
 #include <vector>
 
 #include <QImage>
@@ -17,6 +18,7 @@
 
 #include "UiPage.h"
 #include "UiPrompts.h"
+#include "UiRoom.h"
 
 struct MenuSaveView
 {
@@ -41,18 +43,41 @@ namespace MenuSaveLook
 {
 // The card as large as approved, over the head with its tail on it; closer together where there is less room over the
 // head, and where that isn't enough either, under the feet
-struct Places
+struct Form
 {
-    Places(const UiPage& page, const SaveSpot& player);
-    QRect card;                        // without its tail
     bool close = false;                // the parts stand closer together
     bool under = false;                // under the player: the tail points up
+    const char* name() const { return under ? "under" : close ? "close" : "large"; }   // for the tests
+};
+Form FormFor(const UiPage& page, const SaveSpot& player);
+
+// The form while the page is up: YES and NO never change places under a finger because the player's place came out a
+// pixel higher. The page that shows the card holds it
+class KeptForm
+{
+public:
+    void forget() { form.reset(); }    // the page opens
+    // The kept one, for as long as there is the same room; else what fits there now. settled: this is the window's own
+    // paint and the player's place is at rest, so from here on that one is kept
+    Form in(const UiRoom& room, const UiPage& page, const SaveSpot& player, bool settled);
+
+private:
+    std::optional<Form> form;
+    QRectF at;                         // the room it was chosen for
+    bool phone = false;
+};
+
+struct Places
+{
+    Places(const UiPage& page, const SaveSpot& player, const Form& form);
+    Form form;                         // as given; without a player always as large as approved
+    QRect card;                        // without its tail
     int tail = 0, tailAt = 0;          // how long, the game's pixels (0: none); its point, from the card's left edge
     QRect all() const;                 // with the tail
 };
 
 // from 0 to 1: how far the card is there
-void Paint(QPainter& p, UiPage& page, const MenuSaveView& v, const SaveSpot& player, const UiPrompts& tips, qreal shown = 1);
+void Paint(QPainter& p, UiPage& page, const MenuSaveView& v, const Places& at, const UiPrompts& tips, qreal shown = 1);
 }
 
 #endif

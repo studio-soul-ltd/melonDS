@@ -1,7 +1,9 @@
 /*
     Duotone: Save in the new look (MenuSaveLook.h; Duotone docs/UI_LOOK_BUILD.md): its card alone, without a game behind it:
       - wherever the player stands and at every size, the card is inside the window and not over their face; on the map as
-        it is framed today it is over their head with its tail on it;
+        it is framed today it is over their head with its tail on it; where they usually stand outside, as large as approved;
+      - its form stays while the page is up, whatever pixel the player's head comes out on; a window of another size
+        chooses again, a picture of another size only for itself;
       - YES and NO have their place to tap while it asks, and only then, on every phone too;
       - everything the card says is on it, and in its key: whatever changes alone changes the picture;
       - what one paint keeps stays within what a screen may; the longest words of each place fit.
@@ -106,27 +108,36 @@ UiPrompts tips()
     return prompts({{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}});
 }
 
+MenuSaveLook::Places placesOn(const UiPage& page, const SaveSpot& player) { return {page, player, MenuSaveLook::FormFor(page, player)}; }
+
+// kept: the page's, as MenuSave holds it; settled: the window's own paint, the player at rest
 struct Drawn { QImage picture; UiTargets targets; MenuSaveLook::Places at; };
-Drawn paint(const MenuSaveView& v, const SaveSpot& player, QSize size = {1920, 1080}, bool rosa = false)
+Drawn paint(const MenuSaveView& v, const SaveSpot& player, QSize size, MenuSaveLook::KeptForm& kept, bool settled = true)
 {
     QImage img(size, QImage::Format_ARGB32_Premultiplied);
     img.fill(0xFF4A8A4A);
     QPainter p(&img);
     UiTargets targets;
-    UiPage page(p, QRectF(QPointF(), size), art(), rosa, targets, true);
-    MenuSaveLook::Paint(p, page, v, player, tips());
-    const MenuSaveLook::Places at(page, player);
+    const UiRoom room(QRectF(QPointF(), size));
+    UiPage page(p, room, art(), false, targets, true);
+    const MenuSaveLook::Places at(page, player, kept.in(room, page, player, settled));
+    MenuSaveLook::Paint(p, page, v, at, tips());
     p.end();
     return {img, targets, at};
+}
+Drawn paint(const MenuSaveView& v, const SaveSpot& player, QSize size = {1920, 1080})
+{
+    MenuSaveLook::KeptForm none;
+    return paint(v, player, size, none);
 }
 Drawn paint(const MenuSaveView& v) { return paint(v, outside(QSizeF(1920, 1080), 72)); }
 
 void places()
 {
     const QSize design(1920, 1080);
-    check(!paint(asks(), outside(design)).at.close || paint(asks(), outside(design)).at.tail == 8, "on the map as it is framed today: over the head, with all of its tail");
+    check(!paint(asks(), outside(design)).at.form.close || paint(asks(), outside(design)).at.tail == 8, "on the map as it is framed today: over the head, with all of its tail");
     const Drawn lower = paint(asks());
-    check(!lower.at.close && !lower.at.under && lower.at.card == QRect(408, 14, 1104, 428), "with the map 72 rows lower (the drawing's 40 units): as approved");
+    check(!lower.at.form.close && !lower.at.form.under && lower.at.card == QRect(408, 14, 1104, 428), "with the map 72 rows lower (the drawing's 40 units): as approved");
     for (const QSize size : {design, QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
         for (qreal across : {0.02, 0.3, 0.5, 0.97})
             for (qreal down : {0.05, 0.2, 0.3776, 0.45, 0.6, 0.9})
@@ -150,6 +161,75 @@ void places()
     for (const auto& [what, v] : all()) check(paint(v).targets.rect("save.yes").isEmpty() != v.asks, what + ": YES and NO only while it asks");
 }
 
+// Where the player usually stands outside with the map lower (Route 19: DS row 71 1/3, and 40 of 600 units), on
+// whole window pixels as MenuScreens::playerHead gives it; off: so many pixels lower
+SaveSpot usual(QSize window, int off = 0)
+{
+    const qreal dot = window.height() / 192.0;
+    return {true, {window.width() / 2.0, std::round((71.0 + 1.0 / 3 + 192 * 40.0 / 600) * dot) + off}, dot};
+}
+
+void form()
+{
+    using MenuSaveLook::KeptForm;
+    const QSize small(1280, 720), large(1920, 1080);
+    const auto name = [](const Drawn& d) { return std::string(d.at.form.name()); };
+    for (const QSize size : {small, large, QSize(2560, 1440)})
+        for (int off : {0, -1})   // (-1: the map's last pixel is still on its way)
+        {
+            const Drawn d = paint(asks(), usual(size, off), size);
+            check(name(d) == "large" && d.at.tail >= 7, "the usual place at " + std::to_string(size.height()) + ", " + std::to_string(off) + ": as large as approved, " + name(d) + ", tail " + std::to_string(d.at.tail));
+        }
+    const Drawn approved = paint(asks(), usual(small), small);
+    check(usual(small).head.y() == 316 && approved.at.tail == 8 && approved.at.card.y() == 8, "at 720, head 316: all of its tail, the card where it was");
+
+    int limit = 0;   // the first pixel, from the top, that leaves room for the approved one
+    for (int off = -60; !limit && off < 0; off++)
+        if (name(paint(asks(), usual(small, off), small)) == "large") limit = off;
+    check(limit < -1 && name(paint(asks(), usual(small, limit - 1), small)) == "close", "a pixel higher than the limit it is the closer one");
+    for (int first : {limit - 1, limit})
+    {
+        const int then = first == limit ? limit - 1 : limit;
+        const std::string where = "opened " + std::string(first == limit ? "at the limit" : "a pixel over it") + ", then the other: ";
+        KeptForm kept;
+        const Drawn was = paint(asks(), usual(small, first), small, kept), now = paint(asks(), usual(small, then), small, kept);
+        check(name(was) != name(paint(asks(), usual(small, then), small)), where + "by itself it would change");
+        check(name(was) == name(now), where + "the same form");
+        for (const char* answer : {"save.yes", "save.no"})
+        {
+            const QPointF finger = was.targets.rect(answer).center();
+            check(now.targets.at(finger) == answer, where + answer + " is where it was");
+            check(std::abs(now.targets.rect(answer).center().y() - finger.y()) <= 4, where + answer + " moves with the head at most");
+        }
+        check(!now.targets.rect("save.card").intersects(faceOf(usual(small, then))), where + "the face is seen");
+        kept.forget();
+        check(name(paint(asks(), usual(small, then), small, kept)) != name(was), where + "opened again it chooses again");
+    }
+
+    const SaveSpot high = usual(small, limit - 1);
+    KeptForm kept;
+    check(name(paint(asks(), usual(small), small, kept, false)) == "large" && name(paint(asks(), high, small, kept)) == "close", "a paint before all is at rest keeps nothing");
+    check(name(paint(asks(), usual(large), large, kept, false)) == "large", "a picture of another size: what fits there");
+    check(name(paint(asks(), usual(small), small, kept)) == "close", "... and the window's stays");
+    check(name(paint(asks(), usual(large), large, kept)) == "large", "the window gets another size: it chooses again");
+    check(name(paint(asks(), usual(small), small, kept)) == "large", "... and again when it is as before");
+
+    KeptForm unknown;
+    paint(asks(), {}, small, unknown);
+    check(name(paint(asks(), high, small, unknown)) == "close", "without the player's place it keeps nothing");
+    QImage img(small, QImage::Format_ARGB32_Premultiplied);
+    QPainter p(&img);
+    const UiRoom window(QRectF(QPointF(), small)), phone = UiRoom::Phone(window.at);
+    KeptForm turned;
+    {
+        const UiPage page(p, window, art(), false);
+        turned.in(window, page, high, true);
+        check(turned.in(window, page, usual(small), true).close, "the same room: kept");
+    }
+    const UiPage page(p, phone, art(), false);
+    check(!turned.in(phone, page, usual(small), true).close, "a phone's layout comes on: it chooses again");
+}
+
 void onPhones()
 {
     for (const Phone& phone : phones())
@@ -157,7 +237,7 @@ void onPhones()
         {
             const std::string where = std::string(phone.name) + ", " + what + ": ";
             const SaveSpot player = outside(QSizeF(phone.pixels) / phone.density);
-            const auto draw = [&, &v = v](QPainter& p, UiPage& page) { MenuSaveLook::Paint(p, page, v, player, UiPrompts({}, {})); };
+            const auto draw = [&, &v = v](QPainter& p, UiPage& page) { MenuSaveLook::Paint(p, page, v, placesOn(page, player), UiPrompts({}, {})); };
             const OnPhone d = onPhone(phone, false, true, draw);
             const QRectF card = d.targets.rect("save.card");
             check(phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(card) && !card.intersects(faceOf(player)), where + "in the clear area, and the face is seen");
@@ -170,8 +250,8 @@ void onPhones()
                     check(r.width() >= wide * unit && r.height() >= 48 * unit, where + name + ": a finger has at least today's room, " + std::to_string(r.width()) + " x " + std::to_string(r.height()) + " to " + std::to_string(wide * unit) + " x " + std::to_string(48 * unit));
             const OnPhone lower = onPhone(phone, false, true, [&, &v = v](QPainter& p, UiPage& page) {
                 const SaveSpot down = outside(QSizeF(phone.pixels) / phone.density, 79.2);
-                check(!MenuSaveLook::Places(page, down).close, where + "with the map lower (a phone's 44 units): as large as approved");
-                MenuSaveLook::Paint(p, page, v, down, UiPrompts({}, {}));
+                check(!placesOn(page, down).form.close, where + "with the map lower (a phone's 44 units): as large as approved");
+                MenuSaveLook::Paint(p, page, v, placesOn(page, down), UiPrompts({}, {}));
             });
             check(phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(lower.targets.rect("save.card")), where + "... and in the clear area");
             check(d.kept <= PixelCanvas::MostCovered, where + std::to_string(d.kept) + " of its clear area is kept");
@@ -232,6 +312,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     places();
+    form();
     onPhones();
     kept();
     facts();

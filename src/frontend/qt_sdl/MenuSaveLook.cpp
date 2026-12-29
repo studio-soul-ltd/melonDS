@@ -35,14 +35,14 @@ constexpr int FaceMiddle = 30, Words = 58, Marks = 58, Facts = 65, Clock = 142, 
 constexpr int FootMark = 9, Badges = 16, Dex = 116, Time = 204;
 constexpr int LettersHigh = 15, LettersIn = 2;   // the font's height, and where its capitals begin in it
 
-const Rows& RowsOf(const MenuSaveLook::Places& at) { return at.close ? Closer : Approved; }
+const Rows& RowsOf(const MenuSaveLook::Places& at) { return at.form.close ? Closer : Approved; }
 
 // The card with its tail, a picture pixel for each of the game's: a black edge, Duotone's ring, the game's line
 QImage Card(const MenuSaveLook::Places& at, bool band)
 {
     constexpr int In[] = {5, 3, 2, 1, 1};      // the corners' steps
     const Rows& rows = RowsOf(at);
-    const int high = rows.high + at.tail, top = at.under ? at.tail : 0;
+    const int high = rows.high + at.tail, top = at.form.under ? at.tail : 0;
     QImage img(Wide, high, QImage::Format_ARGB32);
     img.fill(0);
     std::vector<char> in(size_t(Wide) * high), next;
@@ -51,7 +51,7 @@ QImage Card(const MenuSaveLook::Places& at, bool band)
         for (int x = 0; x < Wide; x++)
         {
             const int row = y - top, end = std::min(row, rows.high - 1 - row);
-            const int off = at.under ? -1 - row : row - rows.high;   // (how far along the tail)
+            const int off = at.form.under ? -1 - row : row - rows.high;   // (how far along the tail)
             in[size_t(y) * Wide + x] = end >= 0 ? (end >= int(std::size(In)) || (x >= In[end] && x < Wide - In[end])) : std::abs(x - at.tailAt) <= at.tail - 1 - off;
         }
     const auto ring = [&](int x, int y) { return (y - top < rows.high / 2 && x < Wide - 4) || x < 4 ? UiColours::RingBlue : UiColours::RingPink; };
@@ -145,7 +145,7 @@ void Draw(UiPainter& page, const MenuSaveView& v, const MenuSaveLook::Places& at
 
     if (noted)
     {
-        const int beside = at.close && v.asks ? end : End;
+        const int beside = at.form.close && v.asks ? end : End;
         const std::vector<NoteRow> lines = NoteRows(ui, v, (beside - FootMark) * Dot);
         for (size_t i = 0; i < lines.size(); i++)
             words(FootMark, rows.note + rows.noteStep * int(i), lines[i].gold ? beside : End, {{lines[i].words, lines[i].gold ? Warning : Fact, v.theirs && !lines[i].gold}});
@@ -170,44 +170,83 @@ QRect AnswerAt(const MenuSaveLook::Places& at, int i)
 }
 }
 
-MenuSaveLook::Places::Places(const UiPage& page, const SaveSpot& player)
+namespace
 {
-    constexpr int Side = 8, Feet = 38;   // Feet: so many DS pixels under the head's place, the ring of lights included
-    const QRect window = page.all();
-    const auto sized = [&](const Rows& rows) { card.setSize(QSize(Wide, rows.high) * Dot); };
+// What the player leaves free on the page, its pixels
+struct Around
+{
+    static constexpr int Side = 8, Feet = 38;   // Feet: so many DS pixels under the head's place, the ring of lights included
+    Around(const UiPage& page, const SaveSpot& player) : window(page.all())
+    {
+        const qreal unit = page.unit();
+        const QPointF corner = page.toWindow(QRect(0, 0, 1, 1)).topLeft();
+        const auto row = [&](qreal down) { return int(std::floor((player.head.y() + down * player.dot - corner.y()) / unit)); };
+        x = qRound((player.head.x() - corner.x()) / unit);
+        head = row(-1);
+        feet = row(Feet);
+        above = head - window.y() - Side;
+        below = window.y() + window.height() - Side - feet;
+    }
+    QRect window;
+    int x, head, feet;                          // the player's middle, a little over the head, under the feet
+    int above, below;                           // the rows a card may have there
+};
+}
+
+MenuSaveLook::Form MenuSaveLook::FormFor(const UiPage& page, const SaveSpot& player)
+{
+    // As large as approved it may lack this much of its tail: where the player usually stands outside there is just
+    // room for all of it or a pixel less, by the window's size
+    constexpr int Spare = 1;
+    if (!player.known) return {};
+    const Around around(page, player);
+    const auto fits = [](const Rows& rows, int tail, int room) { return (rows.high + tail) * Dot <= room; };
+    Form form;
+    form.close = !fits(Approved, TailHigh - Spare, around.above);
+    form.under = form.close && !fits(Closer, 0, around.above) && fits(Closer, 0, around.below);
+    return form;
+}
+
+MenuSaveLook::Form MenuSaveLook::KeptForm::in(const UiRoom& room, const UiPage& page, const SaveSpot& player, bool settled)
+{
+    if (form && at == room.at && phone == room.phone) return *form;
+    const Form now = FormFor(page, player);
+    if (settled && player.known)
+    {
+        form = now;
+        at = room.at;
+        phone = room.phone;
+    }
+    return now;
+}
+
+MenuSaveLook::Places::Places(const UiPage& page, const SaveSpot& player, const Form& chosen) : form(player.known ? chosen : Form())
+{
+    const Rows& rows = RowsOf(*this);
+    card.setSize(QSize(Wide, rows.high) * Dot);
     if (!player.known)
     {
-        sized(Approved);
         card.moveTopLeft(QPoint((PixelCanvas::Wide - card.width()) / 2, (page.high() - card.height()) / 2));
         return;
     }
-    const qreal unit = page.unit();
-    const QPointF corner = page.toWindow(QRect(0, 0, 1, 1)).topLeft();
-    const auto row = [&](qreal down) { return int(std::floor((player.head.y() + down * player.dot - corner.y()) / unit)); };
-    const int x = qRound((player.head.x() - corner.x()) / unit), over = row(-1), above = over - window.y() - Side;
-    const auto fits = [&](const Rows& rows, int room) { return rows.high * Dot <= room; };
-    close = !fits(Approved, above - TailHigh * Dot);
-    const int below = window.y() + window.height() - Side - row(Feet);
-    under = close && !fits(Closer, above) && fits(Closer, below);
-    const Rows& rows = close ? Closer : Approved;
-    sized(rows);
-    tail = std::clamp(((under ? below : above) - rows.high * Dot) / Dot, 0, TailHigh);
-    card.moveLeft(std::clamp(x - Wide / 2 * Dot, window.x() + Side, std::max(window.x() + Side, window.x() + window.width() - Side - card.width())));
-    card.moveTop(under ? row(Feet) + tail * Dot : std::max(window.y() + Side, over - tail * Dot - card.height()));
-    tailAt = std::clamp((x - card.x()) / Dot, 16, Wide - 17);
+    const Around around(page, player);
+    const int left = around.window.x() + Around::Side, right = around.window.x() + around.window.width() - Around::Side;
+    tail = std::clamp(((form.under ? around.below : around.above) - card.height()) / Dot, 0, TailHigh);
+    card.moveLeft(std::clamp(around.x - Wide / 2 * Dot, left, std::max(left, right - card.width())));
+    card.moveTop(form.under ? around.feet + tail * Dot : std::max(around.window.y() + Around::Side, around.head - tail * Dot - card.height()));
+    tailAt = std::clamp((around.x - card.x()) / Dot, 16, Wide - 17);
 }
 
-QRect MenuSaveLook::Places::all() const { return card.adjusted(0, under ? -tail * Dot : 0, 0, under ? 0 : tail * Dot); }
+QRect MenuSaveLook::Places::all() const { return card.adjusted(0, form.under ? -tail * Dot : 0, 0, form.under ? 0 : tail * Dot); }
 
-void MenuSaveLook::Paint(QPainter& p, UiPage& page, const MenuSaveView& v, const SaveSpot& player, const UiPrompts& tips, qreal shown)
+void MenuSaveLook::Paint(QPainter& p, UiPage& page, const MenuSaveView& v, const Places& at, const UiPrompts& tips, qreal shown)
 {
-    const Places at(page, player);
     constexpr int Rise = 24;
-    const QPointF from(0, at.under ? -Rise * (1 - shown) : Rise * (1 - shown));
+    const QPointF from(0, at.form.under ? -Rise * (1 - shown) : Rise * (1 - shown));
     p.save();
     p.setOpacity(p.opacity() * shown);
     PictureKey card("save.card");
-    card << at.close << at.under << at.tail << at.tailAt << v.title << v.aside << v.warns << v.reason << v.note << v.why << v.theirs << v.date << v.clock << v.place << v.badges << v.dex << v.time
+    card << at.form.close << at.form.under << at.tail << at.tailAt << v.title << v.aside << v.warns << v.reason << v.note << v.why << v.theirs << v.date << v.clock << v.place << v.badges << v.dex << v.time
          << v.player.cacheKey() << v.whole << v.asks << v.refused << v.party.size();
     for (const QImage& mon : v.party) card << mon.cacheKey();
     page.piece(at.all(), card, [&](UiPainter& ui) { Draw(ui, v, at); }, UiPage::Middle, from);
