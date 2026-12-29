@@ -482,6 +482,8 @@ private:
     using Reached = std::array<bool, Targets6>;     // by panel target slot
     Reached reachedBy(const State& s, melonDS::u16 move) const;   // whom that move can go to
     Reached reachedInTriple(const State& s, const std::string& kind) const;
+    bool usedOnOnlyFoe(melonDS::u16 move, int foe) const;   // single battles: a tap on the foe's box uses that move
+    int targetOf(int id) const;                     // a battle ID's target slot (-1: none)
     void allowTargets(State& s) const;              // s.allowed: the chosen move's, or the ball's
     std::vector<int> fieldOrder(bool ours) const;   // one side's target slots, left to right on the field
     std::vector<int> foesThenOurs() const;

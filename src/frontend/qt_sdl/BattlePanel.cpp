@@ -181,6 +181,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             o["hp_scale"] = hsShown;
             o["text_box"] = QJsonArray{wideTextRect.x(), wideTextRect.y(), wideTextRect.width(), wideTextRect.height()};   // (empty: none)   // the HP boxes' size as painted (Settings, Game "HP box size", fitted per moment)
             o["move_held"] = heldMove() >= 0 && heldShown ? QJsonValue(heldMove()) : QJsonValue();   // a move held for its details
+            o["box_held"] = heldButton >= BoxButton && heldShown;   // an HP box held long enough: letting go uses nothing
             o["move_described"] = describedMove();   // the move whose details show (-1: none)
             o["targets_by_circle"] = targetsByCircle;
             o["panel_mega_rect"] = rect(megaRect);

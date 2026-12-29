@@ -64,6 +64,20 @@ BattlePanel::Reached BattlePanel::reachedBy(const State& s, u16 move) const
     return reached;
 }
 
+// A random foe's move lights only its user on the target screen (above), but goes to the one foe there is.
+bool BattlePanel::usedOnOnlyFoe(u16 move, int foe) const
+{
+    const std::optional<MoveInfo> info = moveOf(move);
+    return reachedBy(state, move)[foe] || (info && info->target == "random_foe");
+}
+
+int BattlePanel::targetOf(int id) const
+{
+    for (int t = 0; t < Targets6; t++)
+        if (state.targets[t].valid && state.targets[t].id == id) return t;
+    return -1;
+}
+
 std::vector<int> BattlePanel::fieldOrder(bool ours) const
 {
     if (state.triple) return ours ? std::vector<int>{2, AllyCentre, 3} : std::vector<int>{0, FoeCentre, 1};
@@ -212,10 +226,7 @@ void BattlePanel::aimAtBox(int target)
         if (state.allowed[target]) requests.push_back(ReqTarget + target);
         return;
     }
-    const u16 move = state.moves[describedMove()].id;
-    const std::optional<MoveInfo> info = moveOf(move);
-    // (a random foe's move: the target screen takes it on the user's own button, reachedBy; here there is one foe)
-    if (reachedBy(state, move)[target] || (info && info->target == "random_foe")) pickMove(describedMove());
+    if (usedOnOnlyFoe(state.moves[describedMove()].id, target)) pickMove(describedMove());
 }
 
 const char* BattlePanel::ModeName(Mode m)
@@ -233,7 +244,8 @@ void BattlePanel::moveCursor(int dx, int dy)
         return false;
     };
     int c = cursor;
-    describeCursor = movePicked = true;
+    describeCursor = true;
+    movePicked = state.mode == Moves;
     if (state.mode == GiveUp) { cursor = dx + dy > 0 ? 1 : 0; return; }   // (Yes, then No: beside or under it)
     if (!battleUpright && state.mode == Actions)
     {
@@ -351,11 +363,12 @@ qreal BattlePanel::touchSlop() const
     return PhoneLayout() ? 22 : 6;
 }
 
-// The battle button a tap at (x, y) means (sideways screen): the one under it, else the nearest
-// within touchSlop() (by its outline's bounding box; ties to the nearer centre). 0-5 = the grid /
-// moves / targets, 10 Back, 11 Shift, 12 Mega, FastButton in the new look (it stands on
-// FIGHT!'s corner there, and its slop would take FIGHT!'s taps; today's look asks hitFF first),
-// BoxButton + target an HP box a move can be aimed at (boxAims); -1 none.
+// The battle button a tap at (x, y) means: the one under it, else (sideways) the nearest within
+// touchSlop() (by its outline's bounding box; ties to the nearer centre); held upright the rows
+// touch each other, so only the one under it. 0-5 = the grid / moves / targets, 10 Back, 11 Shift,
+// 12 Mega, FastButton in the new look (it stands on FIGHT!'s corner there, and its slop would take
+// FIGHT!'s taps; today's look asks hitFF first), BoxButton + target an HP box a move can be aimed
+// at (boxAims); -1 none.
 int BattlePanel::nearBattleButton(int x, int y) const
 {
     const QPointF pt(x, y);
@@ -396,8 +409,7 @@ int BattlePanel::nearBattleButton(int x, int y) const
         }
     if (m == Moves || m == Targets)
         for (const auto& [r, id, ours] : hpBoxRects)
-            for (int t = 0; t < Targets6; t++)
-                if (state.targets[t].valid && state.targets[t].id == id && boxAims(t)) consider(BoxButton + t, QPainterPath(), r.toAlignedRect());
+            if (const int t = targetOf(id); t >= 0 && boxAims(t)) consider(BoxButton + t, QPainterPath(), r.toAlignedRect());
     if (m == Moves || m == Targets || (m == Actions && state.canBack)) consider(10, backShape, backRect);
     if (m == Moves && state.canShift) consider(11, shiftShape, shiftRect);
     if (m == Moves && state.canMega) consider(12, megaShape, megaRect);
@@ -427,8 +439,7 @@ void BattlePanel::holdTick()
     if (box)
     {
         const int id = state.targets[heldButton - BoxButton].id;
-        if (!hasDetails(id)) return;   // (nothing to show: a slow tap is a tap)
-        openAffixPopup(id);
+        if (hasDetails(id)) openAffixPopup(id);   // (today's look has none of a plain Pokemon: the hold still uses nothing)
     }
     heldShown = true;   // held long enough: show its details
     host.redraw();
