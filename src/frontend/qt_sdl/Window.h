@@ -124,6 +124,7 @@ public:
     void setFullScreen(bool on);
     // A key a page over the window (the save screen, ...) leaves to it: the player's own DS buttons, Alt+Enter
     bool takesKey(QKeyEvent* event) const;
+    bool fullScreenKeys(QKeyEvent* event) const;   // ... Alt+Enter alone, for a page that is written on
     // ... and a press such a page is not to act on: one held down (Enter of Alt+Enter, Alt let go first)
     static bool isHeldPress(const QKeyEvent* event);
     void toggleFullscreen() { setFullScreen(!isFullScreen()); }
@@ -270,7 +271,6 @@ private:
 #endif
     void keepGeometry();            // ... its size and place as a window, in the settings
     bool isFirst() const;           // the app's first window: the one whose full screen is kept (FullScreen.h)
-    bool fullScreenKeys(QKeyEvent* event) const;   // Alt+Enter
     virtual void closeEvent(QCloseEvent* event) override;
     // Duotone: the one place for every way a save manager goes (another game, the cart out, windows that close).
     // Each of these windows' last save reaches its file first, or the player says it may go without

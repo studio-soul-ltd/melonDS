@@ -119,6 +119,7 @@ std::vector<Placed> ButtonsAt(const PartyPlaces& on, const std::vector<PartyView
 
 // ---- the paper beside the cards --------------------------------------------------------------------
 constexpr int PaperIn = 24, PaperGap = 28, PaperEnd = 48;
+constexpr int PaperLeast = 12;                 // under the last line of one beneath an item, which can't get wider: a line more, and less air
 
 // A part as it is drawn: its words broken into lines. quiet: an affix's subtitle, and where its numbers come from
 struct LaidPart
@@ -220,7 +221,7 @@ Laid LayLong(const RomArt& art, const PartyPlaces& on, const MonPaper& paper, in
 Laid LayColumns(const RomArt& art, const PartyPlaces& on, const MonPaper& paper, int top, bool whole, int finger, int columns, const AffixRoom& as)
 {
     constexpr int Lefts[] = {1242, 656, 78};
-    const int left = Lefts[columns - 1], all = SideX + SideWide - left, wide = (all - 2 * PaperIn - (columns - 1) * PaperGap) / columns, foot = on.foot - PaperIn;
+    const int left = Lefts[columns - 1], all = SideX + SideWide - left, wide = (all - 2 * PaperIn - (columns - 1) * PaperGap) / columns, foot = on.foot - (whole ? PaperIn : PaperLeast);
     Laid laid;
     laid.parts = InLines(art, paper, wide, as);
     laid.tight = as.closer;

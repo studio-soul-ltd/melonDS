@@ -467,6 +467,7 @@ set(SOURCES_QT_SDL
     FirstStartScript.cpp
     OpeningLook.cpp
     TouchControlsLook.cpp
+    TesterData.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
@@ -719,6 +720,15 @@ if (NOT ANDROID)
     target_link_libraries(duotone-account-tests PRIVATE ${QT_LINK_LIBS} ${ACCOUNT_KEYS_LIBS})
 endif()
 
+# Duotone: a tester's build (TesterData.h): a player build with its own data folder
+option(DUOTONE_TESTER "Duotone tester's build: its own data folder, the player's saves copied into it" OFF)
+if (DUOTONE_TESTER)
+    if (NOT IRON_RELEASE)
+        message(FATAL_ERROR "DUOTONE_TESTER is a player build: it needs IRON_RELEASE=ON")
+    endif()
+    target_compile_definitions(melonDS PRIVATE DUOTONE_TESTER=1)
+endif()
+
 if (IRON_RELEASE)
     target_compile_definitions(melonDS PRIVATE IRON_RELEASE=1)
     message(STATUS "Duotone: player build (IRON_RELEASE)")
@@ -846,6 +856,13 @@ if (NOT ANDROID)
     add_executable(duotone-pixelcanvas-tests EXCLUDE_FROM_ALL tests/PixelCanvasTests.cpp PixelCanvas.cpp TextAudit.cpp UiLook.cpp RomArt.cpp MenuPictures.cpp)
     target_include_directories(duotone-pixelcanvas-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-pixelcanvas-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... which screens players have in it, in our own build and in a player's (tests/UiLookReleasedTests.cpp)
+    foreach (build uilookours uilookplayers)
+        add_executable(duotone-${build}-tests EXCLUDE_FROM_ALL tests/UiLookReleasedTests.cpp UiLook.cpp RomArt.cpp)
+        target_include_directories(duotone-${build}-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
+        target_link_libraries(duotone-${build}-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    endforeach()
+    target_compile_definitions(duotone-uilookplayers-tests PRIVATE IRON_RELEASE=1)
     # ... what screens draw with (tests/UiPainterTests.cpp)
     add_executable(duotone-uipainter-tests EXCLUDE_FROM_ALL tests/UiPainterTests.cpp tests/UiRarityTests.cpp UiScroll.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp)
     target_include_directories(duotone-uipainter-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
@@ -936,6 +953,11 @@ if (NOT ANDROID)
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     list(GET QT_LINK_LIBS 2 QT_WIDGETS_LIB)
     target_link_libraries(duotone-savefile-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} ${QT_WIDGETS_LIB})
+    # a tester's build's copy of the player's saves (TesterData.h, tests/TesterDataTests.cpp; Duotone: make
+    # emulator-tester-test)
+    add_executable(duotone-tester-tests EXCLUDE_FROM_ALL tests/TesterDataTests.cpp TesterData.cpp SaveFile.cpp RunLock.cpp)
+    target_include_directories(duotone-tester-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-tester-tests PRIVATE ${QT_CORE_LIB} duotone-engine)
     # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)

@@ -27,15 +27,27 @@ struct Chosen
     bool operator!=(const Chosen& o) const { return computer != o.computer || phone != o.phone; }
 };
 
-// The screens players see in the new look. None yet
-constexpr Chosen Released;
+// The screens players see in the new look: all of them, on a computer and on a phone
+constexpr Chosen Released = []
+{
+    Chosen c;
+    for (bool& on : c.computer) on = true;
+    for (bool& on : c.phone) on = true;
+    return c;
+}();
 
-// Changes `to` by "bag" (on), "bag:phone" (on with a phone's layout), "-bag" (today's look): "" or what is wrong
+// Changes `to` by "bag" (on), "bag:phone" (on with a phone's layout), "-bag" (today's look), "none" (today's look
+// everywhere): "" or what is wrong
 QString Apply(const QStringList& words, Chosen& to)
 {
     for (const QString& word : words)
     {
         QString name = word.trimmed();
+        if (name == "none")
+        {
+            to = Chosen();
+            continue;
+        }
         const bool on = !name.startsWith('-');
         if (!on) name.remove(0, 1);
         const bool phone = name.endsWith(":phone");

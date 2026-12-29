@@ -87,6 +87,7 @@
 #include "Net.h"
 
 #include "CLI.h"
+#include "TesterData.h"
 
 #include "Net_PCap.h"
 #include "Net_Slirp.h"
@@ -388,6 +389,23 @@ static void IronReleaseEnvironment()
 }
 #endif
 
+#if defined(IRON_RELEASE) && !defined(__ANDROID__)
+// The player build's data folder in `parent`, made if need be; a tester's build brings the player's saves there
+static QString PlayerDataFolder(const QDir& parent)
+{
+    parent.mkpath(TesterData::FolderName());
+    const QString folder = parent.absoluteFilePath(TesterData::FolderName());
+    if (!TesterData::Tester) return folder;
+    const QStringList failed = TesterData::BringSaves(parent.absoluteFilePath(TesterData::PlayerFolder), folder).failed;
+    if (!failed.isEmpty())
+        QMessageBox::warning(nullptr, "Duotone Beta",
+            "These saves couldn't be copied from your normal Duotone:\n" + failed.join("\n")
+            + "\n\nThey are safe where they are. Close both Duotones, check that your disk has room, and open Duotone Beta again. "
+              "Don't start a new game in their place first.");
+    return folder;
+}
+#endif
+
 void pathInit()
 {
     // Duotone: IRON_CONFIG_DIR = a folder of the window's own for melonDS.toml (test windows:
@@ -433,13 +451,11 @@ void pathInit()
             QString local = qEnvironmentVariable("LOCALAPPDATA");
             if (local.isEmpty())
                 local = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-            QDir(local).mkpath("Duotone");
-            emuDirectory = QDir(local).absoluteFilePath("Duotone");
+            emuDirectory = PlayerDataFolder(QDir(local));
         }
 #elif defined(__WIN32__) && defined(WIN32_PORTABLE)
         emuDirectory = appdirpath;
 #else
-        QString confdir;
 #ifdef __ANDROID__
         // Duotone Android build: config and game files in the app's own external folder
         // (Android/data/<package>/files), which adb and file managers can copy into
@@ -447,16 +463,15 @@ void pathInit()
 #ifndef IRON_RELEASE
         IronAndroidTestEnv(emuDirectory);   // (a developer's build only: the player build has no test switches)
 #endif
-        return;
-#endif
+#else
+        QString confdir;
         QDir config(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation));
 #ifdef IRON_RELEASE
-        const QString confName = "Duotone";   // the player's app: its own folder (its game, saves, settings)
+        confdir = PlayerDataFolder(config);   // the player's app: its own folder (its game, saves, settings)
 #else
-        const QString confName = "melonDS";
+        config.mkdir("melonDS");
+        confdir = config.absolutePath() + QDir::separator() + "melonDS";
 #endif
-        config.mkdir(confName);
-        confdir = config.absolutePath() + QDir::separator() + confName;
         emuDirectory = confdir;
         // Duotone: a window with the remote control on (a test window, the editor's debug game)
         // on the player's own config reads it but never saves it (Config::ReadOnly)
@@ -465,6 +480,7 @@ void pathInit()
             Config::ReadOnly = true;
             fprintf(stderr, "Duotone: IRON_CONTROL on the player's config %s: read only (tests: IRON_CONFIG_DIR)\n", emuDirectory.toUtf8().constData());
         }
+#endif
 #endif
     }
 }
@@ -742,7 +758,7 @@ int main(int argc, char** argv)
         // never connected: nothing is read and nothing is sent
         if (const auto address = AccountAddress::Find(emuDirectory))
         {
-            QString entry = "Duotone account";
+            QString entry = TesterData::FolderName() + " account";   // (a tester's build: its own session)
 #ifndef IRON_RELEASE
             // (a developer's service has an entry of its own in the key store: the player's own session stays, and never goes there)
             const bool own = qEnvironmentVariableIsSet("IRON_ACCOUNT_SERVICE");

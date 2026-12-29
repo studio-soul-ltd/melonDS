@@ -56,7 +56,8 @@ public:
     // Emulator thread, the DS buttons (active high: held, just pressed; the shell's list place 9):
     // true = Select + L asked for the page, and the game doesn't get them
     bool takeButtons(melonDS::u32 held, melonDS::u32 pressed, bool inBattle);
-    // The season the wild tables are read for (0 spring .. 3 winter: the host clock's month % 4)
+    // The season the wild tables are read for (0 spring .. 3 winter: by the host clock, January
+    // spring, February summer, March autumn, April winter, then round again)
     static int Season();
     void paintToast(QPainter& p, int w, int h);
     // a first visit with Pokemon not seen in other areas (once per visit): the place banner's

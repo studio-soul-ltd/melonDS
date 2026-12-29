@@ -39,7 +39,6 @@
 #include "MenuPokedexPage.h"
 #include "AppScreen.h"
 
-#include <QDate>
 #include <QJsonArray>
 #include <algorithm>
 #include <atomic>
@@ -611,7 +610,7 @@ bool MenuPokedex::openEntry(MenuHost& h, int species)
     formsShown = -1;
     forms.reset();
     places.reset();
-    season = QDate::currentDate().month() % 4;
+    season = RouteDex::Season();
     if (look.species == species) defaultLook();
     else { lookWait = true; h.answer(CmdDexLook, u32(species)); }
     h.redraw();
