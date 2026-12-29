@@ -170,13 +170,15 @@ int BattlePanel::requestFor(int button) const
 int BattlePanel::describedMove() const
 {
     if (state.mode != Moves) return -1;
-    const int slot = movePress >= 0 && moveInfoShown ? movePress : describeCursor || battleUpright ? state.cursor : -1;
+    const int slot = heldMove() >= 0 && heldShown ? heldMove() : describeCursor || battleUpright ? state.cursor : -1;
     return slot >= 0 && slot < 4 && state.moves[slot].id ? slot : -1;
 }
 
-void BattlePanel::describeMove(int slot)
+void BattlePanel::describeMove(int slot, bool picked)
 {
-    if (describedMove() == slot) return;
+    const bool described = describedMove() == slot;
+    movePicked = picked || (described && movePicked);   // (the mouse over a picked move leaves it picked)
+    if (described) return;
     cursor = state.cursor = slot;
     describeCursor = true;
     host.redraw();
@@ -189,8 +191,31 @@ void BattlePanel::describeMove(int slot)
 // damage there; one that doesn't (Earthquake, Protect) is sent at once.
 void BattlePanel::pickMove(int slot)
 {
-    if (state.noTargets && state.etherMember < 0 && !movesAtOnce && describedMove() != slot) describeMove(slot);
+    if (state.noTargets && state.etherMember < 0 && !movesAtOnce && describedMove() != slot) describeMove(slot, true);
     else requests.push_back(ReqMove + slot);
+}
+
+// While a target is chosen every box is one. Where no move asks for a target, a foe's is once a move is
+// picked; one the mouse only passed over isn't, so the box still opens the details then (a wrong move
+// can't be taken back, details can).
+bool BattlePanel::boxAims(int target) const
+{
+    if (state.mode == Targets) return true;
+    return isFoe(target) && state.noTargets && state.etherMember < 0 && movePicked && describedMove() >= 0;
+}
+
+// A move that doesn't go there (Protect at a foe) isn't used, as on the target screen.
+void BattlePanel::aimAtBox(int target)
+{
+    if (state.mode == Targets)
+    {
+        if (state.allowed[target]) requests.push_back(ReqTarget + target);
+        return;
+    }
+    const u16 move = state.moves[describedMove()].id;
+    const std::optional<MoveInfo> info = moveOf(move);
+    // (a random foe's move: the target screen takes it on the user's own button, reachedBy; here there is one foe)
+    if (reachedBy(state, move)[target] || (info && info->target == "random_foe")) pickMove(describedMove());
 }
 
 const char* BattlePanel::ModeName(Mode m)
@@ -208,7 +233,7 @@ void BattlePanel::moveCursor(int dx, int dy)
         return false;
     };
     int c = cursor;
-    describeCursor = true;
+    describeCursor = movePicked = true;
     if (state.mode == GiveUp) { cursor = dx + dy > 0 ? 1 : 0; return; }   // (Yes, then No: beside or under it)
     if (!battleUpright && state.mode == Actions)
     {
@@ -329,7 +354,8 @@ qreal BattlePanel::touchSlop() const
 // The battle button a tap at (x, y) means (sideways screen): the one under it, else the nearest
 // within touchSlop() (by its outline's bounding box; ties to the nearer centre). 0-5 = the grid /
 // moves / targets, 10 Back, 11 Shift, 12 Mega, FastButton in the new look (it stands on
-// FIGHT!'s corner there, and its slop would take FIGHT!'s taps; today's look asks hitFF first); -1 none.
+// FIGHT!'s corner there, and its slop would take FIGHT!'s taps; today's look asks hitFF first),
+// BoxButton + target an HP box a move can be aimed at (boxAims); -1 none.
 int BattlePanel::nearBattleButton(int x, int y) const
 {
     const QPointF pt(x, y);
@@ -360,13 +386,18 @@ int BattlePanel::nearBattleButton(int x, int y) const
     const Mode m = state.mode;
     if (m == GiveUp)
         for (int i = 0; i < 2; i++) consider(i, buttonShapes[i], buttonRects[i]);
-    if (m == Actions || m == Moves || m == Targets)
+    const bool boxesOnly = onBoxes() && !battleUpright;   // (no other buttons for the targets)
+    if (m == Actions || m == Moves || (m == Targets && !boxesOnly))
         for (int i = 0; i < (m == Targets ? Targets6 : 4); i++)
         {
             if (m == Moves && !state.moves[i].id) continue;
             if (m == Targets && !state.allowed[i]) continue;
             consider(i, buttonShapes[i], buttonRects[i]);
         }
+    if (m == Moves || m == Targets)
+        for (const auto& [r, id, ours] : hpBoxRects)
+            for (int t = 0; t < Targets6; t++)
+                if (state.targets[t].valid && state.targets[t].id == id && boxAims(t)) consider(BoxButton + t, QPainterPath(), r.toAlignedRect());
     if (m == Moves || m == Targets || (m == Actions && state.canBack)) consider(10, backShape, backRect);
     if (m == Moves && state.canShift) consider(11, shiftShape, shiftRect);
     if (m == Moves && state.canMega) consider(12, megaShape, megaRect);
@@ -389,13 +420,25 @@ void BattlePanel::pressTapA(bool onMessage)
 
 void BattlePanel::holdTick()
 {
-    if (movePress >= 0 && !moveInfoShown && host.game().inBattle && state.mode == Moves
-        && std::chrono::steady_clock::now() - movePressAt >= std::chrono::milliseconds(HoldMs))
+    if (heldButton < 0) return;
+    const bool box = heldButton >= BoxButton;
+    if (!host.game().inBattle || !(box ? boxAims(heldButton - BoxButton) : state.mode == Moves)) { letGo(); return; }
+    if (heldShown || std::chrono::steady_clock::now() - heldSince < std::chrono::milliseconds(HoldMs)) return;
+    if (box)
     {
-        moveInfoShown = true;   // held long enough: show its details
-        host.redraw();
+        const int id = state.targets[heldButton - BoxButton].id;
+        if (!hasDetails(id)) return;   // (nothing to show: a slow tap is a tap)
+        openAffixPopup(id);
     }
-    if (movePress >= 0 && !(host.game().inBattle && state.mode == Moves)) { movePress = -1; moveInfoShown = false; }
+    heldShown = true;   // held long enough: show its details
+    host.redraw();
+}
+
+void BattlePanel::letGo()
+{
+    if (heldShown && heldButton >= BoxButton) openAffixPopup(-1);   // (a box's details go with the finger)
+    heldButton = -1;
+    heldShown = false;
 }
 
 // A press on the Bag / Pokemon panel while it's open: its part under the finger, else the nearest
@@ -428,8 +471,8 @@ bool BattlePanel::pressSidePanel(int x, int y)
 }
 
 // Engine 9: a press on an HP box with a rarity opens / closes its affix pop-up (true = taken); a
-// press elsewhere closes an open pop-up and goes on. The shell asks only in battle and not while a
-// target is picked on the glowing HP boxes. Moved out of AppShell::click.
+// press elsewhere closes an open pop-up and goes on. Not asked for a box a move can be aimed at
+// (boxAims). Moved out of AppShell::click.
 bool BattlePanel::pressHpBox(int x, int y)
 {
     for (const auto& [r, id, ours] : hpBoxRects)
@@ -492,14 +535,12 @@ bool BattlePanel::pressSprite(int x, int y)
     // (>> and the round button sit over the foes' corner: a tap there is theirs (the round button
     // is asked before the battle panel: AppShell::click, D10), 2026-12-03: the
     // first >> tap of a battle started a hold on a foe's sprite instead; an HP box only counts
-    // while targets are picked on it: else a tap on it does nothing and our own back sprite,
-    // under our HP boxes, could never be held)
+    // while a move can be aimed at it (nearBattleButton): else a tap on it does nothing and our own
+    // back sprite, under our HP boxes, could never be held)
     // (the message box only once it's half faded in: a box still fading out over our sprite took
     // the hold on Windows, where a hidden window paints, and so fades, slowly)
     const bool textBoxUp = wideTextRect.contains(x, y) && (state.mode != Actions || msgAlpha >= 0.5);
     bool onPart = nearBattleButton(x, y) >= 0 || textBoxUp || hitFF(x, y);
-    if (state.mode == Targets)
-        for (const auto& [r, id, ours] : hpBoxRects) onPart = onPart || r.contains(x, y);
     for (int i = 0; i < 4 && !onPart; i++) onPart = hitButton(i, x, y);
     for (const QPainterPath* sh : {&backShape, &shiftShape, &megaShape}) onPart = onPart || sh->contains(QPointF(x, y));
     bool inverted = false;
@@ -541,34 +582,23 @@ bool BattlePanel::pressBattle(int x, int y)
     // the player taps through messages: a tap now was meant for the message, not for Fight under
     // the finger; it does nothing (a first tap on a menu that has just come up still acts)
     if (state.mode == Actions && host.messageTaps().meantForMessageOnMenu()) return true;
+    const int b = nearBattleButton(x, y);
+    if (b >= BoxButton || (state.mode == Moves && b >= 0 && b < 4))   // acts when lifted (release()); held, it shows its details
+    {
+        heldButton = b;
+        heldShown = false;
+        heldSince = std::chrono::steady_clock::now();
+        return true;
+    }
     if (!battleUpright)   // the sideways screen: the button under the finger, else the nearest within a fingertip
     {
-        const int b = nearBattleButton(x, y);
         if (b < 0) return false;
         if (b == 10) { requests.push_back(ReqBack); return true; }
         if (b == 11) { requests.push_back(ReqShift); return true; }
         if (b == 12) { requests.push_back(ReqMega); return true; }
-        if (state.mode == Moves)
-        {
-            // acts when lifted (release()); held, it shows the move's details
-            movePress = b;
-            moveInfoShown = false;
-            movePressAt = std::chrono::steady_clock::now();
-            return true;
-        }
         requests.push_back(requestFor(b));
         return true;
     }
-    if (state.mode == Moves)
-        for (int i = 0; i < 4; i++)
-            if (hitButton(i, x, y))
-            {
-                // acts when lifted (release()); held, it shows the move's details
-                movePress = i;
-                moveInfoShown = false;
-                movePressAt = std::chrono::steady_clock::now();
-                return true;
-            }
     if ((state.mode == Moves || state.mode == Targets || (state.mode == Actions && state.canBack)) && hitBack(x, y)) { requests.push_back(ReqBack); return true; }
     if (state.mode == Moves && state.canShift && hitShift(x, y)) { requests.push_back(ReqShift); return true; }
     if (state.mode == Moves && state.canMega && hitMega(x, y)) { requests.push_back(ReqMega); return true; }
@@ -661,6 +691,7 @@ void BattlePanel::battleButtons(u32 pressed, u32& mask)
         cursorMode = state.mode;
         cursorChooser = who;
         describeCursor = lastInputPad;   // (chosen with the controller or its keys: described from the start)
+        movePicked = false;
         cursor = -1;
         for (int i : {0, 1, 2, 3, AllyCentre}) if (cursorUsable(i)) { cursor = i; break; }
         if (state.mode == GiveUp) cursor = 1;   // (No: an A too many gives nothing up)
