@@ -17,11 +17,10 @@
 #define ACCOUNTPAGE_H
 
 #include <atomic>
-#include <optional>
 #include <functional>
 #include <memory>
-
-#include <QJsonArray>
+#include <optional>
+#include <vector>
 
 #include "Account.h"
 #include "AccountDoor.h"
@@ -110,7 +109,7 @@ private:
     Gifts* gifts = nullptr;
     bool visited = false;              // the list was asked for since the pages opened
     bool receiving = false;            // a gift is on its way into the save, asked for here
-    QJsonArray offered;                // what the mail's gifts were made of
+    std::vector<Gifts::Offer> offered;   // what the mail's gifts were made of
     std::function<void(AccountFlow::Thanked)> thanked;   // the thank-you is on its way: who hears its end
     // The giver's answer, brought to the next frame. It may come when the page is long gone
     struct Given { std::atomic<int> how{-1}; };

@@ -62,7 +62,7 @@ bool GiftMailbox::Now::send(Cmd cmd, const u8* bytes, Heard heard)
                       }))
         return false;
     at.answersBefore = at.answers;
-    const u32 to = at.watch.box + (id ? Mb::OffNewId : Mb::OffOrder);
-    for (u32 i = 0; i < (id ? u32(IdBytes) : u32(DUO_GIFTS_ORDER)); i++) Wr8(nds, to + i, bytes[i]);
+    const u32 to = at.watch.box + (id ? Mb::OffNewId : Mb::OffOrder), size = id ? IdBytes : DUO_GIFTS_ORDER;
+    for (u32 i = 0; i < size; i++) Wr8(nds, to + i, bytes[i]);
     return true;
 }

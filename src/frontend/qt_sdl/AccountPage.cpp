@@ -65,6 +65,14 @@ AccountMail::Gift Shown(const Gifts::Offer& offer)
     return g;
 }
 
+// The same gifts, as far as the page shows them differently
+bool SameOffers(const std::vector<Gifts::Offer>& a, const std::vector<Gifts::Offer>& b)
+{
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const Gifts::Offer& x, const Gifts::Offer& y) {
+        return x.gift.id == y.gift.id && x.gift.period == y.gift.period && x.can == y.can;
+    });
+}
+
 QString NewsOf(Gifts::List list)
 {
     switch (list)
@@ -136,9 +144,8 @@ void AccountPage::stepGifts()
     }
     flow.giftNews(NewsOf(now.list));
     // (while one is on its way the page keeps showing what it was)
-    const QJsonArray offers = gifts->state()["offers"].toArray();
-    if (now.stage != Gifts::Stage::Idle || now.list == Gifts::List::Asking || offers == offered) return;
-    offered = offers;
+    if (now.stage != Gifts::Stage::Idle || now.list == Gifts::List::Asking || SameOffers(now.offers, offered)) return;
+    offered = now.offers;
     AccountMail next = mail;
     next.gifts.clear();
     for (const Gifts::Offer& o : now.offers) next.gifts.push_back(Shown(o));

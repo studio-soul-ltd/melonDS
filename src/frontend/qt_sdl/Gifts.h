@@ -152,7 +152,6 @@ private:
     };
 
     void hearNoMore();
-    void drop();                      // the list and the job, and whatever is still to be heard
     void dropList();
     void readInbox();
     void askList(GiftGame& game, const std::optional<GiftGame::Book>& book);
@@ -178,8 +177,8 @@ private:
     Service service;
     std::shared_ptr<Inbox> inbox = std::make_shared<Inbox>();
     enum class Waiting { No, Game, Service } waiting = Waiting::No;   // whose answer is still to be heard: one at a time
-    bool unsent = false;        // the last step() had a command for the game, whose X menu isn't up
     int turn = 0;               // that question's number: an answer to an older one no longer counts
+    bool unsent = false;        // the last step() had a command for the game, whose X menu isn't up
 
     QString save;               // the save's id the list and the job are for
     List list = List::None;

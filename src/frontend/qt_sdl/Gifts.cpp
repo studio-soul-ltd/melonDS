@@ -145,7 +145,7 @@ void Gifts::dropList()
     rolesKnown = true;
 }
 
-void Gifts::drop()
+void Gifts::forgetGame()
 {
     dropList();
     job.reset();
@@ -156,8 +156,6 @@ void Gifts::drop()
     save.clear();
     hearNoMore();
 }
-
-void Gifts::forgetGame() { drop(); }
 
 void Gifts::end(Said how)
 {
@@ -249,7 +247,7 @@ void Gifts::step(GiftGame* game)
     if (!save.isEmpty() && id != save)   // (another save)
     {
         const bool visited = wantList;
-        drop();
+        forgetGame();
         if (visited) visit();
     }
     if (book)
