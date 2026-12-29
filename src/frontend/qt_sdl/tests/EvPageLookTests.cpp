@@ -29,6 +29,7 @@
 #include "EvPageLook.h"
 #include "MenuPictures.h"
 #include "TextAudit.h"
+#include "UiRarityTests.h"
 
 namespace
 {
@@ -265,6 +266,15 @@ void letters()
     check(low > 0 && low < name, "a sentence too long for two lines: in the small letters");
 }
 
+void rarityIsRead()
+{
+    rarityInInk(check, "the plate", UiInks::RarityOn::Band, [](int rarity) {
+        EvPageView v = tepig();
+        v.plate.rarity = rarity;
+        return paint(v).picture;
+    });
+}
+
 void still()
 {
     const QImage before = paint(tepig()).picture;
@@ -288,6 +298,7 @@ int main(int argc, char** argv)
     kept();
     facts();
     letters();
+    rarityIsRead();
     still();
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
         for (bool rosa : {false, true})

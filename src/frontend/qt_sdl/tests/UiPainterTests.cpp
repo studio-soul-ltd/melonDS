@@ -37,6 +37,7 @@
 #include "UiPage.h"
 #include "UiScroll.h"
 #include "UiShape.h"
+#include "UiRarityTests.h"
 
 namespace
 {
@@ -316,56 +317,6 @@ void grounds()
     const QImage page = drawn(QSize(400, 200), [](UiPainter& ui) { ui.fill(QRect(40, 40, 360, 160), UiGround::Blueprint()); ui.fill(QRect(74, 50, 100, 100), UiGround::Over(0xFF3C4165)); });
     check(page.pixel(94, 45) == 0xFF303841 && page.pixel(95, 60) == 0xFF50557A && page.pixel(158, 60) == 0xFF50557A && page.pixel(110, 60) == 0xFF41466A && page.pixel(112, 60) == 0xFF3C4165,
           "a card shows the page's lines where they are");
-}
-
-void rarities()
-{
-    std::vector<QImage> seen;
-    for (int rarity = 0; rarity <= 4; rarity++)
-    {
-        int wide = 0;
-        QImage img = drawn(QSize(60, 24), [&](UiPainter& ui) { wide = ui.rarity(QRect(0, 0, 60, 24), rarity, QString()); });
-        const QRgb letter = UiInks::Rarity(rarity).letter;
-        int own = 0;
-        for (int y = 0; y < img.height(); y++)
-            for (int x = 0; x < img.width(); x++)
-            {
-                own += img.pixel(x, y) == letter;
-                img.setPixel(x, y, img.pixel(x, y) == letter ? 0xFFFFFFFF : 0);
-            }
-        check(wide == (rarity ? 36 : 24) && own > 60, "a rarity's shape and the gap to its word: " + std::to_string(rarity));
-        check(std::find(seen.begin(), seen.end(), img) == seen.end(), "it tells apart from the others without its colour: " + std::to_string(rarity));
-        seen.push_back(img);
-        const QImage right = drawn(QSize(60, 24), [&](UiPainter& ui) { ui.rarity(QRect(0, 0, 60, 24), rarity, QString(), UiPainter::Right); });
-        check(!right.pixel(60 - wide - 1, 12) && right.pixel(60 - wide + 6, 12) == letter, "against the right edge: " + std::to_string(rarity));
-    }
-}
-
-// A colour's lightness as WCAG has it, and how far two stand apart (1: the same)
-double lightness(QRgb c)
-{
-    const auto one = [](int v) { return v <= 10 ? v / 255.0 / 12.92 : std::pow((v / 255.0 + 0.055) / 1.055, 2.4); };
-    return 0.2126 * one(qRed(c)) + 0.7152 * one(qGreen(c)) + 0.0722 * one(qBlue(c));
-}
-double apart(QRgb a, QRgb b)
-{
-    const double x = lightness(a), y = lightness(b);
-    return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
-}
-
-// Its word and shape can be read on what they stand on (on the grey, in the middle between black and white, the shadow helps)
-void raritiesAreRead()
-{
-    using UiInks::RarityOn;
-    struct Ground { RarityOn on; QRgb colour; double least; };
-    for (const Ground& g : {Ground{RarityOn::Dark, 0xFF3C4165, 3.8}, {RarityOn::Paper, UiGround::Paper().base, 4.3}, {RarityOn::Band, UiColours::Band, 2.4}})
-        for (int rarity = 0; rarity <= 4; rarity++)
-        {
-            const UiInk ink = UiInks::Rarity(rarity, g.on);
-            const std::string what = "rarity " + std::to_string(rarity) + " on ground " + std::to_string(int(g.on));
-            check(apart(ink.letter, g.colour) >= g.least, what + " stands out: " + std::to_string(apart(ink.letter, g.colour)));
-            if (g.on == RarityOn::Band) check(apart(ink.letter, ink.shadow) >= 7, what + ": its shadow too");
-        }
 }
 
 void barsAndScroll()
@@ -980,8 +931,7 @@ int main(int argc, char** argv)
     oddSizes();
     states();
     grounds();
-    rarities();
-    raritiesAreRead();
+    rarities(check);
     barsAndScroll();
     sides();
     places();
@@ -998,6 +948,7 @@ int main(int argc, char** argv)
     {
         const RomArt art(qEnvironmentVariable("DUO_ROM"));
         letters(art);
+        rarityWords(art, check);
         gallery(art);
         if (mockups) approved(qEnvironmentVariable("DUO_MOCKUPS"), art);
         else printf("(DUO_MOCKUPS isn't set: not compared with the approved pictures)\n");

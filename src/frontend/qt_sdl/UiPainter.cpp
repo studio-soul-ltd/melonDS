@@ -196,6 +196,7 @@ int UiPainter::rarity(const QRect& r, int rarity, const QString& word, Align ali
     type.scale = type.scale * dot / 2;
     const std::vector<const char*>& shape = Shapes[std::clamp(rarity, 0, 4)];
     const int sign = (int(std::char_traits<char>::length(shape[0])) + 1 + Gap) * dot, wide = sign + width(word, type);
+    if (!word.isEmpty() && wide - type.scale > r.width()) RomArt::Mistake(QString("\"%1\" and its shape don't fit into %2").arg(word).arg(r.width()));
     const int x = align == Left ? r.x() : align == Right ? r.x() + r.width() - wide : r.x() + (r.width() - wide) / 2;
     const QPoint at(x, r.y() + (r.height() - High * dot) / 2);
     pixels(at + QPoint(dot, dot), dot, shape, {{'#', ink.shadow}});

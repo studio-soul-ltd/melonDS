@@ -28,6 +28,7 @@
 #include "PhoneGlasses.h"
 #include "TextAudit.h"
 #include "TouchControls.h"
+#include "UiRarityTests.h"
 #include "UiText.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -405,6 +406,17 @@ void cards(const QString& folder)
         check(AccountCardLook::One(art(), who, other, 1) != AccountCardLook::One(art(), who, two, 1), "one: part " + std::to_string(part) + " of a stat is drawn");
         check(AccountCardLook::Team(art(), who, other) == AccountCardLook::Team(art(), who, two), "... and the whole team's picture doesn't have it");
     }
+    const auto with = [&](bool whole) {
+        return [&two, whole](int rarity) {
+            std::vector<AccountCardLook::Mon> mons = two;
+            mons[0].plate.rarity = rarity;
+            const AccountCardLook::Who who{"route19_runner", "Nate", false};
+            return whole ? AccountCardLook::Team(art(), who, mons) : AccountCardLook::One(art(), who, mons, 0);
+        };
+    };
+    rarityInInk(check, "one: the plate", UiInks::RarityOn::Band, with(false));
+    rarityInInk(check, "one: the affixes' table", UiInks::RarityOn::Paper, with(false));
+    rarityInInk(check, "the whole team: a card", UiInks::RarityOn::Dark, with(true));
     check(AccountPng::Bare("nothing").isEmpty() && AccountPng::Bare(QByteArray::fromHex("89504e470d0a1a0a")).isEmpty(), "no PNG: none");
 }
 }

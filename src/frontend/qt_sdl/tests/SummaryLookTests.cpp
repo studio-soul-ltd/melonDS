@@ -30,6 +30,7 @@
 #include "MenuPictures.h"
 #include "SummaryLook.h"
 #include "SummarySteps.h"
+#include "UiRarityTests.h"
 
 namespace
 {
@@ -383,6 +384,18 @@ void facts()
     check(!changed(paint(moves()).picture, paint(moves(), {1920, 1080}, true).picture).isNull(), "Rosa's plate is hers");
 }
 
+// On the plate's grey band on every tab, and in the affixes' table on paper
+void rarityIsRead()
+{
+    const auto with = [](int rarity) {
+        SummaryView v = affixes(2);
+        v.plate.rarity = rarity;
+        return paint(v).picture;
+    };
+    rarityInInk(check, "the plate", UiInks::RarityOn::Band, with);
+    rarityInInk(check, "the affixes' table", UiInks::RarityOn::Paper, with);
+}
+
 void still()
 {
     SummaryView v = info();
@@ -472,6 +485,7 @@ int main(int argc, char** argv)
     scrolling();
     kept();
     facts();
+    rarityIsRead();
     still();
     askedLast();
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones

@@ -26,7 +26,7 @@ constexpr Layer Own = {0xFFB8C4DC, 0xFF7888A8}, Trained = {0xFFFBE341, 0xFFD8A81
 }
 
 // the whole team's
-constexpr UiType Small{0, 2}, Middle{0, 3}, Large{0, 4};
+constexpr UiType Note{0, 2}, Middle{0, 3}, Large{0, 4};
 constexpr int Side = 34, Wide = AccountCardLook::Size.width(), High = AccountCardLook::Size.height();
 constexpr int TypeStep = 68;
 
@@ -39,12 +39,12 @@ void Ground(UiPainter& ui, const UiLine& title, const QString& command)
     ui.text(QRect(Side, 36, 700, 48), title, Large);
     ui.fill(QRect(Side, 100, Wide - 2 * Side, 2), CardColours::Rule);
     const QRect foot(Side, High - 48, Wide - 2 * Side, 30);
-    ui.text(foot, "Duotone", UiInks::Dim, Small);
-    ui.text(foot, command, UiInks::Dim, Small, UiPainter::Right);
+    ui.text(foot, "Duotone", UiInks::Dim, Note);
+    ui.text(foot, command, UiInks::Dim, Note, UiPainter::Right);
 }
 
-// Its name and its sign beside it; a long name ends in "…" and the sign stays. How wide it all is
-int Name(UiPainter& ui, const QRect& r, const MonPlate& mon)
+// Its name and its sign beside it; a long name ends in "…" and the sign stays
+void Name(UiPainter& ui, const QRect& r, const MonPlate& mon)
 {
     constexpr int Gap = 8;
     const QString sign = mon.gender == 0 ? QStringLiteral("♂") : mon.gender == 1 ? QStringLiteral("♀") : QString();
@@ -52,7 +52,6 @@ int Name(UiPainter& ui, const QRect& r, const MonPlate& mon)
     const int wide = std::min(ui.width(mon.name, Middle), r.width() - signWide);
     ui.text(QRect(r.x(), r.y(), wide, r.height()), UiLine{{mon.name, UiInks::White, true}}, Middle);
     if (signWide) ui.text(QRect(r.x() + wide + Gap, r.y(), signWide, r.height()), sign, UiInks::Player(mon.gender == 1), Middle);
-    return wide + signWide;
 }
 
 void Types(UiPainter& ui, int right, int y, const Mon& mon)
@@ -61,24 +60,16 @@ void Types(UiPainter& ui, int right, int y, const Mon& mon)
     for (int i = 0; i < count; i++) ui.picture(QPoint(right - TypeStep * (count - i), y), 2, mon.types[i]);
 }
 
-// At r's right; beside a long name only the word, without its shape
-void Rarity(UiPainter& ui, const QRect& r, int rarity)
-{
-    constexpr int Shape = 36;
-    const QString word = MonShapes::RarityWord(rarity);
-    if (ui.width(word, Small) + Shape <= r.width()) ui.rarity(r, rarity, word, UiPainter::Right, UiInks::RarityOn::Dark, Small);
-    else ui.text(r, word, UiInks::Rarity(rarity), Small, UiPainter::Right);
-}
-
 void Plate(UiPainter& ui, const QRect& r, const Mon& mon)
 {
     ui.card(r, 118, UiState::Plain);
     const auto in = [&](int x, int y, int w, int h) { return QRect(r.x() + x, r.y() + y, w, h); };
     ui.picture(in(8, -12, 0, 0).topLeft(), 4, mon.icon);
-    const int nameEnds = 144 + Name(ui, in(144, 14, 300, 44), mon.plate);
-    ui.text(in(144, 62, 120, 30), QString("Lv.%1").arg(mon.plate.level), UiInks::White, Small);
-    if (mon.plate.rarity >= 0) Rarity(ui, in(nameEnds + 12, 24, r.width() - 28 - nameEnds - 12, 26), mon.plate.rarity);
-    Types(ui, r.width() + r.x() - 28, r.y() + 68, mon);
+    // the rarity at the right, then the name with what room is left
+    const int right = r.width() - 28, rarity = mon.plate.rarity < 0 ? 0 : 12 + ui.rarity(in(right - 228, 24, 228, 26), mon.plate.rarity, MonShapes::RarityWord(mon.plate.rarity), UiPainter::Right, UiInks::RarityOn::Dark, Note);
+    Name(ui, in(144, 14, right - rarity - 144, 44), mon.plate);
+    ui.text(in(144, 62, 120, 30), QString("Lv.%1").arg(mon.plate.level), UiInks::White, Note);
+    Types(ui, r.x() + right, r.y() + 68, mon);
     if (!mon.affixesOn) return;
     const auto line = [&](int y, const MonAffix& a) { ui.text(in(28, y, 500, 40), a.name, CardColours::Of(a.prefix), Middle); };
     const auto first = [&](bool prefix) { return std::find_if(mon.affixes.begin(), mon.affixes.end(), [&](const MonAffix& a) { return a.prefix == prefix; }); };
@@ -87,7 +78,7 @@ void Plate(UiPainter& ui, const QRect& r, const Mon& mon)
         if (const auto a = first(prefix); a != mon.affixes.end()) line(130 + 44 * shown++, *a);
     if (!shown) ui.text(in(28, 130, 500, 40), "No affixes", CardColours::None, Middle);
     if (const int more = int(mon.affixes.size()) - shown; more > 0)
-        ui.text(in(328, 178, 200, 30), QString("+%1 more").arg(more), UiInks::White, Small, UiPainter::Right);
+        ui.text(in(328, 178, 200, 30), QString("+%1 more").arg(more), UiInks::White, Note, UiPainter::Right);
 }
 
 // ---- one Pokemon, where its summary has it ---------------------------------------------------------------
