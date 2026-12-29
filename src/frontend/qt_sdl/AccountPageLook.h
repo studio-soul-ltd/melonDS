@@ -64,6 +64,7 @@ struct View
     bool unchanged = false;           // ... it says that a switch couldn't be changed
     AccountMail::Gift gift;           // Gift, and whether the game can be saved here: taking one does that
     bool saves = true;
+    QString say, then;                // ... how taking it goes or went; empty: it wasn't tried
     QStringList lines;                // Message: the lines that are up, the day it was sent, and whether its end is among them
     QString sent;
     bool last = true;

@@ -1903,6 +1903,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             inst->appShell.riftDay(day < 0 ? std::nullopt : std::optional<u32>(u32(day)));
             req->reply.set_value(answer({}));
         }
+        // tests: the account's gifts (Gifts::act): {"action": "visit" | "take", "id", "period" | "thank", "balls"}. What came of it: state.gifts
+        else if (cmd == "gifts")
+        {
+            const QString err = inst->appShell.giftsAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         // tests: the follower Pokemon runs off now, to a find if it has one (FollowerLink::comeNow), and the player is there at once:
         // {"only": true} = it only runs off (Duotone's docs/FOLLOWERS_PLAN.md "Built: the finds"). What came of it: state.follower_finds
         else if (cmd == "follower_find")

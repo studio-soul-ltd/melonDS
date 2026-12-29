@@ -161,10 +161,13 @@ void drawOffer(UiPainter& ui, const View& v)
     drawSign(ui, 11, 30, false);
     line(ui, 44, 29, "Connect your Discord account?", AccountColours::Asks, UiType::Large);
     line(ui, 44, 43, "It's up to you. If you do:", AccountColours::Words, UiType::Large);
+    // (three stand in the large letters; the gifts' line makes four, and the frame below leaves those no room)
+    const bool large = v.promises.size() <= 3;
+    const int step = large ? 14 : 12;
     for (int k = 0; k < int(v.promises.size()); k++)
     {
-        ui.fill(QRect(X(12), Y(65 + 14 * k), 4 * Dot, 4 * Dot), AccountColours::Point);
-        line(ui, 20, 58 + 14 * k, v.promises[k], AccountColours::Words, UiType::Large);
+        ui.fill(QRect(X(12), Y((large ? 65 : 62) + step * k), 4 * Dot, 4 * Dot), AccountColours::Point);
+        line(ui, 20, (large ? 58 : 57) + step * k, v.promises[k], AccountColours::Words, large ? UiType::Large : UiType::Body);
     }
     const QStringList kept = AccountWords::Offer(v.gifts), age = AccountWords::Age();
     const int ageTop = 179 - 12 * int(age.size()), top = ageTop - 12 * int(kept.size());   // (the last line stands just above the bar)
@@ -189,14 +192,14 @@ void drawBrowser(UiPainter& ui, const View& v)
 
 void drawShare(UiPainter& ui, const View& v, const Pictures& pictures)
 {
-    const AccountWords::Question q = AccountWords::Share();
+    const AccountWords::Question q = AccountWords::Share(v.candies);
     line(ui, 12, 29, q.title, AccountColours::Asks, UiType::Large);
     lines(ui, 12, 46, 12, q.why);
     lines(ui, 12, 75, 12, q.what);
-    if (v.candies)
+    if (!q.candies.isEmpty())
     {
         ui.icon(QPoint(X(26), Y(127)), Dot, pictures.item(SmallCandy));
-        line(ui, 44, 120, "You get 5 Small Candies as a thank-you.", AccountColours::Gold);
+        line(ui, 44, 120, q.candies, AccountColours::Gold);
     }
     const QRect facts = factsAt(v.candies ? v.page : Page::ShareOn);   // (without the candies' line it moves up)
     ui.at(Dot).well(facts);
@@ -230,7 +233,7 @@ void drawGifts(UiPainter& ui, const View& v)
     if (v.rows.empty())
     {
         drawSign(ui, 186, 48, false);
-        centred(ui, 88, {{"Nothing here right now.", AccountColours::Words}}, UiType::Large);
+        centred(ui, 88, {{v.help.isEmpty() ? QString("Nothing here right now.") : v.help, AccountColours::Words}}, UiType::Large);
         centred(ui, {v.gifts ? "When there's a gift or a message for you, you'll see it here." : "When there's a message for you, you'll see it here."}, 112, 14, Dim);
         return;
     }
@@ -251,14 +254,26 @@ void drawCard(UiPainter& ui, int high, const QString& title, const QString& note
     ui.text(QRect(X(200), Y(35), X(390) - X(200), UiText::High(UiType::Body)), note, AccountColours::Words, UiType::Body, UiPainter::Right);
 }
 
-void drawGift(UiPainter& ui, const AccountMail::Gift& gift, bool saves, const Pictures& pictures)
+struct Why { QString say, then; };
+
+// Why a gift can't be taken now; nothing when it can. until: " until 31 January." or "."
+Why whyNot(AccountMail::Gift::Can can, bool saves, const QString& until)
 {
     using Can = AccountMail::Gift::Can;
+    if (can == Can::NeedsUpdate) return {"This gift needs a newer Duotone.", "Update the game, then come back. It waits for you" + until};
+    if (can == Can::NoRoom) return {"There's no room for it.", "Make some room in your Bag, then come back. It waits" + until};
+    if (can == Can::ListFull) return {"This save can't take any more gifts.", "You can take this one in another save" + until};
+    if (!saves) return {"You can't save here.", "Taking a gift saves the game. It waits for you" + until};
+    return {};
+}
+
+void drawGift(UiPainter& ui, const View& v, const Pictures& pictures)
+{
+    const AccountMail::Gift& gift = v.gift;
     const QString until = gift.until ? " until " + AccountMail::Day(*gift.until) + "." : QString(".");
     drawCard(ui, 150, gift.title.toUpper(), gift.welcome() ? QString("For connecting your account") : gift.from());
-    const QString say = gift.can == Can::NeedsUpdate ? "This gift needs a newer Duotone." : gift.can == Can::NoRoom ? "There's no room for it." : saves ? "" : "You can't save here.";
-    const QString then = gift.can == Can::NeedsUpdate ? "Update the game, then come back. It waits for you" + until : gift.can == Can::NoRoom ? "Make some room in your Bag, then come back. It waits" + until
-                       : saves ? gift.message : "Taking a gift saves the game. It waits for you" + until;
+    const Why why = v.say.isEmpty() ? whyNot(gift.can, v.saves, until) : Why{v.say, v.then};
+    const QString &say = why.say, then = say.isEmpty() ? gift.message : why.then;
     if (gift.welcome())
     {
         ui.icon(QPoint(X(43), Y(85)), 2, pictures.eevee);
@@ -270,7 +285,8 @@ void drawGift(UiPainter& ui, const AccountMail::Gift& gift, bool saves, const Pi
         if (!gift.items.empty()) line(ui, 44, 133, QString("%1 x%2").arg(gift.items.front().name).arg(gift.items.front().count));
         if (gift.items.size() > 1) line(ui, 320, 133, QString("x%1 each").arg(gift.items.back().count));
         if (say.isEmpty()) line(ui, 16, 161, "EXP to level up, and candies that make one stat stronger.", Dim);
-        else line(ui, 16, 161, say + " " + then.section(". ", 0, 0) + ".", AccountColours::Gold);
+        else if (then.isEmpty()) line(ui, 16, 161, say, AccountColours::Gold);
+        else line(ui, 16, 161, say + " " + then.section(". ", 0, 0) + (then.contains(". ") ? "." : ""), AccountColours::Gold);
         return;
     }
     // One or two things as drawn; more of them smaller, in two columns
@@ -348,7 +364,7 @@ void drawPage(UiPainter& ui, const View& v, const Pictures& pictures)
     case Page::Connected:
     case Page::Choices: drawConnected(ui, v); break;
     case Page::Gifts: drawGifts(ui, v); break;
-    case Page::Gift: drawGift(ui, v.gift, v.saves, pictures); break;
+    case Page::Gift: drawGift(ui, v, pictures); break;
     case Page::Message: drawMessage(ui, v); break;
     case Page::Thanks: drawThanks(ui, v, pictures); break;
     case Page::Leaving: drawLeaving(ui, v); break;
@@ -369,7 +385,7 @@ PictureKey middleKey(const View& v, const Pictures& pictures)
     key << int(v.page) << v.gifts << v.age[0] << v.age[1] << v.place << v.promises.join('\n') << v.code << v.name << v.trainer << v.help << v.unchanged << v.candies << v.balls << v.lines.join('\n') << v.sent << v.last;
     if (v.page == Page::Gift)
     {
-        key << v.gift.id << v.gift.title << v.gift.message << v.gift.pokemon << v.gift.from() << int(v.gift.can) << v.saves;
+        key << v.gift.id << v.gift.title << v.gift.message << v.gift.pokemon << v.gift.from() << int(v.gift.can) << v.saves << v.say << v.then;
         for (const auto& i : v.gift.items) key << i.id << i.count << i.name;
     }
     for (const Row& r : v.rows) key << r.name << r.on << r.note << (r.name == v.lit);

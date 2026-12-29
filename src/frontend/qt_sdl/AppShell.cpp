@@ -91,6 +91,9 @@ void AppShell::forgetGameLocked()
     followerCoop.forgetGame();   // whether it has followers (FollowerCoop.h)
     outfitCoop.forgetGame();
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
+    gifts.forgetGame();   // a gift under way: the save's own ledger knows how far it got (Gifts.h)
+    giftMailbox.forget();
+    xMenuCall = {};
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
     menus.forgetGame();   // the dressing room: its Undo is the game's before
 #ifndef IRON_RELEASE
@@ -305,6 +308,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         menus.setLevelCap(coop.gameLevelCap());   // (an EXP candy: ExpPick.h)
         menus.setTopAspect(topAspectShown);
+        const bool knowsGifts = giftMailbox.step(nds);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;
         if (const int w = menus.takeTouchWant(); w > 0 && !dsShown.overlay) touchToggleReq = true;   // the game's own screen for an entry
         else if (w < 0 && dsShown.overlay) touchCloseReq = true;
@@ -331,6 +335,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         runs.step(nds, inst ? &inst->pocket : nullptr, coop, followerFinds.record());
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
         if (inst) liveBoards.step(nds, QString::fromStdString(inst->romFile()));   // the gates' live lines (LiveBoards.h)
+        // (after menus.update, which heard what became of the last command)
+        GiftMailbox::Now giftGame(giftMailbox, nds, menus, inst ? inst->ndsSave.get() : nullptr, facts);
+        gifts.step(knowsGifts ? &giftGame : nullptr);
+        const bool mayOpen = facts.field && !facts.inBattle && !facts.fieldEvent && menus.isEnabled() && !menus.busy();
+        if (xMenuCall.step({gifts.wantsMenu(), menus.xmenuAsks(), mayOpen})) menus.close();
+        if (menus.saveNeedsPlayer()) accountPage.close();   // (the game's own words about its save, behind the page)
         if (const auto find = followerFinds.step(nds, rift.day(), runs))
         {
             if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
@@ -1252,6 +1262,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["run"] = runs.state();               // a dungeon run (RunLink.h)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
     o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
+    o["gifts"] = gifts.state();            // the account's gifts (Gifts.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
     o["report_cover"] = reportCover.state();   // the report page over a battle that runs on (ReportCover.h)
     o["battle_bug"] = battleBug.state();   // the red "!" in battles (BattleBugButton.h)
@@ -1660,6 +1671,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         mask &= ~(1u << 10);
     }
     buttonsScreens(nds, mask);   // the list, front to back (quick start's cover, the front, takes them all)
+    if (xMenuCall.pressing()) mask &= ~(1u << 10);   // (after them: the page it is for has every button of the player's)
     noteScreenFacts();           // (the season card, training: either may have changed)
 }
 

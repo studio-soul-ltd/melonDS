@@ -21,6 +21,7 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QJsonArray>
 #include <QJsonDocument>
 
 #include "AccountFlow.h"
@@ -54,6 +55,7 @@ struct Player
 {
     Account::View account;
     std::vector<std::string> asked;
+    int words = 0;   // the version the last switch went with
     Hand flow;
 
     explicit Player(const char* pieces = All) : flow(AccountPieces::Of(pieces), acts()) { flow.standFor(UiFreshGuard::StandsMs); }
@@ -69,7 +71,7 @@ struct Player
         a.disconnect = note("disconnect");
         a.retry = note("retry");
         a.read = [this](AccountFlow::Paper p) { asked.emplace_back(p == AccountFlow::Paper::Terms ? "terms" : "privacy"); };
-        a.change = [this](Account::Switch s, bool on) { asked.push_back("change " + std::to_string(int(s)) + (on ? " on" : " off")); };
+        a.change = [this](Account::Switch s, bool on, int words) { this->words = words; asked.push_back("change " + std::to_string(int(s)) + (on ? " on" : " off")); };
         a.answered = [this] { asked.emplace_back("answered"); account.questionsDone = true; account.shown++; };
         a.thanked = [this] { asked.emplace_back("thanked"); account.thanksGiven = true; account.shown++; };
         a.seen = [this](const QString& id) { asked.push_back("seen " + id.toStdString()); };
@@ -273,7 +275,7 @@ void eighteen()
         check(p.count("answered") == 0, "A with nothing picked: nothing");
         p.flow.move(-1, 0);
         p.flow.a();
-        check(p.count("change 1 on") == 1, "YES: the switch");
+        check(p.count("change 1 on") == 1 && p.words == 2, "YES: the switch, with the words that have the candies");
         p.now(Phase::Connected, on);
         check(p.count("thank") == 1 && p.count("answered") == 0, "... on: the thank-you, without the balls");
         p.flow.thankedNow(AccountFlow::Thanked::Saved);
@@ -288,6 +290,7 @@ void eighteen()
         p.flow.touch("play");
         check(p.page() == Page::ShareOn, "off, and on again: said each time");
         p.flow.touch("yes");
+        check(p.words == 1, "... in the words without the candies");
         p.now(Phase::Connected, on);
         check(p.count("thank") == 1, "... and no second thank-you");
     }
@@ -319,7 +322,7 @@ void eighteen()
         check(p.page() == Page::Failed && p.count("answered") == 0, "YES, and no answer: said, not marked");
         p.flow.touch("retry");
         p.now(Phase::Connected, on);
-        check(p.count("change 1 on") == 2 && p.count("thank") == 1, "TRY AGAIN: the same switch");
+        check(p.count("change 1 on") == 2 && p.words == 2 && p.count("thank") == 1, "TRY AGAIN: the same switch, the same words");
         p.flow.thankedNow(AccountFlow::Thanked::NotNow);
         p.look();
         check(p.page() == Page::Connected && p.count("answered") == 0 && p.count("thanked") == 0, "the save can't take it now: nothing is marked");
@@ -719,12 +722,12 @@ void theMail()
         p.flow.b();
         check(p.count("seen m0") == 0 && p.view().rows[0].note == "1 message is waiting for you", "... B: it isn't read, and stays");
     }
-    for (const char* no : {"update", "room"})
+    for (const auto& [no, can] : {std::pair("update", AccountMail::Gift::Can::NeedsUpdate), std::pair("room", AccountMail::Gift::Can::NoRoom), std::pair("full", AccountMail::Gift::Can::ListFull)})
     {
         Player p;
         settled(p);
         AccountMail m = mail(1, 0);
-        m.gifts[0].can = std::string(no) == "room" ? AccountMail::Gift::Can::NoRoom : AccountMail::Gift::Can::NeedsUpdate;
+        m.gifts[0].can = can;
         p.flow.mailIs(m);
         p.flow.touch("gifts");
         check(p.view().buttons.size() == 1 && p.lit() == "back", std::string(no) + ": no RECEIVE");
@@ -777,6 +780,16 @@ void theMail()
         check(m.gifts.size() == 2 && m.messages.size() == 1, "the service's answer: what isn't as it should be is left out");
         check(m.gifts[0].welcome() && !m.gifts[0].until && m.gifts[1].until && m.gifts[1].period == "2027-01" && m.gifts[1].items.size() == 1 && m.gifts[1].can == AccountMail::Gift::Can::NoRoom, "... each with its own");
         check(AccountMail::From({}).count() == 0, "no answer: nothing");
+        check(AccountMail::From(QJsonDocument::fromJson(R"({"gifts": [{"id": "1", "title": "A", "can": "full"}]})").object()).gifts[0].can == AccountMail::Gift::Can::ListFull, "... the save's list of gifts is full");
+    }
+    {
+        const QString snow = QString::fromUtf8("\xF0\x9F\x8E\x81");   // (one letter to the eye, two QChars)
+        const QString wide = QString(23, 'x') + snow;
+        check(AccountMail::Cut(wide, 24) == QString(23, 'x') && AccountMail::Cut(wide, 25) == wide && AccountMail::Cut(wide + "y", 25) == wide, "cut before an emoji, never through it");
+        check(AccountMail::Cut("short", 24) == "short" && AccountMail::Cut(QString(30, 'x'), 24).size() == 24 && AccountMail::Cut({}, 24).isEmpty(), "... other words as long as they may be");
+        const AccountMail m = AccountMail::From({{"gifts", QJsonArray{QJsonObject{{"id", "1"}, {"title", wide}, {"message", QString(79, 'x') + snow}}}},
+                                                 {"messages", QJsonArray{QJsonObject{{"id", "a"}, {"text", QString(499, 'x') + snow}, {"sent", 1}}}}});
+        check(m.gifts[0].title == QString(23, 'x') && m.gifts[0].message == QString(79, 'x') && m.messages[0].text == QString(499, 'x'), "... a gift's title and message, and a message");
     }
 }
 
@@ -799,12 +812,24 @@ void missingPieces()
         check(p.page() == Page::Connected && p.asked.back() == "answered", "... a switch that isn't there can't be turned");
     }
     {
+        Player p;
+        p.connects(18);
+        p.flow.touch("no");
+        p.opens(Phase::Connected, [](auto& v) { v.questionsDone = true; });
+        p.flow.touch("play");
+        check(p.page() == Page::ShareOn && !p.view().candies, "NO, and the switch later: the candies aren't promised there");
+        p.flow.touch("yes");
+        check(p.words == 1, "... so those words");
+        p.now(Phase::Connected, [](auto& v) { v.on[Account::Telemetry] = true; });
+        check(p.count("thank") == 1, "... and they come all the same");
+    }
+    {
         Player p("play_data");
         p.connects(18);
         check(p.page() == Page::Share && !p.view().candies, "no thank-you yet: the question doesn't promise it");
         p.flow.touch("yes");
         p.now(Phase::Connected, [](auto& v) { v.on[Account::Telemetry] = true; });
-        check(p.count("thank") == 0 && p.count("answered") == 1 && p.page() == Page::Connected && p.view().rows.size() == 1, "... YES: on, marked, and its row alone");
+        check(p.words == 1 && p.count("thank") == 0 && p.count("answered") == 1 && p.page() == Page::Connected && p.view().rows.size() == 1, "... YES: on, marked, and its row alone");
     }
     {
         Player p("gifts");

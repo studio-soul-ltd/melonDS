@@ -94,7 +94,7 @@ public:
     void connectAccount();              // NotConnected, Failed: a new sign-in. Not before the store was read: then that again
     void openAgain();                   // Waiting: the browser's page once more
     void cancel();                      // Waiting, or a sign-in just starting
-    void change(Switch s, bool on);     // Connected
+    void change(Switch s, bool on, int words);   // Connected. words: the version of those the player saw
     void disconnectAccount();           // Connected: delete everything. Did it? NotConnected with ended = Deleted
     void retry();                       // Failed: what failed, again
     void setQuestionsDone();            // the two marks. Both go when the connection is forgotten
@@ -114,6 +114,12 @@ public:
     void lookAgain(const QByteArray& session);   // the service said that a switch is off which is on here: another device's doing
     QUrl serviceAddress() const { return address.service; }
     AccountMarks& remembered() { return *marks; }
+
+    // Gifts (Gifts.h): on the GUI thread, for the account that is connected now. `done` comes there too, with SignedOut when
+    // none is (any more), and never when a later sign-in was cancelled first: an answer counts only while view() is Connected
+    void gifts(const QString& save, AccountService::Done<AccountService::Gifts> done);
+    void takeGift(const QString& save, const QString& id, const QString& period, AccountService::Done<AccountService::Gift> done);
+    void confirmGift(const QString& save, const QString& id, const QString& period, AccountService::Done<AccountService::Confirmed> done);
 
 private:
     enum class Doing { Visiting, SigningIn, Leaving };
@@ -136,6 +142,9 @@ private:
     // What the service says about the switches after `s` was asked to be `on`
     void switched(Switch s, bool on, const AccountService::Answer<AccountService::Me>& a);
     void leave();
+    // `done`, after the session it was asked with is forgotten if the service doesn't know it any more
+    template <class Yes>
+    AccountService::Done<Yes> withSession(AccountService::Done<Yes> done);
 
     const AccountAddress address;
     const std::unique_ptr<AccountMarks> marks;

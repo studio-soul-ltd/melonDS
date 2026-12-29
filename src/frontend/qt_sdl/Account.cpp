@@ -251,15 +251,15 @@ void Account::isKept(const QByteArray& saved, bool yes)
 
 // ---- connected ------------------------------------------------------------------------------------
 
-void Account::change(Switch s, bool on)
+void Account::change(Switch s, bool on, int words)
 {
-    here([this, s, on] {
+    here([this, s, on, words] {
         if (now.phase != Phase::Connected || now.changing) return;
         View v = now;
         v.changing = true;
         v.changeFailed = false;
         show(v);
-        service.change(session, s, on, [this, s, on](const AccountService::Answer<AccountService::Me>& a) {
+        service.change(session, s, on, words, [this, s, on](const AccountService::Answer<AccountService::Me>& a) {
             // (no answer: the service may have changed it all the same, so it is asked how things are)
             if (a.kind == AccountService::Kind::Later) service.me(session, [this, s, on](const auto& asked) { switched(s, on, asked); });
             else switched(s, on, a);
@@ -359,4 +359,34 @@ void Account::retry()
         case Doing::Leaving: leave(); break;
         }
     });
+}
+
+// ---- gifts ----------------------------------------------------------------------------------------
+
+template <class Yes>
+AccountService::Done<Yes> Account::withSession(AccountService::Done<Yes> done)
+{
+    return [this, asked = session, done = std::move(done)](const AccountService::Answer<Yes>& a) {
+        // (another one may be connected by now: that one is still good)
+        if (a.kind == AccountService::Kind::SignedOut && session == asked) forget(Ended::SignedOut);
+        done(a);
+    };
+}
+
+void Account::gifts(const QString& save, AccountService::Done<AccountService::Gifts> done)
+{
+    if (now.phase != Phase::Connected) { done({AccountService::Kind::SignedOut, {}, {}}); return; }
+    service.gifts(session, save, withSession(std::move(done)));
+}
+
+void Account::takeGift(const QString& save, const QString& id, const QString& period, AccountService::Done<AccountService::Gift> done)
+{
+    if (now.phase != Phase::Connected) { done({AccountService::Kind::SignedOut, {}, {}}); return; }
+    service.takeGift(session, save, id, period, withSession(std::move(done)));
+}
+
+void Account::confirmGift(const QString& save, const QString& id, const QString& period, AccountService::Done<AccountService::Confirmed> done)
+{
+    if (now.phase != Phase::Connected) { done({AccountService::Kind::SignedOut, {}, {}}); return; }
+    service.confirmGift(session, save, id, period, withSession(std::move(done)));
 }

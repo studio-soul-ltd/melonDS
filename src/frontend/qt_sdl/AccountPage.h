@@ -19,12 +19,15 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <vector>
 
 #include "Account.h"
 #include "AccountDoor.h"
 #include "AccountErrands.h"
 #include "AccountFlow.h"
 #include "AppScreen.h"
+#include "Gifts.h"
 #include "RomArt.h"
 
 class AccountPage : public AppScreen
@@ -41,6 +44,9 @@ public:
     // thread, once
     using Giver = std::function<void(bool balls, std::function<void(AccountFlow::Thanked)> done)>;
     Giver giver;
+
+    // The account's gifts, which outlive this (Gifts.h): their list, RECEIVE AND SAVE, the thank-you
+    void useGifts(Gifts* theGifts);
 
     // What waits for the player, by the pieces that ask for it (Gifts, Messages; under the shell's lock)
     void setMail(AccountMail mail);
@@ -62,6 +68,7 @@ public:
     // --- the App screen interface (AppScreen.h) ---
     bool visible() const override { return isOpen(); }
     bool takesEveryTap() const override { return true; }
+    bool covers() const override { return isOpen(); }   // (the X menu and its Save run behind it while a gift is taken)
     bool privateToPlayer() const override { return true; }   // (the player's name at Discord)
     bool hidesControls(const AppView&) const override { return true; }
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
@@ -84,6 +91,8 @@ private:
     QString whyNot() const;            // these pages can't be opened; "" when they can
     void loadPictures(const AppFrame& f);
     void give(bool balls);
+    void stepGifts();                  // each frame, open or not
+    void receive(const QString& id, const QString& period);
 
     AppShellHost& host;
     const AccountPieces pieces = AccountPieces::Here();
@@ -94,8 +103,14 @@ private:
     AccountFlow flow;
     UiTargets targets;
     AccountLook::Page shown = AccountLook::Page::Checking;
+    std::optional<AccountLook::Page> drawn;   // the page whose places `targets` has
     AccountLook::Pictures pictures;
     AccountMail mail;
+    Gifts* gifts = nullptr;
+    bool visited = false;              // the list was asked for since the pages opened
+    bool receiving = false;            // a gift is on its way into the save, asked for here
+    std::vector<Gifts::Offer> offered;   // what the mail's gifts were made of
+    std::function<void(AccountFlow::Thanked)> thanked;   // the thank-you is on its way: who hears its end
     // The giver's answer, brought to the next frame. It may come when the page is long gone
     struct Given { std::atomic<int> how{-1}; };
     std::shared_ptr<Given> given;

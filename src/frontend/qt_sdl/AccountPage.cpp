@@ -46,6 +46,128 @@ void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(Ac
     errands = std::make_unique<AccountErrands>(*account, pieces, std::move(parts));
 }
 
+// ---- the gifts --------------------------------------------------------------------------------------
+
+namespace
+{
+AccountMail::Gift::Can CanOf(Gifts::Can can)
+{
+    using Can = AccountMail::Gift::Can;
+    switch (can)
+    {
+    case Gifts::Can::Take: return Can::Take;
+    case Gifts::Can::NoRoom: return Can::NoRoom;
+    case Gifts::Can::ListFull: return Can::ListFull;
+    case Gifts::Can::NeedsUpdate: break;
+    }
+    return Can::NeedsUpdate;
+}
+
+AccountMail::Gift Shown(const Gifts::Offer& offer)
+{
+    AccountMail::Gift g;
+    g.id = offer.gift.id;
+    g.period = offer.gift.period;
+    g.title = AccountMail::Cut(offer.gift.title, 24);
+    g.message = AccountMail::Cut(offer.gift.message, 80);
+    g.pokemon = offer.gift.pokemon;
+    g.until = offer.gift.until;
+    g.can = CanOf(offer.can);
+    for (const auto& i : offer.gift.items) g.items.push_back({i.id, i.count, QString()});
+    return g;
+}
+
+// The same gifts, as far as the page shows them differently
+bool SameOffers(const std::vector<Gifts::Offer>& a, const std::vector<Gifts::Offer>& b)
+{
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const Gifts::Offer& x, const Gifts::Offer& y) {
+        return x.gift.id == y.gift.id && x.gift.period == y.gift.period && x.can == y.can;
+    });
+}
+
+QString NewsOf(Gifts::List list)
+{
+    switch (list)
+    {
+    case Gifts::List::Asking: return "Looking for gifts...";
+    case Gifts::List::NeverSaved: return "Save your game once, then come back";
+    case Gifts::List::NoAnswer: return "Couldn't look for gifts just now";
+    case Gifts::List::CantUse: return "This game can't take gifts right now";
+    default: return {};
+    }
+}
+
+// How RECEIVE ended, in the page's words
+AccountFlow::Receiving EndOf(Gifts::Said said)
+{
+    using Said = Gifts::Said;
+    using Is = AccountFlow::Receiving::Is;
+    switch (said)
+    {
+    case Said::Received: return {Is::Over, "You're all set!", {}};
+    case Said::Had: return {Is::Over, "You have this gift already.", {}};
+    case Said::Gone: return {Is::Over, "This gift isn't there any more.", {}};
+    case Said::BagFull: return {Is::Over, "There's no room in your Bag.", "Make some room, then come back. It waits for you."};
+    case Said::NoPlace: return {Is::Over, "Your party and your PC are full.", "Make some room, then come back. It waits for you."};
+    case Said::ListFull: return {Is::Over, "This save can't take any more gifts.", "You can take this one in another save."};
+    case Said::NeedsUpdate: return {Is::Over, "This gift needs a newer Duotone.", "Update the game, then come back. It waits for you."};
+    case Said::SignedOut: return {Is::Over, "Please connect again.", "You were signed out. It isn't in your game yet."};
+    case Said::NotSaved: return {Is::Not, "The game couldn't save.", "Try again, or save the game yourself."};
+    case Said::FileTrouble: return {Is::Over, "It's in your game, but the save file can't be written.", "Don't close the game yet."};
+    case Said::NoAnswer: return {Is::Not, "No answer from the server.", "It isn't in your game yet. Try again."};
+    case Said::NoFile: return {Is::Not, "Your save file can't be written.", "Nothing was taken. Try again later."};
+    default: return {Is::Not, "That didn't work just now.", "It isn't in your game yet. Try again."};
+    }
+}
+}
+
+void AccountPage::useGifts(Gifts* theGifts)
+{
+    gifts = theGifts;
+    giver = [this](bool balls, std::function<void(AccountFlow::Thanked)> done) {
+        if (gifts->thank(balls)) thanked = std::move(done);
+        else done(AccountFlow::Thanked::NotNow);
+    };
+}
+
+void AccountPage::receive(const QString& id, const QString& period)
+{
+    receiving = gifts && gifts->take(id, period);
+    flow.receivingIs(receiving ? AccountFlow::Receiving{AccountFlow::Receiving::Is::Now, "Taking your gift and saving...", "Please don't close the game."}
+                               : EndOf(Gifts::Said::Nothing));
+}
+
+void AccountPage::stepGifts()
+{
+    if (!gifts || !account) return;
+    Gifts::View now = gifts->view();
+    if (now.stage == Gifts::Stage::Idle)
+    {
+        if (thanked)
+            std::exchange(thanked, nullptr)(now.said == Gifts::Said::Received ? AccountFlow::Thanked::Saved
+                                            : now.said == Gifts::Said::Had    ? AccountFlow::Thanked::Before
+                                                                              : AccountFlow::Thanked::NotNow);
+        if (std::exchange(receiving, false)) flow.receivingIs(EndOf(now.said));
+    }
+    // Each time the page opens, and again when the list was dropped with the page open (a state loaded: Gifts::forgetGame)
+    // (after the above: a visit clears what was said)
+    if (account->view().phase != Account::Phase::Connected) visited = false;
+    else if (isOpen() && (!visited || now.list == Gifts::List::None))
+    {
+        visited = true;
+        gifts->visit();
+        now = gifts->view();
+    }
+    flow.giftNews(NewsOf(now.list));
+    // (while one is on its way the page keeps showing what it was)
+    if (now.stage != Gifts::Stage::Idle || now.list == Gifts::List::Asking || SameOffers(now.offers, offered)) return;
+    offered = now.offers;
+    AccountMail next = mail;
+    next.gifts.clear();
+    for (const Gifts::Offer& o : now.offers) next.gifts.push_back(Shown(o));
+    setMail(std::move(next));
+}
+
 void AccountPage::reportSent(const QString& id)
 {
     if (errands) errands->reportSent(id);
@@ -89,6 +211,7 @@ QString AccountPage::open(const QString& who, bool saves)
     if (const QString why = whyNot(); !why.isEmpty()) return why;
     for (int id : {AccountLook::SmallCandy, AccountLook::MasterBall}) pictures.items[id] = GameData::ItemIcon(id);
     trainer = who;
+    visited = false;
     flow.open(saves);
     errands->opened();
     setMail(mail);   // (its words need the look's letters, which weren't there before)
@@ -143,9 +266,10 @@ AccountFlow::Acts AccountPage::acts()
     a.retry = plain(&Account::retry);
     a.answered = plain(&Account::setQuestionsDone);
     a.thanked = plain(&Account::setThanksGiven);
-    a.change = [this](Account::Switch s, bool on) { later([s, on](Account& to) { to.change(s, on); }); };
+    a.change = [this](Account::Switch s, bool on, int words) { later([=](Account& to) { to.change(s, on, words); }); };
     a.read = [this](AccountFlow::Paper which) { later([open = openPaper, which](Account&) { open(which); }); };
     a.thank = [this](bool balls) { give(balls); };
+    a.receive = [this](const QString& id, const QString& period) { receive(id, period); };
     a.seen = [this](const QString& id) {
         mail.messages.erase(std::remove_if(mail.messages.begin(), mail.messages.end(), [&](const auto& m) { return m.id == id; }), mail.messages.end());
         errands->seen(id);
@@ -169,6 +293,7 @@ void AccountPage::give(bool balls)
 
 bool AccountPage::buttons(const AppFrame& f, u32&, const AppButtons& b)
 {
+    stepGifts();
     if (given && given->how >= 0)   // (also when the page is closed: the marks are set all the same)
     {
         const auto how = AccountFlow::Thanked(given->how.load());
@@ -238,8 +363,9 @@ void AccountPage::paint(QPainter& p, const AppView& v)
     const QString finger = targets.pressed();
     const QRectF area = TouchControls::PageArea(v.winW, v.winH);
     UiPage page(p, v.phone ? UiRoom::Phone(area, AccountLook::PhoneRows) : UiRoom(area), *art, host.game().rosa, targets, v.keeps());
-    AccountLook::Paint(page, flow.view(finger.startsWith("account.") ? finger.mid(8) : QString(), v.phone, trainer), pictures,
-                       UiPrompts([&](int a) { return host.controlHint(a); }, flow.prompts()));
+    const AccountLook::View now = flow.view(finger.startsWith("account.") ? finger.mid(8) : QString(), v.phone, trainer);
+    AccountLook::Paint(page, now, pictures, UiPrompts([&](int a) { return host.controlHint(a); }, flow.prompts()));
+    if (v.keeps()) drawn = now.page;
 }
 
 // ---- tests ------------------------------------------------------------------------------------------
@@ -250,7 +376,10 @@ QJsonObject AccountPage::state() const
     const AccountLook::View v = flow.view({}, TouchControls::PhoneLayout(), trainer);
     QJsonArray rows, buttons, locked;
     QJsonObject at;
-    const auto place = [&](const QString& name) { at[name] = MenuGadgets::RectJson(targets.rect("account." + name)); };
+    // (until this page is drawn, and a tap on it counts, the places are still those of the one before)
+    const bool there = drawn == v.page && shown == v.page;
+    const auto placeOf = [&](const QString& name) { return there ? targets.rect("account." + name) : QRectF(); };
+    const auto place = [&](const QString& name) { at[name] = MenuGadgets::RectJson(placeOf(name)); };
     for (const AccountLook::Row& r : v.rows)
     {
         rows.append(QJsonObject{{"name", r.name}, {"on", r.on}});
@@ -263,7 +392,7 @@ QJsonObject AccountPage::state() const
         place(b.name);
     }
     for (const char* other : {"place.0", "place.1", "up", "down", "privacy", "terms", "cross", "arrow"})
-        if (!targets.rect(QString("account.") + other).isEmpty()) place(other);
+        if (!placeOf(other).isEmpty()) place(other);
     return QJsonObject{{"open", true}, {"page", PageNames[int(v.page)]}, {"rows", rows}, {"buttons", buttons}, {"locked", locked}, {"lit", v.lit}, {"targets", at},
                        {"promises", v.promises.size()}, {"code", v.code}, {"trainer", v.trainer}, {"help", v.help}, {"said", v.lines.join(' ')}, {"eevee", !pictures.eevee.isNull()}, {"candies", v.candies}, {"changing", account->view().changing}, {"crowded", targets.crowded().join(' ')}};
 }

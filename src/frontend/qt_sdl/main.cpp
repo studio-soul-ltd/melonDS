@@ -65,6 +65,7 @@
 #include "ReportPage.h"
 #include "ReportSender.h"
 #include "BoardsFeed.h"
+#include "GiftAccount.h"
 #include "IronEngine.h"
 #include "UiLook.h"
 #include <QFileInfo>
@@ -768,7 +769,9 @@ int main(int argc, char** argv)
 #ifndef IRON_RELEASE
             if (own && qEnvironmentVariableIsSet("IRON_ACCOUNT_KEYS")) parts.keys = AccountKeys::InFile(qEnvironmentVariable("IRON_ACCOUNT_KEYS"));
 #endif
-            win->getEmuInstance()->appShell.useAccount(std::make_unique<Account>(std::move(parts)), [address = *address](AccountFlow::Paper which) {
+            auto account = std::make_unique<Account>(std::move(parts));
+            win->getEmuInstance()->appShell.useGifts(GiftsFrom(account.get()));
+            win->getEmuInstance()->appShell.useAccount(std::move(account), [address = *address](AccountFlow::Paper which) {
                 OpenInBrowser(which == AccountFlow::Paper::Terms ? address.terms : address.privacy);
             });
         }

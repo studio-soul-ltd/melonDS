@@ -947,7 +947,7 @@ bool MenuScreens::openLocal(u16 id)
     screenId = id;
     local = true;
     phase = Shown;
-    pending.on = false;
+    endPending();
     padRepeat.swallow();   // (the buttons that opened it aren't presses on it)
     s->opened();
     ver++;
@@ -1008,15 +1008,37 @@ void MenuScreens::answer(u16 cmd, u32 a0, u32 a1, u32 a2)
         closeLocal();
         return;
     }
+    if (pending.heard) return;   // (an errand is with the game: the verdict to come is its)
     if (!screen || !screen->keepWhileWaiting()) dropTouch();   // (a finger's press ends with the answer; the PC and Save stay up while the game works, and a Pokemon dragged there stays in hand)
-    pending.on = true;
-    pending.cmd = cmd;
-    pending.args[0] = a0;
-    pending.args[1] = a1;
-    pending.args[2] = a2;
+    pending = {true, cmd, {a0, a1, a2}, {}};
     ver++;
 }
 
+bool MenuScreens::xmenuAsks() const
+{
+    return phase == Shown && screenId == ScreenXMenu && !local && under.empty() && !pending.on;
+}
+
+bool MenuScreens::errand(u16 cmd, u32 a0, std::function<void(bool)> heard)
+{
+    if (!xmenuAsks()) return false;
+    pending = {true, cmd, {a0}, std::move(heard)};
+    ver++;
+    return true;
+}
+
+void MenuScreens::endPending(bool done)
+{
+    // (cleared first: `heard` may send the next one)
+    if (const Pending ended = std::exchange(pending, {}); ended.heard) ended.heard(done);
+}
+
+void MenuScreens::askAgain(NDS* nds)
+{
+    asks.sent = 0;
+    write32(nds, OffAnswer, 0);
+    write32(nds, OffDone, 0);
+}
 
 void MenuScreens::flushRamWrites(NDS* nds)
 {
@@ -1129,12 +1151,13 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
 {
     // (a screen no longer drawn once this frame is read is told)
     const std::vector<Menu*> before = drawnNow();
+    saveStopped = false;
     if (!field) trip.end();
     if (trip.step())   // (the game never took the answer that leads back: the page is the player's again)
     {
         if (pending.on && box) write32(nds, OffAnswer, 0);
         if (box && le16(mb + OffCmd) == CmdPartyStats) write16(nds, OffCmd, CmdPartyLeave);   // (askOverSummary's, never taken)
-        pending.on = false;
+        endPending();
         asks.sent = 0;
         closeHold = 0;
         ver++;
@@ -1218,11 +1241,17 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         if (--scanWait > 0) return ver != verBefore;
         scanWait = 30;
         box = findBox(nds);
-        if (!box || !readBox(nds, mb)) { box = 0; return ver != verBefore; }
+        if (!box || !readBox(nds, mb))
+        {
+            box = 0;
+            if (pending.heard) endPending();
+            return ver != verBefore;
+        }
     }
     if (le32(mb + OffSelf) != box)   // not live: not run yet, or an old copy (the live one may be elsewhere)
     {
         if (phase != Hidden) { phase = Hidden; ver++; }
+        if (pending.heard) endPending();
         if (--scanWait <= 0)
         {
             scanWait = 8;   // (well inside the game's 30-frame attach window after an X press)
@@ -1239,6 +1268,11 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     const u16 id = le16(mb + OffScreen);
     const u16 st = le16(mb + OffState);
     const u32 ask = le32(mb + OffAsk), done = le32(mb + OffDone);
+    if (id == ScreenSave && st != StateIdle)
+    {
+        const int at = mb[OffData + SaveData::OffPhase];
+        saveStopped = at == PhaseFailed || at == PhaseOtherGame;
+    }
 
     // a new question: attach (our screen) or decline (the game's own). One attached already, but not by us:
     // a save state made with one of our screens up, which the game still waits for.
@@ -1261,7 +1295,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
                 screenId = id;
             }
             phase = Shown;
-            pending.on = false;
+            endPending();
             ver++;
         }
         else if (!waitsForOurs)   // (that one can't be left to the game any more: asked again next frame)
@@ -1309,11 +1343,17 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         {
             if (fieldEventRuns(nds, playerState)) { closeHold++; holdClose = true; }
         }
-        if (done == ask && !holdClose)
+        // An errand that is over with the X menu still waiting: the page has nothing to hear of it
+        if (pending.heard && (done == ~ask || (done == ask && st == StateAttached)))
+        {
+            askAgain(nds);
+            endPending(done == ask);
+            ver++;
+        }
+        else if (done == ask && !holdClose)
         {
             closeHold = 0;
             const u16 cmd = pending.cmd;
-            pending.on = false;
             phase = cmd == CmdClose ? Hidden : Waiting;
             if (cmd == CmdClose) trip.end();
             else if (cmd == CmdPartyLeave) trip.taken();
@@ -1321,20 +1361,16 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
             else if (pendingPage >= 0) closedFrames = -90;   // (a page of ours once the game is back on the map: the Pal Pad's door)
             if (cmd != CmdClose && gameScreenNext) { gameScreenUp = true; touchWant = +1; }
             gameScreenNext = false;
+            endPending(true);
             ver++;
         }
         else if (done == ~ask)
         {
             refusals++;
             const int why = le16(mb + OffWhy);
-            pending.on = false;
             gameScreenNext = false;
-            asks.sent = 0;   // (the same question may be answered again)
-            // the refusal has been seen: clear the answer AND the game's verdict, or the next answer
-            // to this same question would read as refused at once (done is still ~ask). Every
-            // screen's game side leaves a refused answer alone until then (done == ~answer).
-            write32(nds, OffAnswer, 0);
-            write32(nds, OffDone, 0);
+            askAgain(nds);
+            endPending();
             if (screen) screen->refused(why);
             ver++;
         }
@@ -1346,6 +1382,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     if (phase == Shown && !closeHold && (st == StateIdle || st == StateFallback || ask != asks.attached))
     {
         phase = Hidden;
+        if (pending.heard) endPending();
         ver++;
     }
     // the answer is carried out: the menu asks nothing more. Some end on the map with the game's side still "busy"
@@ -1419,7 +1456,7 @@ void MenuScreens::forgetGame()
     trip.end();
     asks = {};
     // (what was on its way to the game before: an answer, bytes for its memory)
-    pending = {};
+    endPending();
     closeHold = 0;
     gameScreenNext = false;
     ramWrites.clear();

@@ -10,7 +10,7 @@
 
 namespace AccountPng
 {
-constexpr int Most = 256 * 1024;
+constexpr int Most = 128 * 1024;  // the service's limit too (PICTURE_MAX); the largest real card measured is 74 KB
 QByteArray Of(const QImage& picture);           // {}: too large
 QByteArray Bare(const QByteArray& png);         // only the parts the service takes; {}: not a PNG
 }

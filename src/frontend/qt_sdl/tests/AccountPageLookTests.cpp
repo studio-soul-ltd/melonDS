@@ -63,7 +63,7 @@ std::vector<Shown> pages()
     const auto none = [] {};
     acts.visit = acts.connect = acts.openAgain = acts.cancel = acts.disconnect = acts.retry = none;
     acts.read = [](AccountFlow::Paper) {};
-    acts.change = [](Account::Switch, bool) {};
+    acts.change = [](Account::Switch, bool, int) {};
     acts.answered = [&] { now.questionsDone = true; now.shown++; };
     acts.thanked = [&] { now.thanksGiven = true; now.shown++; };
     acts.thank = [](bool) {};
@@ -129,7 +129,7 @@ std::vector<Shown> pages()
     keep("18-message", Page::Message);
     flow.b();
     using Can = AccountMail::Gift::Can;
-    for (const auto& [can, name] : {std::pair(Can::Take, "7-gift-new-year"), std::pair(Can::NeedsUpdate, "16-update"), std::pair(Can::NoRoom, "17-room")})
+    for (const auto& [can, name] : {std::pair(Can::Take, "7-gift-new-year"), std::pair(Can::NeedsUpdate, "16-update"), std::pair(Can::ListFull, "19-list-full"), std::pair(Can::NoRoom, "17-room")})
     {
         mail.gifts[0].can = mail.gifts[1].can = can;
         flow.mailIs(mail);
@@ -217,7 +217,7 @@ std::vector<Shown> withoutGifts()
     AccountFlow::Acts acts;
     const auto none = [] {};
     acts.visit = acts.connect = acts.openAgain = acts.cancel = acts.disconnect = acts.retry = acts.thanked = none;
-    acts.change = [](Account::Switch, bool) {};
+    acts.change = [](Account::Switch, bool, int) {};
     acts.answered = [&] { now.questionsDone = true; now.shown++; };
     AccountFlow flow(AccountPieces::Of("sync_team,play_data,report_name,messages"), acts);
     flow.standFor(UiFreshGuard::StandsMs);
@@ -426,7 +426,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     std::vector<Shown> all = pages();
-    check(all.size() == 32, "every page came up (" + std::to_string(all.size()) + ")");
+    check(all.size() == 33, "every page came up (" + std::to_string(all.size()) + ")");
     for (Shown& s : withoutGifts()) all.push_back(std::move(s));
     const QString folder = qEnvironmentVariable("DUO_LOOK_PICTURES");
     cards(folder);
@@ -465,6 +465,14 @@ int main(int argc, char** argv)
                 for (const QJsonValue& t : texts)
                     if (t["t"].toString().contains(QChar(0x2026))) { whole = false; cut += " " + t["t"].toString().toStdString(); }
                 check(whole, at + "every word fits its line" + cut);
+                if (s.view.page == Page::Offer)   // (what a player agrees to: no line may lie on another)
+                    for (int i = 0; i < texts.size(); i++)
+                        for (int k = 0; k < i; k++)
+                        {
+                            const auto rect = [&](int n) { const QJsonArray r = texts.at(n)["r"].toArray(); return QRectF(r[0].toDouble(), r[1].toDouble(), r[2].toDouble(), r[3].toDouble()); };
+                            const QRectF both = rect(i).intersected(rect(k));
+                            check(both.height() < 0.3 * std::min(rect(i).height(), rect(k).height()), at + "\"" + texts.at(i)["t"].toString().toStdString() + "\" lies on \"" + texts.at(k)["t"].toString().toStdString() + "\"");
+                        }
                 if (!s.view.gifts)
                     for (const QJsonValue& t : texts)
                         for (const char* word : {"gift", "candies", "candy"}) check(!t["t"].toString().contains(word, Qt::CaseInsensitive), at + "no gifts here, and not a word about them: " + t["t"].toString().toStdString());

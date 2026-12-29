@@ -88,13 +88,16 @@ void AccountFlow::questions()
 
 bool AccountFlow::asksShare() const { return pieces.has(AccountPiece::PlayData) && !account.on[Account::Telemetry]; }
 
+bool AccountFlow::offersCandies(Page p) const { return p == Page::Share && owesThanks(); }
+bool AccountFlow::owesThanks() const { return pieces.has(AccountPiece::ThankYou) && !account.thanksGiven; }
+
 void AccountFlow::answered() { ask(acts.answered); }
 
-void AccountFlow::change(Account::Switch s, bool on)
+void AccountFlow::change(Account::Switch s, bool on, int words)
 {
-    wanted = {s, on};
+    wanted = {s, on, words};
     failed = unchanged = false;
-    ask([&] { acts.change(s, on); });
+    ask([&] { acts.change(s, on, words); });
 }
 
 // The switch on its way has its answer
@@ -109,7 +112,7 @@ void AccountFlow::changed()
     }
     const Wanted was = *std::exchange(wanted, std::nullopt);
     if (was.s != Account::Telemetry || !was.on) return;
-    if (pieces.has(AccountPiece::ThankYou) && !account.thanksGiven)
+    if (owesThanks())
     {
         thanking = true;
         balls = false;
@@ -133,6 +136,12 @@ void AccountFlow::thankedNow(Thanked how)
         });
     }
     settle();
+}
+
+void AccountFlow::receivingIs(Receiving how)
+{
+    receiving = std::move(how);
+    if (page() == Page::Gift && !isThere(pick)) pick = isThere("receive") ? "receive" : "back";
 }
 
 // ---- which page -----------------------------------------------------------------------------------
@@ -227,6 +236,8 @@ std::vector<Button> AccountFlow::buttons() const
         if (parts() > 1) return {{"more", "MORE"}, {"back", "BACK"}};
         return {{"back", "BACK"}};
     case Page::Gift:
+        if (receiving.is == Receiving::Is::Now) return {{"receive", "RECEIVE AND SAVE", true}, {"back", "BACK", true}};
+        if (receiving.is == Receiving::Is::Over) return {{"back", "BACK"}};
         if (pieces.has(AccountPiece::Receive) && gift.can == AccountMail::Gift::Can::Take) return {{"receive", "RECEIVE AND SAVE", !saves}, {"back", "BACK"}};
         return {{"back", "BACK"}};
     case Page::Message:
@@ -317,7 +328,13 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
     v.trainer = trainer;
     v.help = unchanged ? QString("Couldn't change that. Check your internet connection and try again.") : helpOf(hands && !pointed ? told : pick);
     v.unchanged = unchanged;
-    if (v.page == Page::Gift) v.gift = gift;
+    if (v.page == Page::Gift)
+    {
+        v.gift = gift;
+        v.say = receiving.say;
+        v.then = receiving.then;
+    }
+    if (v.page == Page::Gifts && v.rows.empty()) v.help = news;
     v.saves = saves;
     if (v.page == Page::Message)
     {
@@ -325,7 +342,7 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
         v.sent = AccountMail::Day(message.sent);
         v.last = lastPart();
     }
-    v.candies = pieces.has(AccountPiece::ThankYou) && !account.thanksGiven;
+    v.candies = offersCandies(v.page);
     v.balls = balls;
     return v;
 }
@@ -427,8 +444,9 @@ void AccountFlow::tapped(const QString& name)
     else if (name == "cancel") ask(acts.cancel);
     else if (name == "yes")
     {
+        const int words = AccountWords::Share(offersCandies(now)).version;
         under = Under::Main;
-        change(Account::Telemetry, true);
+        change(Account::Telemetry, true, words);
     }
     else if (name == "no") answered();
     else if (name == "leave") go(Under::Leaving);
@@ -445,6 +463,7 @@ void AccountFlow::tapped(const QString& name)
     }
     else if (name.startsWith("mail.")) openMail(name.mid(5).toInt());
     else if (name == "seen") closeMail();
+    else if (name == "receive") acts.receive(gift.id, gift.period);
     else if (name == "more")
     {
         part = (part + 1) % parts();
@@ -454,7 +473,7 @@ void AccountFlow::tapped(const QString& name)
     else if (name == "choices") go(Under::Choices);
     else if (name == "retry")
     {
-        if (failed) change(wanted->s, wanted->on);
+        if (failed) change(wanted->s, wanted->on, wanted->words);
         else if (account.phase == Phase::NotConnected) ask(acts.connect);   // (it ran out)
         else ask(acts.retry);
     }
@@ -464,7 +483,7 @@ void AccountFlow::tapped(const QString& name)
             told = pick = name;
             const bool on = !account.on[r->s];
             if (r->s == Account::Telemetry && on) go(Under::ShareOn);   // (each time: what it sends is said before)
-            else change(r->s, on);
+            else change(r->s, on, AccountWords::Switches[r->s].version);
         }
     settle();
 }
@@ -551,12 +570,13 @@ QString AccountFlow::waiting() const
     const int gifts = int(mail.gifts.size()), messages = int(mail.messages.size());
     if (gifts && messages) return Number(gifts, "gift") + " and " + Number(messages, "message") + " for you";
     if (gifts || messages) return (gifts ? Number(gifts, "gift") : Number(messages, "message")) + (gifts + messages == 1 ? " is" : " are") + " waiting for you";
-    return "Nothing here right now";
+    return news.isEmpty() ? QString("Nothing here right now") : news;
 }
 
 void AccountFlow::openMail(int i)
 {
     const int gifts = int(mail.gifts.size());
+    receiving = {};
     if (i < gifts) gift = mail.gifts[i];
     else message = mail.messages[i - gifts];
     go(i < gifts ? Under::Gift : Under::Message);

@@ -593,6 +593,12 @@ public:
 
     // MenuHost
     void answer(melonDS::u16 cmd, melonDS::u32 a0, melonDS::u32 a1, melonDS::u32 a2) override;
+    // Something for the game to do while the X menu waits that isn't the X menu page's own answer (the gifts: Gifts.h).
+    // False: it isn't waiting, or an answer is on its way; nothing was sent. Else `heard` comes once, from update() or from
+    // whatever ended the question: true = the game did it, false = it refused, or the question went away unanswered.
+    // The X menu stays up unless what the game did leads it on (a save)
+    bool xmenuAsks() const;   // it waits, and would take one
+    bool errand(melonDS::u16 cmd, melonDS::u32 a0, std::function<void(bool done)> heard);
     void close() override { trip.close(); answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
     void showGameScreen() override { gameScreenNext = true; }
     void openDuotonePage(int page) override { pendingPage = page; }
@@ -658,6 +664,9 @@ public:
     // 2026-12-03: "keep the greyed-out tint behind all of them"); up while the page waits on the game
     // and through its close (not while the game's own screen is up for it)
     bool fieldPageUp() const;
+    // The game's own Save stands at a message of its own for the player (it failed, or the card has another game's save):
+    // whatever of ours is in front steps aside
+    bool saveNeedsPlayer() const { return saveStopped; }
     // our shop page (screen 20: the clerk's menu or the page), waiting on the game included
     bool shopUp() const { return enabled && screen && screenId == 20 && !local && (phase != Hidden || closeHold > 0); }
     // the X menu's choice on its way to a page of ours (not to the game's own screen: its top screen is the game's)
@@ -682,6 +691,7 @@ private:
     // with no place known (the fixed place is used only after a few); the player's feet (RAM, fx32)
     // when the projection was last read (unchanged feet = the last place still holds)
     float shownHeadX = 127.5f, shownHeadY = 72.5f;
+    bool saveStopped = false;            // saveNeedsPlayer(), as of update()
     bool shownValid = false;
     int panStill = 0, projUnknown = 0;
     melonDS::u32 projFeetRaw[3] = {0, 0, 0};
@@ -746,7 +756,13 @@ private:
     // update()'s frame, before the screens no longer drawn are told
     bool updateScreens(melonDS::NDS* nds, bool field, melonDS::u32 playerState);
     melonDS::NDS* ndsNow = nullptr;      // update()'s NDS while it runs (null otherwise): storeHead / storeView
-    struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; } pending;
+    // The answer on its way to the game. `heard`: an errand's (errand()), else empty
+    struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; std::function<void(bool)> heard; } pending;
+    // The verdict has been seen and the game still waits: the same question may be answered again. The answer AND the
+    // verdict go, or the next answer to it would read as heard at once. (Every screen's game side leaves an answer alone
+    // while done == ~answer)
+    void askAgain(melonDS::NDS* nds);
+    void endPending(bool done = false);   // no answer is on its way any more; an errand is told `done`
     bool gameScreenNext = false;         // the answer opens the game's own screen
     bool gameScreenUp = false;           // we showed the touch screen for it
     int touchWant = 0;

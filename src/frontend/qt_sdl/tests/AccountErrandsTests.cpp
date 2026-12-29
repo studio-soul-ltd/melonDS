@@ -311,7 +311,7 @@ void theTeamSwitched()
 {
     const auto set = [](Broken& b, Errands& e, bool on) {
         b.says["PATCH /v1/me"] = {Switches(on)};
-        e.game->change(Account::SyncTeam, on);
+        e.game->change(Account::SyncTeam, on, 1);
         check(until([&] { return e.game.view().on[Account::SyncTeam] == on && !e.game.view().changing; }), "(the switch)");
     };
     const auto all = [](Broken& b, Errands& e, int before, const std::string& what) {
@@ -443,7 +443,7 @@ void errandsAtTheService(const QString& script)
 
     for (int i = 0; i < Account::Switches; i++)
     {
-        e.game->change(Account::Switch(i), true);
+        e.game->change(Account::Switch(i), true, 1);
         check(until([&] { return e.game.view().on[i]; }), "(switch " + std::to_string(i) + ")");
     }
     service.leaveMessage("Hello from Playwright!");
@@ -460,8 +460,8 @@ void errandsAtTheService(const QString& script)
         e.run->seen(e.last()[0].id);
         check(until([&] { return service.kept()["messages"].toArray().isEmpty(); }), "errands, service: read: it is gone there");
     }
-    e.game->change(Account::SyncTeam, false);
+    e.game->change(Account::SyncTeam, false, 1);
     check(until([&] { return !e.game.view().on[Account::SyncTeam] && !e.game.view().changing; }) && service.kept()["pictures"].toArray().isEmpty(), "errands, service: SYNC MY TEAM off: the pictures are deleted there");
-    e.game->change(Account::SyncTeam, true);
+    e.game->change(Account::SyncTeam, true, 1);
     check(until([&] { return e.game.view().on[Account::SyncTeam]; }) && e.playUntil(TeamOf(3), [&] { return service.kept()["pictures"].toArray().size() == 4; }), "errands, service: on again: sent again");
 }
