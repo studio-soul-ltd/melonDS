@@ -40,6 +40,8 @@ uniform sampler2D DuoGlowTex2;
 uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
 uniform sampler2D DuoPeopleTex;     // GPU3D_OpenGL_People.h
 uniform sampler2D DuoViewsTex;      // the places behind a room's ways out (WorldLook::View), side by side
+uniform sampler2D DuoFarTex;        // what duo_far gave, times its cover (duo_far_at: blurred)
+uniform sampler2D DuoAirTex;        // what duo_air gave
 
 uniform vec4 duo_values[DUO_VALUES];        // the look's numbers (the frontend names them)
 uniform vec4 duo_lights[DUO_LIGHTS];        // the place's lights, six each (the frontend's part knows them)
@@ -198,13 +200,42 @@ vec3 duo_glow_at(vec2 uv, vec3 sizes)
          + texture(DuoGlowTex2, uv).rgb * sizes.z;
 }
 
+// the far things out of the lens's focus: their colour, and how much of one there is
+vec4 duo_far_at(vec2 uv)
+{
+    vec4 c = texture(DuoFarTex, uv);
+    return vec4(c.rgb / max(c.a, 0.004), c.a);
+}
+vec4 duo_air_at(vec2 uv) { return texture(DuoAirTex, uv); }
+
 )";
+
+// What a stage's `main` hands to the frontend's part.
+#define DUO_PIXEL_GLSL R"(
+DuoPixel duo_pixel(ivec2 at, vec2 uv)
+{
+    float depth = texelFetch(DuoDepthTex, at, 0).r;
+    vec4 attr = texelFetch(DuoAttrTex, at, 0);
+    DuoPixel p;
+    p.uv = uv;
+    p.at = at;
+    p.color = texelFetch(DuoSceneTex, at, 0).bgr;
+    p.sky = depth > 0.99996;
+    p.distance = duo_distance_of(min(depth, 0.9999));
+    p.world = duo_world_at(uv, min(depth, 0.9999));
+    p.polygon = int(attr.r * 63.0 + 0.5);
+    p.surface = int(attr.g * 255.0 + 0.5);
+    p.fog = (uDispCnt & 0xC0) == 0x80 && attr.b != 0.0 ? CalculateFog(depth).r : 0.0;
+    return p;
+}
+)"
 
 // After it: the picture. The compositor cuts colours to the DS's 6 bits a channel, which turns a
 // soft gradient into bands: what the hook changed is spread over a 4 x 4 pattern of pixels
 // instead. A pixel the hook leaves alone comes out as it was.
 const char* kWorldFS = R"(
 #line 1 100
+)" DUO_PIXEL_GLSL R"(
 float duo_pattern(ivec2 at)
 {
     int x = at.x & 3, y = at.y & 3;
@@ -215,23 +246,10 @@ float duo_pattern(ivec2 at)
 void main()
 {
     ivec2 at = ivec2(gl_FragCoord.xy);
-    vec3 before = texelFetch(DuoSceneTex, at, 0).bgr;
-    float depth = texelFetch(DuoDepthTex, at, 0).r;
-    vec4 attr = texelFetch(DuoAttrTex, at, 0);
-    int polygon = int(attr.r * 63.0 + 0.5);
-    if (polygon == 63) discard;     // the speech bubble's tail
+    DuoPixel p = duo_pixel(at, fUv);
+    if (p.polygon == 63) discard;     // the speech bubble's tail
 
-    DuoPixel p;
-    p.uv = fUv;
-    p.at = at;
-    p.color = before;
-    p.sky = depth > 0.99996;
-    p.distance = duo_distance_of(min(depth, 0.9999));
-    p.world = duo_world_at(fUv, min(depth, 0.9999));
-    p.polygon = polygon;
-    p.surface = int(attr.g * 255.0 + 0.5);
-    p.fog = (uDispCnt & 0xC0) == 0x80 && attr.b != 0.0 ? CalculateFog(depth).r : 0.0;
-
+    vec3 before = p.color;
     vec3 after = clamp(duo_world(p), 0.0, 1.0);
     vec3 was = floor(before * 63.0);
     vec3 level = floor(was + (after - before) * 63.0 + duo_pattern(at));
@@ -249,6 +267,87 @@ void main()
            + duo_glow_source(fUv + vec2(-s.x, s.y)) + duo_glow_source(fUv + vec2(s.x, s.y));
     oColor = vec4(c * 0.25, 1.0);
 }
+)";
+
+// The place, before anything see-through is drawn on it.
+const char* kWorldPlaceFS = R"(
+#line 1 102
+)" DUO_PIXEL_GLSL R"(
+void main()
+{
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    if (!duo_is_place(texelFetch(DuoDepthTex, at, 0).r)) discard;
+    oColor = vec4(clamp(duo_place(duo_pixel(at, fUv)), 0.0, 1.0).bgr, 1.0);
+}
+)";
+
+// What of it is far, for the lens.
+const char* kWorldFarFS = R"(
+#line 1 103
+)" DUO_PIXEL_GLSL R"(
+void main()
+{
+    ivec2 at = ivec2(fUv * vec2(textureSize(DuoSceneTex, 0)));
+    vec4 c = duo_is_place(texelFetch(DuoDepthTex, at, 0).r) ? duo_far(duo_pixel(at, fUv)) : vec4(0.0);
+    oColor = vec4(clamp(c.rgb, 0.0, 1.0) * c.a, c.a);
+}
+)";
+
+// ... through a wide opening: a disc, in which bright points weigh more. What isn't far has no cover, and so no share in it.
+const char* kWorldLensFS = R"(
+#line 1 104
+void main()
+{
+    const int TAPS = 22;
+    const mat2 ROUND = mat2(-0.73737, 0.67549, -0.67549, -0.73737);     // the golden angle
+    vec2 reach = duo_lens(fUv) * vec2(1.0 / duo_aspect, 1.0), way = vec2(1.0, 0.0);
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < TAPS; i++)
+    {
+        vec4 c = texture(DuoFarTex, fUv + way * sqrt((float(i) + 0.5) / float(TAPS)) * reach);
+        sum += c * (1.0 + 5.0 * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(c.a, 0.004));
+        way = ROUND * way;
+    }
+    float cover = min(sum.a, 1.0);
+    oColor = vec4(sum.rgb / max(sum.a, 0.004) * cover, cover);
+}
+)";
+
+const char* kWorldAirFS = R"(
+#line 1 105
+void main() { oColor = vec4(0.0, 0.0, 0.0, clamp(duo_air(fUv), 0.0, 1.0)); }
+)";
+
+// The specks: each piece a square of its own, added to the air. As wide as it is out of focus, and as much thinner.
+const char* kWorldSpecksVS = R"(#version 140
+
+in vec2 vPosition;
+smooth out vec2 fUv;
+smooth out vec2 fOn;
+flat out vec2 fSpeck;
+
+layout(std140) uniform uPieces { vec4 duo_pieces[DUO_PIECES]; vec4 duo_lines[DUO_LINES]; };
+uniform int duo_piece_count;
+uniform float duo_aspect;
+uniform vec2 duo_speck_focus;
+
+void main()
+{
+    vec4 at = duo_pieces[gl_InstanceID * 2], how = duo_pieces[gl_InstanceID * 2 + 1];
+    float wide = 1.0 + duo_speck_focus.y * abs(at.z - duo_speck_focus.x);
+    fUv = at.xy + vPosition * how.w * at.w * wide * vec2(1.0 / duo_aspect, 1.0);
+    fOn = vPosition;
+    fSpeck = vec2(at.z, how.y / (wide * wide));
+    // (those behind the camera aren't in the list: nothing for them)
+    gl_Position = gl_InstanceID < duo_piece_count ? vec4(fUv * 2.0 - 1.0, 0.0, 1.0) : vec4(2.0, 2.0, 0.0, 1.0);
+}
+)";
+const char* kWorldSpecksFS = R"(
+#line 1 106
+smooth in vec2 fOn;
+flat in vec2 fSpeck;    // its distance, how much of it there is
+
+void main() { oColor = vec4(duo_speck(fUv, fSpeck.x) * smoothstep(1.0, 0.35, length(fOn)) * fSpeck.y, 0.0); }
 )";
 
 // one direction of a 9-wide blur (five samples between pixels)

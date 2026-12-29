@@ -19,11 +19,20 @@
       3. the glow, when the look asks for it: `vec3 duo_glow_source(vec2 uv)` at 256 x 192, then
          three sizes of blur (256 x 192, 128 x 96, 64 x 48: the DS's pixels, so a glow is as wide
          at any resolution)
-      4. `vec3 duo_world(DuoPixel p)` over every pixel, onto the picture. The speech bubble's tail
+      4. the air, when the look asks for it, at 512 x 384, read with duo_air_at: `float duo_air(vec2 uv)`, the light in it
+         (a); then the look's pieces as round specks (rgb), `vec3 duo_speck(vec2 uv, float distance)` the colour of one
+         there. Each is drawn as a square of its own: asking for every one at every pixel took half of the look's time
+      5. `vec3 duo_world(DuoPixel p)` over every pixel, onto the picture. The speech bubble's tail
          (a polygon with ID 63 that belongs to the 2D box) is left out.
 
+    A look may light the place by itself (WorldLook::Place), while the picture is drawn: after what is solid and before
+    the see-through things near the camera, which so keep their own colours (GLRenderer::LightPlace, DrawPlace):
+      a. with a lens (WorldLook::Lens): `vec4 duo_far(DuoPixel p)`, the colour of what is out of focus and how much of the
+         pixel is, at 512 x 384; then a disc of blur, `float duo_lens(vec2 uv)` of the picture's height wide to each side
+      b. `vec3 duo_place(DuoPixel p)`, onto the picture, where `bool duo_is_place(float depth)`; it reads a. with duo_far_at
+
     The frontend's GLSL may use: struct DuoPixel, duo_scene_at, duo_depth_at, duo_world_at, duo_normal_at,
-    duo_glow_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count,
+    duo_glow_at, duo_far_at, duo_air_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count,
     duo_lamps, duo_lamp_count, duo_view_outside, duo_pieces, duo_piece_count, duo_lines, duo_line_count, duo_resolution,
     duo_aspect, duo_camera, duo_camera_pos, duo_camera_target, duo_project (GPU3D_OpenGL_World_shaders.h).
 */
@@ -101,10 +110,15 @@ public:
         int Width, Height;
     };
     void Draw(const GPU3D& gpu3d, const Target& to);
+    // The place alone, on the picture as far as it is drawn, for a look with WorldLook::Place. The caller puts its
+    // OpenGL state back.
+    bool LightsPlace() const { return Look.Place; }
+    void DrawPlace(const GPU3D& gpu3d, const Target& to);
 
 private:
     static constexpr int GlowSizes = 3;
     static constexpr int GlowW = 256, GlowH = 192;   // the largest glow, then halves
+    static constexpr int SoftW = 512, SoftH = 384;   // the lens's and the air's
 
     struct Program
     {
@@ -113,21 +127,31 @@ private:
         GLint Unproject = -1, Pan = -1, DepthScale = -1, Camera = -1, CameraPos = -1, CameraTarget = -1;
         GLint Sun = -1, SunSheet = -1, SunFall = -1;
         GLint Lights = -1, LightCount = -1, Lamps = -1, LampCount = -1, PeopleMap = -1;
-        GLint Views = -1, PieceCount = -1, LineCount = -1;
+        GLint Views = -1, PieceCount = -1, LineCount = -1, SpeckFocus = -1;
         GLint Step = -1;                // (the blur's)
     };
 
-    bool Build(Program& p, const char* name, const std::string& fragment);
+    enum Stage { Picture, Glow, Blur, Place, Far, Lens, Air, Specks, Stages };
+    Program Programs[Stages];
+    unsigned Tried = 0;             // the stages built, or that didn't compile, since the shader changed (bits)
+    unsigned StagesOf(const WorldLook& look) const;
+    bool Build(Program& p, const char* name, const std::string& vertex, const std::string& fragment);
     void DeletePrograms();
     void Resize(int width, int height);
     void MakeGlowTargets();
+    void MakeSoftTarget(GLuint& fb, GLuint& tex);
+    void CopyPicture(const Target& to);
+    void DrawStage(Stage stage, GLuint fb, int width, int height, const GPU3D::Scene& scene, const Target& to, int times = 1) const;
+    void DrawAir(const GPU3D::Scene& scene, const Target& to);
+    void OntoPicture(const Target& to) const;
+    static void ReturnState();
     void HoldViews();
     void Use(const Program& p, const GPU3D::Scene& scene, int width, int height) const;
     void UsePieces(const Program& p, const ScenePlaces& view) const;
     void DrawGlow(const GPU3D::Scene& scene, const Target& to);
 
     std::string Source, Error;
-    bool Dirty = false, Built = false;
+    bool Dirty = false;
     WorldLook Look;
     bool Drawn = false;
 
@@ -144,8 +168,6 @@ private:
     SurfaceKinds Kinds;
     int SurfaceCount = 0;
 
-    Program WorldProgram, GlowProgram, BlurProgram;
-
     GLuint SceneTex = 0, SceneFB = 0;
     int SceneW = 0, SceneH = 0;
     GLuint PiecesUBO = 0;           // the pieces in the air (uPieces)
@@ -153,15 +175,22 @@ private:
     std::shared_ptr<const WorldLook::View> Held[WorldLook::MaxViews];   // ... what is in it
     GLuint GlowTex[GlowSizes][2] {}, GlowFB[GlowSizes][2] {};   // each size: the result and the blur's half way
 
-    // The GPU's time (none on OpenGL ES, which has no timer, nor on a card without one). A query is read
-    // when the card has it ready, never waited for; a picture that finds all of them busy isn't timed.
+    GLuint FarTex = 0, FarFB = 0, LensTex = 0, LensFB = 0, AirTex = 0, AirFB = 0;
+
+    // The GPU's time (none on OpenGL ES, which has no timer, nor on a card without one), of a picture's two parts: the
+    // place, when it is lit by itself, and the rest. A query is read when the card has it ready, never waited for; a
+    // picture that finds all of them busy isn't timed.
     static constexpr int Queries = 4;
+    enum { PlacePart, PicturePart, Parts };
     bool Asked = false, Timing = false, TimerChecked = false, HasTimer = false;
-    GLuint Query[Queries] {};
-    bool Waiting[Queries] {};           // drawn with, not read yet
+    GLuint Query[Queries][Parts] {};
+    bool Waiting[Queries][Parts] {};    // drawn with, not read yet
+    bool Timed = false;                 // this picture is
     int NextQuery = 0;
     void CheckTimer();
     void ReadTimes();
+    void StartTimer(int part);
+    void StopTimer(int part);
     double SumMs = 0;
     int SumFrames = 0;
     float MeanMs = -1, LastMs = -1;

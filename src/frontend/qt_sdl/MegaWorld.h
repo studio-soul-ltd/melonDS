@@ -9,31 +9,39 @@
 
 #include <string>
 
+#include "MegaSceneLevel.h"
 #include "WatchedFiles.h"
 #include "types.h"
 
-namespace melonDS { class NDS; class Renderer3D; }
+namespace melonDS { class NDS; class Renderer3D; struct WorldLook; }
 
 class MegaWorld
 {
 public:
-    // Where the scene stands: the game's MegaPart, its frames, and the glow's clock (MegaCutIn.cpp GlowClock)
-    struct Moment { int part = 0, frame = 0; float clock = 0; };
+    // Where the scene stands: the game's MegaPart, its frames, the glow's clock (MegaCutIn.cpp GlowClock; NoGlow once the
+    // sign is out), the player's choice, and the IRONMEGA mailbox
+    struct Moment { int part = 0, frame = 0; float clock = 0; MegaSceneLevel::Level level = MegaSceneLevel::Off; melonDS::u32 box = 0; };
     void tell(const Moment& m) { at = m; }
     // One emulated frame. True: the pass is the scene's.
     bool frame(melonDS::NDS* nds, const std::string& shaderDir);
 
-    int look = 0;           // 0 none; 1 dark rims; 2 and light from the scene; 3 and a lens
-    bool moves = false;     // the camera pushes in, drifts and shakes
+    // mega_world.glsl's look
+    enum Look { None, DarkRims, Lit, Lens };
+    int asked = -1;             // a look for tests, whatever the settings say; -1 theirs
+    int look() const { return on ? shown : None; }
 
 private:
-    void moveCamera(melonDS::NDS* nds, melonDS::u32 camera);
+    int wantedLook() const;
+    void moveCamera(melonDS::NDS* nds, melonDS::u32 camera, bool moves);
+    void addDust(melonDS::WorldLook& light, const float* stands) const;
 
     Moment at;
     WatchedFiles files;
     std::string source;
     melonDS::Renderer3D* told = nullptr;
     bool on = false;
+    int shown = None;
+    float clock = 0;        // the scene's own: the light stays while the camera goes back
     int frames = 0;         // since the scene's place came up
     melonDS::s32 stood[6] {}, wrote[6] {};      // the camera as the game set it, and as we left it: eye, target
 };

@@ -26,11 +26,20 @@ float Smooth(float from, float to, float x)
 }
 }
 
+int MegaWorld::wantedLook() const
+{
+    if (at.part < Mega::MegaTurn || at.part > Mega::MegaReturn) return None;
+    if (asked >= 0) return asked;
+    if (!IronFx::BattleEffects()) return DarkRims;
+    return at.level == MegaSceneLevel::Full ? Lens : Lit;
+}
+
 bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
 {
     GPU3D& gpu3d = nds->GPU.GPU3D;
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
-    const bool wanted = look > 0 && at.part >= Mega::MegaTurn && at.part <= Mega::MegaReturn && renderer.HasWorldPass() && !shaderDir.empty();
+    shown = wantedLook();
+    const bool wanted = shown != None && renderer.HasWorldPass() && !shaderDir.empty();
     const u32 view = wanted ? Rd32(nds, BattleView) : 0, camera = InMainRam(view) ? Rd32(nds, view + ViewCamera) : 0;
     if (!InMainRam(camera))
     {
@@ -54,16 +63,24 @@ bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
         renderer.SetWorldShader(source);
         told = &renderer;
     }
-    moveCamera(nds, camera + CameraPlaces);
+    if (at.clock > IronFx::MegaScene::NoGlow) clock = at.clock;
+    moveCamera(nds, camera + CameraPlaces, shown >= Lit);
     gpu3d.IronBattleCameraAddr = camera + CameraPlaces;
 
     WorldLook light;
     light.On = !source.empty();
-    light.Glow = look > 1;
+    light.Place = true;
+    light.Glow = shown >= Lit;
+    light.Lens = light.Air = shown >= Lens;
     const float back = at.part == Mega::MegaReturn ? 1 - Smooth(4, 32, float(at.frame)) : 1;
+    float stands[3];
+    for (int i = 0; i < 3; i++) stands[i] = s32(Rd32(nds, at.box + Mega::OffStands + 4 * i)) / Fx;
+    if (light.Air) addDust(light, stands);
+    light.SpeckFocus = 36;
+    light.SpeckBlur = 0.16f;
     const float values[][4] = {
-        {std::max(at.clock, -1.0f), float(look), back, float(at.part)},
-        {0, 0, 5.449f, at.clock < -50 ? 1.0f : 0.0f},                                   // where the Pokemon stands
+        {std::max(clock, -1.0f), float(shown), back, float(at.part)},
+        {stands[0], stands[1], stands[2], 0},
     };
     light.NumValues = int(std::size(values));
     for (int i = 0; i < light.NumValues; i++) std::copy(values[i], values[i] + 4, light.Values[i]);
@@ -71,8 +88,37 @@ bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
     return true;
 }
 
+// Dust round the stone, each speck on a circle of its own, rising. Its strength is how much of the light it catches (the
+// middle of the light: mega_world.glsl mw_light_at), its turn how large it is, in world units.
+void MegaWorld::addDust(WorldLook& light, const float* stands) const
+{
+    constexpr int Specks = 34;
+    constexpr float High = 17;
+    static_assert(Specks <= WorldLook::MaxPieces);
+    const auto chance = [](u32 speck, u32 which) {      // 0..1, the same every time
+        u32 h = speck * 0x9E3779B1u + which * 0x85EBCA77u;
+        h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+        h = (h ^ (h >> 12)) * 0x297A2D39u;
+        return float((h ^ (h >> 15)) >> 8) / 16777216.0f;
+    };
+    const float lamp = 5 + 5 * Smooth(0.3f, 1.1f, clock - IronFx::MegaScene::StoneBurst);
+    for (u32 i = 0; i < Specks; i++)
+    {
+        const float x = chance(i, 1), y = chance(i, 2), z = chance(i, 3);
+        const float turn = x * 6.2832f + clock * (0.10f + 0.12f * z), away = 5 + 17 * y;
+        const float rise = z + clock * (0.02f + 0.03f * x), high = (rise - std::floor(rise)) * High;
+        WorldLook::Piece& piece = light.Pieces[light.NumPieces++];
+        piece.At[0] = stands[0] + std::sin(turn) * away;
+        piece.At[1] = stands[1] + high;
+        piece.At[2] = stands[2] + std::cos(turn) * away;
+        const float d2 = away * away + (lamp - high) * (lamp - high);
+        piece.Strength = 1.2f / (1 + d2 / 90) * Smooth(0, 2, high) * (1 - Smooth(High - 4, High, high));
+        piece.Turn = 0.10f + 0.14f * x;
+    }
+}
+
 // The game sets the camera in some frames and leaves it in others: what stands there and isn't ours is its new place.
-void MegaWorld::moveCamera(NDS* nds, u32 places)
+void MegaWorld::moveCamera(NDS* nds, u32 places, bool moves)
 {
     s32 there[6];
     for (int i = 0; i < 6; i++) there[i] = s32(Rd32(nds, places + 4 * i));
@@ -84,7 +130,7 @@ void MegaWorld::moveCamera(NDS* nds, u32 places)
         for (int i = 0; i < 6; i++) Wr32(nds, places + 4 * i, u32(wrote[i] = stood[i]));
         return;
     }
-    const float t = at.clock, burst = IronFx::MegaScene::StoneBurst, past = t - burst;
+    const float t = clock, burst = IronFx::MegaScene::StoneBurst, past = t - burst;
     // nearer and nearer to the stone; after the burst from further away to where the game stands
     const float away = past < 0 ? 1 - 0.17f * Smooth(0, burst, t) : 1 + 0.10f * (1 - Smooth(0, 2.2f, past));
     // once round a little, there and back

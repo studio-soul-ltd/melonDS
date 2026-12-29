@@ -969,7 +969,9 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (tab == 2 && row == SettingsPage::GameMegaSceneRow)   // Mega Evolution's scene (MegaCutIn.h tells the game each frame of a battle)
     {
-        cfg.SetBool("Duotone.MegaScene", !cfg.GetBool("Duotone.MegaScene"));
+        // (the row reads Full, Lighter, Off: on is a step down)
+        const int choices = MegaSceneLevel::Levels, level = MegaSceneLevel::OfSetting(cfg.GetInt("Duotone.MegaSceneLevel"));
+        cfg.SetInt("Duotone.MegaSceneLevel", (level + (dir < 0 ? 1 : choices - 1)) % choices);
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;

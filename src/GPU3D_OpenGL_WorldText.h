@@ -10,7 +10,7 @@
 namespace melonDS::WorldText
 {
 
-// The vertex stage of all of them: two triangles over the picture, in `vPosition` (-1..1)
+// The vertex stage of all of them but the specks: two triangles over the picture, in `vPosition` (-1..1)
 extern const char* const Vertex;
 // The whole second stage of the blur, one direction at a time (`duo_step`)
 extern const char* const Blur;
@@ -18,8 +18,17 @@ extern const char* const Blur;
 // the DS's picture, and the bright parts that glow
 extern const char* const Picture;
 extern const char* const Glow;
+// ... and those a look asks for by itself (WorldLook::Place, Lens, Air), each with hooks of its own
+// (GPU3D_OpenGL_World.h)
+extern const char* const Place;
+extern const char* const Far;
+extern const char* const Lens;
+extern const char* const Air;
+extern const char* const Specks;
 // What the frontend's part is given, with the lengths of its lists, which are WorldLook's
 std::string Prelude();
+// The specks' own vertex stage: `vPosition` is a corner of a speck's square, one speck an instance
+std::string SpecksVertex();
 // A stage as this build's OpenGL reads it: on Android as OpenGL ES's (the compiler functions of
 // OpenGLSupport.h do that themselves)
 std::string Ready(const std::string& stage);

@@ -515,7 +515,7 @@ QJsonObject IronWorld::state() const
 {
     const Strengths s = strengthsNow();
     QJsonObject st {{"strength", int(s[Whole])}, {"window_light", int(s[WindowLight])}, {"people_shadows", int(s[PeopleShadows])}, {"room_mood", int(s[RoomMood])}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
-                    {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs},
+                    {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs}, {"mega_look", mega.look()},
                     {"cpu_ms", now.did.CpuMs}, {"cpu_most_ms", now.did.CpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
     QJsonArray views;
@@ -583,8 +583,7 @@ std::string IronWorld::set(const QJsonObject& how)
         askedDay = asked.isEmpty() ? -1 : day.toJulianDay();
     }
     if (how.contains("minute")) askedMinute = std::min(how["minute"].toInt(-1), 24 * 60 - 1);
-    if (how.contains("mega_look")) mega.look = how["mega_look"].toInt();
-    if (how.contains("mega_camera")) mega.moves = how["mega_camera"].toBool();
+    if (how.contains("mega_look")) mega.asked = how["mega_look"].toInt(-1);
     if (how.contains("grid")) grid = how["grid"].toBool();
     if (how.contains("marks")) marks = how["marks"].toBool();
     if (how.contains("noise")) noise = how["noise"].toBool();

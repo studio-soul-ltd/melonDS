@@ -28,6 +28,7 @@
 #include "Platform.h"
 #include "Config.h"
 #include "KeyBindings.h"
+#include "MegaSceneLevel.h"
 #include "WorldLooks.h"
 #include "ScreenLayout.h"
 #include "SettingsFile.h"
@@ -70,6 +71,7 @@ DefaultList<int> DefaultInts =
     // UnmuteVolume (its unmute restores that)
     {"Duotone.MasterVolume", 50},
     {"Duotone.UnmuteVolume", 50},
+    {"Duotone.MegaSceneLevel", MegaSceneLevel::NotChosen},   // Duotone: Mega Evolution's scene in a battle: 0 off, 1 lighter, 2 full; -1 the device's own default (MegaSceneLevel.h; Options, Battle)
     {"Duotone.WorldEffects", WorldLooks::NotChosen},   // Duotone: light and weather on the map: 0 off, 1 subtle, 2 strong; -1 the device's own default (WorldLooks.h; Settings page, Video)
     {"Duotone.WorldEffectsWindowLight", WorldLooks::Same},     // Duotone: pieces of them with a setting of their own: -1 the same as World effects, 0 off, 1 subtle, 2 strong (WorldLooks::Piece; EffectsStepDown.h)
     {"Duotone.WorldEffectsPeopleShadows", WorldLooks::Same},
@@ -117,6 +119,7 @@ RangeList IntRanges =
     {"Instance*.Window*.ScreenAspectBot", {0, AspectRatiosNum-1}},
     {"MP.AudioMode", {0, 2}},
     {"LAN.HostNumPlayers", {2, 16}},
+    {"Duotone.MegaSceneLevel", {MegaSceneLevel::NotChosen, MegaSceneLevel::Full}},
     {"Duotone.WorldEffects", {WorldLooks::NotChosen, WorldLooks::Strong}},
     {"Duotone.WorldEffectsWindowLight", {WorldLooks::Same, WorldLooks::Strong}},
     {"Duotone.WorldEffectsPeopleShadows", {WorldLooks::Same, WorldLooks::Strong}},
@@ -141,7 +144,6 @@ DefaultList<bool> DefaultBools =
     {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
     {"Duotone.SkipTitle", true},
     {"Duotone.LiveBoards", true},   // Duotone: new lines for the gates' electric boards from our service (BoardsFeed.h; Settings page, Game)
-    {"Duotone.MegaScene", true},   // Duotone: Mega Evolution's scene in a battle (MegaCutIn.h; Options, Battle); off = the game's own change of form
     {"Duotone.SpriteCredits", true},   // Duotone: hold a Pokemon's sprite to see who made it (Settings page, Game)
     {"Duotone.FieldPopups", true},   // Duotone: the map's Yes / No, lists, item card, heal note in our look (Settings page, Game)
     {"Duotone.DirectBattle", true},   // Duotone: the battle panel's choices go straight into the battle (Settings page)

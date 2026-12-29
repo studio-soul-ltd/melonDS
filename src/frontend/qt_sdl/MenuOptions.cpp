@@ -38,6 +38,7 @@
 #include "IronEngine.h"
 #include "IronStickGame.h"
 #include "KeyBindingsPage.h"
+#include "MegaSceneLevel.h"
 #include "NewGameSetup.h"
 #include "SettingsPage.h"
 #include "TouchControls.h"
@@ -220,9 +221,10 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
               "Targets next to the circle: pick targets as pills by the moves, instead of tapping the HP boxes.", OldGame, 1,
               cfg.GetBool("Duotone.TargetsByCircle"));
         if (MenuOptionsBridge::megaScene)
-            onOff("mega_scene", "Mega Evolution scene", "Duotone · your trainer, then the change up close",
-                  "Mega Evolution scene: a short scene plays when a Pokémon Mega Evolves; B skips it. Off: the Pokémon just changes.",
-                  OldGame, SettingsPage::GameMegaSceneRow, cfg.GetBool("Duotone.MegaScene"));
+            step("mega_scene", "Mega Evolution scene", "Duotone · your trainer, then the change up close",
+                 "Mega Evolution scene: plays when a Pokémon Mega Evolves; B skips it. Lighter: fewer light effects, for a slower device. Off: the Pokémon just changes.",
+                 OldGame, SettingsPage::GameMegaSceneRow, {"Full", "Lighter", "Off"},
+                 MegaSceneLevel::Full - MegaSceneLevel::OfSetting(cfg.GetInt("Duotone.MegaSceneLevel")));
         if (!battleNew)   // (the new look's boxes have one size: the saved value is kept for today's)
             step("hp_boxes", "HP box size", "Duotone", "HP box size: the battle's HP boxes, bars and party balls (Auto: bigger on a phone).",
                  OldGame, SettingsPage::GameHpBoxRow, {"Auto", "Small", "Normal", "Large", "Extra large"}, cfg.GetInt("Duotone.HpBoxSize"));

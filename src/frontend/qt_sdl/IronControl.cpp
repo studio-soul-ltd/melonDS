@@ -590,8 +590,9 @@ bool fxTop(EmuInstance* inst, NDS* nds, QImage& out)
     inst->makeCurrentGL();
     GLuint tex = gl->GetOutputTextureID(nds->GPU.FrontBuffer);
     if (!tex) return false;
-    static GLuint prog = 0, vao = 0, vbo = 0, fbo = 0, color = 0;
-    static WatchedFiles files;
+    // (each window has an OpenGL context of its own, current on its emulator's thread)
+    thread_local GLuint prog = 0, vao = 0, vbo = 0, fbo = 0, color = 0;
+    thread_local WatchedFiles files;
     if (files.changed(IronFx::ShaderFiles()))
     {
         std::string error, fs = IronFx::BuildFragment(false, "fTexcoord", error);

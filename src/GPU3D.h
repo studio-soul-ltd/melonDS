@@ -455,6 +455,10 @@ struct WorldLook
     static constexpr int MaxLamps = 16, LampSize = 4;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
+    bool Place = false;         // what stands far back is lit by itself, before the see-through things are drawn over it
+    bool Lens = false;          // ... and its far parts are out of focus (with Place)
+    bool Air = false;           // the stages for light and specks in the air run (with Glow)
+    float SpeckFocus = 0, SpeckBlur = 0;    // ... the distance a speck is sharp at, and how much of its size it grows a unit from there
     bool Surfaces = false;      // the polygons' surface kinds are worked out (SurfaceKinds.h)
     bool Unfogged = false;      // tests: see-through polygons lose their fog bit, On or not
     // the sun's shadows (GPU3D_OpenGL_Sun.h); needs GPU3D::IronKeepSent
