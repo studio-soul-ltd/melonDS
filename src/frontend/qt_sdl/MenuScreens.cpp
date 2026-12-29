@@ -801,8 +801,8 @@ void MenuScreens::easeShown()
 bool MenuScreens::playerSteady() const
 {
     // the pan back at rest and the map as low as it goes for 6 frames (the picture's lag behind a written pan: 2-3 frames) and
-    // the place known
-    return shownValid && panStill >= 6;
+    // the place known. (The map may have set off since the frames were counted: updateSlide)
+    return shownValid && panStill >= 6 && !drop.moving();
 }
 
 bool MenuScreens::fillProjection(NDS* nds, u32 playerState)

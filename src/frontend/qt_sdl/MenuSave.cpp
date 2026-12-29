@@ -171,6 +171,12 @@ public:
         openedAt = QDateTime::currentMSecsSinceEpoch();
         bubbleUp = false;
         savingAt = savedAtMs = 0;
+        // nothing of it is drawn yet: what the last one drew is no place to tap, and not what state() tells
+        targets = {};
+        saveRect = cancelRect = closeRect = panelRect = bubbleRect = QRectF();
+        tailAt = headAt = QPointF();
+        titleDrawn.clear();
+        noteDrawn = false;
     }
 
     // stays drawn while the game's own save runs (its windows, the write, "saved")
