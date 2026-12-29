@@ -26,6 +26,7 @@ struct Sprite
     int slot = 0;                   // ... and its texture slot (IRONFLIP `shown`)
     int fade = 0;                   // 0-16: its colours are this far on the way to `fadeTo` (coming out of a ball, a hit)
     melonDS::u16 fadeTo = 0;
+    int mosaic = 0;                 // 0-8: the game's mosaic, as it changes into another (SpriteMosaic.h)
 };
 
 // While a battle is loaded (GameFacts::battleLoaded); empty between its screens.

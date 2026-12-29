@@ -16,7 +16,7 @@ const u32 EntryBytes = 0x5C, EntrySprite = 0x08, EntrySpecies = 0x34, EntryPid =
 const int Trainers = 8;   // the positions from here on
 
 // A sprite of the game's sprite system
-const u32 TextureAddress = 0x9C, PaletteAddress = 0xC8, FadeNow = 0x134, FadeColour = 0x13C, TextureSlot = 0x148;
+const u32 TextureAddress = 0x9C, PaletteAddress = 0xC8, FadeNow = 0x134, FadeColour = 0x13C, Mosaic = 0x143, TextureSlot = 0x148;
 const u32 LoadedArchive = 0x150, LoadedCells = 0x16C;    // what it was loaded from, kept up to date
 const u32 PokemonArchive = 4;                            // a/0/0/4
 const u32 FirstSheet = 0x24000, SheetBytes = 0x4000;
@@ -44,6 +44,7 @@ std::vector<BattleSprites::Sprite> BattleSprites::Read(NDS* nds)
         s.slot = int(Rd32(nds, at + TextureSlot));
         s.fade = std::min<int>(Rd8(nds, at + FadeNow), MostFaded);
         s.fadeTo = Rd16(nds, at + FadeColour);
+        s.mosaic = Rd8(nds, at + Mosaic) & 15;
         // (the view is being built or taken down: not a sprite)
         if (s.texture != FirstSheet + SheetBytes * u32(s.slot)) continue;
         out.push_back(s);

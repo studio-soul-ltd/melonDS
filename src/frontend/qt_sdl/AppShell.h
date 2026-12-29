@@ -545,6 +545,7 @@ public:
     // control state.effects / object_shaders (IronObjects.h; the emulator thread, as frame())
     QJsonObject objectsState() const { return objects.state(); }
     void setObjectShaders(bool on) { objects.setEnabled(on); }
+    QJsonArray outfitsState() const { return battlePicture->outfitsState(); }   // control state.battle_outfits / vram (BattleOutfits.h)
     // control state.world / world (IronWorld.h; the emulator thread, as frame())
     QJsonObject worldState() const { QJsonObject st = world.state(); st["step_down"] = effectsStepDown.state(); return st; }
     std::string setWorld(const QJsonObject& how)

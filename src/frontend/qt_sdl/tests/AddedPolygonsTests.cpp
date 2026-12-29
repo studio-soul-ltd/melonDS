@@ -23,7 +23,13 @@ void Check(bool ok, const char* what)
     if (!ok) failed++;
 }
 
-struct Added : AddedPolygons { void Collect(const GPU3D&) override {} };
+struct Added : AddedPolygons
+{
+    void Collect(const GPU3D&) override {}
+    bool Repaint(const GPU&) override { repaints++; return changes; }
+    int repaints = 0;
+    bool changes = false;
+};
 
 // A renderer that knows nothing of ours, as the compute one
 struct Plain : Renderer3D
@@ -32,6 +38,15 @@ struct Plain : Renderer3D
     void Reset(GPU&) override {}
     void RenderFrame(GPU&) override {}
     u32* GetLine(int) override { return nullptr; }
+};
+
+// One that draws ours, and notes what it was asked to draw
+struct Drawing : Plain
+{
+    bool IronDrawsAdded() const override { return true; }
+    void RenderFrame(GPU& gpu) override { repaints = static_cast<Added&>(*gpu.GPU3D.IronAdded).repaints; same = gpu.GPU3D.RenderFrameIdentical; }
+    int repaints = -1;
+    bool same = false;
 };
 
 const s32 One = 0x1000;
@@ -174,6 +189,26 @@ void RoomGone()
     Check(!AddedPolygons::Room(other.nds->GPU, Effects) && !AddedPolygons::Room(other.nds->GPU, Outfits) && !other.added->Keep(other.nds->GPU) && other.list().size() == 2, "a renderer that doesn't draw them never gets them");
 }
 
+void Repainted()
+{
+    Engine e(1);
+    e.gpu3d.SetCurrentRenderer(std::make_unique<Drawing>());
+    const auto& drawing = static_cast<const Drawing&>(e.gpu3d.GetCurrentRenderer());
+    e.insert({Quad(1)});
+    const auto draw = [&](bool changes) {
+        e.added->changes = changes;
+        e.gpu3d.RenderFrameIdentical = true;
+        e.gpu3d.VCount215(e.nds->GPU);
+    };
+    draw(false);
+    Check(drawing.repaints == 1 && drawing.same, "asked for their pictures before they are drawn; none changed: the same picture again");
+    draw(true);
+    Check(drawing.repaints == 2 && !drawing.same, "... one changed: a new picture");
+    e.nds->GPU.VRAMMap_Texture[Outfits] = 1;
+    draw(false);
+    Check(drawing.repaints == 2 && !drawing.same, "... taken out: not asked");
+}
+
 void LetGo()
 {
     Engine e(2);
@@ -238,6 +273,7 @@ int main()
     Clipping();
     AsTheSprite();
     RoomGone();
+    Repainted();
     LetGo();
     Palettes();
     SeeThrough();

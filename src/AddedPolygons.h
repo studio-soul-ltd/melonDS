@@ -50,6 +50,10 @@ public:
     // The game's picture is complete and is drawn next: fills Quads. The emulator thread, at VBlank.
     virtual void Collect(const GPU3D& gpu3d) = 0;
 
+    // The picture is drawn now, and the game's textures are as they will be in it (at VBlank it is still
+    // writing them): the last moment to change Texels to go with them. Whether it changed any.
+    virtual bool Repaint(const GPU& gpu) { (void)gpu; return false; }
+
     // Puts Quads into the picture (GPU3D::VBlank).
     void Insert(GPU3D& gpu3d);
     // The picture is drawn now (GPU3D::VCount215), and the game may have put memory of its own in a
