@@ -636,7 +636,7 @@ void CoopSession::battleStarts(NDS* nds)
     // Our game took the start handed over below (inDone caught up): the battle is on its way
     if (start && start->handedTo && start->handedTo == mailbox && Rd32(nds, mailbox + Coop::OffInDone) == Rd32(nds, mailbox + Coop::OffInBattle))
         start.reset();
-    if (client && vsAgreed) startVs(nds);
+    if (client && vs.isAgreed()) startVs(nds);
     // A start our game doesn't take within the limit (busy: a battle or encounter of its own, a
     // menu; an arrival that ran into a scene) is declined, so the host's game calls its battle off at
     // once instead of waiting for us ("either player": both found a Pokemon at the same moment,
@@ -654,12 +654,13 @@ void CoopSession::battleStarts(NDS* nds)
         IronDebug::Event(debugId, "start", "the partner's battle #%u was built with an old party of ours: declined", start->number);
         giveUpStart(nds);
     }
-    // One of our two fainted since we agreed (on a VS battle the partner hosts, or ours that waited)
-    if (start && start->kind == 2 && refuseTooFew(true)) giveUpStart(nds);
+    // One of our two fainted since we agreed (on a VS battle the partner hosts, or ours that waited), or
+    // the partner's app started it with too few of theirs (an older one doesn't count)
+    if (start && start->kind == 2 && (refuseTooFew(true) || (!start->self && !start->handedTo && partnerTooFew()))) giveUpStart(nds);
     sendDeclines();
     // handed over only while nothing runs in our game (arriving: once the arrival is over), and our
-    // party is known to be the one it was built with
-    if (start && !start->handedTo && selfState(nds) == Coop::SelfFree && (partyPrint || !start->guestParty))
+    // party is known: the one it was built with, or (VS) counted this frame
+    if (start && !start->handedTo && selfState(nds) == Coop::SelfFree && (partyPrint || (start->kind != 2 && !start->guestParty)))
     {
         if (start->kind == 1)
         {
@@ -761,7 +762,7 @@ void CoopSession::roomEnded(NDS* nds)
     engineEarlyAge.clear();
     declines.clear();
     engineLastArrivals = 0;
-    engineOnSent = -1; vs = {}; vsAgreed.reset();
+    engineOnSent = -1; vs = {};
     roomLeft = false;
 }
 
@@ -1100,6 +1101,8 @@ static std::string TooFewLine(const std::string& name, int able)
     return name + (able == 0 ? " has no Pok\u00e9mon that can fight." : " needs two Pok\u00e9mon that can fight.");
 }
 
+static const char* const CalledOffLine = "The battle was called off.";
+
 // Ours are too few: said here, and to a partner who has already agreed to the battle.
 bool CoopSession::refuseTooFew(bool partnerWaits)
 {
@@ -1128,6 +1131,15 @@ bool CoopSession::partnerTooFew()
     coop_send_chat(client, line.c_str());
     IronDebug::Event(debugId, "start", "no VS battle: %d of the partner's Pokemon can fight", theirs);
     return true;
+#else
+    return false;
+#endif
+}
+
+bool CoopSession::partnerHears() const
+{
+#ifdef IRON_COOP
+    return client && !coop_is_reconnecting(client) && coop_peer_count(client) > 0;
 #else
     return false;
 #endif
@@ -1163,7 +1175,7 @@ void CoopSession::answerVs(bool accept)
     std::lock_guard<std::mutex> lock(mutex);
     if (!client) return;
     // (an answer sent now is lost, and only our game would start the battle: the question stays)
-    if (accept && vs.waiting() && (coop_is_reconnecting(client) || coop_peer_count(client) == 0))
+    if (accept && vs.waiting() && !partnerHears())
     {
         toast("No connection right now. Accept again when it's back.");
         return;
@@ -1175,7 +1187,7 @@ void CoopSession::answerVs(bool accept)
     IronDebug::Event(debugId, "start", "VS challenge #%u %s", question->number, accept ? "accepted" : "declined");
     // the room's host runs every VS battle: when that's us, it starts on the next frame; else the
     // host starts it when our answer arrives (its engine_start kind 2 comes to us)
-    if (accept && coop_is_host(client)) vsAgreed = VsAgreed{question->number, question->level50};
+    if (accept && coop_is_host(client)) vs.agree({question->number, question->level50});
 #else
     (void)accept;
 #endif
@@ -1184,15 +1196,15 @@ void CoopSession::answerVs(bool accept)
 void CoopSession::startVs(NDS* nds)
 {
 #ifdef IRON_COOP
-    const auto [battle, level50] = *vsAgreed;
-    vsAgreed.reset();
     // (either player may have changed since they asked or accepted)
-    if (coop_is_reconnecting(client) || coop_peer_count(client) == 0)
+    const auto agreed = vs.start(partnerHears());
+    if (!agreed)
     {
-        toast("The battle was called off.");
-        IronDebug::Event(debugId, "start", "VS battle #%u: the partner is gone, not started", battle);
+        toast(CalledOffLine);
+        IronDebug::Event(debugId, "start", "the partner is gone since we agreed on a VS battle: not started");
         return;
     }
+    const auto [battle, level50] = *agreed;
     if (refuseTooFew(true) || partnerTooFew()) return;
     if (start)
     {
@@ -1262,10 +1274,11 @@ void CoopSession::enginePump(NDS* nds)
         {
             IronDebug::Event(debugId, "start", "our VS challenge #%u was %s", b, acc ? "accepted" : "declined");
             if (!acc) toast(partnerName() + " declined the VS battle.");
-            else if (coop_is_host(client)) vsAgreed = VsAgreed{b, ours->level50};
+            else if (coop_is_host(client)) vs.agree(*ours);
         }
         // (peers first: the client moves a player from one to the other in one step)
         vs.frame(coop_peer_count(client) > 0 || coop_away(client, nullptr, 0) > 0 || coop_is_reconnecting(client) != 0);
+        if (vs.owesWord(partnerHears())) coop_send_chat(client, CalledOffLine);
     }
 
     // the pieces of the shared battle, both ways (others wait a while: their battle may not have
