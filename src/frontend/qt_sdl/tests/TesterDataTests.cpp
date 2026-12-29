@@ -3,6 +3,7 @@
 */
 #include "../SaveFile.h"
 #include "../TesterData.h"
+#include "NotReplaceable.h"
 
 #include <cstdio>
 #include <QDir>
@@ -95,13 +96,15 @@ void TakesTheRescue()
 {
     Folders f;
     Put(f.old("Duotone.sav"), "old save");
-    QFile::setPermissions(f.from + "/build", QFile::ReadOwner | QFile::ExeOwner);   // (no new file: written in place)
-    SaveFile::CutInPlaceAt = 3;
     QString why;
     const QString rescues = f.from + "/save_rescue";
-    const auto wrote = SaveFile(f.old("Duotone.sav"), rescues).write("new save", why);
-    SaveFile::CutInPlaceAt = -1;
-    QFile::setPermissions(f.from + "/build", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    SaveFile::Result wrote;
+    {
+        const NotReplaceable held(f.old("Duotone.sav"));
+        SaveFile::CutInPlaceAt = 3;
+        wrote = SaveFile(f.old("Duotone.sav"), rescues).write("new save", why);
+        SaveFile::CutInPlaceAt = -1;
+    }
     const QByteArray torn = Get(f.old("Duotone.sav"));
     Check("(the save is torn, its rescue waits)", !SaveFile::Written(wrote) && QDir(rescues).entryList({"*.rescue"}).size() == 1);
     Check("a torn save comes from its rescue", f.bring() == 1 && Get(f.now("Duotone.sav")) == "new save");

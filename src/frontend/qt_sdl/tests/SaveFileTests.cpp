@@ -30,6 +30,7 @@
 #include <windows.h>
 #endif
 
+#include "NotReplaceable.h"
 #include "Platform.h"
 #include "SaveQuestion.h"
 #include "SaveFile.h"
@@ -92,35 +93,6 @@ using Left = SaveFile::Left;
 // One write, or one end of a write, by a Duotone that then goes
 Result writeOnce(const QString& sav, const QByteArray& data, QString& why) { return SaveFile(sav, SaveManager::RescueFolder()).write(data, why); }
 SaveFile::Finished finishOnce(const QString& sav) { return SaveFile(sav, SaveManager::RescueFolder()).finish(); }
-
-// A file that can be written but not replaced: a folder that takes no new file (Unix), a file another
-// program holds open (Windows)
-class NotReplaceable
-{
-public:
-    NotReplaceable(const QString& file) : path(file), folder(QFileInfo(file).absolutePath())
-    {
-#ifdef _WIN32
-        held = CreateFileW(reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(file).utf16()), GENERIC_READ,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-#else
-        QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner);
-#endif
-    }
-    ~NotReplaceable()
-    {
-#ifdef _WIN32
-        CloseHandle(held);
-#else
-        QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-#endif
-    }
-private:
-    QString path, folder;
-#ifdef _WIN32
-    HANDLE held;
-#endif
-};
 
 void safeWay(const QString& sav)
 {
