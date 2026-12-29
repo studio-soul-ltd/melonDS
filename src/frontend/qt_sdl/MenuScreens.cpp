@@ -1147,10 +1147,13 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     return changed;
 }
 
-// The summary's CHANGE: the game asks the party's question while the summary runs. Once: `cmd` shuts the door
+// The summary's CHANGE: the game asks the party's question while the summary runs. Once: `cmd` shuts the door until
+// the game has read it
 void MenuScreens::askOverSummary(NDS* nds, bool field)
 {
-    if (trip.leaving() && trip.over() && summaryDoor(field).open) write16(nds, OffCmd, CmdPartyStats);
+    if (!trip.leaving() || !trip.over()) return;
+    if (box && le16(mb + OffCmd) == CmdPartyStats) trip.unread();
+    else if (summaryDoor(field).open) write16(nds, OffCmd, CmdPartyStats);
 }
 
 StatsTrip::Door MenuScreens::summaryDoor(bool field) const
@@ -1574,8 +1577,8 @@ QJsonObject MenuScreens::state() const
         const MenuPictures::Counts pc = MenuPictures::ThisThread();
         o["pictures"] = QJsonObject{{"made", double(pc.made)}, {"copied", double(pc.copied)}, {"direct", double(pc.direct)}, {"stale", double(pc.stale)}, {"empty", double(pc.empty)}, {"kept", pc.kept}, {"bytes", double(pc.bytes)}, {"check", pc.check}};
     }
-    {   // (tests: how long each way took, and the frames neither page showed)
-        const auto way = [](const StatsTrip::Way& w) { return QJsonObject{{"frames", w.frames}, {"bare", w.bare}}; };
+    {   // (tests: how long each way took, the frames neither page showed, and those the game took to read the question)
+        const auto way = [](const StatsTrip::Way& w) { return QJsonObject{{"frames", w.frames}, {"bare", w.bare}, {"unread", w.unread}}; };
         o["stats_trip"] = QJsonObject{{"phase", trip.name()}, {"slot", trip.slot()}, {"door", trip.door().open}, {"over", trip.over()}, {"there", way(trip.wayThere())}, {"back", way(trip.wayBack())}, {"given_up", trip.timeouts()}};
     }
     o["game_screen"] = gameScreenUp;

@@ -539,7 +539,11 @@ void tripsOver()
     t.go(3);
     check(t.leaving() && t.over() && !t.backAt(true), "over the summary: on the way there");
     t.setDoor({});
+    t.unread();
+    t.unread();
     t.arrived();
+    t.unread();
+    check(t.wayThere().unread == 2, "the frames the game left the question unread, on the way there alone");
     check(t.there() && t.over() && !t.backAt(true), "there, though the summary shows");
     t.goBack();
     check(t.returning() && !t.backAt(true), "back only when the game took the answer");
@@ -551,8 +555,9 @@ void tripsOver()
     t.end();
     t.setDoor({true, true});
     t.go(3);
+    t.unread();
     t.arrived();
-    check(!t.over(), "an older ROM: the long way");
+    check(!t.over() && t.wayThere().unread == 0, "an older ROM: the long way, nothing is asked");
     t.goBack();
     check(t.backAt(true), "... back as soon as the summary shows");
     t.refused();

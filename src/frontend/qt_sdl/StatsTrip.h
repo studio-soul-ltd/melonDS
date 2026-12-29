@@ -72,7 +72,12 @@ public:
     }
 
     // Once a frame, after both: whether one of them shows. A way counts from its first frame to the new page's
-    struct Way { int frames = 0, bare = 0; };
+    struct Way
+    {
+        int frames = 0, bare = 0;
+        int unread = 0;   // over the summary: the frames the game left the question lying (it is still loading)
+    };
+    void unread() { if (leaving() && above) went.unread++; }
     void saw(bool page)
     {
         const bool now = moves();
