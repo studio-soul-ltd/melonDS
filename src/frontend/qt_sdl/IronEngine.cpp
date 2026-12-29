@@ -693,6 +693,18 @@ bool RunRefusesItems(melonDS::NDS* nds)
     return state(nds, false, s) && s.run_refuses_items;
 }
 
+bool MegaTaken(melonDS::NDS* nds)
+{
+    DuoLinkState s;
+    return state(nds, false, s) && s.mega_taken;
+}
+
+bool CalledOff(melonDS::NDS* nds)
+{
+    DuoLinkState s;
+    return state(nds, false, s) && s.called_off;
+}
+
 int RunDraw(unsigned dungeon, unsigned long long seed, unsigned index, unsigned short out[4])
 {
     const int n = duo_run_draw(uint16_t(dungeon), seed, index, out);

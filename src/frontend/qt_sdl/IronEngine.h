@@ -217,6 +217,12 @@ unsigned LinkGeneration(melonDS::NDS* nds);
 // Medicine, Q8; the engine's host decides). Whether a ball can be thrown now is the game's own
 // answer (the direct controls' canBall): the battle panel puts the two together.
 bool RunRefusesItems(melonDS::NDS* nds);
+// Whether a battle together's one Mega Evolution is the partner's (picked first this turn, or
+// used): our Mega button is off. Never in any other battle.
+bool MegaTaken(melonDS::NDS* nds);
+// Whether the battle whose code is loaded was a shared one that ended before its first turn was played here
+// (the partner declined it or left): it ends as ran away, and the message box says why.
+bool CalledOff(melonDS::NDS* nds);
 // A run battle's drops the engine's host held for the run instead of putting them in the Bag
 // (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot"), oldest first, each taken once: (item,
 // count). RunLink hands them to the game's run loot.

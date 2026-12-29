@@ -401,7 +401,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 
     // a shared battle's white opening (CoopWait.h): its phase first, so the battle's read knows
     // whether the wait card or the message box says the wait
-    const bool opening = coopWait.step(s.battleLoaded, s.inBattle, IronFx::TopFade(nds).white >= 16);
+    const IronFx::Fade topFade = IronFx::TopFade(nds);
+    const bool opening = coopWait.step(s.battleLoaded, s.inBattle, topFade.white >= 16);
     // a battle shared with the partner, the engine's numbers, effects, Bianca's demo, the sprites
     const QString waitLine = battle.readShared(nds, s, opening);
     if (nds->GetNDSSaveLength() > 0x19421) rosaSave = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the cards' colours)
@@ -632,13 +633,15 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         for (const CoopSession::Toast& t : cs.toasts) toasts << QString::fromStdString(t.text);
         if (toasts != coopToasts) { coopToasts = toasts; stateVersion++; }
         // the partner's name tag: placed from both characters' world positions every frame, so it
-        // moves with the sprite; only while the game shows the partner and it's near enough to be
-        // on screen (redrawn whenever it moves by 1/32 of a tile)
-        bool tag = cs.tagValid && onMap && !textUI.isVisible() && std::fabs(cs.tagDx) <= 9 && cs.tagDz >= -6 && cs.tagDz <= 6;
-        QString tname = QString::fromStdString(cs.tagName);
-        auto q = [](double v) { return std::lround(v * 32); };
-        if (tag != coopTag || tname != coopTagName || (tag && (q(cs.tagDx) != q(coopTagDx) || q(cs.tagDz) != q(coopTagDz))))
-        { coopTag = tag; coopTagDx = cs.tagDx; coopTagDz = cs.tagDz; coopTagName = std::move(tname); stateVersion++; }
+        // moves with the sprite
+        CoopTag::Frame tag;
+        tag.onMap = cs.tagValid && onMap && !textUI.isVisible();
+        tag.fieldEvent = facts.fieldEvent;
+        tag.faded = topFade.white > 0 || topFade.black > 0;
+        tag.dx = cs.tagDx;
+        tag.dz = cs.tagDz;
+        tag.name = cs.tagName;
+        if (coopTag.step(std::move(tag))) stateVersion++;
     }
     {
         // Bianca's starter scene: the game plays her animation (holding out the box, opening it)
@@ -1256,6 +1259,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         CoopSession::VsAsk vs = coop.incomingVs();
         co["vs_incoming"] = vs.pending ? QString::fromStdString(vs.name) : QString();
         co["vs_asked"] = coop.vsAsked();
+        co["able"] = coop.ableToFight();
     }
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
@@ -1289,6 +1293,8 @@ QJsonObject AppShell::controlState(NDS* nds)
     QJsonArray toasts;
     for (const CoopSession::Toast& t : cs.toasts) toasts.append(QString::fromStdString(t.text));
     co["toasts"] = toasts;
+    const IronFx::Fade fade = IronFx::TopFade(nds);
+    co["tag"] = QJsonObject{{"shown", coopTag.shown()}, {"fade", std::max(fade.white, fade.black)}};
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
     o["coop_page"] = coopPage.state();   // (CoopPage.h; tools/debug/coop_gear_look.py)
@@ -2094,12 +2100,13 @@ void AppShell::coopConfig(std::string& address, std::string& name)
 void AppShell::paintCoop(QPainter& p, const AppView& v)
 {
     const int winW = v.winW, winH = v.winH;
-    if (coopTag && !coopTagName.isEmpty() && topScreenShown)
+    if (coopTag.shown() && topScreenShown)
     {
+        const QString name = QString::fromStdString(coopTag.name());
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         float hx = 0, hy = 0, persp = 1;
-        FieldPlace::Head(float(coopTagDx), float(coopTagDz), 0, topViewGiven(), hx, hy, persp);
+        FieldPlace::Head(float(coopTag.dx()), float(coopTag.dz()), 0, topViewGiven(), hx, hy, persp);
         // DS pixels -> window through the top screen's place in the window (whatever the layout:
         // top screen only, both screens, letterboxed...); the first version assumed the top
         // screen filled the window, and the tag flew off vertically when it didn't
@@ -2110,13 +2117,13 @@ void AppShell::paintCoop(QPainter& p, const AppView& v)
         PanelStyle::SetGameFont(f, px);
         p.setFont(f);
         QFontMetricsF fm(f);
-        const qreal tw = fm.horizontalAdvance(coopTagName) + px * 0.8, th = fm.height() + px * 0.2;
+        const qreal tw = fm.horizontalAdvance(name) + px * 0.8, th = fm.height() + px * 0.2;
         QRectF tr(head.x() - tw / 2, head.y() - th, tw, th);   // just above the head
         QPainterPath tb;
         tb.addRoundedRect(tr, th / 2, th / 2);
         p.fillPath(tb, QColor(16, 40, 30, 190));
         p.setPen(QColor(236, 248, 240));
-        p.drawText(tr, Qt::AlignCenter, coopTagName);
+        p.drawText(tr, Qt::AlignCenter, name);
         p.restore();
     }
     if (coopLine.isEmpty()) return;
@@ -2445,7 +2452,7 @@ bool AppShell::RouteDexScreen::buttons(const AppFrame& f, u32&, const AppButtons
 
 bool AppShell::CoopLineScreen::visible() const
 {
-    return shell.overField() && (!shell.coopLine.isEmpty() || (shell.coopTag && !shell.coopTagName.isEmpty() && shell.topScreenShown));
+    return shell.overField() && (!shell.coopLine.isEmpty() || (shell.coopTag.shown() && shell.topScreenShown));
 }
 
 bool AppShell::TouchBandScreen::visible() const { return !TouchFrame::Band(shell.touchOverlay).isEmpty(); }

@@ -164,7 +164,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
         o["cursor"] = state.cursor;   // the controller's highlight: 0-5, 6 Back, 7 Shift, 8 Mega, -1 none
         // the Mega button (battles on the engine): shown, on, where it was painted (window px)
         {
-            o["mega"] = QJsonObject{{"can", state.canMega}, {"on", state.megaOn}, {"used", megaUsed},
+            o["mega"] = QJsonObject{{"can", state.canMega}, {"on", state.megaOn}, {"used", megaUsed}, {"taken", state.megaTaken},
                                     {"rect", QJsonArray{megaRect.x(), megaRect.y(), megaRect.width(), megaRect.height()}}};
         }
         // the battle panel's buttons as last painted in the window (tests tap them with panel_click):
