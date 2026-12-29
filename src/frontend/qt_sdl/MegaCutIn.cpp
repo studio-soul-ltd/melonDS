@@ -11,7 +11,9 @@
 
 #include "IRONMEGA_reader.h"
 #include "Config.h"
+#include "CutInCurves.h"
 #include "IronFx.h"
+#include "KeyStoneBurst.h"
 #include "MenuScreens.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
@@ -21,21 +23,11 @@ using melonDS::u8;
 using melonDS::u16;
 using melonDS::u32;
 namespace Mega = IronMailbox::Mega;
+using CutInCurves::FramesPerSecond;
 
 namespace
 {
-constexpr double FramesPerSecond = 60;
-const int Frames = int(std::ceil(MegaCutInPaint::Seconds * FramesPerSecond));
 const int BandOpen = int(std::ceil(MegaCutInPaint::OpenSeconds * FramesPerSecond));
-
-// The game's pictures from before a battle with a leader: an archive of tiles and palettes.
-const char* const VsPictures = "a/2/6/7";
-constexpr int TilesWide = 16, TileBytes = 32;           // 128 x 128 pixels, 4 bits each
-constexpr u32 TilesAt = 0x30, ColoursAt = 0x28;         // in an NCGR and an NCLR with one block
-
-const MegaCutIn::Trainer Nate {47, 72, {0xFFDB1A24, {40, 22}, {82, 14}, 10}};
-const MegaCutIn::Trainer Rosa {50, 74, {0xFFF24785, {47, 30}, {77, 16}, 8.5}};
-const MegaCutIn::Trainer Foe {-1, -1, {PanelStyle::Duo::Violet.rgb(), {}, {}, 0}};   // no picture (most of them have none): the stone alone
 
 // The effect scripts that aren't moves': 115 of the game's, then the scene's (Duotone's src/battle_effects.json)
 const char* const EffectScripts = "a/0/6/6";
@@ -45,41 +37,17 @@ constexpr int SkipAction = 1;   // B, as KeyBindings counts the DS's buttons
 
 // The glow's clock (seconds) by the scene's part and its frames, as the game's stone goes: it runs through the
 // charge and stands just before the burst until the Mega's picture is up, however long that took. `last` = where
-// it stood a frame ago. Negative: nothing glows.
+// it stood a frame ago. NoGlow: nothing glows.
+// During the turn, before the charge, it counts up to 0: the light the burst left in the place.
 double GlowClock(int part, int frames, double last)
 {
     const double t = frames / FramesPerSecond, beforeBurst = IronFx::MegaScene::StoneBurst - 1 / FramesPerSecond;
+    if (part == Mega::MegaTurn) return std::min(0.0, t - IronFx::MegaScene::Arrival);
     if (part == Mega::MegaCharge) return std::min(t, beforeBurst);
     if (part == Mega::MegaSwap) return beforeBurst;
     if (part == Mega::MegaShow) return IronFx::MegaScene::StoneBurst + t;
     const double on = last + 1 / FramesPerSecond;
-    return part == Mega::MegaReturn && last >= 0 && on < IronFx::MegaScene::StoneBurst + IronFx::MegaScene::SignOut ? on : -1;
-}
-
-QImage VsPicture(melonDS::NDS* nds, const MegaCutIn::Trainer& who)
-{
-    auto* cart = nds->NDSCartSlot.GetCart();
-    u32 size = 0;
-    const u8* archive = cart ? PokeSprite::RomFile(cart->GetROM(), cart->GetROMLength(), VsPictures, size) : nullptr;
-    if (!archive) return {};
-    const std::vector<u8> tiles = PokeSprite::NarcMember(archive, size, who.tiles);
-    const std::vector<u8> colours = PokeSprite::NarcMember(archive, size, who.palette);
-    if (tiles.size() < TilesAt + TilesWide * TilesWide * TileBytes || colours.size() < ColoursAt + 32) return {};
-    QRgb palette[16] = {};
-    for (int i = 1; i < 16; i++)
-    {
-        const int c = colours[ColoursAt + i * 2] | colours[ColoursAt + i * 2 + 1] << 8;
-        const auto level = [](int five) { return five << 3 | five >> 2; };
-        palette[i] = qRgb(level(c & 31), level(c >> 5 & 31), level(c >> 10 & 31));
-    }
-    QImage out(TilesWide * 8, TilesWide * 8, QImage::Format_ARGB32_Premultiplied);
-    for (int y = 0; y < out.height(); y++)
-        for (int x = 0; x < out.width(); x++)
-        {
-            const u8 two = tiles[TilesAt + (y / 8 * TilesWide + x / 8) * TileBytes + (y % 8 * 8 + x % 8) / 2];
-            out.setPixel(x, y, palette[x & 1 ? two >> 4 : two & 15]);
-        }
-    return PokeSprite::Trim(out);
+    return part == Mega::MegaReturn && last >= 0 && on < IronFx::MegaScene::StoneBurst + IronFx::MegaScene::SignOut ? on : IronFx::MegaScene::NoGlow;
 }
 
 }  // namespace
@@ -98,27 +66,28 @@ void MegaCutIn::lookInRom(const AppFrame& f)
     built = archive && PokeSprite::NarcMemberAt(archive, size, SceneScript, script);
 }
 
-// The trainer of the Pokemon in the cut-in, and their picture. Looked at in each of its frames: a save state may
+// The trainer of the Pokemon in the cut-in, and their card. Looked at in each of its frames: a save state may
 // be from the middle of the other side's.
 void MegaCutIn::findTrainer(const AppFrame& f)
 {
+    using MegaTrainers::Who;
     const bool ours = (Rd8(f.nds, watch.box + Mega::OffPosition) & 1) == 0;
-    const Trainer* now = !ours ? &Foe : f.game.rosa ? &Rosa : &Nate;
-    if (now == trainer) return;
-    trainer = now;
-    picture = ours ? VsPicture(f.nds, *trainer) : QImage();
+    const Who asked = !ours ? Who::Foe : f.game.rosa ? Who::Rosa : Who::Nate;
+    if (asked == trainer) return;
+    trainer = asked;
+    card = MegaTrainers::CardOf(f.nds, asked);
 }
 
 void MegaCutIn::frame(const AppFrame& f)
 {
     lookInRom(f);
     const bool was = visible();
-    shown = scene = false;
+    shown = scene = opening = false;
     if (!built || !f.game.battleLoaded)   // the game's side comes with each battle
     {
         watch = {};
         part = 0;
-        trainer = nullptr;
+        trainer = MegaTrainers::Who::Nobody;
         endGlow();
         if (was) host.redraw();
         return;
@@ -130,13 +99,14 @@ void MegaCutIn::frame(const AppFrame& f)
     if (part == Mega::MegaCutIn) findTrainer(f);
     if (asking)
     {
-        Wr16(f.nds, asking + Mega::OffCutInFrames, Frames);
+        Wr16(f.nds, asking + Mega::OffCutInFrames, MegaCutInPaint::Frames);
         scenes++;
     }
     if (watch.box) Wr8(f.nds, watch.box + Mega::OffOff, !Config::GetGlobalTable().GetBool("Duotone.MegaScene"));
     now = watch.box ? int(Rd32(f.nds, watch.box + Mega::OffFrame)) : 0;
     shown = part == Mega::MegaCutIn;
     scene = part != 0 && (!shown || now >= BandOpen);
+    opening = part == Mega::MegaTurn && now < KeyStoneBurst::OpeningFrames;
     canSkip = scene && part < Mega::MegaReturn;
     skipping = scene && (skipping || part == Mega::MegaSkip);
     if (!scene) lasted = buttonUntil = 0;
@@ -148,7 +118,7 @@ void MegaCutIn::frame(const AppFrame& f)
 
 void MegaCutIn::endGlow()
 {
-    glow = -1;
+    glow = IronFx::MegaScene::NoGlow;
     IronFx::EndMegaScene();
 }
 
@@ -222,8 +192,13 @@ void MegaCutIn::paintSkip(QPainter& p, const AppView& v)
 
 void MegaCutIn::paint(QPainter& p, const AppView& v)
 {
-    if (shown && v.topScreenShown)
-        MegaCutInPaint::Draw(p, v.topScreen.mapRect(QRectF(0, 0, 256, 192)), trainer->look, picture, now / FramesPerSecond);
+    if (v.topScreenShown && (shown || opening))
+    {
+        const QRectF screen = v.topScreen.mapRect(QRectF(0, 0, 256, 192));
+        const bool light = v.phone || !IronFx::BattleEffects();
+        if (shown) MegaCutInPaint::Draw(p, screen, card, now, light);
+        else MegaCutInPaint::DrawOpening(p, screen, now, light);
+    }
     if (!v.forViewers() && buttonShows() > 0) paintSkip(p, v);
 }
 
@@ -231,6 +206,6 @@ QJsonObject MegaCutIn::state() const
 {
     return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}, {"glow", glow},
             {"part", part}, {"in_game", built}, {"skippable", skippable()}, {"skipping", skipping},
-            {"trainer", !trainer ? QJsonValue() : QJsonValue(trainer == &Foe ? "foe" : "ours")},
+            {"trainer", trainer == MegaTrainers::Who::Nobody ? QJsonValue() : QJsonValue(trainer == MegaTrainers::Who::Foe ? "foe" : "ours")},
             {"skip_button", skipRect.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray{skipRect.x(), skipRect.y(), skipRect.width(), skipRect.height()})}};
 }
