@@ -603,13 +603,14 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
 {
     if (picked) return;   // (the pick is running)
     onPad = false;
-    if (writesName())     // (before the player's own keys: a letter may be one of them)
+    auto* mw = qobject_cast<MainWindow*>(parentWidget());
+    if (writesName())     // (before the player's own keys: a letter may be one of them; Alt+Enter is the window's)
     {
-        if (deleteKey(*e)) e->accept();
+        if (!(mw && mw->fullScreenKeys(e)) && deleteKey(*e)) e->accept();
         else QWidget::keyPressEvent(e);
         return;
     }
-    if (auto* mw = qobject_cast<MainWindow*>(parentWidget()); mw && mw->takesKey(e))
+    if (mw && mw->takesKey(e))
     {
         QWidget::keyPressEvent(e);   // the player's own keys (gamepad(), by way of the window) and Alt+Enter
         return;

@@ -106,7 +106,6 @@ bool SaveSelect::deleteKey(const QKeyEvent& e)
 {
     const int key = e.key();
     if ((e.modifiers() & (Qt::ControlModifier | Qt::AltModifier)) == Qt::ControlModifier) return false;   // (Ctrl + Alt writes signs on some keyboards)
-    if ((key == Qt::Key_Return || key == Qt::Key_Enter) && (e.modifiers() & Qt::AltModifier)) return false;   // (Alt+Enter: the window's, full screen)
     if (e.isAutoRepeat() && key != Qt::Key_Backspace) return true;   // (the key that asked may still be down)
     if (keys.isOpen()) return keys.key(key, e.text());
     if (key == Qt::Key_Escape || key == Qt::Key_Back) keepSave();
