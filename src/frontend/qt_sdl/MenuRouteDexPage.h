@@ -128,6 +128,7 @@ private:
     QString groupName(const Spot& s, int g) const;
     static QString kindName(const Spot& s, const UnovaMap::Place& pl);
     MenuScroll& scroller() { return look && level == LvMap ? list : sc; }   // the list in view
+    const UiScroll& sign() const { return look && level == LvMap ? moreList : moreCells; }   // ... and its sign, on a phone
     QString tappedToday(QPointF from, QPointF to) const;
     QString tappedInLook(QPointF from, QPointF to);
     void tap(MenuHost& h, const QString& name, QPointF at);

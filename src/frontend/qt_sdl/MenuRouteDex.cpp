@@ -265,7 +265,7 @@ void MenuRouteDex::padLook(MenuHost& h, const MenuPad& p)
 void MenuRouteDex::press(MenuHost& h, QPointF at)
 {
     targets.press(at);
-    if ((look || level == LvArea) && scroller().press(at, hits.list, hits.bar)) h.redraw();
+    if ((look || level == LvArea) && scroller().press(at, hits.list, sign().grip(hits.bar))) h.redraw();
     if (look) h.redraw();
 }
 

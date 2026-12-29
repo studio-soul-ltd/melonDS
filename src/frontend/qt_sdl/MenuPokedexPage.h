@@ -143,6 +143,7 @@ private:
     // From the one called `from`, the nearest one a step that way; the first one when it isn't there
     static QString stepped(const std::vector<std::pair<QString, QRectF>>& all, const QString& from, int dx, int dy);
     MenuScroll& scroller() { return view == List || !newLook ? sc : tab == TabArea ? places : forms; }   // the list in view
+    const UiScroll& sign() const { return view == List || !newLook ? moreRows : tab == TabArea ? morePlaces : moreForms; }   // ... and its sign, on a phone
 
     // ---- the new look: what it says (MenuPokedexView.cpp) ----------------------------------------------
     struct Shown { int form = 0; bool female = false, shiny = false, known = true; };   // a row of FORMS or MEGA

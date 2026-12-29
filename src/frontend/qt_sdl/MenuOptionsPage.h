@@ -105,7 +105,7 @@ public:
     // ---- touch (GUI thread) --------------------------------------------------------------------
     // the rows follow the finger (MenuScroll: docs/MENUS.md "Scrolling"; a sideways drag on a
     // volume bar is not a scroll)
-    void press(MenuHost& h, QPointF at) override { targets.press(at); if (!pendingSet && sc.press(at, lastHits.body, lastHits.bar)) h.redraw(); }
+    void press(MenuHost& h, QPointF at) override { targets.press(at); if (!pendingSet && sc.press(at, lastHits.body, more.grip(lastHits.bar))) h.redraw(); }
     void drag(MenuHost& h, QPointF, QPointF to) override;
     void lost(MenuHost& h) override { targets.lost(); sc.letGo(); h.redraw(); }
     void wheel(MenuHost& h, int steps) override { sc.wheel(steps); h.redraw(); }

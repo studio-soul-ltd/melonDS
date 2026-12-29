@@ -348,7 +348,7 @@ void MenuBag::press(MenuHost& h, QPointF at)
 {
     targets.press(at);
     const bool list = modal == NoModal && sortMoves.empty() && !(look && zone == Actions) && !asksTypes();   // (what the new look asks lies over it)
-    if (list && scroll[pocket].press(at, lastHits.items, lastHits.scrollBar)) h.redraw();
+    if (list && scroll[pocket].press(at, lastHits.items, more.grip(lastHits.scrollBar))) h.redraw();
 }
 
 void MenuBag::drag(MenuHost& h, QPointF, QPointF to)

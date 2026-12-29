@@ -393,7 +393,7 @@ void MenuParty::press(MenuHost& h, QPointF at)
 {
     targets.press(at);
     if (evScrolls() && evView.contains(at)) evScroll.press(at, NowMs(h));
-    if (modal == GivePick && giveScroll.press(at, lastHits.giveArea, lastHits.giveBar)) h.redraw();
+    if (modal == GivePick && giveScroll.press(at, lastHits.giveArea, giveMore.grip(lastHits.giveBar))) h.redraw();
     letGoAffixes(true);
     onAffixes = lastHits.affixCard.contains(at);
     if (paperScrolls() && paperView.contains(at)) paperScroll.press(at, NowMs(h));

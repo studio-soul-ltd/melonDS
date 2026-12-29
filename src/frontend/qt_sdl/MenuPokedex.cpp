@@ -219,7 +219,7 @@ void MenuPokedex::press(MenuHost& h, QPointF at)
     if (newLook) { targets.press(at); h.redraw(); }
     holdStart = (newLook ? targets.pressed() == "picture" : lastHits.sprite.contains(at) && !searchOpen) ? clock.elapsed() : -1;
     // the list follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    if ((newLook || view == List) && !searchOpen && !cardShown && scroller().press(at, lastHits.list, lastHits.bar)) h.redraw();
+    if ((newLook || view == List) && !searchOpen && !cardShown && scroller().press(at, lastHits.list, sign().grip(lastHits.bar))) h.redraw();
 }
 
 void MenuPokedex::drag(MenuHost& h, QPointF, QPointF to)

@@ -257,7 +257,7 @@ void MenuShop::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 void MenuShop::press(MenuHost& host, QPointF at)
 {
     targets.press(at);
-    if (data.part != PartMenu && !sheet && !asksTypes() && !tells() && sc.press(at, hits.grid, hits.bar)) host.redraw();
+    if (data.part != PartMenu && !sheet && !asksTypes() && !tells() && sc.press(at, hits.grid, more.grip(hits.bar))) host.redraw();
 }
 
 void MenuShop::drag(MenuHost& host, QPointF, QPointF to)
