@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "AffixRoom.h"
 #include "GameData.h"
 
 namespace TextColours
@@ -200,7 +201,17 @@ struct Writer
         say(QStringLiteral("It's above %1 level cap, so it battles at Lv %2. It's Lv %3 again after the battle.").arg(d.ours ? "your" : "the").arg(d.level).arg(d.real), TextColours::Words);
         y += 2;
     }
-    void affixes(const Details& d, int columns)
+    // an affix's subtitle: under its name, or without the room for that beside it (one too long for that goes)
+    int subtitle(int x, int at, int column, const AffixLines::Shown& words, bool beside)
+    {
+        if (words.subtitle.isEmpty()) return at;
+        if (!beside) return say(x, at, column, words.subtitle, TextColours::Quiet);
+        const int from = (UiText::Width(art, words.name + "  ", type()) + k - 1) / k;
+        if (from * k + UiText::Width(art, words.subtitle, type()) <= column * k)
+            s.rows.push_back({Sheet::Row::Text, x + from, at - LineHigh, column - from, TextColours::Quiet, words.subtitle, {}});
+        return at;
+    }
+    void affixes(const Details& d, int columns, const AffixRoom& as)
     {
         if (d.rarity <= 0) say(QStringLiteral("Plain Pokémon have no affixes."), TextColours::Quiet);
         const int found = int(d.affixes.size()), column = (whole - (columns - 1) * Between) / columns, each = std::max(1, (found + columns - 1) / columns);
@@ -211,7 +222,8 @@ struct Writer
             const Details::Affix& a = d.affixes[i];
             const int x = left + i / each * (column + Between), from = at;
             at = say(x, at, column, a.words.name, a.prefix ? TextColours::Prefix : TextColours::Suffix);
-            if (!a.words.text.isEmpty()) at = say(x, at, column, a.words.text, a.words.numbers ? BattleLook::White : TextColours::Words);
+            at = subtitle(x, at, column, a.words, as.beside);
+            if (!a.words.text.isEmpty()) at = say(x, at, column, as.unbroken ? QString(a.words.text).replace('\n', ' ') : a.words.text, a.words.bright() ? BattleLook::White : TextColours::Words);
             if (!a.words.split.isEmpty()) at = say(x, at, column, a.words.split, TextColours::Quiet);
             s.affixes.push_back(a.asks ? QRect(x, from, column, at - from) : QRect());
             at += 4;
@@ -222,7 +234,7 @@ struct Writer
 };
 
 // A foe's panel, `wide` of the game's pixels
-Sheet FoeSheet(const RomArt& art, const Details& d, int columns, int wide, int k)
+Sheet FoeSheet(const RomArt& art, const Details& d, const AffixRoom& as, int columns, int wide, int k)
 {
     Sheet s;
     s.wide = wide;
@@ -233,7 +245,7 @@ Sheet FoeSheet(const RomArt& art, const Details& d, int columns, int wide, int k
         w.sync(d);
     }
     w.head(QStringLiteral("Affixes"), d.rarity <= 0 ? QString() : QStringLiteral("%1 of %2–%3 found").arg(d.affixes.size()).arg(d.least).arg(d.most));
-    w.affixes(d, columns);
+    w.affixes(d, columns, as);
     if (const QString hidden = StillHidden(d); d.rarity > 0 && !hidden.isEmpty()) w.say(hidden, TextColours::Quiet);
     s.foot = w.y + 4;
     if (!d.foot.isEmpty()) s.footLines = UiText::Wrap(art, d.foot, w.whole * k, w.type());
@@ -266,13 +278,13 @@ bool NameFits(const RomArt& art, const Details& d, int wide, int letters, int k)
 }
 
 // The player's own, in the dark box, below a first row `first` high
-Sheet OwnSheet(const RomArt& art, const Details& d, int columns, int wide, int k, int first)
+Sheet OwnSheet(const RomArt& art, const Details& d, const AffixRoom& as, int columns, int wide, int k, int first)
 {
     Sheet s;
     s.wide = wide;
     Writer w{art, s, Side, wide - 2 * Side, k, Above + first};
     if (d.real > 0) w.sync(d);
-    w.affixes(d, columns);
+    w.affixes(d, columns, as);
     for (const QString& words : {d.help, d.foot})
         if (!words.isEmpty()) w.say(words, TextColours::Quiet);
     s.high = w.y + Under;
@@ -283,7 +295,7 @@ Sheet OwnSheet(const RomArt& art, const Details& d, int columns, int wide, int k
 void Add(PictureKey& key, const Details& d)
 {
     key << d.ours << d.name << d.rarity << d.level << d.real << d.least << d.most << d.help << d.foot;
-    for (const Details::Affix& a : d.affixes) key << a.words.name << a.words.text << a.words.split << a.words.numbers << a.prefix;
+    for (const Details::Affix& a : d.affixes) key << a.words.name << a.words.subtitle << a.words.text << a.words.split << a.words.numbers << a.prefix;
 }
 
 DetailsPlaces PlacesOf(const QRect& r, const Sheet& s, int k)
@@ -337,24 +349,36 @@ void DrawRows(UiPainter& ui, const QRect& r, const Sheet& s, int k)
 }
 }
 
-DetailsPlaces PaintOwnDetails(UiPage& page, const RomArt& art, const OwnWhere& where, const Details& d)
+// How a panel's words give way (AffixRoom.h). Its "closer" is what each panel tries first anyway: more columns, smaller letters
+namespace
+{
+// `letters`: the name's are one step larger than the rest, as a foe's, where there is room
+struct OwnPlan { Sheet s; int k, letters; bool fits; };
+
+OwnPlan PlanOwn(const RomArt& art, const OwnWhere& where, const Details& d, const AffixRoom& as)
 {
     const int room = where.box.foot.y() - where.top, usual = where.box.wide * where.box.k;
-    int k = where.box.k, letters = k;   // the name's are one step larger, as a foe's, where there is room
-    Sheet s;
-    const auto fits = [&](int dot) {
-        k = dot;
+    OwnPlan plan{{}, where.box.k, where.box.k, false};
+    const auto fits = [&](int k) {
         for (const auto& [columns, wide] : {std::pair{1, usual}, {2, std::max(usual, where.widest)}, {3, std::max(usual, where.widest)}})
             for (const auto& [scale, first] : {std::pair{k + 1, LargeHigh}, {k, FirstHigh}})
             {
-                letters = scale;
-                s = OwnSheet(art, d, columns, wide / k, k, first);
-                if (s.high * k <= room && (scale == k || NameFits(art, d, wide - 2 * Side * k, scale, k))) return true;
+                plan = {OwnSheet(art, d, as, columns, wide / k, k, first), k, scale, false};
+                if (plan.s.high * k <= room && (scale == k || NameFits(art, d, wide - 2 * Side * k, scale, k))) return plan.fits = true;
             }
         return false;
     };
-    if (!fits(k) && k > UiType::Note.scale) fits(UiType::Note.scale);
+    if (!fits(where.box.k) && where.box.k > UiType::Note.scale) fits(UiType::Note.scale);
+    return plan;
+}
+}
 
+DetailsPlaces PaintOwnDetails(UiPage& page, const RomArt& art, const OwnWhere& where, const Details& d)
+{
+    const auto lay = [&](const AffixRoom& as) { return PlanOwn(art, where, d, as); };
+    const OwnPlan plan = AffixRoom::GiveWay(lay({}), lay);
+    const Sheet& s = plan.s;
+    const int k = plan.k, letters = plan.letters;
     const Box box({where.box.foot, s.wide, k, where.box.place}, s.high);
     PictureKey key("battle.own");
     key << box.r.x() << box.r.y() << box.r.width() << box.r.height() << k << letters;
@@ -370,18 +394,18 @@ DetailsPlaces PaintOwnDetails(UiPage& page, const RomArt& art, const OwnWhere& w
 
 namespace
 {
-struct FoePlan { Sheet s; QRect r; int k; };
+struct FoePlan { Sheet s; QRect r; int k; bool fits; };
 
-FoePlan PlanFoe(const RomArt& art, const FoeWhere& where, const Details& d)
+FoePlan LayFoe(const RomArt& art, const FoeWhere& where, const Details& d, const AffixRoom& as)
 {
-    FoePlan plan;
+    FoePlan plan{{}, {}, where.k, false};
     const auto fits = [&](const QRect& room, int columns, int least, int most) {
         const int wide = std::min(most, room.width() / plan.k);
         if (wide < least) return false;
-        plan.s = FoeSheet(art, d, columns, wide, plan.k);
+        plan.s = FoeSheet(art, d, as, columns, wide, plan.k);
         const QSize size(plan.s.wide * plan.k, plan.s.high * plan.k);
         plan.r = QRect(QPoint(room.x() + room.width() - size.width(), room.y()), size);
-        return size.height() <= room.height();
+        return plan.fits = size.height() <= room.height();
     };
     for (const int k : {where.k, UiType::Note.scale})
     {
@@ -392,6 +416,12 @@ FoePlan PlanFoe(const RomArt& art, const FoeWhere& where, const Details& d)
             if (fits(where.under, columns, 0, TwoColumns)) return plan;
     }
     return plan;
+}
+
+FoePlan PlanFoe(const RomArt& art, const FoeWhere& where, const Details& d)
+{
+    const auto lay = [&](const AffixRoom& as) { return LayFoe(art, where, d, as); };
+    return AffixRoom::GiveWay(lay({}), lay);
 }
 }
 

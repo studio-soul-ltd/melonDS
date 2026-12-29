@@ -26,7 +26,7 @@ struct Card                     // a tier's; there are always four, the commones
     QRect from;                 // of the sprite: what every frame of it needs
     int frame = 0;
 };
-struct Affix { QString name, text; };
+struct Affix { QString name, text, subtitle; };   // subtitle: the line under its name, often empty
 struct View
 {
     enum class Page { All, Tier, WhereToRead } page = Page::All;
@@ -44,7 +44,9 @@ constexpr int TapTicks = 6;
 constexpr const char *Next = "deck.next", *Back = "deck.back", *Skip = "deck.skip";
 QString CardTarget(int tier);
 
-void Paint(UiPage& page, const QRectF& window, const View& v, bool rosa);
+void Paint(UiPage& page, const RomArt& art, const QRectF& window, const View& v, bool rosa);
+// Whether the front tier's sheet has room for every word of its affixes and its note
+bool Fits(const RomArt& art, const View& v);
 }
 
 #endif

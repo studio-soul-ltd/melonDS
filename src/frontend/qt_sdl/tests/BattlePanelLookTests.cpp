@@ -22,6 +22,7 @@
 #include "BattlePanelSideLook.h"
 #include "BattlePanelTextLook.h"
 #include "PhoneGlasses.h"
+#include "WordsWritten.h"
 
 namespace
 {
@@ -289,6 +290,12 @@ void details()
     const QString text = "Its first move after it comes in hits harder, and the more of its team has fainted, the more HP it gets back from it.";
     d.affixes = {{{"Touched by Virizion", text, "20% + 2.5% from Speed EVs", false}, true, true}, {{"of the Hoarder", text, "20% + 2.5% from Speed EVs", false}, false, true}};
     all.push_back({"two-longest", d});
+    // with a line under each name and a line break in each text: two of them, and as many as there can be
+    d = legendary();
+    for (auto& a : d.affixes) a.words.subtitle = "Kyurem's Champion", a.words.text = "The wanderer\nIts attacks ignore 12.5% of the target's defenses.\nIt is faster.";
+    all.push_back({"subtitles-eight", d});
+    d.affixes.resize(2), d.rarity = 2, d.least = 2, d.most = 4;
+    all.push_back({"subtitles", d});
     const size_t foes = all.size();
     for (size_t i = 0; i < foes; i++)
     {
@@ -300,7 +307,12 @@ void details()
         for (const Glass& on : {WindowGlass({1920, 1080}), Phone})
         {
             BattleTextLook::DetailsPlaces at;
-            save(show(one, on, at), "details-" + name + (on.room.phone ? "-phone" : ""));
+            const QStringList lines = wordsWritten([&, &one = one, &name = name] { save(show(one, on, at), "details-" + name + (on.room.phone ? "-phone" : "")); });
+            const QString said = lines.join(' ');
+            check(lines.filter("...").isEmpty(), "no line of the details is cut off: " + name.toStdString());
+            for (const auto& a : one.affixes)   // (the audit keeps 60 letters of a line: only these cases' lines are all shorter)
+                check(!art().whole() || !name.contains("subtitles") || said.contains(QString(a.words.text).replace('\n', ' ')), "every word of what an affix does: " + name.toStdString());
+            if (name.endsWith("subtitles")) check(!art().whole() || lines.count("Kyurem's Champion") == 2, "both subtitles: " + name.toStdString());
             check(at.affixes.size() == one.affixes.size(), "a place for each affix");
             for (const QRect& r : at.affixes) check(at.frame.contains(r), "... inside the panel");
         }

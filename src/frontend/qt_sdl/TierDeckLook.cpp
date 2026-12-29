@@ -1,6 +1,10 @@
 #include "TierDeckLook.h"
 
+#include <algorithm>
+
+#include "AffixRoom.h"
 #include "CardParts.h"
+#include "MonTables.h"
 #include "UiShape.h"
 
 // What only these cards have: the olive band, the four tiers' two colours, the affixes' boxes
@@ -143,12 +147,66 @@ void PaintSheet(UiPainter& ui, const QRect& r, QRgb rim)
     ui.fill(CardParts::Inset(r, 2, Dot), TierDeckColours::Ruled());
 }
 
-void PaintDetails(UiPage& page, const View& v, int y)
+// The details, in the sheet's own rows: two plates of one height, each a row higher for each line more than two that
+// its affix has, and the note under them. A subtitle or line breaks give way where that is too much (AffixRoom.h)
+constexpr int Plates = 35, PlateHigh = 48, PlateGap = 4, PlateEdge = 3, PlateWords = 238, NoteWide = 250, Bottom = 172;
+
+struct Plate
+{
+    int down, high;
+    QStringList subtitle, text;
+    UiType type;              // theirs
+    int beside;               // the subtitle stands on the name's row, so far from its start; 0: under it
+    int step() const { return type.scale == Words.scale ? TextLine : UiText::High(type) / Dot; }
+    int words() const { return Line + ((beside ? 0 : int(subtitle.size())) + int(text.size())) * step(); }
+};
+struct Laid
+{
+    Plate before, after;
+    int note;
+    bool fits;
+};
+
+constexpr const char *BeforeIts = "before its name", *AfterIts = "after its name";
+
+Plate LayPlate(const RomArt& art, const Affix& a, const char* where, int down, AffixRoom as)
+{
+    if (!AffixRoom::CanGive(a.subtitle, a.text)) as = {};
+    constexpr int Space = 4 * Dot;
+    Plate plate{down, 0, {}, {}, as.closer ? Little : Words, 0};
+    const int wide = PlateWords * Dot;
+    if (!as.beside) plate.subtitle = UiText::Wrap(art, a.subtitle, wide, plate.type);
+    else if (const int from = UiText::Width(art, a.name, Words) + Space;
+             !a.subtitle.isEmpty() && from + UiText::Width(art, a.subtitle, plate.type) + Space + UiText::Width(art, where, Little) <= wide)
+    {
+        plate.subtitle = {a.subtitle};
+        plate.beside = from;
+    }
+    plate.text = UiText::Wrap(art, as.unbroken ? QString(a.text).replace('\n', ' ') : a.text, wide, plate.type);
+    plate.high = std::max(PlateHigh, plate.words() + PlateEdge);
+    return plate;
+}
+
+Laid LayDetails(const RomArt& art, const View& v)
+{
+    const int note = int(UiText::Wrap(art, v.note, NoteWide * Dot, Words).size()) * Line;
+    const auto lay = [&](const AffixRoom& as) {
+        Laid laid{LayPlate(art, v.before, BeforeIts, Plates, as), {}, 0, false};
+        laid.after = LayPlate(art, v.after, AfterIts, laid.before.down + laid.before.high + PlateGap, as);
+        laid.note = laid.after.down + laid.after.high + PlateGap;
+        laid.fits = laid.note + note <= Bottom;
+        return laid;
+    };
+    return AffixRoom::GiveWay(lay({}), lay);
+}
+
+void PaintDetails(UiPage& page, const RomArt& art, const View& v, int y)
 {
     const TierDeckColours::Tier& colour = TierDeckColours::Tiers[v.tier];
     const QRect sheet = Grid(QRect(312, y, 270, 180));
     PictureKey key("deck.details");
-    key << v.tier << v.mon << v.note << v.before.name << v.before.text << v.after.name << v.after.text;
+    key << v.tier << v.mon << v.note;
+    for (const Affix* a : {&v.before, &v.after}) key << a->name << a->subtitle << a->text;
     page.piece(sheet, key, [&](UiPainter& plain) {
         UiPainter ui = plain.at(Dot);
         // from the paper's corner, inside the rim
@@ -156,16 +214,25 @@ void PaintDetails(UiPage& page, const View& v, int y)
         PaintSheet(ui, sheet, colour.light);
         ui.text(on(8, 3, 250, Line), "For example", TierDeckColours::Example, Words);
         ui.text(on(8, 18, 250, Line), UiLine{{v.before.name + " ", TierDeckColours::Before.ink}, {v.mon + " ", UiInks::Ink}, {v.after.name, TierDeckColours::After.ink}}, Words);
-        const auto affix = [&](int down, const Affix& a, const char* where, const TierDeckColours::Side& side) {
-            CardParts::CutPlate(ui, on(6, down, 252, 48), Dot, 4, UiColours::Octagon{{UiColours::Black, side.rim, TierDeckColours::BoxHigh, TierDeckColours::BoxLow}});
-            const int lines = int(ui.lines(a.text, 238 * Dot, Words).size()), top = down + (48 - Line - lines * TextLine) / 2;
-            ui.text(on(13, top, 238, Line), a.name, side.ink, Words);
-            ui.text(on(13, top, 238, Line), where, TierDeckColours::Example, Little, UiPainter::Right);
-            ui.paragraph(on(13, top + Line, 238, lines * TextLine + 1), a.text, UiInks::Ink, Words, Closer);
+        const auto affix = [&](const Plate& plate, const Affix& a, const char* where, const TierDeckColours::Side& side) {
+            CardParts::CutPlate(ui, on(6, plate.down, 252, plate.high), Dot, 4, UiColours::Octagon{{UiColours::Black, side.rim, TierDeckColours::BoxHigh, TierDeckColours::BoxLow}});
+            const int top = plate.down + (plate.high - plate.words()) / 2;
+            const QRect name = on(13, top, PlateWords, Line);
+            ui.text(name, a.name, side.ink, Words);
+            ui.text(name, where, TierDeckColours::Example, Little, UiPainter::Right);
+            int row = top + Line;
+            const auto line = [&](const QString& words, UiInk ink) {
+                ui.text(on(13, row, PlateWords, plate.type.scale == Words.scale ? Line : plate.step()), words, ink, plate.type);
+                row += plate.step();
+            };
+            if (plate.beside) ui.text(name.adjusted(plate.beside, 0, 0, 0), plate.subtitle.first(), MonTableColours::Aside, plate.type);
+            else for (const QString& words : plate.subtitle) line(words, MonTableColours::Aside);
+            for (const QString& words : plate.text) line(words, UiInks::Ink);
         };
-        affix(35, v.before, "before its name", TierDeckColours::Before);
-        affix(87, v.after, "after its name", TierDeckColours::After);
-        ui.paragraph(on(8, 139, 250, 2 * Line), v.note, {colour.dark, TierDeckColours::Example.shadow}, Words, Closer);
+        const Laid laid = LayDetails(art, v);
+        affix(laid.before, v.before, BeforeIts, TierDeckColours::Before);
+        affix(laid.after, v.after, AfterIts, TierDeckColours::After);
+        ui.paragraph(on(8, laid.note, NoteWide, std::max(2 * Line, Bottom - laid.note)), v.note, {colour.dark, TierDeckColours::Example.shadow}, Words, Closer);
     });
 }
 
@@ -243,9 +310,11 @@ void PaintFoot(UiPage& page, const View& v, int y, bool rosa)
 }
 }
 
+bool Fits(const RomArt& art, const View& v) { return v.page != View::Page::Tier || LayDetails(art, v).fits; }
+
 QString CardTarget(int tier) { return QString("deck.card.%1").arg(tier); }
 
-void Paint(UiPage& page, const QRectF& window, const View& v, bool rosa)
+void Paint(UiPage& page, const RomArt& art, const QRectF& window, const View& v, bool rosa)
 {
     page.back(TierDeckColours::Dim);
     const Rows rows = RowsOf(page);
@@ -258,7 +327,7 @@ void Paint(UiPage& page, const QRectF& window, const View& v, bool rosa)
     else
     {
         PaintFan(page, v, rows.body);
-        PaintDetails(page, v, rows.body);
+        PaintDetails(page, art, v, rows.body);
     }
     PaintFoot(page, v, rows.foot, rosa);
 }

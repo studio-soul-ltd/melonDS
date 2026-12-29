@@ -235,7 +235,9 @@ public:
         {
             const bool rosa = h.theme().rosa;
             UiPage page(p, c.room(UiPage::Low), *art, rosa, targets, keep);
-            TierDeckLook::Paint(page, c.screen, view(), rosa);
+            const TierDeckLook::View v = view();
+            TierDeckLook::Paint(page, *art, c.screen, v, rosa);
+            if (keep) fits = TierDeckLook::Fits(*art, v);
             return;
         }
         if (keep) targets = {};
@@ -385,8 +387,8 @@ private:
         v.note = tier.note;
         if (v.page == View::Page::Tier) v.subtitle = QString("%1, %2").arg(tier.odds, tier.count);
         const auto before = words(tier.ex[0]), after = words(tier.ex[1]);
-        v.before = {before.name, before.text};
-        v.after = {after.name, after.text};
+        v.before = {before.name, before.text, before.subtitle};
+        v.after = {after.name, after.text, after.subtitle};
         v.inBattle = BattleTip;
         v.inSummary = SummaryTip;
         v.tick = int(up / TapMs) % TierDeckLook::TapTicks;
