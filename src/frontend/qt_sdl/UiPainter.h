@@ -73,7 +73,8 @@ public:
 
     // A Pokemon's rarity (0 to 4): its shape and then its word, in the height's middle of `r`; gives back their width.
     // The five shapes tell apart without their colours: a dot, a triangle, a square, a pentagon, a hexagon
-    int rarity(const QRect& r, int rarity, const QString& word, Align align = Left);
+    // ground: what it stands on; type: the word's letters
+    int rarity(const QRect& r, int rarity, const QString& word, Align align = Left, UiInks::RarityOn ground = UiInks::RarityOn::Dark, UiType type = UiType::Small);
 
     // ---- windows and paper ----
     // A page's window: a black edge, Duotone's ring, a rim, the ground (UiGround::seeThrough: only the ground lets the page show)

@@ -182,7 +182,7 @@ void UiPainter::pixels(QPoint at, int scale, const std::vector<const char*>& row
                 if (rows[row][column] == sign) fill(QRect(at.x() + column * scale, at.y() + int(row) * scale, scale, scale), colour);
 }
 
-int UiPainter::rarity(const QRect& r, int rarity, const QString& word, Align align)
+int UiPainter::rarity(const QRect& r, int rarity, const QString& word, Align align, UiInks::RarityOn ground, UiType type)
 {
     static const std::vector<const char*> Shapes[] = {
         {".....", ".....", ".....", ".###.", "#####", "#####", "#####", ".###."},
@@ -192,8 +192,8 @@ int UiPainter::rarity(const QRect& r, int rarity, const QString& word, Align ali
         {"....###....", "..#######..", "###########", "###########", "###########", "###########", "###########", "###########", "###########", "..#######..", "....###...."},
     };
     constexpr int High = 12, Gap = 6;   // the game's pixels, the shadow included
-    const UiInk ink = UiInks::Rarity(rarity);
-    const UiType type = {UiType::Small.face, UiType::Small.scale * dot / 2};
+    const UiInk ink = UiInks::Rarity(rarity, ground);
+    type.scale = type.scale * dot / 2;
     const std::vector<const char*>& shape = Shapes[std::clamp(rarity, 0, 4)];
     const int sign = (int(std::char_traits<char>::length(shape[0])) + 1 + Gap) * dot, wide = sign + width(word, type);
     const int x = align == Left ? r.x() : align == Right ? r.x() + r.width() - wide : r.x() + (r.width() - wide) / 2;

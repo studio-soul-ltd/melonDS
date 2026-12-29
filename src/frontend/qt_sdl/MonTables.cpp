@@ -154,7 +154,7 @@ void MonTables::Affixes(UiPainter& ui, const RomArt& art, const std::vector<MonA
         if (table.rarity)
         {
             RowName(ui, QRect(table.at.x(), y, table.at.width(), RarityHigh), "Rarity");
-            const int wide = ui.rarity(at, std::max(0, rarity), RarityWord(rarity));
+            const int wide = ui.rarity(at, std::max(0, rarity), RarityWord(rarity), UiPainter::Left, UiInks::RarityOn::Paper, UiType::Note);
             const int n = int(affixes.size());
             if (n && page.tables.size() == 1) ui.text(phone ? QRect(at.x() + wide + 20, at.y(), 200, Line) : QRect(at.x() + wide + 20, at.y() + 6, 200, 18), n == 1 ? QString("1 affix") : QString("%1 affixes").arg(n), Often, FineOn(phone));
         }

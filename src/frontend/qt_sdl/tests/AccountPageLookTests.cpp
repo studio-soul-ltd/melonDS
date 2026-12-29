@@ -338,7 +338,7 @@ std::vector<AccountCardLook::Mon> team()
     called(0, "Lillipup", 0, 2, {swift, stout});
     all[0].plate.level = 14;
     all[0].moves = {{{"Tackle", type}}};
-    called(2, "Klink", 2, 4, {swift, brief, swift, brief, stout, stout, stout, stout});
+    called(2, "Klink", 2, 1, {swift, brief, swift, brief, stout, stout, stout, stout});
     called(3, "WWWWWWWWWW", 1, 3, {fox});
     called(4, QString(QChar(0x6F22)) + "Nidoran", 0, 0, {});
     all[4].stats.fill({});   // (nothing known of it: still a picture)

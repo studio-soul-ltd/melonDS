@@ -341,6 +341,33 @@ void rarities()
     }
 }
 
+// A colour's lightness as WCAG has it, and how far two stand apart (1: the same)
+double lightness(QRgb c)
+{
+    const auto one = [](int v) { return v <= 10 ? v / 255.0 / 12.92 : std::pow((v / 255.0 + 0.055) / 1.055, 2.4); };
+    return 0.2126 * one(qRed(c)) + 0.7152 * one(qGreen(c)) + 0.0722 * one(qBlue(c));
+}
+double apart(QRgb a, QRgb b)
+{
+    const double x = lightness(a), y = lightness(b);
+    return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+}
+
+// Its word and shape can be read on what they stand on (on the grey, in the middle between black and white, the shadow helps)
+void raritiesAreRead()
+{
+    using UiInks::RarityOn;
+    struct Ground { RarityOn on; QRgb colour; double least; };
+    for (const Ground& g : {Ground{RarityOn::Dark, 0xFF3C4165, 3.8}, {RarityOn::Paper, UiGround::Paper().base, 4.3}, {RarityOn::Band, UiColours::Band, 2.4}})
+        for (int rarity = 0; rarity <= 4; rarity++)
+        {
+            const UiInk ink = UiInks::Rarity(rarity, g.on);
+            const std::string what = "rarity " + std::to_string(rarity) + " on ground " + std::to_string(int(g.on));
+            check(apart(ink.letter, g.colour) >= g.least, what + " stands out: " + std::to_string(apart(ink.letter, g.colour)));
+            if (g.on == RarityOn::Band) check(apart(ink.letter, ink.shadow) >= 7, what + ": its shadow too");
+        }
+}
+
 void barsAndScroll()
 {
     auto bar = [](int now, int most) {
@@ -954,6 +981,7 @@ int main(int argc, char** argv)
     states();
     grounds();
     rarities();
+    raritiesAreRead();
     barsAndScroll();
     sides();
     places();

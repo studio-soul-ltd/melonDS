@@ -81,6 +81,7 @@ EvPageView full(int affixes)
     for (EvPageView::Affix& a : v.affixes) a = {a.prefix, a.prefix ? "Spurred by Terrakion" : "the Electric Veteran", Longest, "62.5%", "87.5%", "62.5% + 12.5% from Sp. Def EVs", true};
     v.plate.name = "Fluffernutter";
     v.plate.shiny = true;
+    v.plate.rarity = 4;   // (its word is the longest)
     v.said = "Attack once had 252 EVs, but a Pokémon can't have more than 510 in all. Lower another stat first.";
     return v;
 }

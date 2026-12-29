@@ -66,8 +66,8 @@ void Rarity(UiPainter& ui, const QRect& r, int rarity)
 {
     constexpr int Shape = 36;
     const QString word = MonShapes::RarityWord(rarity);
-    if (ui.width(word, UiType::Small) + Shape <= r.width()) ui.rarity(r, rarity, word, UiPainter::Right);
-    else ui.text(r, word, UiInks::Rarity(rarity), UiType::Small, UiPainter::Right);
+    if (ui.width(word, Small) + Shape <= r.width()) ui.rarity(r, rarity, word, UiPainter::Right, UiInks::RarityOn::Dark, Small);
+    else ui.text(r, word, UiInks::Rarity(rarity), Small, UiPainter::Right);
 }
 
 void Plate(UiPainter& ui, const QRect& r, const Mon& mon)
