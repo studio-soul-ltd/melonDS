@@ -102,6 +102,8 @@ void AccountTeamPictures::send()
         job.reset();
         return;
     }
+    // From its first picture on the service no longer has the team before whole, also when this one breaks off
+    if (at == 0) account.remembered().setTeamSent({});
     job->asking = true;
     const auto told = [this, of = job](const auto& a) { answered(of, a); };
     if (drop) { service.dropPictures(job->session, int(mons) + 1, told); return; }

@@ -296,6 +296,13 @@ void theTeam()
     check(pictures(b) == 14, "team: ... it isn't sent over and over");
     b.says["PUT /v1/team/2"] = {{503, {}}, {204}};
     check(e.playUntil(TeamOf(5), [&] { return b.count("DELETE /v1/team/6") == 1; }), "team: the service is away for a moment: later, all of it, without waiting another half hour");
+
+    e.play(TeamOf(5), 200);   // (its last answer is in)
+    e.clock += HalfHour;
+    b.says["PUT /v1/team/2"] = {{400, "{\"error\": \"no\"}"}, {204}};
+    const int before = pictures(b);
+    check(e.playUntil(TeamOf(3), [&] { return pictures(b) == before + 2; }), "team: (another one breaks off half-way)");
+    check(e.playUntil(TeamOf(5), [&] { return pictures(b) == before + 9; }), "team: ... and the one before is back: all of it again, not a mix of both");
 }
 
 // At most one team in half an hour. What changed meanwhile isn't lost, and what the player does with the switch isn't held up
