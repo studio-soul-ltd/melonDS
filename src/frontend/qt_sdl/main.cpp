@@ -457,7 +457,6 @@ void pathInit()
 #elif defined(__WIN32__) && defined(WIN32_PORTABLE)
         emuDirectory = appdirpath;
 #else
-        QString confdir;
 #ifdef __ANDROID__
         // Duotone Android build: config and game files in the app's own external folder
         // (Android/data/<package>/files), which adb and file managers can copy into
@@ -465,8 +464,8 @@ void pathInit()
 #ifndef IRON_RELEASE
         IronAndroidTestEnv(emuDirectory);   // (a developer's build only: the player build has no test switches)
 #endif
-        return;
-#endif
+#else
+        QString confdir;
         QDir config(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation));
 #ifdef IRON_RELEASE
         confdir = PlayerDataFolder(config);   // the player's app: its own folder (its game, saves, settings)
@@ -482,6 +481,7 @@ void pathInit()
             Config::ReadOnly = true;
             fprintf(stderr, "Duotone: IRON_CONTROL on the player's config %s: read only (tests: IRON_CONFIG_DIR)\n", emuDirectory.toUtf8().constData());
         }
+#endif
 #endif
     }
 }
