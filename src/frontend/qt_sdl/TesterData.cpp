@@ -2,59 +2,95 @@
     Duotone: a tester's build's saves (GPL-3.0, same as melonDS). See TesterData.h.
 */
 #include "TesterData.h"
+#include "DuoStrings.h"
+#include "SaveFile.h"
+#include "duo_engine.h"
 
 #include <cstdio>
+#include <optional>
+#include <vector>
+
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
-#include <QStringList>
 
 namespace TesterData
 {
 namespace
 {
-// `from` as `to`, whole or not at all (a part of it only ever under another name)
-bool CopyWhole(const QString& from, const QString& to)
+struct Copy
 {
-    const QString part = to + ".copying";
-    QFile::remove(part);
-    if (QFile::copy(from, part) && QFileInfo(part).size() == QFileInfo(from).size()
-        && (!QFile::exists(to) || QFile::remove(to)) && QFile::rename(part, to))
-        return true;
-    QFile::remove(part);
+    QString name;
+    QByteArray bytes;
+    bool operator==(const Copy&) const = default;
+};
+using Slot = std::vector<Copy>;
+
+QString Rescues(const QString& folder) { return folder + "/save_rescue"; }
+
+// A slot's files as they are now, the save last. nullopt: one of them can't be read
+std::optional<Slot> Read(const QString& from, const QString& save)
+{
+    const QDir build(from + "/build");
+    QStringList names = QString::fromUtf8(DuoTake(duo_pocket_store_names(save.toUtf8().constData()))).split('\n', Qt::SkipEmptyParts);
+    names.append(save);
+
+    Slot slot;
+    for (const QString& name : names)
+    {
+        QFile file(build.filePath(name));
+        if (name != save && !file.exists()) continue;
+        if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
+        const QByteArray bytes = file.readAll();
+        if (file.error() != QFileDevice::NoError) return std::nullopt;
+        slot.push_back({name, bytes});
+    }
+    if (const auto newer = SaveFile(build.filePath(save), Rescues(from)).waiting()) slot.back().bytes = *newer;
+    return slot;
+}
+
+// The save comes last: a slot with a save is a slot that came whole
+bool CopySlot(const QString& from, const QString& to, const QString& save)
+{
+    const std::optional<Slot> slot = Read(from, save);
+    if (!slot) return false;
+
+    const QDir build(to + "/build");
+    QStringList put;
+    bool whole = true;
+    for (const Copy& copy : *slot)
+    {
+        QString why;
+        // (SaveFile: a new file, on the disk before it has its name)
+        whole = SaveFile::Written(SaveFile(build.filePath(copy.name), Rescues(to)).write(copy.bytes, why));
+        if (!whole) break;
+        put.append(copy.name);
+    }
+    // the installed Duotone may have saved in the middle
+    if (whole && Read(from, save) == slot) return true;
+    for (const QString& name : put) QFile::remove(build.filePath(name));
     return false;
 }
-
-// One slot's files; the save comes last: a slot with a save is a slot that came whole
-bool CopySlot(const QDir& from, const QDir& to, const QString& save)
-{
-    const QString store = QFileInfo(save).completeBaseName() + ".pocket";
-    for (const QString& name : {store, store + ".bak"})
-        if (from.exists(name) && !CopyWhole(from.filePath(name), to.filePath(name))) return false;
-    return CopyWhole(from.filePath(save), to.filePath(save));
-}
 }
 
-int BringSaves(const QString& from, const QString& to)
+Brought BringSaves(const QString& from, const QString& to)
 {
     const QString note = to + "/saves-copied.txt";
     const QDir old(from + "/build"), now(to + "/build");
-    if (QFile::exists(note)) return 0;
+    if (QFile::exists(note)) return {};
     const QStringList saves = old.entryList({"Duotone.sav", "Duotone.slot?.sav"}, QDir::Files, QDir::Name);
-    if (saves.isEmpty() || !QDir().mkpath(now.path())) return 0;
+    if (saves.isEmpty()) return {};
+    if (!QDir().mkpath(now.path())) return {0, saves};
 
-    int came = 0;
-    bool all = true;
+    Brought brought;
     for (const QString& save : saves)
     {
         if (now.exists(save)) continue;
-        if (CopySlot(old, now, save)) { came++; continue; }
-        all = false;
-        fprintf(stderr, "Duotone: %s wasn't copied from %s\n", save.toUtf8().constData(), old.path().toUtf8().constData());
+        if (CopySlot(from, to, save)) brought.came++;
+        else brought.failed.append(save);
     }
     QFile done(note);
-    if (all && done.open(QIODevice::WriteOnly))
-        done.write(("Copied from " + QDir::toNativeSeparators(old.path()) + ": " + QString::number(came) + " save(s).\n").toUtf8());
-    return came;
+    if (brought.failed.isEmpty() && done.open(QIODevice::WriteOnly))
+        done.write(("Copied from " + QDir::toNativeSeparators(old.path()) + ": " + QString::number(brought.came) + " save(s).\n").toUtf8());
+    return brought;
 }
 }

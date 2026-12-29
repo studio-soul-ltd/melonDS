@@ -13,6 +13,7 @@
 #define TESTERDATA_H
 
 #include <QString>
+#include <QStringList>
 
 namespace TesterData
 {
@@ -27,11 +28,18 @@ inline constexpr const char* PlayerFolder = "Duotone";
 // The player build's data folder's name, beside the system's other settings.
 inline QString FolderName() { return QString::fromLatin1(Tester ? "Duotone Beta" : PlayerFolder); }
 
+struct Brought
+{
+    int came = 0;
+    QStringList failed;   // the saves that couldn't be copied
+};
+
 // Every save slot in `from`/build that `to`/build has no save for, with its Pocket Dimension store
 // files, copied once: a note left in `to` (saves-copied.txt) ends it. Nothing in `from` is changed
-// and no save in `to` is written over. A slot that can't be copied whole isn't left half there, and
-// the next start tries it again. Returns how many slots came.
-int BringSaves(const QString& from, const QString& to);
+// and no save in `to` is written over. A save whose write was cut off comes from its rescue
+// (SaveFile.h). A slot that can't be copied whole, or that changed meanwhile (the installed Duotone
+// is open), isn't left half there, and the next start tries it again.
+Brought BringSaves(const QString& from, const QString& to);
 }
 
 #endif

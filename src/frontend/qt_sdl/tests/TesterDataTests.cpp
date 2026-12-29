@@ -1,11 +1,13 @@
 /*
     Duotone: a tester's build's saves (TesterData.cpp), on folders the test makes (GPL-3.0, same as melonDS).
 */
+#include "../SaveFile.h"
 #include "../TesterData.h"
 
 #include <cstdio>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 namespace
@@ -37,7 +39,7 @@ struct Folders
     Folders() { QDir().mkpath(from + "/build"); QDir().mkpath(to); }
     QString old(const char* name) const { return from + "/build/" + name; }
     QString now(const char* name) const { return to + "/build/" + name; }
-    int bring() const { return TesterData::BringSaves(from, to); }
+    int bring() const { return TesterData::BringSaves(from, to).came; }
 };
 
 void Comes()
@@ -88,6 +90,45 @@ void NothingYet()
     Check("saves that are there later still come", f.bring() == 1);
 }
 
+// The installed Duotone's save was cut off in the middle: its rescue has the good one
+void TakesTheRescue()
+{
+    Folders f;
+    Put(f.old("Duotone.sav"), "old save");
+    QFile::setPermissions(f.from + "/build", QFile::ReadOwner | QFile::ExeOwner);   // (no new file: written in place)
+    SaveFile::CutInPlaceAt = 3;
+    QString why;
+    const QString rescues = f.from + "/save_rescue";
+    const auto wrote = SaveFile(f.old("Duotone.sav"), rescues).write("new save", why);
+    SaveFile::CutInPlaceAt = -1;
+    QFile::setPermissions(f.from + "/build", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    const QByteArray torn = Get(f.old("Duotone.sav"));
+    Check("(the save is torn, its rescue waits)", !SaveFile::Written(wrote) && QDir(rescues).entryList({"*.rescue"}).size() == 1);
+    Check("a torn save comes from its rescue", f.bring() == 1 && Get(f.now("Duotone.sav")) == "new save");
+    Check("the torn one and its rescue are as they were", Get(f.old("Duotone.sav")) == torn && QDir(rescues).entryList({"*.rescue"}).size() == 1);
+}
+
+void NoRoom()
+{
+    Folders f;
+    Put(f.old("Duotone.sav"), "a longer save");
+    Put(f.old("Duotone.pocket"), "store");
+    SaveFile::FullAt = 6;   // (the store fits, the save doesn't)
+    const TesterData::Brought b = TesterData::BringSaves(f.from, f.to);
+    SaveFile::FullAt = -1;
+    Check("a full disk: the save is named, its store isn't left alone", b.came == 0 && b.failed == QStringList{"Duotone.sav"}
+        && QDir(f.to + "/build").entryList(QDir::Files).isEmpty());
+    Check("with room again it comes", f.bring() == 1 && Get(f.now("Duotone.sav")) == "a longer save");
+}
+
+void ReadOnly()
+{
+    Folders f;
+    Put(f.old("Duotone.sav"), "one");
+    QFile::setPermissions(f.old("Duotone.sav"), QFile::ReadOwner);
+    Check("a read-only save's copy can be saved to", f.bring() == 1 && QFileInfo(f.now("Duotone.sav")).isWritable());
+}
+
 void TriesAgain()
 {
     Folders f;
@@ -106,6 +147,9 @@ int main()
     Once();
     KeepsTheTesters();
     NothingYet();
+    TakesTheRescue();
+    NoRoom();
+    ReadOnly();
     TriesAgain();
     printf("%d failed\n", failed);
     return failed ? 1 : 0;
