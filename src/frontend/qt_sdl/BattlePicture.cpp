@@ -40,5 +40,5 @@ void BattlePicture::Collect(const GPU3D& gpu3d)
 
 bool BattlePicture::Repaint(const GPU& gpu)
 {
-    return InPicture() && outfits && outfits->repaint(gpu, *this);
+    return battle && outfits && outfits->repaint(gpu, *this);
 }
