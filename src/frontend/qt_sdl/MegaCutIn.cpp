@@ -118,6 +118,8 @@ void MegaCutIn::forgetGame()
 {
     watch = {};
     part = 0;
+    shown = scene = opening = canSkip = skipping = false;   // (a skip under way was the game before's)
+    lasted = buttonUntil = 0;
     trainer = MegaTrainers::Who::Nobody;
     endGlow();
 }
