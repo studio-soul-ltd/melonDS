@@ -894,6 +894,9 @@ struct RecordOptions
                               // 0: the video stays at the game's speed
     bool music = true;        // the sound track's music (the game's songs, the app's own); false =
                               // the DS's sound effects, cries and jingles only (a trailer's own music)
+    bool overlays = true;     // false = the game's own picture alone on both screens, without the panel, menus and HP
+                              // boxes (controls still draws the phone's buttons)
+                              // (a trailer puts its own words beside a battle)
 };
 
 // A recording's sound track (RecorderSound.h): the video goes to videoPath and the sound, raw,
@@ -1001,6 +1004,7 @@ struct Recording
     int fps = 30;         // 30 = every 2nd emulated frame, 60 = every one
     bool both = false;    // bottom screen beside the top
     bool controls = false;   // the phone's on-screen buttons drawn under the overlays (as panel_shot's)
+    bool overlays = true;    // RecordOptions::overlays
     int w = 1024, h = 576;
     int topW = 1024;      // the top screen's part of the frame (w, or 1024 with both)
 };
@@ -1034,6 +1038,7 @@ bool recordStart(int instance, EmuInstance* inst, NDS* nds, const std::string& p
     r.w = o.both ? 1024 + 768 : w;   // bottom screen 4:3 at the same height
     r.h = h;
     r.controls = o.controls && !o.both;
+    r.overlays = o.overlays;
     r.path = path;
     r.fps = o.fps == 60 ? 60 : 30;
     r.asSeen = o.asSeen;
@@ -1171,7 +1176,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
         auto drawTouch = [&](const QRectF& at)
         {
             p.drawImage(at, bottom);
-            inst->appShell.paintTouchPicture(p, at, AppAudience::Viewers);
+            if (r.overlays) inst->appShell.paintTouchPicture(p, at, AppAudience::Viewers);
         };
         std::optional<QTransform> topAt;   // where the frame shows the top screen (none: it doesn't)
         if (touchAlone)
@@ -1187,7 +1192,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
             tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX(), inst->appShell.playerIsRosa());
         }
         // (for Viewers: see "What a video leaves out" above)
-        inst->appShell.paintAs(p, r.topW, r.h, topAt, AppAudience::Viewers);
+        if (r.overlays) inst->appShell.paintAs(p, r.topW, r.h, topAt, AppAudience::Viewers);
         if (r.both) drawTouch(QRectF(1024, 0, 768, 576));
     }
     if (!r.writer || !r.writer->push(std::move(img))) { recordStop(instance, inst, nds); return; }
@@ -1610,7 +1615,9 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                                           // sound = the sound track too (default off: a test's video stays
                                           // the file it was; F9 records sound), music = its music (default on;
                                           // false = effects, cries and jingles only), as_seen = fast
-                                          // forward as the player sees and hears it (RecordOptions)
+                                          // forward as the player sees and hears it (RecordOptions),
+                                          // overlays = the panel, menus and HP boxes, on both screens (default
+                                          // on; off leaves the phone's buttons, which are controls')
         {
             RecordOptions o;
             o.both = c["both"].toBool(o.both);
@@ -1622,6 +1629,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             o.preset = c["preset"].toString(QString::fromStdString(o.preset)).toStdString();
             o.sound = c["sound"].toBool(o.sound);
             o.music = c["music"].toBool(o.music);
+            o.overlays = c["overlays"].toBool(o.overlays);
             o.asSeen = c["as_seen"].toDouble(o.asSeen);
             std::string err;
             if (recordStart(instance, inst, nds, c["path"].toString().toStdString(), o, err))
@@ -1962,8 +1970,8 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.movesAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
-        else if (cmd == "menu_state")   // our menu screens: what state.menus says (the mailbox, the screen, its rects)
-            req->reply.set_value(answer({{"menus", inst->appShell.menuState()}}));
+        else if (cmd == "menu_state")   // our menu screens: what state.menus says (the mailbox, the screen, its rects), and the frame it is of
+            req->reply.set_value(answer({{"menus", inst->appShell.menuState()}, {"frame", double(nds->NumFrames)}}));
         else if (cmd == "opening")   // the opening (OpeningScreen.h): {"act": "play" (file) | "skip" | "pick" (who) | "hold" (t) | "stop"}
         {
             const QString err = inst->appShell.openingAct(c);
