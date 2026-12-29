@@ -26,7 +26,6 @@
 #include <optional>
 
 #include <QDir>
-#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QPaintDevice>
 
@@ -87,7 +86,7 @@ int OtherSlot(int slot)   // the other ear or hand (-1: there is one place only)
 
 // What Open() was asked, taken by the page's opened(), which openOver calls at once (each window has its
 // own emulator thread: they never see each other's)
-struct Asked { u32 party = 0; int slot = -1; u32 playerState = 0; };
+struct Asked { u32 party = 0; int slot = -1; u32 playerState = 0; const OverlayClock* clock = nullptr; };
 thread_local Asked asking;
 }  // namespace
 
@@ -96,7 +95,8 @@ namespace Dressing
 QString Open(MenuHost& host, u32 party, int slot, bool egg, u32 playerState)
 {
     if (egg) return "An Egg can't be dressed.";
-    asking = {party, slot, playerState};
+    if (!host.shell()) return "The dressing room can't open just now.";
+    asking = {party, slot, playerState, &host.shell()->clock()};
     return host.openOver(ScreenId) ? QString() : QString("The dressing room can't open just now.");
 }
 }
@@ -137,14 +137,13 @@ public:
         padShown = nudging = false;
         said.clear();
         scroll.reset();
-        clock.reset();   // (tick starts it: the shell's clock comes with the host)
-        hand.start();
+        stickAt = 0;
+        openedAt = asked.clock ? asked.clock->nowMs() : 0;
     }
 
     // (the rest of a frame, with the host at hand)
     void tick(MenuHost& h) override
     {
-        startClock(h);
         if (state_ == Gone) { h.close(); return; }
         if (!nds) return;
         if (state_ == Opening && !open(h)) return;
@@ -206,8 +205,8 @@ public:
 
     void moveWithStick(MenuHost& h, float x, float y)
     {
-        const qint64 now = hand.nsecsElapsed();
-        const qreal seconds = std::clamp((now - stickAt) / 1.0e9, 0.0, 0.05);
+        const qint64 now = elapsed();
+        const qreal seconds = std::clamp((now - stickAt) / 1000.0, 0.0, 0.05);
         stickAt = now;
         const qreal out = std::hypot(x, y);
         if (out < StickRest)
@@ -228,7 +227,6 @@ public:
     // ---- the GUI thread ------------------------------------------------------------------------
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
-        startClock(h);
         const Layout l = MakeLayout(c, view.ownLook);
         const Shown s = shown();
         const int rows = (int(s.shelf.size()) + Layout::Columns - 1) / Layout::Columns;
@@ -749,13 +747,7 @@ private:
 
     // ---- the picture ----------------------------------------------------------------------------------
     // What moves here goes by the shell's clock (OverlayClock.h): right in a video however slowly the game runs
-    void startClock(MenuHost& h)
-    {
-        if (clock || !h.shell()) return;
-        clock.emplace(h.shell()->clock());
-        clock->start();
-    }
-    qint64 elapsed() const { return clock ? clock->elapsed() : 0; }
+    qint64 elapsed() const { return asked.clock ? asked.clock->nowMs() - openedAt : 0; }   // since the page opened
     long long step60() const { return elapsed() * 60 / 1000; }
     bool turning() const { return turnedAt >= 0 && elapsed() - turnedAt < TurnMs; }
     // The room's picture changes from paint to paint
@@ -910,13 +902,14 @@ private:
 
     int tab = TabHead, chosen = -1;  // chosen: a slot (-1: none)
     bool back = false;               // the side seen
+    qint64 openedAt = 0;             // on the shell's clock; the times below are since then
     qint64 turnedAt = -1;
     qint64 roomSince = -1;           // when the room's first picture was there
     qint64 resizedAt = -1;           // when the window's size last changed
     QSize askedSize;                 // the size the picture was last asked for in
     Grip grip;
     bool nudging = false;            // the D-pad moves the prop
-    qint64 stickAt = 0;
+    qint64 stickAt = 0;              // when the stick was last looked at
     Target focus, pressed;
     bool padShown = false;           // the controller or the keys were used last
     QString said;
@@ -931,8 +924,6 @@ private:
     bool broken = false;             // a test's (act)
     std::shared_ptr<RoomPicture::Link> link;
     MenuScroll scroll;
-    std::optional<OverlayClock::Timer> clock;   // since it opened, once the shell is known (startClock)
-    QElapsedTimer hand;              // real time: how long the stick was held out, not an animation
     // the window's last paint
     Layout layout;
     std::vector<std::pair<Target, QRectF>> targets;

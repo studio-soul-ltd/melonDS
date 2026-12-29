@@ -894,7 +894,8 @@ struct RecordOptions
                               // 0: the video stays at the game's speed
     bool music = true;        // the sound track's music (the game's songs, the app's own); false =
                               // the DS's sound effects, cries and jingles only (a trailer's own music)
-    bool overlays = true;     // false = the game's own picture alone, without the panel, menus and HP boxes
+    bool overlays = true;     // false = the game's own picture alone on both screens, without the panel, menus and HP
+                              // boxes (controls still draws the phone's buttons)
                               // (a trailer puts its own words beside a battle)
 };
 
@@ -1175,7 +1176,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
         auto drawTouch = [&](const QRectF& at)
         {
             p.drawImage(at, bottom);
-            inst->appShell.paintTouchPicture(p, at, AppAudience::Viewers);
+            if (r.overlays) inst->appShell.paintTouchPicture(p, at, AppAudience::Viewers);
         };
         std::optional<QTransform> topAt;   // where the frame shows the top screen (none: it doesn't)
         if (touchAlone)
@@ -1615,7 +1616,8 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                                           // the file it was; F9 records sound), music = its music (default on;
                                           // false = effects, cries and jingles only), as_seen = fast
                                           // forward as the player sees and hears it (RecordOptions),
-                                          // overlays = the panel, menus and HP boxes (default on)
+                                          // overlays = the panel, menus and HP boxes, on both screens (default
+                                          // on; off leaves the phone's buttons, which are controls')
         {
             RecordOptions o;
             o.both = c["both"].toBool(o.both);
@@ -1968,8 +1970,8 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.movesAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
-        else if (cmd == "menu_state")   // our menu screens: what state.menus says (the mailbox, the screen, its rects)
-            req->reply.set_value(answer({{"menus", inst->appShell.menuState()}}));
+        else if (cmd == "menu_state")   // our menu screens: what state.menus says (the mailbox, the screen, its rects), and the frame it is of
+            req->reply.set_value(answer({{"menus", inst->appShell.menuState()}, {"frame", double(nds->NumFrames)}}));
         else if (cmd == "opening")   // the opening (OpeningScreen.h): {"act": "play" (file) | "skip" | "pick" (who) | "hold" (t) | "stop"}
         {
             const QString err = inst->appShell.openingAct(c);
