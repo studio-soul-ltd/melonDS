@@ -29,14 +29,14 @@ float Smooth(float from, float to, float x)
 int MegaWorld::wantedLook() const
 {
     if (at.part < Mega::MegaTurn || at.part > Mega::MegaReturn) return None;
-    return lookOf(at.level);
+    return chosenLook();
 }
 
-int MegaWorld::lookOf(MegaSceneLevel::Level level) const
+int MegaWorld::chosenLook() const
 {
     if (asked >= 0) return asked;
     if (!IronFx::BattleEffects()) return DarkRims;
-    return level == MegaSceneLevel::Full ? Lens : Lit;
+    return at.level == MegaSceneLevel::Full ? Lens : Lit;
 }
 
 // The pass's stages for a look.
@@ -60,14 +60,16 @@ void MegaWorld::readShader(const std::string& shaderDir)
 }
 
 // A battle that can have the scene: its shader is compiled as the battle begins, as a phone would stand still for it
-// (up to 0.3 s) where the cut-in opens on the place.
+// (up to 0.3 s) where the cut-in opens on the place. Again when the player chooses another look.
 void MegaWorld::prepare(Renderer3D& renderer, const std::string& shaderDir)
 {
     if (!at.box) { prepared = nullptr; return; }
-    if (prepared == &renderer || at.level == MegaSceneLevel::Off || !renderer.HasWorldPass() || shaderDir.empty()) return;
+    const int look = chosenLook();
+    if ((prepared == &renderer && preparedLook == look) || at.level == MegaSceneLevel::Off || !renderer.HasWorldPass() || shaderDir.empty()) return;
     prepared = &renderer;
+    preparedLook = look;
     readShader(shaderDir);
-    renderer.PrepareWorldShader(source, StagesFor(lookOf(at.level)));
+    renderer.PrepareWorldShader(source, StagesFor(look));
 }
 
 bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)

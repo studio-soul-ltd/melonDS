@@ -101,6 +101,7 @@ void MegaCutIn::frame(const AppFrame& f)
     }
     level = MegaSceneLevel::OfSetting(Config::GetGlobalTable().GetInt("Duotone.MegaSceneLevel"));
     if (watch.box) Wr8(f.nds, watch.box + Mega::OffOff, level == MegaSceneLevel::Off);
+    if (watch.box && level != MegaSceneLevel::Off) MegaCutInPaint::Prepare();
     now = watch.box ? int(Rd32(f.nds, watch.box + Mega::OffFrame)) : 0;
     shown = part == Mega::MegaCutIn;
     scene = part != 0 && (!shown || now >= BandOpen);

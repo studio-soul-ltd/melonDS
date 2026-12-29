@@ -580,6 +580,7 @@ struct WorldStatus
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
     int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     std::string Error;          // why the shader isn't used ("" = fine)
+    int Late = 0;               // stages compiled since the start only as a picture needed them, which held it up (not ahead: PrepareWorldShader)
     bool Refused = false;       // the graphics card doesn't compile a stage of the shader that was asked for
 };
 
@@ -623,7 +624,7 @@ public:
     // Duotone: the world pass (GPU3D_OpenGL_World.h). Only the GL renderer has it.
     virtual bool HasWorldPass() const { return false; }
     virtual void SetWorldShader(const std::string& glsl) {}
-    virtual void PrepareWorldShader(const std::string& glsl, const WorldLook& look) {}     // one that a SetWorldShader will ask for
+    virtual void PrepareWorldShader(const std::string& glsl, const WorldLook& look) {}     // what a SetWorldShader and SetWorldLook will ask for
     virtual void SetWorldLook(const WorldLook& look) {}
     virtual void SetWorldTimed(bool on) {}      // WorldStatus: GpuMs, CpuMs
     virtual void SetWorldSurfaces(const SurfaceKinds& kinds) {}    // what the game's polygons are made of

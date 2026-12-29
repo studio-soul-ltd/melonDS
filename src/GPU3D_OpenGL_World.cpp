@@ -109,19 +109,16 @@ GLWorldPass::~GLWorldPass()
 void GLWorldPass::SetShader(const std::string& glsl)
 {
     if (glsl == Shaders[Up].Source) return;
-    if (!Shaders[Up].Source.empty() || glsl == Shaders[!Up].Source)
-    {
-        Up = !Up;
-        Ahead = 0;
-    }
+    if (!Shaders[Up].Source.empty() || glsl == Shaders[!Up].Source) Up = !Up;
     Shaders[Up].Take(glsl);
 }
 
 void GLWorldPass::Prepare(const std::string& glsl, const WorldLook& look)
 {
-    if (glsl.empty() || glsl == Shaders[Up].Source) return;
-    Shaders[!Up].Take(glsl);
-    Ahead = StagesOf(look);
+    if (glsl.empty()) return;
+    Shader& shader = Shaders[glsl == Shaders[Up].Source ? Up : !Up];
+    shader.Take(glsl);
+    shader.Ahead |= StagesOf(look);
 }
 
 void GLWorldPass::Shader::Take(const std::string& glsl)
@@ -129,6 +126,7 @@ void GLWorldPass::Shader::Take(const std::string& glsl)
     if (glsl == Source) return;
     Source = glsl;
     Dirty = true;
+    Ahead = 0;
 }
 
 void GLWorldPass::Shader::Freshen()
@@ -157,6 +155,7 @@ WorldStatus GLWorldPass::Status() const
         std::copy(PlayerShadows.begin(), PlayerShadows.end(), s.Player);
     }
     const std::string& error = Shaders[Up].Error;
+    s.Late = Late;
     s.Refused = !Shaders[Up].Dirty && !error.empty();
     s.Error = !error.empty() ? error : !SunMap.Error().empty() ? SunMap.Error() : PeopleMap.Error();
     return s;
@@ -246,19 +245,21 @@ bool GLWorldPass::Shader::Build(int stage)
     return Programs[stage].Id != 0;
 }
 
-void GLWorldPass::BuildAhead()
+bool GLWorldPass::Shader::BuildAhead()
 {
-    if (!Ahead) return;
-    Shader& next = Shaders[!Up];
-    next.Freshen();
+    if (!Ahead) return false;
+    Freshen();
+    Ahead = Error.empty() ? Ahead & ~Tried : 0;
+    if (!Ahead) return false;
     int stage = 0;
     while (!(Ahead >> stage & 1)) stage++;
-    Ahead = next.Build(stage) ? Ahead & ~(1 << stage) : 0;
+    Build(stage);
+    return true;
 }
 
 bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
 {
-    BuildAhead();
+    if (!Shaders[Up].BuildAhead()) Shaders[!Up].BuildAhead();
     if (!Look.On || !scene.Ours) return false;
     Shader& shader = Shaders[Up];
     shader.Freshen();
@@ -273,7 +274,11 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
     const unsigned asked = StagesOf(Look);
     bool built = true;
     for (int s = 0; s < Stages && built; s++)
-        if (asked >> s & 1) built = shader.Build(s);
+    {
+        if (!(asked >> s & 1)) continue;
+        Late += !(shader.Tried >> s & 1);
+        built = shader.Build(s);
+    }
     return built;
 }
 

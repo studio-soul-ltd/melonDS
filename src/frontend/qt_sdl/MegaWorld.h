@@ -42,7 +42,7 @@ public:
 
 private:
     int wantedLook() const;
-    int lookOf(MegaSceneLevel::Level level) const;
+    int chosenLook() const;
     void prepare(melonDS::Renderer3D& renderer, const std::string& shaderDir);
     void readShader(const std::string& shaderDir);
     void moveCamera(melonDS::NDS* nds, melonDS::u32 camera, bool moves);
@@ -52,7 +52,8 @@ private:
     WatchedFiles files;
     std::string source;
     melonDS::Renderer3D* told = nullptr;
-    melonDS::Renderer3D* prepared = nullptr;    // it has the shader for this battle's scene
+    melonDS::Renderer3D* prepared = nullptr;    // it has the shader for this battle's scene ...
+    int preparedLook = None;                    // ... in this look
     bool on = false;
     int shown = None;
     float clock = 0;        // the scene's own: the light stays while the camera goes back

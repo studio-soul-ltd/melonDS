@@ -22,6 +22,8 @@ struct Card { QRgb colour = 0; QPointF eyes, hand, fingersAt; QImage body, shado
 constexpr double OpenSeconds = 0.28;   // the band is open
 constexpr int Frames = 122;            // how long the game waits: the burst's white (KeyStoneBurst::WhiteFrame) stands two of them
 
+// Makes what the first cut-in would have to stop for, once; any thread.
+void Prepare();
 // The cut-in in its frame `frame`, over the game's picture at `screen`; `light` as in KeyStoneBurst::Moment.
 void Draw(QPainter& p, const QRectF& screen, const Card& card, int frame, bool light);
 // The white it ended in opening on the game's scene, `frame` frames into that.

@@ -163,6 +163,8 @@ void Turned(QPainter& p, double tilt, const Draw& draw)
 }
 }  // namespace
 
+void MegaCutInPaint::Prepare() { Halftone::Dots(); }
+
 void MegaCutInPaint::Draw(QPainter& p, const QRectF& screen, const Card& card, int frame, bool light)
 {
     if (frame >= KeyStoneBurst::WhiteFrame) return p.fillRect(screen, Qt::white);

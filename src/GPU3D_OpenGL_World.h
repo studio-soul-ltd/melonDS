@@ -76,7 +76,7 @@ public:
     // The frontend's GLSL (compiled at the next picture that needs it) and this frame's numbers. The one before stays
     // compiled, so two can take turns.
     void SetShader(const std::string& glsl);
-    // The stages a look needs of a shader that comes later, compiled ahead: one stage with each picture.
+    // The stages a look will need of a shader, this one or one that comes later, compiled ahead: one with each picture.
     void Prepare(const std::string& glsl, const WorldLook& look);
     void SetLook(const WorldLook& look) { Look = look; }
     bool Unfogged() const { return Look.Unfogged; }
@@ -141,15 +141,16 @@ private:
         bool Dirty = false;             // Source is new: Programs and Error are the last one's
         Program Programs[Stages];
         unsigned Tried = 0;             // the stages built, or that didn't compile (bits)
+        unsigned Ahead = 0;             // Prepare: the stages to build before a picture asks for them (bits)
         void Take(const std::string& glsl);
         void Freshen();                 // (the renderer's context)
         bool Build(int stage);          // false: it doesn't compile
+        bool BuildAhead();              // one stage; false: there was none to build
         void Delete();
     };
     Shader Shaders[2];
     int Up = 0;                         // the one pictures go through; the other waits
-    unsigned Ahead = 0;                 // Prepare: the stages of the waiting one still to build (bits)
-    void BuildAhead();
+    int Late = 0;                       // WorldStatus::Late
     static unsigned StagesOf(const WorldLook& look);
     static bool Compile(Program& p, const char* name, const std::string& vertex, const std::string& fragment);
     void Resize(int width, int height);
