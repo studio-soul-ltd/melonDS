@@ -176,6 +176,11 @@ void PlaceBanner::awaitTitle(int zone)
     if (namesHidden) awaited = 0;
 }
 
+bool PlaceBanner::dungeonTitleUp() const
+{
+    return on && ((cur.valid && cur.kind == KDungeon) || held.zone >= 0 || awaited > 0);
+}
+
 bool PlaceBanner::stepHeld(const Frame& f)
 {
     if (held.zone < 0) return false;
