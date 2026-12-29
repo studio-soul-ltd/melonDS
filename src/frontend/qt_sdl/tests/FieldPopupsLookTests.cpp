@@ -168,11 +168,12 @@ const QString Longest = "Somebody who has very much to say and leaves out nothin
 // Every state a player can meet, by its picture's name
 std::vector<std::pair<std::string, Scene>> scenes()
 {
-    SpeechLook::View scrolling = talk(), silent = talk(false, {}), wrapped = talk(true), far = talk();
+    SpeechLook::View scrolling = talk(), silent = talk(false, {}), wrapped = talk(true), rambling = talk(), far = talk();
     scrolling.lines.push_back(said("The third line comes in."));
     scrolling.scrolled = 7;
     silent.more = false;
     wrapped.lines = {said(Longest)};
+    rambling.lines = {said(Longest), said("Are you ready?")};
     far.speaker = 5000;
     Item key = found(), wordy = found();
     key.held = 0;
@@ -181,7 +182,7 @@ std::vector<std::pair<std::string, Scene>> scenes()
     Answers wide = list(3, 0, 3, 1);
     wide.words[2] = "An answer with much more to say than all";
     return {{"talk", {talk()}}, {"talk-top", {talk(true)}}, {"talk-plain", {silent}}, {"talk-scroll", {scrolling}}, {"talk-wrapped", {wrapped}}, {"talk-far", {far}},
-            {"sign", {sign()}}, {"yesno", {talk(), yesNo()}}, {"yesno-top", {talk(true), yesNo(1)}}, {"yesno-sign", {sign(), yesNo()}}, {"yesno-alone", {{}, yesNo()}},
+            {"sign", {sign()}}, {"yesno", {talk(), yesNo()}}, {"yesno-top", {talk(true), yesNo(1)}}, {"yesno-sign", {sign(), yesNo()}}, {"yesno-alone", {{}, yesNo()}}, {"yesno-long", {rambling, yesNo()}},
             {"yesno-by-tail", {talk(false, 1800), yesNo()}}, {"list", {talk(), list(4, 0, 4, 2)}}, {"list-top", {talk(true), list(5, 0, 5, 0)}},
             {"list-long", {talk(), list(20, 6, 8, 13)}}, {"list-long-top", {talk(true), list(20, 0, 8, 0)}}, {"list-wide", {talk(), wide}},
             {"lesson", {talk(false, {}), {}, lesson()}}, {"lesson-top", {talk(true, {}), {}, lesson(1)}}, {"item", {{}, {}, {}, found()}},
@@ -275,11 +276,28 @@ void answers()
     check(paint({talk(), yesNo()}).picture != paint({talk(), yesNo(1)}).picture, "what is picked shows");
     check(paint({talk(), {}, lesson()}).picture != paint({talk(), {}, lesson(1)}).picture, "... in the lesson's cards too");
     check(paint({talk(), {}, lesson()}).picture != paint({talk(), {}, lesson(0, true)}).picture, "... in the player's colour");
-    const Glass phone = PhoneGlasses(UiPage::Low).front();
-    const Drawn side = paint({talk(), yesNo()}, phone);
-    check(side.rows[0].top() == side.rows[1].top() && side.rows[0].right() < side.rows[1].left(), "on a phone YES is beside NO");
-    const Drawn over = paint({talk(), yesNo()});
-    check(over.rows[0].left() == over.rows[1].left() && over.rows[0].bottom() <= over.rows[1].top(), "in a window it is over NO");
+}
+
+// YES over NO, at the right, right over the talk at the foot; a phone's as a computer's, in its clear area
+void yesOverNo()
+{
+    constexpr int yesFrom = 1892 - 432 - 12;                 // the design's rows from the talk's left end
+    for (const Glass& glass : AllGlasses(UiPage::Low))
+        for (const auto& [name, scene] : scenes())
+        {
+            if (!scene.answers || !scene.answers->yesNo) continue;
+            const Drawn d = paint(scene, glass);
+            const std::string at = glass.name + ", " + name + ": ";
+            const QRectF &yes = d.rows[0], &no = d.rows[1];
+            const qreal row = yes.height() / 96, hair = 0.01;    // one of the design's rows
+            check(std::abs(yes.left() - no.left()) < hair && std::abs(yes.bottom() - no.top()) < hair, at + "YES is over NO");
+            check(glass.room.at.contains(yes | no), at + "... both in what is clear of the camera and the corners");
+            check(std::abs(glass.room.at.right() - no.right() - 28 * row) < 4 * row, at + "... at the right edge");
+            if (!scene.talk) continue;
+            const qreal off = scene.talk->atTop ? yes.top() - d.box.bottom() : d.box.top() - no.bottom();
+            const bool byTail = !d.tail.isEmpty() && d.tail.right() > d.box.left() + (yesFrom - 16) * row;
+            check(off >= 16 * row - hair && off <= (scene.talk->atTop ? 40 : 20) * row + (byTail ? d.tail.height() + 16 * row : 0), at + "... close to it");
+        }
 }
 
 void cards()
@@ -324,6 +342,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     talks();
     answers();
+    yesOverNo();
     cards();
     kept();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones

@@ -53,22 +53,6 @@ void Keys(UiPage& page, const UiPrompts& prompts, const Clear& clear)
     if (!clear.tail.isEmpty() && clear.tail.left() < 40 + 700) r.moveTop(clear.tail.top() - UiPrompts::High - 8);
     Keys(page, prompts, r, UiPainter::Left, LeftFoot);
 }
-
-std::vector<QRectF> Sidelong(UiPage& page, const Answers& v, const Clear& clear)
-{
-    // a phone's: in the middle of what is free, clear of the thumbs' controls
-    constexpr int Gap = 40;
-    const int free = page.high() - clear.over - clear.under;
-    const int y = Even(clear.over + (free - Pill) / 2);
-    std::vector<QRectF> rects;
-    for (int n = 0; n < 2; n++)
-    {
-        const QRect r(960 - Gap / 2 - PillWide + n * (PillWide + Gap), y, PillWide, Pill);
-        Pills(page, "popups.answer", r, v.words[n], v.cursor == n, UiPage::Top);
-        rects.push_back(page.toWindow(r, UiPage::Top));
-    }
-    return rects;
-}
 }
 
 void Clear::add(const SpeechLook::Placed& box)
@@ -78,12 +62,8 @@ void Clear::add(const SpeechLook::Placed& box)
     if (!box.tail.isEmpty()) tail = box.tail;
 }
 
-bool Sideways(const UiPage& page, const Answers& v) { return v.yesNo && page.onPhone(); }
-
 std::vector<QRectF> Paint(UiPage& page, const RomArt& art, const Answers& v, const Clear& clear, const UiPrompts& prompts)
 {
-    if (Sideways(page, v)) return Sidelong(page, v, clear);
-
     const int count = std::min<int>(v.rows, v.words.size() - v.first);
     if (count <= 0) return {};
     int wide = PillWide;
