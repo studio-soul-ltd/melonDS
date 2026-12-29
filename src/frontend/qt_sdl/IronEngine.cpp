@@ -29,6 +29,7 @@
 #include "Platform.h"
 extern QString emuDirectory;   // main.cpp: the data folder (Android/data/<package>/files on the phone)
 #include "GameData.h"
+#include "IRONENGN_reader.h"
 
 namespace IronEngine
 {
@@ -523,6 +524,15 @@ unsigned BattleBag(melonDS::NDS* nds)
 {
     DuoLinkState s;
     return state(nds, true, s) ? s.bag : 0;
+}
+
+bool WildBattle(melonDS::NDS* nds)
+{
+    DuoLinkState s;
+    if (!state(nds, false, s) || !s.on_engine || !s.mailbox) return false;
+    const auto word = [&](melonDS::u32 at) { melonDS::u32 v; std::memcpy(&v, &nds->MainRAM[at & nds->MainRAMMask], 4); return v; };
+    const melonDS::u32 setup = word(s.mailbox + IronMailbox::Engn::OffSetup);
+    return setup >= 0x02000000 && setup < 0x02400000 && word(setup) == 0;
 }
 
 bool TeamPreview(melonDS::NDS* nds, Preview& out)

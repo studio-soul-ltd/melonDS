@@ -204,7 +204,8 @@ public:
                  // the new look's boxes and details (applyOwn): 0 male, 1 female, 2 none; its level before the sync (0: it battles at its own);
                  // percent of the way to its next level
                  melonDS::u8 gender = 2, real = 0, exp = 0, form = 0;
-                 bool shiny = false; };
+                 bool shiny = false;
+                 bool caught = false; };   // a wild one whose species our Pokedex had as caught when it came in
     // Engine 7: one of our moves against one Pokemon on the field, from the engine (panel slot
     // order as State::targets). flags: 1 damage known, 2 the move reaches it, 4 the lowest roll
     // KOs, 8 the highest does, 16 fixed damage, 32 effectiveness known (eff4: x4 units, 16 = x4,
@@ -332,6 +333,8 @@ public:
     // = Max; locked: a co-op guest's, the room's host decides). true = changed (redraw)
     bool setFastForward(bool on, int speed) { const bool c = on != ffOn || speed != ffSpeed; ffOn = on; ffSpeed = speed; return c; }
     bool setFastForwardLocked(bool locked) { const bool c = locked != ffLocked; ffLocked = locked; return c; }
+    // whether this game's Pokedex has a species as caught (RouteDex, set by the shell). Emulator thread, no lock
+    std::function<bool(melonDS::NDS* nds, int species)> caughtInDex;
     void setPartnerName(const QString& name) { sharedPartner = name; }   // co-op: the other player's (the battle's messages)
     // co-op: the partner's Pokemon whose move offer is up in a battle together (coop protocol 20;
     // empty = none): the wait line says "<partner> is choosing a move for <name>"
@@ -445,7 +448,7 @@ private:
     void applySynced(melonDS::NDS* nds, State& s);
     void applyOwn(melonDS::NDS* nds, State& s);
     static constexpr melonDS::u32 FieldExp = 8, FieldForm = 0x141;   // in a BattleMon: its EXP as the battle goes, its form
-    struct OwnRecord { melonDS::u16 species = 0; melonDS::u8 gender = 2, level = 0; bool shiny = false; };
+    struct OwnRecord { melonDS::u16 species = 0; melonDS::u8 gender = 2, level = 0; bool shiny = false, caught = false; };
     std::map<int, OwnRecord> ownRecords;   // by its ID in the battle
     static const QString SyncedWord;   // the mark's word (a BattleDraw::Chip)
     // Engine 9: a tap on an HP box with a rarity (or L, walking the Pokemon with one) opens its

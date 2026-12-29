@@ -268,6 +268,7 @@ BattleBoxesLook::Box BattlePanel::lookBox(int target, bool ours)
     box.most = std::max<int>(1, m.maxHP);
     box.exp = m.exp;
     box.open = affixPopup == m.id;
+    box.caught = m.caught;
 
     const bool aimed = state.allowed[target];
     if (onBoxes()) box.role = aimed ? (state.cursor == target ? Box::Role::Aimed : Box::Role::Target) : target == chooserSlot() ? Box::Role::User : Box::Role::Far;
@@ -322,6 +323,7 @@ void BattlePanel::lookSide(LookPen& pen, bool ours)
         const QRectF r = pen.page.toWindow(Boxes::Place(at, size), place);
         drawnPart(ours ? "hp_ours" : "hp_foe", r);
         if (m.synced) drawnPart(ours ? "synced_ours" : "synced_foe", pen.page.toWindow(Boxes::LevelPlace(pen.art, at, size, box), place));
+        if (box.caught) drawnPart("caught_foe", pen.page.toWindow(Boxes::CaughtPlace(at, size), place));
         if (picture != AppPicture::Recording) hpBoxRects.push_back({r, m.id, ours});
         if (box.role == Boxes::Box::Role::Aimed || box.role == Boxes::Box::Role::Target) Feel(buttonShapes[t], buttonRects[t], Outline(r));
     }

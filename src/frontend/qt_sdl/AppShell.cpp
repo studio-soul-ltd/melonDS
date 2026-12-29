@@ -274,6 +274,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             };
         }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
+        if (!battle.caughtInDex) battle.caughtInDex = [this](NDS* game, int species) { return routeDex.hasCaught(game, species); };
         if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
