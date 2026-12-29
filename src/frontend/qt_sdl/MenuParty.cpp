@@ -1328,7 +1328,9 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     PartyLook::Paint(p, page, *look, data.rosa, v, UiPrompts(hint, prompts()), asking);
     if (paper.all) paperMore.paint(page, paper.view, {qreal(paper.all), qreal(paper.view.height()), v.paperAt}, NowMs(h), keep);
     if (v.give.open) giveMore.paint(page, PartyLook::GivePlaces(page, v.give.all).scroll, {qreal(v.give.all), qreal(PartyLook::GiveRows), giveScroll.at()}, NowMs(h), keep);
-    if (keep) keepPlaces(page, v);
+    if (!keep) return;
+    keepPlaces(page, v);
+    if (monUse && !v.whole) monUse->placeTarget(cursor, PartyLook::PaperFits(page, *look, v), c.screen.size().toSize());
 }
 
 void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)

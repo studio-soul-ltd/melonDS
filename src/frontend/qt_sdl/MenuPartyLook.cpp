@@ -607,6 +607,15 @@ PartyLook::GivePlaces::GivePlaces(const UiPage& page, int all)
     barFelt = bar.adjusted(-6, -10, 16, 10);   // (as far as the list on its left, and the panel's edge)
 }
 
+// The view's paper where it goes: in the right side's place, or under the item's buttons
+static Laid LayPaper(const RomArt& art, const PartyPlaces& at, const PartyView& v)
+{
+    const int top = v.whole ? at.cards : ButtonsFrom(art, at, v) + at.buttonHigh + at.gap + 4;
+    return Lay(art, at, v.paper, top, v.whole, v.finger);
+}
+
+bool PartyLook::PaperFits(const UiPage& page, const RomArt& art, const PartyView& v) { return LayPaper(art, PartyPlaces(page), v).fits; }
+
 bool PartyLook::Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger)
 {
     const PartyPlaces at(page);
@@ -617,7 +626,7 @@ PartyLook::LongPaper PartyLook::LongPaperOf(const UiPage& page, const RomArt& ar
 {
     if (!v.whole || v.paper.empty() || !page.onPhone()) return {};
     const PartyPlaces at(page);
-    const Laid laid = Lay(art, at, v.paper, at.cards, true, v.finger);
+    const Laid laid = LayPaper(art, at, v);
     return {laid.view, laid.all};
 }
 
@@ -625,12 +634,7 @@ void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, c
 {
     const PartyPlaces at(page);
     const bool asks = v.give.open || v.ask;
-    Laid paper;
-    if (!v.paper.empty())
-    {
-        const int top = v.whole ? at.cards : ButtonsFrom(art, at, v) + at.buttonHigh + at.gap + 4;
-        paper = Lay(art, at, v.paper, top, v.whole, v.finger);
-    }
+    const Laid paper = v.paper.empty() ? Laid() : LayPaper(art, at, v);
     const bool wide = !v.paper.empty() && paper.paper.x() < SideX;
     const auto side = [&](UiPainter& ui) { if (!v.whole) DrawSide(ui, art, rosa, v, at); };
     const auto sheet = [&](UiPainter& ui) {

@@ -36,6 +36,7 @@ public:
     QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const override;
     OnCard onCard(int slot) const override { return {mon(slot).rarity, {}}; }
     MonPaper target(int slot, const QString& who) const override;
+    void placeTarget(int slot, bool fits, const QSize& window) override { seen = {slot, says(slot), fits, fits, window}; }
     QString headline() const override;
     MonPaper outcome(bool every = false) const override;
     void placeAffixes(const std::vector<std::pair<int, QRectF>>& at, bool fits) override;
