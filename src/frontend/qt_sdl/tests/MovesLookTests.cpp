@@ -17,6 +17,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include "GameData.h"
 #include "MenuPictures.h"
 #include "MovesLook.h"
 #include "PhoneGlasses.h"
@@ -49,7 +50,14 @@ QImage block(int wide, int high, QRgb colour)
     img.fill(colour);
     return img;
 }
+}
 
+// Without the game's data: the type and kind pictures are plain blocks (as in BagShapesTests.h).
+QImage GameData::TypeIcon(int) { return block(32, 16, 0xFFE07830); }
+QImage GameData::CategoryIcon(const QString&) { return block(32, 16, 0xFFC03028); }
+
+namespace
+{
 struct Drawn { QImage picture; UiTargets targets; MovesLook::List list; };
 
 MovesLook::Move move(const QString& name, const QString& power, int pp)

@@ -202,14 +202,12 @@ void RoundMenu::layout(const AppView& v)
 
 void RoundMenu::paint(QPainter& p, const AppView& v)
 {
-    if (const RomArt* art = look(v)) { paintLook(p, v, *art); return; }
+    if (const RomArt* art = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps())) { paintLook(p, v, *art); return; }
     if (v.keeps()) targets = {};
     p.setRenderHint(QPainter::Antialiasing);
     paintButton(p);
     paintOpen(p, v.winW, v.winH);
 }
-
-const RomArt* RoundMenu::look(const AppView& v) { return v.upright ? nullptr : UiLook::For(UiLook::Screen::RoundMenu, v.phone); }
 
 void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
 {
