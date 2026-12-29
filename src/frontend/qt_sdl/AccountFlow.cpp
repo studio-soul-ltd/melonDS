@@ -135,6 +135,12 @@ void AccountFlow::thankedNow(Thanked how)
     settle();
 }
 
+void AccountFlow::receivingIs(Receiving how)
+{
+    receiving = std::move(how);
+    if (page() == Page::Gift && !isThere(pick)) pick = isThere("receive") ? "receive" : "back";
+}
+
 // ---- which page -----------------------------------------------------------------------------------
 
 Page AccountFlow::page() const
@@ -227,6 +233,8 @@ std::vector<Button> AccountFlow::buttons() const
         if (parts() > 1) return {{"more", "MORE"}, {"back", "BACK"}};
         return {{"back", "BACK"}};
     case Page::Gift:
+        if (receiving.is == Receiving::Is::Now) return {{"receive", "RECEIVE AND SAVE", true}, {"back", "BACK", true}};
+        if (receiving.is == Receiving::Is::Over) return {{"back", "BACK"}};
         if (pieces.has(AccountPiece::Receive) && gift.can == AccountMail::Gift::Can::Take) return {{"receive", "RECEIVE AND SAVE", !saves}, {"back", "BACK"}};
         return {{"back", "BACK"}};
     case Page::Message:
@@ -317,7 +325,13 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
     v.trainer = trainer;
     v.help = unchanged ? QString("Couldn't change that. Check your internet connection and try again.") : helpOf(hands && !pointed ? told : pick);
     v.unchanged = unchanged;
-    if (v.page == Page::Gift) v.gift = gift;
+    if (v.page == Page::Gift)
+    {
+        v.gift = gift;
+        v.say = receiving.say;
+        v.then = receiving.then;
+    }
+    if (v.page == Page::Gifts && v.rows.empty()) v.help = news;
     v.saves = saves;
     if (v.page == Page::Message)
     {
@@ -445,6 +459,7 @@ void AccountFlow::tapped(const QString& name)
     }
     else if (name.startsWith("mail.")) openMail(name.mid(5).toInt());
     else if (name == "seen") closeMail();
+    else if (name == "receive") acts.receive(gift.id, gift.period);
     else if (name == "more")
     {
         part = (part + 1) % parts();
@@ -551,12 +566,13 @@ QString AccountFlow::waiting() const
     const int gifts = int(mail.gifts.size()), messages = int(mail.messages.size());
     if (gifts && messages) return Number(gifts, "gift") + " and " + Number(messages, "message") + " for you";
     if (gifts || messages) return (gifts ? Number(gifts, "gift") : Number(messages, "message")) + (gifts + messages == 1 ? " is" : " are") + " waiting for you";
-    return "Nothing here right now";
+    return news.isEmpty() ? QString("Nothing here right now") : news;
 }
 
 void AccountFlow::openMail(int i)
 {
     const int gifts = int(mail.gifts.size());
+    receiving = {};
     if (i < gifts) gift = mail.gifts[i];
     else message = mail.messages[i - gifts];
     go(i < gifts ? Under::Gift : Under::Message);

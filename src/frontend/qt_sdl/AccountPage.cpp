@@ -46,6 +46,105 @@ void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(Ac
     errands = std::make_unique<AccountErrands>(*account, pieces, std::move(parts));
 }
 
+// ---- the gifts --------------------------------------------------------------------------------------
+
+namespace
+{
+AccountMail::Gift Shown(const Gifts::Offer& offer)
+{
+    using Can = AccountMail::Gift::Can;
+    AccountMail::Gift g;
+    g.id = offer.gift.id;
+    g.period = offer.gift.period;
+    g.title = offer.gift.title.left(24);
+    g.message = offer.gift.message.left(80);
+    g.pokemon = offer.gift.pokemon;
+    g.until = offer.gift.until;
+    g.can = offer.can == Gifts::Can::Take ? Can::Take : offer.can == Gifts::Can::NoRoom ? Can::NoRoom : Can::NeedsUpdate;
+    for (const auto& i : offer.gift.items) g.items.push_back({i.id, i.count, QString()});
+    return g;
+}
+
+QString NewsOf(Gifts::List list)
+{
+    switch (list)
+    {
+    case Gifts::List::Asking: return "Looking for gifts...";
+    case Gifts::List::NeverSaved: return "Save your game once, then come back";
+    case Gifts::List::NoAnswer: return "Couldn't look for gifts just now";
+    case Gifts::List::CantUse: return "This game can't take gifts right now";
+    default: return {};
+    }
+}
+
+// How RECEIVE ended, in the page's words
+AccountFlow::Receiving EndOf(Gifts::Said said)
+{
+    using Said = Gifts::Said;
+    using Is = AccountFlow::Receiving::Is;
+    switch (said)
+    {
+    case Said::Received: return {Is::Over, "You're all set!", {}};
+    case Said::Had: return {Is::Over, "You have this gift already.", {}};
+    case Said::Gone: return {Is::Over, "This gift isn't there any more.", {}};
+    case Said::BagFull: return {Is::Over, "There's no room in your Bag.", "Make some room, then come back. It waits for you."};
+    case Said::NoPlace: return {Is::Over, "Your party and your PC are full.", "Make some room, then come back. It waits for you."};
+    case Said::NeedsUpdate:
+    case Said::ListFull: return {Is::Over, "This gift needs a newer Duotone.", "Update the game, then come back. It waits for you."};
+    case Said::SignedOut: return {Is::Over, "Please connect again.", "You were signed out. Nothing was given yet."};
+    case Said::NotSaved: return {Is::Not, "The game couldn't save.", "Try again, or save the game yourself."};
+    case Said::FileTrouble: return {Is::Over, "It's in your game, but the save file can't be written.", "Don't close the game yet."};
+    case Said::NoAnswer: return {Is::Not, "No answer from the server.", "Nothing was given. You can try again."};
+    default: return {Is::Not, "That didn't work just now.", "Nothing was given. You can try again."};
+    }
+}
+}
+
+void AccountPage::useGifts(Gifts* theGifts)
+{
+    gifts = theGifts;
+    giver = [this](bool balls, std::function<void(AccountFlow::Thanked)> done) {
+        if (gifts->thank(balls)) thanked = std::move(done);
+        else done(AccountFlow::Thanked::NotNow);
+    };
+}
+
+void AccountPage::receive(const QString& id, const QString& period)
+{
+    receiving = gifts && gifts->take(id, period);
+    flow.receivingIs(receiving ? AccountFlow::Receiving{AccountFlow::Receiving::Is::Now, "Taking your gift and saving...", "Please don't close the game."}
+                               : EndOf(Gifts::Said::Nothing));
+}
+
+void AccountPage::stepGifts()
+{
+    if (!gifts || !account) return;
+    if (account->view().phase != Account::Phase::Connected) visited = false;
+    else if (isOpen() && !visited)
+    {
+        visited = true;
+        gifts->visit();
+    }
+    const Gifts::View now = gifts->view();
+    if (now.stage == Gifts::Stage::Idle)
+    {
+        if (thanked)
+            std::exchange(thanked, nullptr)(now.said == Gifts::Said::Received ? AccountFlow::Thanked::Saved
+                                            : now.said == Gifts::Said::Had    ? AccountFlow::Thanked::Before
+                                                                              : AccountFlow::Thanked::NotNow);
+        if (std::exchange(receiving, false)) flow.receivingIs(EndOf(now.said));
+    }
+    flow.giftNews(NewsOf(now.list));
+    // (while one is on its way the page keeps showing what it was)
+    const QJsonArray offers = gifts->state()["offers"].toArray();
+    if (now.stage != Gifts::Stage::Idle || now.list == Gifts::List::Asking || offers == offered) return;
+    offered = offers;
+    AccountMail next = mail;
+    next.gifts.clear();
+    for (const Gifts::Offer& o : now.offers) next.gifts.push_back(Shown(o));
+    setMail(std::move(next));
+}
+
 void AccountPage::reportSent(const QString& id)
 {
     if (errands) errands->reportSent(id);
@@ -89,6 +188,7 @@ QString AccountPage::open(const QString& who, bool saves)
     if (const QString why = whyNot(); !why.isEmpty()) return why;
     for (int id : {AccountLook::SmallCandy, AccountLook::MasterBall}) pictures.items[id] = GameData::ItemIcon(id);
     trainer = who;
+    visited = false;
     flow.open(saves);
     errands->opened();
     setMail(mail);   // (its words need the look's letters, which weren't there before)
@@ -146,6 +246,7 @@ AccountFlow::Acts AccountPage::acts()
     a.change = [this](Account::Switch s, bool on) { later([s, on](Account& to) { to.change(s, on); }); };
     a.read = [this](AccountFlow::Paper which) { later([open = openPaper, which](Account&) { open(which); }); };
     a.thank = [this](bool balls) { give(balls); };
+    a.receive = [this](const QString& id, const QString& period) { receive(id, period); };
     a.seen = [this](const QString& id) {
         mail.messages.erase(std::remove_if(mail.messages.begin(), mail.messages.end(), [&](const auto& m) { return m.id == id; }), mail.messages.end());
         errands->seen(id);
@@ -169,6 +270,7 @@ void AccountPage::give(bool balls)
 
 bool AccountPage::buttons(const AppFrame& f, u32&, const AppButtons& b)
 {
+    stepGifts();
     if (given && given->how >= 0)   // (also when the page is closed: the marks are set all the same)
     {
         const auto how = AccountFlow::Thanked(given->how.load());

@@ -16,6 +16,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <QByteArray>
@@ -58,6 +59,24 @@ public:
     struct Deleted {};
     struct Sent {};                         // the service has it
     using Messages = std::vector<AccountMail::Message>;
+    // A gift (Duotone docs/ACCOUNT_SYNC.md "Gifts"). What it is worth in the game is the engine's to say
+    // (duo_gifts_next), also when it has something in it this version doesn't know
+    struct Gift
+    {
+        struct Item { int id = 0, count = 0; };
+        QString id, period;                 // together one gift; period: "2027-01" for a monthly one, else empty
+        QString title, message;             // any text
+        std::vector<Item> items;
+        QString pokemon;                    // a prepared one's name; empty: none
+        std::optional<qint64> until;        // Unix seconds
+        bool unfinished = false;            // this save took it and hasn't confirmed it
+    };
+    struct Gifts
+    {
+        std::vector<Gift> gifts;
+        bool rolesKnown = true;             // false: Discord didn't answer, a role's gifts are missing
+    };
+    struct Confirmed {};
 
     template <class Yes>
     struct Answer
@@ -89,6 +108,11 @@ public:
     void playData(const QByteArray& session, const QJsonObject& entry, Done<Sent> done);
     void putPicture(const QByteArray& session, int number, const QByteArray& png, Done<Sent> done);
     void dropPictures(const QByteArray& session, int from, Done<Sent> done);                // that one and those after it
+    // `save`: the save's own id, 32 hex letters
+    void gifts(const QByteArray& session, const QString& save, Done<Gifts> done);
+    // From here on it is this save's. The yes is the gift as it is to be given, which may differ from the list's
+    void takeGift(const QByteArray& session, const QString& save, const QString& id, const QString& period, Done<Gift> done);
+    void confirmGift(const QByteArray& session, const QString& save, const QString& id, const QString& period, Done<Confirmed> done);
 
     // What is under way is dropped: its `done` never comes
     void drop();
@@ -99,6 +123,7 @@ private:
     struct Body { QByteArray type, bytes; };   // {}: none
     void refuse(Done<Sent> done);              // not asked at all: this can't be
     static Body Json(const QJsonObject& body);
+    // `path`: may end in a "?query"
     void ask(const QByteArray& method, const QString& path, const QByteArray& session, const Body& body, Heard heard);
 
     QUrl service;

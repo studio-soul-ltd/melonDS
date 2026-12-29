@@ -360,3 +360,33 @@ void Account::retry()
         }
     });
 }
+
+// ---- gifts ----------------------------------------------------------------------------------------
+
+template <class Yes>
+AccountService::Done<Yes> Account::withSession(AccountService::Done<Yes> done)
+{
+    return [this, asked = session, done = std::move(done)](const AccountService::Answer<Yes>& a) {
+        // (another one may be connected by now: that one is still good)
+        if (a.kind == AccountService::Kind::SignedOut && session == asked) forget(Ended::SignedOut);
+        done(a);
+    };
+}
+
+void Account::gifts(const QString& save, AccountService::Done<AccountService::Gifts> done)
+{
+    if (now.phase != Phase::Connected) { done({AccountService::Kind::SignedOut, {}, {}}); return; }
+    service.gifts(session, save, withSession(std::move(done)));
+}
+
+void Account::takeGift(const QString& save, const QString& id, const QString& period, AccountService::Done<AccountService::Gift> done)
+{
+    if (now.phase != Phase::Connected) { done({AccountService::Kind::SignedOut, {}, {}}); return; }
+    service.takeGift(session, save, id, period, withSession(std::move(done)));
+}
+
+void Account::confirmGift(const QString& save, const QString& id, const QString& period, AccountService::Done<AccountService::Confirmed> done)
+{
+    if (now.phase != Phase::Connected) { done({AccountService::Kind::SignedOut, {}, {}}); return; }
+    service.confirmGift(session, save, id, period, withSession(std::move(done)));
+}

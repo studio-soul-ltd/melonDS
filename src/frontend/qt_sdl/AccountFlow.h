@@ -30,6 +30,9 @@ public:
     // What became of the thank-you: written into the save and saved; this save or account had it before; not now
     enum class Thanked { Saved, Before, NotNow };
 
+    // The gift that is open, once RECEIVE was pressed: on its way; over (nothing more to press); not, and it can be tried again
+    struct Receiving { enum class Is { Not, Now, Over } is = Is::Not; QString say, then; };
+
     enum class Paper { Privacy, Terms };       // a page of ours in the player's browser
 
     struct Acts
@@ -39,6 +42,7 @@ public:
         std::function<void()> answered, thanked;   // the two marks (Account::setQuestionsDone, setThanksGiven)
         std::function<void(Paper)> read;           // that page is opened
         std::function<void(bool balls)> thank;     // the thank-you into the save: thankedNow() has its end
+        std::function<void(const QString& id, const QString& period)> receive;   // into the save: receivingIs() says how it goes
         std::function<void(const QString& id)> seen;   // a message was read to its end and closed: it can be deleted
     };
 
@@ -50,6 +54,8 @@ public:
     void see(const Account::View& account);
     void mailIs(const AccountMail& mail);   // what waits now. What is open stays open
     void thankedNow(Thanked how);
+    void receivingIs(Receiving how);
+    void giftNews(const QString& words) { news = words; }   // why there are none; empty: there are just none
 
     // A finger or the mouse goes down: before the tap() it becomes. A page that has just come up under it takes only a
     // press that began later, but for the no, the ways back and what does no harm (UiFreshGuard.h); a() the same
@@ -116,6 +122,8 @@ private:
     bool onceSaid = false;             // that the sign-in isn't stored. Not again while it lasts
     AccountMail mail;
     AccountMail::Gift gift;            // the open one
+    Receiving receiving;               // ... how far it is
+    QString news;
     AccountMail::Message message;
     int part = 0;
     bool leaving = false;              // Disconnect was pressed: its end closes the pages
