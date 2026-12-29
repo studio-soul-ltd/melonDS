@@ -487,6 +487,8 @@ int main(int argc, char** argv)
                   at + std::to_string(first.kept) + " pieces are kept");
             check(again.made == first.made, at + "the same page again: nothing is drawn anew");
         }
+    const QJsonArray mistakes = art().report()["mistakes"].toArray();
+    check(!art().whole() || mistakes.isEmpty(), "every part and word drawn is asked for as it can be: " + QJsonDocument(mistakes).toJson(QJsonDocument::Compact).toStdString());
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
