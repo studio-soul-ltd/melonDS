@@ -17,8 +17,8 @@
     run's death (before the save screen; the game boots when it closes); over a running game
     whose game crashed or froze (CrashGuard::Offer: the emulator pauses, the game's view is
     hidden, Close goes back); and for a bug report the player asked to send (CrashGuard::Show,
-    from the X menu's Debug corner: the kind ReportKind::Bug, whose title and question are its
-    own: "Send a bug report", "What went wrong?"). A device sends at most
+    from the X menu's Debug corner or the "!" in battles: the kind ReportKind::Bug, whose title and
+    question are its own: "Send a bug report", "What went wrong?"). A device sends at most
     ReportSender::PerHour an hour: past it Send fails with the sender's reason (the fallbacks stay).
 
     In the new look (UiLook "report"): the approved page, its cross and its arrow (both as B). It is
@@ -147,7 +147,8 @@ private:
 
 // The one place report pages are shown: one at a time, the others wait their turn (a co-op pair's
 // two players in one app, a game crash then a freeze). While pages are up the game is paused (when
-// it was running); it goes on when the last one closes.
+// it was running); it goes on when the last one closes. But for a bug report the player sends from a
+// battle with another player: that battle runs on behind the page (ReportCover.h).
 class ReportOffers : public QObject
 {
     Q_OBJECT

@@ -150,6 +150,7 @@ public:
     // the game's own Bag / Pokemon screen (or the fainted one's) is up in battle, not driven by our
     // panel: nothing of ours is drawn over it (GameScene::BattleGameScreen and paint() both ask this)
     bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
+    bool versus() const { return state.vs; }   // a battle against the co-op partner
     // The new look's battle screen has its top left corner free: no Bag or party beside it, no HP box's details open,
     // no "who comes in?" (the bug button stands there, BattleBugButton.h)
     bool cornerFree() const { return lookShown && !driveHidden && !sideUp() && !gameScreenUp() && affixPopup < 0 && !state.replace; }

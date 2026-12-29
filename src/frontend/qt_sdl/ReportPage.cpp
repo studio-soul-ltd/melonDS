@@ -272,7 +272,7 @@ void ReportPage::gamepad()
     auto* mw = qobject_cast<MainWindow*>(parentWidget());
     EmuInstance* inst = mw ? mw->getEmuInstance() : nullptr;
     if (!inst) return;
-    const unsigned mask = inst->ironInputMask() & 0xFFF;
+    const unsigned mask = inst->ironPlayerMask() & 0xFFF;
     if (lastMask == 0x1000) lastMask = mask;
     const unsigned now = lastMask & ~mask;   // (active low: just pressed)
     lastMask = mask;
@@ -427,7 +427,9 @@ void ReportOffers::showNext()
         return;
     }
     EmuThread* emu = win->getEmuInstance()->getEmuThread();
-    if (!current && emu->emuIsRunning())
+    // (the player's own report in a battle with another player: that one doesn't wait for it)
+    const bool runsOn = waiting.head().kind == ReportKind::Bug && win->getEmuInstance()->appShell.runsBehindReportPage();
+    if (!runsOn && !current && emu->emuIsRunning())
     {
         emu->emuPause();
         paused = true;
@@ -438,6 +440,7 @@ void ReportOffers::showNext()
     connect(page, &ReportPage::closed, this, [this] {
         const std::function<void()> then = std::move(current->then);
         current.reset();
+        win->getEmuInstance()->appShell.reportPageGone();
         if (then) then();
         if (!current) showNext();   // (`then` may have offered a page itself: it is up already)
     });

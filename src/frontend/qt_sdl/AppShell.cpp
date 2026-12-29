@@ -1216,6 +1216,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
     o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
+    o["report_cover"] = reportCover.state();   // the report page over a battle that runs on (ReportCover.h)
     o["battle_bug"] = battleBug.state();   // the red "!" in battles (BattleBugButton.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
@@ -1445,6 +1446,20 @@ void AppShell::sendBugReport()
     }
     DeadRuns::Prune(std::filesystem::path(dir).parent_path(), DeadRuns::KeptBugReports, ReportKind::Folders::Bug);
     CrashGuard::Show(dir, ReportKind::Bug);
+}
+
+bool AppShell::runsBehindReportPage()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    const bool shared = facts.inBattle && (facts.coop || battle.versus());
+    reportCover.show(shared);
+    return shared;
+}
+
+void AppShell::reportPageGone()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    reportCover.show(false);
 }
 
 void AppShell::saveReport(const char* why)

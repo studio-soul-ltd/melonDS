@@ -56,6 +56,7 @@
 #include "OpeningScreen.h"
 #include "VsPrompt.h"
 #include "PocketCard.h"
+#include "ReportCover.h"
 #include "RunCard.h"
 #include "FollowerCard.h"
 #include "MegaCutIn.h"
@@ -510,6 +511,10 @@ public:
     }
     // the report service has a report of the player's under this number (ReportOffers; GUI thread)
     void accountReportSent(const QString& id) { std::lock_guard<ShellMutex> lock(mutex); accountPage.reportSent(id); }
+    // The report page is up (ReportOffers; GUI thread). A battle with another player runs on behind it: the game's
+    // buttons are the page's until reportPageGone()
+    bool runsBehindReportPage();
+    void reportPageGone();
     // tests (control port vs_prompt): VsPrompt::act
     QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
     // tests (control port account): AccountPage::act
@@ -777,6 +782,7 @@ private:
     NewGameScreen newGameScreen{newGame, "new_game", false};
     MenusScreen menusScreen{menus};
     EditorBannerScreen editorBanner{*this};
+    ReportCover reportCover;
     // Back to front (design section 4's order, its numbers): drawing walks it back to front, every
     // input front to back (AppScreen.h). The one exception is written: the touch screen's band
     // (10b) is tapped in front of the text box though its frame (2) is drawn at the back (D6).
@@ -823,6 +829,7 @@ private:
         &keys,                // 26e the keyboard that slides up over whichever page asked for it (takes every tap while up)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
+        &reportCover,         // 29 the report page over a game that runs on (draws nothing, takes everything)
     };
     // The floor (Q1 a, 2026-12-08; the written exception next to D6): these back places are drawn
     // under every cover, as they always were, though a cover hides everything else behind it.
