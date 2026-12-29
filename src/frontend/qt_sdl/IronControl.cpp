@@ -576,22 +576,24 @@ bool screensGL(EmuInstance* inst, NDS* nds, QImage& top, QImage& bottom, bool fu
 }
 
 // A screen effect running (IronFx.h, e.g. Mega Evolution's burst): the top screen as the window
-// shows it, drawn through the effect's shader into a 1024 x 576 picture (screenshots and
-// recordings show the game's top screen at 16:9), so tests and videos see what the player sees.
+// shows it, drawn through the effect's shader into a picture of `size` (a screenshot's 1024 x 576,
+// a recording's own frame), so tests and videos see what the player sees.
 // Same GL context as the renderer (the emulator thread's). false = no effect now / no OpenGL.
-bool fxTop(EmuInstance* inst, NDS* nds, QImage& out)
+bool fxTop(EmuInstance* inst, NDS* nds, QImage& out, QSize size = {1024, 576})
 {
 #if defined(OGLRENDERER_ENABLED) && !defined(__ANDROID__)
     IronFx::Params fx;
-    const int W = 1024, H = 576;
+    const int W = size.width(), H = size.height();
     if (!IronFx::Current(float(W) / H, fx)) return false;
     auto* gl = dynamic_cast<GLRenderer*>(&nds->GPU.GetRenderer3D());
     if (!gl || !inst->usesOpenGL()) return false;
     inst->makeCurrentGL();
     GLuint tex = gl->GetOutputTextureID(nds->GPU.FrontBuffer);
     if (!tex) return false;
-    static GLuint prog = 0, vao = 0, vbo = 0, fbo = 0, color = 0;
-    static WatchedFiles files;
+    // (each window has an OpenGL context of its own, current on its emulator's thread)
+    thread_local GLuint prog = 0, vao = 0, vbo = 0, fbo = 0, color = 0;
+    thread_local QSize colorSize;
+    thread_local WatchedFiles files;
     if (files.changed(IronFx::ShaderFiles()))
     {
         std::string error, fs = IronFx::BuildFragment(false, "fTexcoord", error);
@@ -637,10 +639,15 @@ void main()
         glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * 4, (void*)(2 * 4));
         glGenTextures(1, &color);
         glBindTexture(GL_TEXTURE_2D, color);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
         glGenFramebuffers(1, &fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+    }
+    if (colorSize != size)
+    {
+        glBindTexture(GL_TEXTURE_2D, color);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        colorSize = size;
     }
     // (the renderer's own state is restored by it each frame; keep ours to what we touch)
     GLint oldFbo = 0, oldVp[4];
@@ -1153,7 +1160,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
     // the screen the window shows (see "Which screen" above; both = the two side by side, as asked)
     const AppDsLayout shown = inst->appShell.dsLayout();
     const bool touchAlone = !r.both && shown.touchAlone();
-    if (!touchAlone) fxTop(inst, nds, top);   // a screen effect running: as the window shows it
+    if (!touchAlone) fxTop(inst, nds, top, QSize(r.topW, r.h));   // a screen effect running: as the window shows it
     QImage img(r.w, r.h, QImage::Format_ARGB32);
     img.fill(Qt::black);
     {

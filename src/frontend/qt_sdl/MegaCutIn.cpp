@@ -85,10 +85,7 @@ void MegaCutIn::frame(const AppFrame& f)
     shown = scene = opening = false;
     if (!built || !f.game.battleLoaded)   // the game's side comes with each battle
     {
-        watch = {};
-        part = 0;
-        trainer = MegaTrainers::Who::Nobody;
-        endGlow();
+        forgetGame();
         if (was) host.redraw();
         return;
     }
@@ -102,7 +99,8 @@ void MegaCutIn::frame(const AppFrame& f)
         Wr16(f.nds, asking + Mega::OffCutInFrames, MegaCutInPaint::Frames);
         scenes++;
     }
-    if (watch.box) Wr8(f.nds, watch.box + Mega::OffOff, !Config::GetGlobalTable().GetBool("Duotone.MegaScene"));
+    level = MegaSceneLevel::OfSetting(Config::GetGlobalTable().GetInt("Duotone.MegaSceneLevel"));
+    if (watch.box) Wr8(f.nds, watch.box + Mega::OffOff, level == MegaSceneLevel::Off);
     now = watch.box ? int(Rd32(f.nds, watch.box + Mega::OffFrame)) : 0;
     shown = part == Mega::MegaCutIn;
     scene = part != 0 && (!shown || now >= BandOpen);
@@ -114,6 +112,16 @@ void MegaCutIn::frame(const AppFrame& f)
     if (part == 0) endGlow();
     else IronFx::SetMegaScene(float(glow = GlowClock(part, now, glow)));
     if (visible() || was) host.redraw();
+}
+
+void MegaCutIn::forgetGame()
+{
+    watch = {};
+    part = 0;
+    shown = scene = opening = canSkip = skipping = false;   // (a skip under way was the game before's)
+    lasted = buttonUntil = 0;
+    trainer = MegaTrainers::Who::Nobody;
+    endGlow();
 }
 
 void MegaCutIn::endGlow()

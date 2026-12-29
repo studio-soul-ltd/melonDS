@@ -19,6 +19,7 @@
 #include "GPU3D_OpenGL.h"
 #include "AddedPolygons.h"
 
+#include <algorithm>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -813,6 +814,13 @@ int GLRenderer::RenderPolygonEdgeBatch(int i) const
     return numpolys;
 }
 
+// Duotone: whether some of a polygon is in the front half of the depth buffer: a Pokemon or what flies round it, not
+// the place they are in.
+static bool Before(const Polygon& p)
+{
+    return std::any_of(p.FinalZ, p.FinalZ + p.NumVertices, [](s32 z) { return z < 1 << 23; });
+}
+
 void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 {
     u32 flags = 0;
@@ -1040,6 +1048,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
             }
             else if (rp->Translucent)
             {
+                if (PlacePending && Before(*rp->PolyData)) LightPlace(gpu3d);
                 const bool single = (rp->PolyData->Attr & 0x001F0000) == 0x001F0000;
                 const bool needopaque = single && rp->Parts != RendererPolygon::SeeThroughOnly;
 
@@ -1121,6 +1130,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                 i++;
         }
     }
+    if (PlacePending) LightPlace(gpu3d);
 
 #ifndef MELONDS_GLES
     // Duotone: IRON_FOG_TIMING=1 prints the GPU time of the final passes (copy + edge + fog)
@@ -1240,6 +1250,29 @@ void GLRenderer::CopyForFinalPasses()
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
     FinalCopiesMade = true;
+}
+
+GLWorldPass::Target GLRenderer::WorldTarget() const
+{
+    return {MainFramebuffer, DepthCopyTex, AttrCopyTex, ClearVertexBufferID, ClearVertexArrayID, TexMemID, TexPalMemID, ScreenW, ScreenH};
+}
+
+// The world pass's light on the place, in the middle of the translucent pixels: these go on as if nothing had been there.
+void GLRenderer::LightPlace(const GPU3D& gpu3d)
+{
+    PlacePending = false;
+    CopyForFinalPasses();
+    World.DrawPlace(gpu3d, WorldTarget());
+    FinalCopiesMade = false;    // (what comes now has depths of its own)
+    glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer);
+    glViewport(0, 0, ScreenW, ScreenH);
+    glBindBuffer(GL_ARRAY_BUFFER, VertexBufferID);
+    glBindVertexArray(VertexArrayID);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, TexPalMemID);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, TexMemID);
+    CurShaderID = -1;
 }
 
 // `rows` rows of 1024 colours into the palettes' texture
@@ -1482,13 +1515,13 @@ void GLRenderer::RenderFrame(GPU& gpu)
         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
 
         FinalCopiesMade = false;
+        PlacePending = world && World.LightsPlace();
         RenderSceneChunk(gpu.GPU3D, 0, 192);
 
         if (world)
         {
             if (!FinalCopiesMade) CopyForFinalPasses();
-            World.Draw(gpu.GPU3D, {MainFramebuffer, DepthCopyTex, AttrCopyTex, ClearVertexBufferID, ClearVertexArrayID,
-                                   TexMemID, TexPalMemID, ScreenW, ScreenH});
+            World.Draw(gpu.GPU3D, WorldTarget());
         }
     }
     else

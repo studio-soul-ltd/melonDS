@@ -95,6 +95,7 @@ void AppShell::forgetGameLocked()
     giftMailbox.forget();
     xMenuCall = {};
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
+    megaCutIn.forgetGame();   // where its mailbox was, and so whose camera the scene's place moves (MegaWorld.h)
     menus.forgetGame();   // the dressing room: its Undo is the game's before
 #ifndef IRON_RELEASE
     testRoom.close();   // its Undo is the game's before
@@ -154,6 +155,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     world.setTimed(effectsStepDown.watching());
     world.setHeld(effectsStepDown.held());
     world.setCart(inst ? &inst->cartLease : nullptr);   // (what lies behind a gate's ways out is read from it)
+    world.mega.tell(megaCutIn.moment());
     world.frame(nds, IronFx::ShaderDir(), objects.mailboxAt(), routeDex.playerState(nds));   // the light on the game's map (IronWorld.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
@@ -978,7 +980,9 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (tab == 2 && row == SettingsPage::GameMegaSceneRow)   // Mega Evolution's scene (MegaCutIn.h tells the game each frame of a battle)
     {
-        cfg.SetBool("Duotone.MegaScene", !cfg.GetBool("Duotone.MegaScene"));
+        // (the row reads Full, Lighter, Off: on is a step down)
+        const int choices = MegaSceneLevel::Levels, level = MegaSceneLevel::OfSetting(cfg.GetInt("Duotone.MegaSceneLevel"));
+        cfg.SetInt("Duotone.MegaSceneLevel", (level + (dir < 0 ? 1 : choices - 1)) % choices);
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;

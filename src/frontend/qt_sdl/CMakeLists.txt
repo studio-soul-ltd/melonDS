@@ -271,6 +271,7 @@ set(SOURCES_QT_SDL
     FieldCutscene.cpp
     IronObjects.cpp
     IronWorld.cpp
+    MegaWorld.cpp
     EffectsStepDown.cpp
     WorldLooks.cpp
     RoomLights.cpp

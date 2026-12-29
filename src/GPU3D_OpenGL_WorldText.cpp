@@ -18,16 +18,25 @@ const char* const Vertex = kWorldVS;
 const char* const Blur = kWorldBlurFS;
 const char* const Picture = kWorldFS;
 const char* const Glow = kWorldGlowFS;
+const char* const Place = kWorldPlaceFS;
+const char* const Far = kWorldFarFS;
+const char* const Lens = kWorldLensFS;
+const char* const Air = kWorldAirFS;
+const char* const Specks = kWorldSpecksFS;
 
-std::string Prelude()
+// `stage` with the lengths of its lists.
+static std::string WithLengths(std::string stage)
 {
-    std::string all = kWorldPrelude, lengths;
+    std::string lengths;
     for (const auto& [name, length] : {std::pair {"VALUES", WorldLook::MaxValues}, {"LIGHTS", WorldLook::MaxLights * WorldLook::LightSize},
                                        {"LAMPS", WorldLook::MaxLamps * WorldLook::LampSize}, {"VIEWS", WorldLook::MaxViews},
                                        {"PIECES", WorldLook::MaxPieces * 2}, {"LINES", WorldLook::MaxLines * 4}})
         lengths += std::string("#define DUO_") + name + " " + std::to_string(length) + "\n";
-    return all.insert(all.find('\n') + 1, lengths);     // (#version comes first)
+    return stage.insert(stage.find('\n') + 1, lengths);     // (#version comes first)
 }
+
+std::string Prelude() { return WithLengths(kWorldPrelude); }
+std::string SpecksVertex() { return WithLengths(kWorldSpecksVS); }
 
 std::string Ready(const std::string& stage)
 {

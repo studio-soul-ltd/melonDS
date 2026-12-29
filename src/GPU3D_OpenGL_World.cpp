@@ -46,7 +46,7 @@ void Bind(int unit, GLuint tex)
 }
 
 // the scene's texture units, in the order of the prelude's samplers
-enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, UnitViews, Units };
+enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, UnitViews, UnitFar, UnitAir, Units };
 // where the pieces' uniform block is bound (0: the renderers' uConfig)
 constexpr GLuint PiecesBinding = 1;
 constexpr size_t PiecesSize = (WorldLook::MaxPieces * 2 + WorldLook::MaxLines * 4) * 4 * sizeof(float);     // (uPieces: the shader's two lists are as long)
@@ -96,11 +96,13 @@ GLWorldPass::~GLWorldPass()
     glDeleteTextures(1, &SceneTex);
     glDeleteTextures(1, &ViewsTex);
     glDeleteFramebuffers(1, &SceneFB);
+    for (GLuint* tex : {&FarTex, &LensTex, &AirTex}) glDeleteTextures(1, tex);
+    for (GLuint* fb : {&FarFB, &LensFB, &AirFB}) glDeleteFramebuffers(1, fb);
     glDeleteBuffers(1, &PiecesUBO);
     glDeleteTextures(GlowSizes * 2, &GlowTex[0][0]);
     glDeleteFramebuffers(GlowSizes * 2, &GlowFB[0][0]);
 #ifndef MELONDS_GLES
-    if (HasTimer) glDeleteQueries(Queries, Query);
+    if (HasTimer) glDeleteQueries(Queries * Parts, &Query[0][0]);
 #endif
 }
 
@@ -128,24 +130,25 @@ WorldStatus GLWorldPass::Status() const
         s.Discs = DiscCount;
         std::copy(PlayerShadows.begin(), PlayerShadows.end(), s.Player);
     }
+    s.Refused = !Dirty && !Error.empty();
     s.Error = !Error.empty() ? Error : !SunMap.Error().empty() ? SunMap.Error() : PeopleMap.Error();
     return s;
 }
 
 void GLWorldPass::DeletePrograms()
 {
-    for (Program* p : {&WorldProgram, &GlowProgram, &BlurProgram})
+    for (Program& p : Programs)
     {
-        if (p->Id) glDeleteProgram(p->Id);
-        *p = Program();
+        if (p.Id) glDeleteProgram(p.Id);
+        p = Program();
     }
-    Built = false;
+    Tried = 0;
 }
 
-bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragment)
+bool GLWorldPass::Build(Program& p, const char* name, const std::string& vertex, const std::string& fragment)
 {
     GLuint id = 0;
-    if (!OpenGL::CompileVertexFragmentProgram(id, WorldText::Vertex, fragment, name, {{"vPosition", 0}}, {{"oColor", 0}}))
+    if (!OpenGL::CompileVertexFragmentProgram(id, vertex, fragment, name, {{"vPosition", 0}}, {{"oColor", 0}}))
         return false;
     p.Id = id;
     glUseProgram(id);
@@ -162,6 +165,8 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     glUniform1i(glGetUniformLocation(id, "DuoSunTex"), UnitSun);
     glUniform1i(glGetUniformLocation(id, "DuoPeopleTex"), UnitPeople);
     glUniform1i(glGetUniformLocation(id, "DuoViewsTex"), UnitViews);
+    glUniform1i(glGetUniformLocation(id, "DuoFarTex"), UnitFar);
+    glUniform1i(glGetUniformLocation(id, "DuoAirTex"), UnitAir);
     p.Sun = glGetUniformLocation(id, "duo_sun");
     p.SunSheet = glGetUniformLocation(id, "duo_sun_sheet");
     p.SunFall = glGetUniformLocation(id, "duo_sun_fall");
@@ -183,6 +188,7 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     if (pieces != GL_INVALID_INDEX) glUniformBlockBinding(id, pieces, PiecesBinding);
     p.PieceCount = glGetUniformLocation(id, "duo_piece_count");
     p.LineCount = glGetUniformLocation(id, "duo_line_count");
+    p.SpeckFocus = glGetUniformLocation(id, "duo_speck_focus");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -196,6 +202,15 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     return true;
 }
 
+unsigned GLWorldPass::StagesOf(const WorldLook& look) const
+{
+    unsigned stages = 1 << Picture | 1 << Glow | 1 << Blur;
+    if (look.Place) stages |= 1 << Place;
+    if (look.Place && look.Lens) stages |= 1 << Far | 1 << Lens;
+    if (look.Glow && look.Air) stages |= 1 << Air | 1 << Specks;
+    return stages;
+}
+
 bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
 {
     if (!Look.On || !scene.Ours) return false;
@@ -203,13 +218,26 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
     {
         Dirty = false;
         DeletePrograms();
-        Built = !Source.empty()
-            && Build(WorldProgram, "WorldPass", WorldText::Prelude() + Source + WorldText::Picture)
-            && Build(GlowProgram, "WorldGlow", WorldText::Prelude() + Source + WorldText::Glow)
-            && Build(BlurProgram, "WorldBlur", WorldText::Blur);
-        Error = Built || Source.empty() ? "" : "the world shader doesn't compile (melonDS's log has the compiler's message)";
+        Error.clear();
     }
-    return Built;
+    if (Source.empty()) return false;
+    static constexpr struct { const char* Name; const char* const& Text; } Texts[Stages] = {
+        {"WorldPass", WorldText::Picture}, {"WorldGlow", WorldText::Glow}, {"WorldBlur", WorldText::Blur}, {"WorldPlace", WorldText::Place},
+        {"WorldFar", WorldText::Far}, {"WorldLens", WorldText::Lens}, {"WorldAir", WorldText::Air}, {"WorldSpecks", WorldText::Specks}};
+    const unsigned asked = StagesOf(Look);
+    bool built = true;
+    for (int s = 0; s < Stages && built; s++)
+    {
+        if (!(asked >> s & 1)) continue;
+        if (!(Tried >> s & 1))
+        {
+            Tried |= 1 << s;
+            if (!Build(Programs[s], Texts[s].Name, s == Specks ? WorldText::SpecksVertex() : WorldText::Vertex, s == Blur ? Texts[s].Text : WorldText::Prelude() + Source + Texts[s].Text))
+                Error = "the world shader doesn't compile (melonDS's log has the compiler's message)";
+        }
+        built = Programs[s].Id != 0;
+    }
+    return built;
 }
 
 void GLWorldPass::Begin(const GPU& gpu)
@@ -225,6 +253,8 @@ void GLWorldPass::Begin(const GPU& gpu)
     if (asked && !(CastersKnow && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
     CastersKnow = asked;
     PaintedCount = DiscCount = 0;
+    if (HasTimer) ReadTimes();
+    Timed = Timing && HasTimer && !Waiting[NextQuery][PlacePart] && !Waiting[NextQuery][PicturePart];
     Sent = &gpu.GPU3D;
     Kinds.Begin(Textures);
     SurfaceCount = 0;
@@ -265,7 +295,7 @@ void GLWorldPass::CheckTimer()
     // (a driver that doesn't know the question; one that lost its context may answer with an error for ever)
     for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++) {}
     HasTimer = bits > 0;
-    if (HasTimer) glGenQueries(Queries, Query);
+    if (HasTimer) glGenQueries(Queries * Parts, &Query[0][0]);
     else std::fprintf(stderr, "Duotone: world effects: this graphics card has no timer\n");
 #endif
 }
@@ -275,19 +305,42 @@ void GLWorldPass::ReadTimes()
 #ifndef MELONDS_GLES
     for (int q = 0; q < Queries; q++)
     {
+        // (the picture's part ends last: with it both are there)
         GLuint ready = 0;
-        if (Waiting[q]) glGetQueryObjectuiv(Query[q], GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (Waiting[q][PicturePart]) glGetQueryObjectuiv(Query[q][PicturePart], GL_QUERY_RESULT_AVAILABLE, &ready);
         if (!ready) continue;
-        Waiting[q] = false;
-        GLuint64 ns = 0;
-        glGetQueryObjectui64v(Query[q], GL_QUERY_RESULT, &ns);
-        LastMs = float(double(ns) / 1e6);
+        GLuint64 all = 0;
+        for (int part = 0; part < Parts; part++)
+        {
+            GLuint64 ns = 0;
+            if (Waiting[q][part]) glGetQueryObjectui64v(Query[q][part], GL_QUERY_RESULT, &ns);
+            Waiting[q][part] = false;
+            all += ns;
+        }
+        LastMs = float(double(all) / 1e6);
         SumMs += LastMs;
         if (++SumFrames < 60) continue;
         MeanMs = float(SumMs / SumFrames);
         SumMs = 0;
         SumFrames = 0;
     }
+#endif
+}
+
+void GLWorldPass::StartTimer(int part)
+{
+#ifndef MELONDS_GLES
+    if (Timed) glBeginQuery(GL_TIME_ELAPSED, Query[NextQuery][part]);
+#endif
+}
+
+void GLWorldPass::StopTimer(int part)
+{
+#ifndef MELONDS_GLES
+    if (!Timed) return;
+    glEndQuery(GL_TIME_ELAPSED);
+    Waiting[NextQuery][part] = true;
+    if (part == PicturePart) NextQuery = (NextQuery + 1) % Queries;
 #endif
 }
 
@@ -309,6 +362,13 @@ void GLWorldPass::MakeGlowTargets()
             ScreenTexture(GlowTex[s][half], GlowW >> s, GlowH >> s, GL_LINEAR);
             ColourTarget(GlowFB[s][half], GlowTex[s][half]);
         }
+}
+
+void GLWorldPass::MakeSoftTarget(GLuint& fb, GLuint& tex)
+{
+    if (tex) return;
+    ScreenTexture(tex, SoftW, SoftH, GL_LINEAR);
+    ColourTarget(fb, tex);
 }
 
 // The views the look has, in the texture (each is there for as long as the player is in the room).
@@ -356,6 +416,7 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     glUniform3f(p.PeopleMap, PeopleMap.West(), PeopleMap.North(), RoomUp ? GLPeopleShadows::Size : 0);
     glUniform2f(p.Resolution, float(width), float(height));
     glUniform1f(p.Aspect, view.Aspect());
+    glUniform2f(p.SpeckFocus, Look.SpeckFocus, Look.SpeckBlur);
     glUniform1i(p.WBuffer, scene.WBuffer ? 1 : 0);
     glUniform4f(p.Unproject, view.ScaleX, view.ScaleY, view.DepthScale, view.DepthShift);
     glUniform2f(p.Pan, view.PanX, view.PanY);
@@ -366,6 +427,7 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     glUniform1f(p.Sun, SunUp ? Look.Sun : 0.0f);
     glUniform3f(p.SunSheet, SunMap.Where().X, SunMap.Where().Z, SunMap.Where().Size);
     glUniform2f(p.SunFall, Look.SunFall[0], Look.SunFall[1]);
+    if (p.PieceCount >= 0 || p.LineCount >= 0) UsePieces(p, view);
 }
 
 // The pieces in the air where they are on the picture (duo_project, once for all pixels), in two vec4s: the place, its
@@ -440,38 +502,107 @@ void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
 {
     MakeGlowTargets();
     // the bright parts at the largest size, into its half-way picture's partner
-    glBindFramebuffer(GL_FRAMEBUFFER, GlowFB[0][0]);
-    glViewport(0, 0, GlowW, GlowH);
-    Bind(UnitScene, SceneTex);
-    Bind(UnitDepth, to.DepthCopy);
-    Bind(UnitAttr, to.AttrCopy);
-    Use(GlowProgram, scene, GlowW, GlowH);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
+    DrawStage(Glow, GlowFB[0][0], GlowW, GlowH, scene, to);
 
     // each size: across from the size above (the first: from itself), then down
     const float narrow = (4.0f / 3.0f) / ScenePlaces(scene).Aspect();   // (a wide picture's pixels are wide: fewer of them across)
-    glUseProgram(BlurProgram.Id);
+    const Program& blur = Programs[Blur];
+    glUseProgram(blur.Id);
     for (int s = 0; s < GlowSizes; s++)
     {
         glViewport(0, 0, GlowW >> s, GlowH >> s);
         glBindFramebuffer(GL_FRAMEBUFFER, GlowFB[s][1]);
         Bind(UnitScene, GlowTex[s ? s - 1 : 0][0]);
-        glUniform2f(BlurProgram.Step, narrow / float(GlowW >> s), 0);
+        glUniform2f(blur.Step, narrow / float(GlowW >> s), 0);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         glBindFramebuffer(GL_FRAMEBUFFER, GlowFB[s][0]);
         Bind(UnitScene, GlowTex[s][1]);
-        glUniform2f(BlurProgram.Step, 0, 1.0f / float(GlowH >> s));
+        glUniform2f(blur.Step, 0, 1.0f / float(GlowH >> s));
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
 }
 
+// The picture, copied for the stages to read, and the state they are drawn in.
+void GLWorldPass::CopyPicture(const Target& to)
+{
+    Resize(to.Width, to.Height);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, to.Framebuffer);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, SceneFB);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glBlitFramebuffer(0, 0, to.Width, to.Height, 0, 0, to.Width, to.Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glBindBuffer(GL_ARRAY_BUFFER, to.QuadBuffer);
+    glBindVertexArray(to.QuadArray);
+}
+
+void GLWorldPass::DrawStage(Stage stage, GLuint fb, int width, int height, const GPU3D::Scene& scene, const Target& to, int times) const
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glViewport(0, 0, width, height);
+    Bind(UnitScene, SceneTex);
+    Bind(UnitDepth, to.DepthCopy);
+    Bind(UnitAttr, to.AttrCopy);
+    Use(Programs[stage], scene, width, height);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, 6, times);
+}
+
+void GLWorldPass::DrawAir(const GPU3D::Scene& scene, const Target& to)
+{
+    MakeSoftTarget(AirFB, AirTex);
+    DrawStage(Air, AirFB, SoftW, SoftH, scene, to);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    DrawStage(Specks, AirFB, SoftW, SoftH, scene, to, Look.NumPieces);
+    glDisable(GL_BLEND);
+    Bind(UnitAir, AirTex);
+}
+
+// The next stage changes the picture's colour alone (its alpha is the compositor's: where the 2D shows through).
+void GLWorldPass::OntoPicture(const Target& to) const
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, to.Framebuffer);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+    glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+}
+
+// As the renderer has them after a picture.
+void GLWorldPass::ReturnState()
+{
+    for (int unit = Units - 1; unit >= 0; unit--) Bind(unit, 0);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_STENCIL_TEST);
+    glEnable(GL_BLEND);
+}
+
+void GLWorldPass::DrawPlace(const GPU3D& gpu3d, const Target& to)
+{
+    StartTimer(PlacePart);
+    const GPU3D::Scene& scene = gpu3d.IronScene;
+    CopyPicture(to);
+    if (Look.Lens)
+    {
+        MakeSoftTarget(FarFB, FarTex);
+        MakeSoftTarget(LensFB, LensTex);
+        DrawStage(Far, FarFB, SoftW, SoftH, scene, to);
+        Bind(UnitFar, FarTex);
+        DrawStage(Lens, LensFB, SoftW, SoftH, scene, to);
+        Bind(UnitFar, LensTex);
+    }
+    OntoPicture(to);
+    DrawStage(Place, to.Framebuffer, to.Width, to.Height, scene, to);
+    ReturnState();
+    StopTimer(PlacePart);
+}
+
 void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
 {
-#ifndef MELONDS_GLES
-    const bool timed = Timing && HasTimer && !Waiting[NextQuery];
-    if (HasTimer) ReadTimes();
-    if (timed) glBeginQuery(GL_TIME_ELAPSED, Query[NextQuery]);
-#endif
+    StartTimer(PicturePart);
     const GPU3D::Scene& scene = gpu3d.IronScene;
     if (SunUp)
     {
@@ -493,56 +624,18 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     }
     if (Timing) Cpu.EndPicture();
     HoldViews();
-    Resize(to.Width, to.Height);
-
-    // the picture, copied
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, to.Framebuffer);
-    glReadBuffer(GL_COLOR_ATTACHMENT0);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, SceneFB);
-    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glBlitFramebuffer(0, 0, to.Width, to.Height, 0, 0, to.Width, to.Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-
-    glDisable(GL_BLEND);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_STENCIL_TEST);
-    glBindBuffer(GL_ARRAY_BUFFER, to.QuadBuffer);
-    glBindVertexArray(to.QuadArray);
-
+    CopyPicture(to);
     if (Look.Glow) DrawGlow(scene, to);
-
-    // onto the picture: its colour alone (its alpha is the compositor's: where the 2D shows through)
-    glBindFramebuffer(GL_FRAMEBUFFER, to.Framebuffer);
-    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
-    glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    glViewport(0, 0, to.Width, to.Height);
-    Bind(UnitScene, SceneTex);
-    Bind(UnitDepth, to.DepthCopy);
-    Bind(UnitAttr, to.AttrCopy);
     for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, GlowTex[s][0]);
+    if (Look.Glow && Look.Air) DrawAir(scene, to);
     if (SunUp) Bind(UnitSun, SunMap.Texture());
     if (RoomUp) Bind(UnitPeople, PeopleMap.Texture());
     if (ViewsTex) Bind(UnitViews, ViewsTex);
-    Use(WorldProgram, scene, to.Width, to.Height);
-    UsePieces(WorldProgram, ScenePlaces(scene));
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-
-    // as the renderer has them after a picture
-    for (int unit = Units - 1; unit >= 0; unit--) Bind(unit, 0);
-    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_STENCIL_TEST);
-    glEnable(GL_BLEND);
+    OntoPicture(to);
+    DrawStage(Picture, to.Framebuffer, to.Width, to.Height, scene, to);
+    ReturnState();
     Drawn = true;
-
-#ifndef MELONDS_GLES
-    if (timed)
-    {
-        glEndQuery(GL_TIME_ELAPSED);
-        Waiting[NextQuery] = true;
-        NextQuery = (NextQuery + 1) % Queries;
-    }
-#endif
+    StopTimer(PicturePart);
 }
 
 }

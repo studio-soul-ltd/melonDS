@@ -224,6 +224,9 @@ private:
     GLuint FinalPassFramebuffer {}, DepthCopyTex {}, AttrCopyTex {};
     bool FinalCopiesMade = false;   // this picture's copies are made (CopyForFinalPasses)
     GLWorldPass World;              // the effects on the game's map
+    bool PlacePending = false;      // its look lights this picture's place, and hasn't yet
+    void LightPlace(const GPU3D& gpu3d);
+    GLWorldPass::Target WorldTarget() const;
     u32 Framebuffer[256*192] {};
 };
 }

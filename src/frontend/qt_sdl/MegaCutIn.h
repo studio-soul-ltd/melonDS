@@ -18,7 +18,7 @@
     The player may skip the scene: B, or a small Skip button in the window's corner. The button shows as the
     scene begins and goes after a moment; a tap anywhere or the mouse brings it back. Only the button skips, as
     a player taps through the messages before the scene. Its way back can't be skipped. Options, Battle has a
-    switch for the whole scene ("Duotone.MegaScene"); both only write their byte into the mailbox.
+    row for the whole scene (MegaSceneLevel.h); both only write their byte into the mailbox.
 
     An App screen (AppScreen.h) in front of the battle panel. Threads: frame() / buttons() on the emulator
     thread, the rest on the GUI thread, all with the shell's mutex held.
@@ -28,6 +28,7 @@
 
 #include <QRect>
 
+#include "MegaWorld.h"
 #include "AppScreen.h"
 #include "DsRam.h"
 #include "IronFx.h"
@@ -39,7 +40,9 @@ class MegaCutIn : public AppScreen
 public:
     explicit MegaCutIn(AppShellHost& host) : host(host) {}
     const char* name() const override { return "mega_cut_in"; }
+    MegaWorld::Moment moment() const { return {part, now, float(glow), level, watch.box}; }
     void frame(const AppFrame& f) override;
+    void forgetGame();      // another game is in memory (AppShell::forgetGame), or no battle
     bool inGame() const { return built; }   // the running game has the scene
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool visible() const override { return shown || scene; }
@@ -79,6 +82,7 @@ private:
     melonDS::u32 lastFrame = 0;   // the console's frame count then: a lower one is a reset or another game
     bool built = false;
     int part = 0;                 // the game's MegaPart
+    MegaSceneLevel::Level level = MegaSceneLevel::Off;   // the player's choice, read every frame of a battle
     bool canSkip = false, skipping = false;
     int lasted = 0, buttonUntil = 0;   // frames since the scene covers the battle; the button shows until then
     QRect skipRect, savedRect;    // the button as last painted (empty: none)
