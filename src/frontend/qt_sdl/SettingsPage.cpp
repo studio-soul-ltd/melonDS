@@ -38,7 +38,7 @@ int SettingsPage::rowCount() const
     // Controls: the analog stick (IronStick.h), on Android + the controller's buttons, on a phone
     // (or IRON_PHONE_LAYOUT) + the on-screen stick's two rows (TouchControls)
     if (tabNow == 3) return ControlsTouchRow + (TouchControls::PhoneLayout() ? 2 : KeyBindingsPage::Offered() ? 1 : 0);
-    if (tabNow == 2) return IronEngine::DevSwitches() ? GameEngineRow + 1 : GamePickLessonRow + 1;   // (Engine 12: the engine row is a developer's)
+    if (tabNow == 2) return (IronEngine::DevSwitches() ? GameEngineRow : GamePickLessonRow) + 1 - (hpBoxRowHidden() ? 1 : 0);   // (Engine 12: the engine row is a developer's)
     return WorldLastRow + 1;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners, world effects and its pieces
 }
 
@@ -73,7 +73,7 @@ bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
     if ((pressedNow & (Up | Down)) && cursorNow < n) rowsScroll.show(cursorNow);
     if (cursorNow < n && (pressedNow & (Left | Right | BtnA)))
     {
-        if (change) change(tabNow, cursorNow, (pressedNow & Left) ? -1 : +1);
+        if (change) change(tabNow, settingAt(cursorNow), (pressedNow & Left) ? -1 : +1);
     }
     else if (cursorNow == n && (pressedNow & BtnA)) openNow = false;
     if (pressedNow & BtnB) openNow = false;
@@ -131,7 +131,7 @@ void SettingsPage::release(QPoint at, bool lost)
     if (row < 0 || rowAt(from.toPoint()) != row || QLineF(from, at).length() >= rowsScroll.slop()) return;
     cursorNow = row;
     rowsScroll.show(row);     // (one half in view)
-    if (change) change(tabNow, row, at.x() < hits.rows[row].center().x() ? -1 : +1);
+    if (change) change(tabNow, settingAt(row), at.x() < hits.rows[row].center().x() ? -1 : +1);
 }
 
 int SettingsPage::rowAt(QPoint at) const
@@ -306,7 +306,8 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         // direct battle controls: the battle screen's choices go straight into the battle (off =
         // taps on the game's own touch screen, docs/BATTLE_PANEL_DIRECT.md)
         rows.push_back({"Direct battle controls", cfg.GetBool("Duotone.DirectBattle") ? "On" : "Off", true, -1});
-        // the battle's HP boxes (with their bars, text and party balls): bigger on a phone
+        // the battle's HP boxes (with their bars, text and party balls): bigger on a phone (GameHpBoxRow)
+        if (!hpBoxRowHidden())
         {
             static const char* sizes[5] = {"Auto", "Small", "Normal", "Large", "Extra large"};
             const int v = std::clamp(cfg.GetInt("Duotone.HpBoxSize"), 0, 4);

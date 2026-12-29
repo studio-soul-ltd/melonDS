@@ -242,6 +242,7 @@ public:
     void release(int x, int y);
     void wheel(int steps);      // mouse wheel: + = down
     void hover(int x, int y);   // the mouse moved, no button down
+    void hoverEnds();           // it left the window
     bool typing();              // the keyboard writes text now (a name, a room code, a search)
     bool rawKey(int code, bool repeated);   // a key before its mapping (AppScreen::rawKey); true = taken
     void openPage(int hotkey);              // one of Duotone's pages by its hotkey (HK_RouteDex ...): opens or closes it

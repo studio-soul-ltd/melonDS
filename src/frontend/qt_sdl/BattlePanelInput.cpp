@@ -18,13 +18,8 @@
 #include "SpriteCredits.h"
 #include "BattlePanelParts.h"
 
-// Which of the 4 field positions the chosen move can target (the game's own target screen
-// only offers these). Target kinds are the move data's, from battle_data.tsv.
 void BattlePanel::allowTargets(State& s) const
 {
-    std::string kind;
-    const std::optional<MoveInfo> it = moveOf(chosenMove);
-    if (chosenMove && it) kind = it->target;
     if (directBallItem >= 0)   // a Poke Ball (direct controls): the foes the game says it may go to
     {
         for (int i = 0; i < Targets6; i++)
@@ -34,7 +29,19 @@ void BattlePanel::allowTargets(State& s) const
         }
         return;
     }
-    if (s.triple) { allowTargetsTriple(s, kind); return; }
+    const Reached reached = reachedBy(s, chosenMove);
+    std::copy(reached.begin(), reached.end(), s.allowed);
+}
+
+// Which of the field positions a move can target (the game's own target screen
+// only offers these). Target kinds are the move data's, from battle_data.tsv.
+BattlePanel::Reached BattlePanel::reachedBy(const State& s, u16 move) const
+{
+    std::string kind;
+    const std::optional<MoveInfo> it = moveOf(move);
+    if (move && it) kind = it->target;
+    if (s.triple) return reachedInTriple(s, kind);
+    Reached reached{};
     int self = 2 + (s.chooser & 1), partner = 2 + ((s.chooser & 1) ^ 1);
     // a tag / link battle: our own Pokemon's slot is tagSelf (readTargets: 2, or 3 on the partner's
     // game, as the game's buttons are laid out), the partner's the other
@@ -52,8 +59,23 @@ void BattlePanel::allowTargets(State& s) const
         else if (kind == "random_foe") ok = ok && i == self;
         else if (kind == "adjacent_foe") ok = ok && i < 2;
         else ok = ok && i != self;   // any other Pokemon
-        s.allowed[i] = ok;
+        reached[i] = ok;
     }
+    return reached;
+}
+
+std::vector<int> BattlePanel::fieldOrder(bool ours) const
+{
+    if (state.triple) return ours ? std::vector<int>{2, AllyCentre, 3} : std::vector<int>{0, FoeCentre, 1};
+    return ours ? std::vector<int>{2, 3} : std::vector<int>{0, 1};
+}
+
+std::vector<int> BattlePanel::foesThenOurs() const
+{
+    std::vector<int> all = fieldOrder(false);
+    const std::vector<int> ours = fieldOrder(true);
+    all.insert(all.end(), ours.begin(), ours.end());
+    return all;
 }
 
 // Triple battles: which of our three is choosing (0 left, 1 right, 2 centre: ourActive). The
@@ -92,8 +114,9 @@ int BattlePanel::panelColumn(int i)
     return col[i];
 }
 
-void BattlePanel::allowTargetsTriple(State& s, const std::string& kind) const
+BattlePanel::Reached BattlePanel::reachedInTriple(const State& s, const std::string& kind) const
 {
+    Reached reached{};
     static const int allySlot[3] = {2, 3, AllyCentre};   // chooser position -> panel slot
     const int self = allySlot[s.chooser >= 0 && s.chooser < 3 ? s.chooser : 0];
     const int c = panelColumn(self);
@@ -111,8 +134,9 @@ void BattlePanel::allowTargetsTriple(State& s, const std::string& kind) const
         else if (kind == "random_foe" || kind == "foe_side") ok = ok && foe;
         else if (kind == "adjacent" || kind == "all_adjacent") ok = ok && (foeNear || allyNear);
         else ok = ok && i != self;   // the field, everyone, counter, or a move picked on the touch screen
-        s.allowed[i] = ok;
+        reached[i] = ok;
     }
+    return reached;
 }
 
 bool BattlePanel::cursorUsable(int i) const
@@ -289,6 +313,11 @@ bool BattlePanel::hitFF(int x, int y) const
     return std::hypot(x - c.x(), y - c.y()) <= r;
 }
 
+bool BattlePanel::onFast(int x, int y) const
+{
+    return lookShown && !battleUpright ? nearBattleButton(x, y) == FastButton : hitFF(x, y);
+}
+
 // How far off a battle button a tap may land and still count (window pixels): a fingertip is
 // ~9 mm (~44 units on a phone), and the phone's buttons are drawn smaller than that (Run's disc
 // 38 units, the Bag / Pokemon bars 36); a mouse gets a few pixels.
@@ -299,7 +328,8 @@ qreal BattlePanel::touchSlop() const
 
 // The battle button a tap at (x, y) means (sideways screen): the one under it, else the nearest
 // within touchSlop() (by its outline's bounding box; ties to the nearer centre). 0-5 = the grid /
-// moves / targets, 10 Back, 11 Shift, 12 Mega; -1 none.
+// moves / targets, 10 Back, 11 Shift, 12 Mega, FastButton in the new look (it stands on
+// FIGHT!'s corner there, and its slop would take FIGHT!'s taps; today's look asks hitFF first); -1 none.
 int BattlePanel::nearBattleButton(int x, int y) const
 {
     const QPointF pt(x, y);
@@ -340,6 +370,12 @@ int BattlePanel::nearBattleButton(int x, int y) const
     if (m == Moves || m == Targets || (m == Actions && state.canBack)) consider(10, backShape, backRect);
     if (m == Moves && state.canShift) consider(11, shiftShape, shiftRect);
     if (m == Moves && state.canMega) consider(12, megaShape, megaRect);
+    if (lookShown && !battleUpright && !ffRect.isEmpty())
+    {
+        QPainterPath circle;
+        circle.addEllipse(ffRect);
+        consider(FastButton, circle, ffRect.toAlignedRect());
+    }
     return bestD <= (battleUpright ? 0 : touchSlop()) ? best : -1;
 }
 
@@ -398,15 +434,52 @@ bool BattlePanel::pressHpBox(int x, int y)
 {
     for (const auto& [r, id, ours] : hpBoxRects)
     {
-        auto it = affixInfo.find(id);
-        if (!r.contains(x, y) || it == affixInfo.end() || it->second.rarity <= 0) continue;
-        openAffixPopup(affixPopup == id ? -1 : id);
-        affixPopupOurs = ours;
+        if (!r.contains(x, y) || !hasDetails(id)) continue;
+        openAffixPopup(affixPopup == id && !detailsHovered ? -1 : id);
         host.redraw();
         return true;
     }
     if (affixPopup >= 0) { openAffixPopup(-1); host.redraw(); }   // (a tap elsewhere closes it and goes on as usual)
     return false;
+}
+
+// Whose bars the mouse is on (-1 nobody's), while they show their details to a mouse
+int BattlePanel::barsAt(QPoint at) const
+{
+    if (!lookShown || battleUpright || !host.game().inBattle || sideUp() || gameScreenUp() || driveHidden) return -1;
+    for (const auto& [r, id, ours] : hpBoxRects)
+        if (r.contains(at)) return id;
+    return -1;
+}
+
+void BattlePanel::hoverBars(int id)
+{
+    if (id == barsHover.id) return;
+    barsHover.id = id;
+    barsHover.since = host.clock().nowMs();
+    barsHover.waiting = true;
+}
+
+void BattlePanel::hoverEnds()
+{
+    barsHover.here = false;
+    hoverBars(-1);
+}
+
+void BattlePanel::hoverTick()
+{
+    if (barsHover.here)   // (under a resting mouse one goes and another comes in: its details only if a controller wasn't used last)
+    {
+        const int under = barsAt(barsHover.at);
+        hoverBars(under == barsHover.id || !lastInputPad ? under : -1);
+    }
+    if (!barsHover.waiting || host.clock().nowMs() - barsHover.since < (barsHover.id >= 0 ? HoverOpenMs : HoverCloseMs)) return;
+    barsHover.waiting = false;
+    if (affixPopup >= 0 && !detailsHovered) return;   // (a tap's or L's stay)
+    if (affixPopup == barsHover.id) return;
+    openAffixPopup(barsHover.id);
+    detailsHovered = affixPopup >= 0;
+    host.redraw();
 }
 
 // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
@@ -449,7 +522,7 @@ bool BattlePanel::pressSprite(int x, int y)
 // Moved out of AppShell::click.
 bool BattlePanel::pressBattle(int x, int y)
 {
-    if (!sideUp() && !driveHidden && hitFF(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
+    if (!sideUp() && !driveHidden && onFast(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
     {
         if (ffLocked) ffHintUntil = host.clock().nowMs() + 2200;   // a co-op guest: the room's host decides
         else if (inst) inst->ironFFToggleReq = true;
@@ -519,13 +592,12 @@ void BattlePanel::padAffixWalk(u32& mask)
     {
         if (~mask & affixPadLast & L)
         {
+            const bool keep = detailsHovered;   // (the mouse opened these: L keeps them, the next L walks on)
             std::vector<int> ids;
             for (const Mon& m : state.targets)
-                if (m.valid && affixInfo.count(m.id) && affixInfo.at(m.id).rarity > 0) ids.push_back(m.id);
+                if (m.valid && hasDetails(m.id)) ids.push_back(m.id);
             auto at = std::find(ids.begin(), ids.end(), affixPopup);
-            openAffixPopup(ids.empty() ? -1 : at == ids.end() ? ids.front() : (at + 1 == ids.end() ? -1 : *(at + 1)));
-            affixPopupOurs = false;
-            for (const auto& [r, id, ours] : hpBoxRects) if (id == affixPopup) affixPopupOurs = ours;
+            openAffixPopup(keep ? affixPopup : ids.empty() ? -1 : at == ids.end() ? ids.front() : (at + 1 == ids.end() ? -1 : *(at + 1)));
             host.redraw();
         }
         affixPadLast = mask;

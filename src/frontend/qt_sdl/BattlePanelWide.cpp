@@ -18,6 +18,7 @@
 #include "BattlePanelParts.h"
 #include "BattlePanelDraw.h"
 #include "BattleDraw.h"
+#include "UiLook.h"
 
 // --- the battle screen held sideways (the user's design, 2026-12-01) ---------------------------
 //
@@ -190,6 +191,13 @@ QString BattlePanel::MessageTextOf(const State& state, bool whole)
     return GameData::Plain(state.message, state.messageLen, '\n', whole ? -1 : state.messagePrinted);
 }
 
+int BattlePanel::slotOf(u16 move) const
+{
+    int slot = -1;
+    for (int s = 0; s < 4; s++) if (move && state.moves[s].id == move) slot = s;
+    return slot;
+}
+
 void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
 {
     const Dock d = dockWide(winW, winH);
@@ -201,12 +209,10 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     const bool tri = state.triple;
     const Mode mode = state.mode;
     // targets: next to the circle (the setting; never a triple) or on the HP boxes
-    const bool arcTargets = mode == Targets && targetsByCircle && !tri;
-    const bool boxTargets = mode == Targets && !arcTargets;
-    int chosenSlot = -1;
-    for (int s = 0; s < 4; s++) if (chosenMove && state.moves[s].id == chosenMove) chosenSlot = s;
+    const bool boxTargets = onBoxes(), arcTargets = mode == Targets && !boxTargets;
+    const int chosenSlot = slotOf(chosenMove);
     // the Pokemon choosing now (its HP box glows a little)
-    const int chooserSlot = ram.tagLayout ? ram.tagSelf : (tri && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1);
+    const int chooserSlot = this->chooserSlot();
 
     // --- the fades: the message box in while a message is up, out while choosing; the buttons dim to 0.25 meanwhile. In 120 ms, out 200 ms, a gap of up to
     // 150 ms between two messages keeps the box up (no blink); smoothstep.
@@ -217,7 +223,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     {
         const qint64 now = host.clock().nowMs();
         bool want = !text.trimmed().isEmpty();
-        if (want) { msgText = text; msgSeen = now; }
+        if (want) { msgText = text; msgWhole = messageText(true); msgSeen = now; }
         else if (msgFade.value(now) > 0 && mode == Hidden && now - msgSeen < 150) want = true;
         const bool boxWasDown = msgFade.value(now) <= 0;
         msgFade.aim(want ? 1 : 0, want ? 1 / 0.12 : 1 / 0.20, now);
@@ -236,6 +242,13 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     }
     auto ease = [](qreal t) { return t * t * (3 - 2 * t); };
     if (picture == AppPicture::Window) wideAnim = false;   // (an ability tab moving sets it again: paintAbilityTabs)
+    if (const RomArt* look = UiLook::For(UiLook::Screen::Battle, onPhone))
+    {
+        paintLook(p, *look, d);
+        p.restore();
+        WTheme = nullptr;
+        return;
+    }
     // The move pills (and the targets by the circle) in their rows: 50 tall, 62 apart (12 clear
     // between two: they touched before, 2026-12-03, the lead), the middle two nearer the circle
     auto pillRow = [&](int i) {
@@ -287,8 +300,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     dh.hs = hs;
     dh = dh.scaled();
     const qreal bw = (tri ? 170 : 200) * hs, bg = (tri ? 10 : 20) * hs, bh = (boxTargets ? 74 : HpBoxTall) * hs;
-    const std::vector<int> foeOrder = tri ? std::vector<int>{0, FoeCentre, 1} : std::vector<int>{0, 1};
-    const std::vector<int> ourOrder = tri ? std::vector<int>{2, AllyCentre, 3} : std::vector<int>{2, 3};
+    const std::vector<int> foeOrder = fieldOrder(false), ourOrder = fieldOrder(true);
     const qreal foeX = 1004 - n * bw - (n - 1) * bg, ourY = 552 - HpRowTall * hs;
     for (int i = 0; i < n; i++)
     {
@@ -611,17 +623,13 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
             if (mi && mi->priority) bits << QString("Priority %1%2").arg(mi->priority > 0 ? "+" : "").arg(mi->priority);
             WText(p, QRectF(x, in.y(), in.right() - x, 28 * k), Qt::AlignRight | Qt::AlignVCenter, bits.join(QString::fromUtf8(" · ")), 14 * k, Duo::Dim);
             // what it does to each Pokemon it reaches (the engine's numbers, else the type guess)
-            State t = state;
-            const u16 keep = chosenMove;
-            chosenMove = m.id;
-            allowTargets(t);
-            chosenMove = keep;
+            const Reached reached = reachedBy(state, m.id);
             qreal lx = in.x();
             const qreal ly = in.y() + 34 * k, lh = 20 * k;
             bool first = true;
-            for (int i : {0, FoeCentre, 1, 2, AllyCentre, 3})
+            for (int i : foesThenOurs())
             {
-                if (!state.targets[i].valid || !t.allowed[i]) continue;
+                if (!state.targets[i].valid || !reached[i]) continue;
                 const HitInfo h = hitInfo(held, i);
                 if (!h.shown) continue;
                 QString who = displayName(state.targets[i].species, state.targets[i].nick);
@@ -671,7 +679,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     else   // Targets
     {
         // (a Poke Ball's foe: the ball's name where the move's would be, no type)
-        const bool ballPick = directBallItem >= 0 && directBallItem < state.dbagCount;
+        const bool ballPick = ballPicked();
         const std::optional<MoveInfo> info = ballPick ? std::nullopt : moveOf(chosenMove);
         const int type = info ? info->type : 0;
         const QColor tc = TypeColors[type % TypeCount];
@@ -783,7 +791,9 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     // the ability pop-ups (over the buttons, under the affix pop-up): ours above the text box (as
     // it is now, else its two-line place)
     // (a Poke Ball's box at the top left doesn't count: its place at the bottom does)
-    paintAbilityTabs(p, d, hs, d.lb(0, 454, 0, 0).y() - msgBoxRect(msgAlpha > 0 ? msgText : QString()).height());
+    // the foe's: under their boxes (20 + 60), balls (+8 + 16) and the field strip (+10 + 22)
+    const bool strip = state.engine && (state.fieldAll[0] || state.fieldOurs[0] || state.fieldTheirs[0]);
+    paintAbilityTabs(p, d, 20 + (HpBoxTall + 24) * hs + (strip ? 36 : 4) + 12, d.lb(0, 454, 0, 0).y() - msgBoxRect(msgAlpha > 0 ? msgText : QString()).height());
     p.restore();
     WTheme = nullptr;
     // the affix pop-up last (over the boxes and the text box)

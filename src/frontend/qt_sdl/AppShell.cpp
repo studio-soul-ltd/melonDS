@@ -31,6 +31,7 @@
 
 #include "TouchControls.h"
 #include "TouchFrame.h"
+#include "UiLook.h"
 #include "AppShell.h"
 #include "WindowDevice.h"
 #include "MenuOptions.h"
@@ -255,7 +256,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
                 return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
-                                           battle.hpScaleWanted(), rosaSave, creditsRomDir,
+                                           battle.hpScaleWanted(), UiLook::For(UiLook::Screen::Battle, TouchControls::PhoneLayout()) != nullptr,
+                                           rosaSave, creditsRomDir,
                                            bool(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)};
             };
         if (!tests.wild)
@@ -884,7 +886,7 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
-    if (tab == 2 && row == 3)   // the HP boxes' size: Auto, Small, Normal, Large, Extra large
+    if (tab == 2 && row == SettingsPage::GameHpBoxRow)   // the HP boxes' size (today's battle look): Auto, Small, Normal, Large, Extra large
     {
         battle.setHpBoxSize((std::clamp(cfg.GetInt("Duotone.HpBoxSize"), 0, 4) + (dir < 0 ? 4 : 1)) % 5);
         cfg.SetInt("Duotone.HpBoxSize", battle.hpBoxSizeSetting());
@@ -1823,6 +1825,7 @@ QRect AppShell::pictureChanges(int w, int h)
 {
     std::lock_guard<ShellMutex> lock(mutex);
     battle.holdTick();
+    battle.hoverTick();
     if (bannerClock.isValid())   // the editor's banner slides in / out
     {
         if (bannerClock.elapsed() > 6500) { bannerClock.invalidate(); bannerRect = QRect(); }
@@ -1895,7 +1898,19 @@ void AppShell::wheel(int steps)
 void AppShell::hover(int x, int y)
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    walk([&](AppScreen& s) { return s.hover(QPoint(x, y)); });
+    const Walked w = walk([&](AppScreen& s) { return s.hover(QPoint(x, y)); });
+    if (w.end == WalkEnd::Passed) return;
+    for (AppScreen* s : screens)   // (back to front: those behind it weren't asked)
+    {
+        if (s == w.by) break;
+        s->hoverEnds();
+    }
+}
+
+void AppShell::hoverEnds()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    for (AppScreen* s : screens) s->hoverEnds();
 }
 
 int AppShell::takeOverlayRequest()

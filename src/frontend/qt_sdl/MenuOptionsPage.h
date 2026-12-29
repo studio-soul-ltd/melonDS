@@ -130,6 +130,7 @@ private:
     UiScroll more;   // on a phone: the sign that they scroll
     const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read()), the answer for all of the page
     bool buttonsNew = false;        // the on-screen buttons have their new look: their row is Button look, else Stick look. Asked with `look`
+    bool battleNew = false;         // the battle has its new look: no "HP box size" row. Asked with `look`
     UiTargets targets;              // the new look's, as last painted
     bool pendingSet = false;
     bool phoneLayout = false, lastCanvasPhone = false;

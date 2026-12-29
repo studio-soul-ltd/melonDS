@@ -21,6 +21,8 @@
 #include "NDS.h"
 #include "NewGameSetup.h"
 #include "PanelStyle.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 #include "BattlePanelParts.h"
 
 // ---------------------------------------------------------------------------------------------
@@ -120,6 +122,33 @@ void BattlePanel::applySynced(NDS* nds, State& s)
         }
     }
     for (Mon& m : s.targets) m.synced = m.valid && syncedIds.count(m.id) > 0;
+}
+
+// What only the new look shows of a Pokemon on the field (Mon's last members), from its own record. Decoded once
+// for each Pokemon that comes in. A synced one's record holds its own level only until the engine's view of the
+// party is made, so the first one seen in a battle is kept
+void BattlePanel::applyOwn(NDS* nds, State& s)
+{
+    if (!(s.inBattle || s.battleLoaded)) { ownRecords.clear(); return; }
+    if (!UiLook::For(UiLook::Screen::Battle, TouchControls::PhoneLayout())) return;
+    for (Mon& m : s.targets)
+    {
+        if (!m.valid || !m.ptr) continue;
+        OwnRecord& own = ownRecords[m.id];
+        if (own.species != m.species)
+        {
+            DuoMon d;
+            if (!GameData::Record(nds, Rd32(nds, m.ptr), d)) continue;
+            own = {m.species, d.gender, own.level ? own.level : d.level, d.shiny != 0};
+        }
+        m.gender = own.gender;
+        m.shiny = own.shiny;
+        m.form = Rd8(nds, m.ptr + FieldForm);
+        m.real = m.synced && own.level != m.level ? own.level : 0;
+        const u32 from = duo_data_level_exp(m.species, m.level), to = m.level < 100 ? duo_data_level_exp(m.species, u8(m.level + 1)) : from;
+        const u32 now = Rd32(nds, m.ptr + FieldExp);
+        m.exp = to > from ? u8(std::clamp<s64>((s64(now) - from) * 100 / (to - from), 0, 100)) : 0;
+    }
 }
 
 // Engine 9 (docs/BATTLE_ENGINE.md "Engine 9: affixes"): the host's view of the battle's rarities
@@ -360,9 +389,8 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
 QString BattlePanel::engineRanges(int slot) const
 {
     if (slot < 0 || slot > 3) return QString();
-    const std::vector<int> order = state.triple ? std::vector<int>{0, FoeCentre, 1, 2, AllyCentre, 3} : std::vector<int>{0, 1, 2, 3};
     QStringList parts;
-    for (int i : order)
+    for (int i : foesThenOurs())
     {
         const EngineCell& c = state.cells[slot][i];
         if (!state.targets[i].valid || !(c.flags & 2) || !(c.flags & (1 | 32 | CellBlocked | CellDisguise))) continue;
@@ -403,10 +431,15 @@ QString BattlePanel::engineTag(const EngineCell& c)
         case 0: return QString::fromUtf8("\u00d70");
         default: break;
         }
-    if (!(c.flags & CellSub) || !(c.flags & 1)) return eff.trimmed();
-    if (c.flags & CellBreaks) return eff + "breaks sub";
+    return (eff + subWords(c)).trimmed();
+}
+
+QString BattlePanel::subWords(const EngineCell& c)
+{
+    if (!(c.flags & CellSub) || !(c.flags & 1)) return {};
+    if (c.flags & CellBreaks) return "breaks sub";
     const int lo = int(c.minPct10 / 10.0 + 0.5), hi = int(c.maxPct10 / 10.0 + 0.5);
-    return eff + (lo == hi ? QString("%1% of sub").arg(hi) : QString::fromUtf8("%1\u2013%2% of sub").arg(lo).arg(hi));
+    return lo == hi ? QString("%1% of sub").arg(hi) : QString::fromUtf8("%1\u2013%2% of sub").arg(lo).arg(hi);
 }
 
 using namespace PanelStyle;
@@ -454,7 +487,7 @@ BattlePanel::HitInfo BattlePanel::hitInfo(int slot, int t) const
             h.effCol = Duo::Dim;
             return h;
         }
-        if (c.flags & 32) { h.eff = EffWord(c.eff4); h.effCol = EffColour(c.eff4); h.shown = true; }
+        if (c.flags & 32) { h.eff = EffWord(c.eff4); h.effCol = EffColour(c.eff4); h.times4 = c.eff4; h.shown = true; }
         if ((c.flags & 1) && !((c.flags & 32) && c.eff4 == 0))
         {
             h.shown = true;
@@ -473,5 +506,6 @@ BattlePanel::HitInfo BattlePanel::hitInfo(int slot, int t) const
     h.shown = true;
     h.eff = EffWord(e);
     h.effCol = EffColour(e);
+    h.times4 = e;
     return h;
 }
