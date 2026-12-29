@@ -466,6 +466,7 @@ set(SOURCES_QT_SDL
     FirstStartScript.cpp
     OpeningLook.cpp
     TouchControlsLook.cpp
+    TesterData.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
@@ -716,6 +717,21 @@ if (NOT ANDROID)
     target_include_directories(duotone-account-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_definitions(duotone-account-tests PRIVATE DUOTONE_APP_VERSION="${DUOTONE_VERSION_NAME}")
     target_link_libraries(duotone-account-tests PRIVATE ${QT_LINK_LIBS} ${ACCOUNT_KEYS_LIBS})
+endif()
+
+# Duotone: a tester's build (TesterData.h): a player build with its own data folder
+option(DUOTONE_TESTER "Duotone tester's build: its own data folder, the player's saves copied into it" OFF)
+if (DUOTONE_TESTER)
+    if (NOT IRON_RELEASE)
+        message(FATAL_ERROR "DUOTONE_TESTER is a player build: it needs IRON_RELEASE=ON")
+    endif()
+    target_compile_definitions(melonDS PRIVATE DUOTONE_TESTER=1)
+endif()
+
+# Duotone: that copy (tests/TesterDataTests.cpp). Not built by default (Duotone: make emulator-tester-test)
+if (NOT ANDROID)
+    add_executable(duotone-tester-tests EXCLUDE_FROM_ALL tests/TesterDataTests.cpp TesterData.cpp)
+    target_link_libraries(duotone-tester-tests PRIVATE ${QT_CORE_LIB})
 endif()
 
 if (IRON_RELEASE)

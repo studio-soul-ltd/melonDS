@@ -87,6 +87,7 @@
 #include "Net.h"
 
 #include "CLI.h"
+#include "TesterData.h"
 
 #include "Net_PCap.h"
 #include "Net_Slirp.h"
@@ -433,8 +434,9 @@ void pathInit()
             QString local = qEnvironmentVariable("LOCALAPPDATA");
             if (local.isEmpty())
                 local = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-            QDir(local).mkpath("Duotone");
-            emuDirectory = QDir(local).absoluteFilePath("Duotone");
+            QDir(local).mkpath(TesterData::FolderName());
+            emuDirectory = QDir(local).absoluteFilePath(TesterData::FolderName());
+            if (TesterData::Tester) TesterData::BringSaves(QDir(local).absoluteFilePath(TesterData::PlayerFolder), emuDirectory);
         }
 #elif defined(__WIN32__) && defined(WIN32_PORTABLE)
         emuDirectory = appdirpath;
@@ -451,13 +453,16 @@ void pathInit()
 #endif
         QDir config(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation));
 #ifdef IRON_RELEASE
-        const QString confName = "Duotone";   // the player's app: its own folder (its game, saves, settings)
+        const QString confName = TesterData::FolderName();   // the player's app: its own folder (its game, saves, settings)
 #else
         const QString confName = "melonDS";
 #endif
         config.mkdir(confName);
         confdir = config.absolutePath() + QDir::separator() + confName;
         emuDirectory = confdir;
+#ifdef IRON_RELEASE
+        if (TesterData::Tester) TesterData::BringSaves(config.absoluteFilePath(TesterData::PlayerFolder), emuDirectory);
+#endif
         // Duotone: a window with the remote control on (a test window, the editor's debug game)
         // on the player's own config reads it but never saves it (Config::ReadOnly)
         if (qEnvironmentVariable("IRON_CONTROL") == "1")
