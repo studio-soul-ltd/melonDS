@@ -46,6 +46,8 @@ int High(UiType type);                                                  // a lin
 // `words` as lines no wider than `wide`: broken at spaces, at \n, and inside a word that alone is too wide.
 // No words: no lines
 QStringList Wrap(const RomArt& art, const QString& words, int wide, UiType type);
+// ... in their inks: a run goes on in the next line
+std::vector<UiLine> Wrap(const RomArt& art, const UiLine& words, int wide, UiType type);
 // `line` as it fits into `wide`: whole, or its start and "…"
 UiLine Fit(const RomArt& art, const UiLine& line, int wide, UiType type);
 // The first sign of `words` that the font hasn't got; empty: it has them all

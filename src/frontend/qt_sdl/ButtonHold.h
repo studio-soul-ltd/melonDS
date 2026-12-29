@@ -57,6 +57,10 @@ public:
         left |= real & ~wasReal;
     }
 
+    // after begin(): a page only stands there until the next one comes (StatsTrip.h). All that is down is
+    // nobody's, and stays so on the next one until it is let go
+    void nobodys() { left |= real | down; }
+
     melonDS::u32 leftOver() const { return down & left; }   // down, and nobody's
     melonDS::u32 eaten() const { return down & gone; }      // down, and not the game's either
     melonDS::u32 held() const { return down & ~left; }

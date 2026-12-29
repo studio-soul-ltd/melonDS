@@ -12,7 +12,9 @@
 #include "NDS.h"
 #include "PanelStyle.h"
 #include "PickFourStyle.h"
+#include "TeamPreviewLook.h"
 #include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -55,6 +57,9 @@ void TeamPreview::reset()
     pressTarget = HitNone;
 }
 
+// the overworld model of a VS partner who hasn't said theirs yet: Nate
+constexpr int OtherPlayer = 231;
+
 bool TeamPreview::update(NDS* n, bool taught)
 {
     nds = n;
@@ -67,12 +72,21 @@ bool TeamPreview::update(NDS* n, bool taught)
     {
         info = now;
         reset();
-        lesson.open(!taught && int(info.ourCount) > need(),
+        lesson.open(!taught && int(firstAble(6).size()) > need(),
                     PickLesson::Counts{leads(), need(), int(info.ourCount), int(info.theirCount)});
+        if (UiLook::For(UiLook::Screen::Preview, PhoneLayoutTP()))
+        {
+            const int visitor = info.title.isEmpty() ? -1 : partnerModel ? partnerModel : OtherPlayer;   // (VS only)
+            stage.open(stageCart, nds, stagePlayer, info.trainer, visitor, stageShaders, stageWorld);
+        }
         ver++;
         return true;
     }
-    if (now.status != 1) lesson.close();   // (the screen went: so did anything over it)
+    if (now.status != 1)   // (the screen went: so did anything over it)
+    {
+        lesson.close();
+        stage.close();
+    }
     bool changed = now.status != info.status || now.lastSend != info.lastSend;
     if (sent && now.lastSend == 0) sent = false;   // refused (shouldn't happen): the screen stays, pick again
     if (now.status == 1)
@@ -87,12 +101,26 @@ bool TeamPreview::update(NDS* n, bool taught)
 
 // ---- choosing ----
 
+bool TeamPreview::able(int i) const
+{
+    const auto& m = info.ours[i];
+    return !m.egg && (m.hp || !m.maxHP);
+}
+
+std::vector<int> TeamPreview::firstAble(int n) const
+{
+    std::vector<int> out;
+    for (int i = 0; i < int(info.ourCount) && int(out.size()) < n; i++)
+        if (able(i)) out.push_back(i);
+    return out;
+}
+
 void TeamPreview::toggle(int i)
 {
     if (sent || i < 0 || i >= int(info.ourCount)) return;
     auto it = std::find(picks.begin(), picks.end(), i);
     if (it != picks.end()) picks.erase(it);   // the later ones move up
-    else if (int(picks.size()) < need()) picks.push_back(i);
+    else if (able(i) && int(picks.size()) < need()) picks.push_back(i);
     keepCursorOnAButton();
     ver++;
 }
@@ -105,26 +133,27 @@ void TeamPreview::keepCursorOnAButton()
 std::vector<int> TeamPreview::shownPicks() const
 {
     const int n = lesson.examplePicks();
-    if (n <= 0) return picks;
-    std::vector<int> example;
-    for (int i = 0; i < n && i < int(info.ourCount); i++) example.push_back(i);
-    return example;
+    return n > 0 ? firstAble(n) : picks;
 }
 
 PickLesson::Spots TeamPreview::spots() const
 {
-    auto unite = [](const QRectF* rects, int from, int to) {
+    auto unite = [](const QRectF* rects, int count) {
         QRectF u;
-        for (int i = from; i < to; i++) if (!rects[i].isEmpty()) u = u.isEmpty() ? rects[i] : u.united(rects[i]);
+        for (int i = 0; i < count; i++) if (!rects[i].isEmpty()) u = u.isEmpty() ? rects[i] : u.united(rects[i]);
         return u;
     };
+    QRectF example[6];   // the tutorial's picks, in order
+    const std::vector<int> first = firstAble(need());
+    for (size_t n = 0; n < first.size(); n++) example[n] = ourRects[first[n]];
+    const int lead = std::min(leads(), int(first.size()));
     PickLesson::Spots sp;
     sp.screen = cardRect;
     sp.scale = scale;
-    sp.theirs = unite(theirRects, 0, int(info.theirCount));
-    sp.ours = unite(ourRects, 0, int(info.ourCount));
-    sp.leads = unite(ourRects, 0, std::min(leads(), int(info.ourCount)));
-    sp.bench = unite(ourRects, leads(), std::min(need(), int(info.ourCount)));
+    sp.theirs = unite(theirRects, int(info.theirCount));
+    sp.ours = unite(ourRects, int(info.ourCount));
+    sp.leads = unite(example, lead);
+    sp.bench = unite(example + lead, int(first.size()) - lead);
     return sp;
 }
 
@@ -138,14 +167,9 @@ void TeamPreview::undo()
 void TeamPreview::autoFill()
 {
     if (sent) return;
-    // the rest in party order, fainted ones last
-    for (int pass = 0; pass < 2 && int(picks.size()) < need(); pass++)
-        for (int i = 0; i < int(info.ourCount) && int(picks.size()) < need(); i++)
-        {
-            bool fainted = info.ours[i].maxHP && !info.ours[i].hp;
-            if ((pass == 0) == fainted) continue;
-            if (std::find(picks.begin(), picks.end(), i) == picks.end()) picks.push_back(i);
-        }
+    // the rest in party order
+    for (int i : firstAble(6))
+        if (int(picks.size()) < need() && std::find(picks.begin(), picks.end(), i) == picks.end()) picks.push_back(i);
     keepCursorOnAButton();
     ver++;
 }
@@ -169,6 +193,7 @@ QString TeamPreview::testPick(const std::vector<int>& list)
     for (int i : list)
     {
         if (i < 0 || i >= int(info.ourCount)) return QString("no Pokemon at place %1").arg(i);
+        if (!able(i)) return QString("place %1 can't battle").arg(i);
         if (std::find(picks.begin(), picks.end(), i) != picks.end()) return QString("place %1 twice").arg(i);
         picks.push_back(i);
     }
@@ -233,7 +258,7 @@ void TeamPreview::pad(u32 mask)
               BtnR = 1 << 8, BtnL = 1 << 9, BtnY = 1 << 11;
     const u32 pressed = ~mask & 0xFFF, edge = pressed & ~prevPressed;
     prevPressed = pressed;
-    if (!shown()) return;
+    if (!shown() || !stage.settled()) return;   // (its window is still on its way)
     if (lesson.up()) { lesson.pad(edge); repeatDir = 0; return; }   // (the question / tutorial: all its own)
     // the D-pad: one step a press, held = again after 18 frames, then every 5
     const u32 dirs = pressed & (Right | Left | Up | Down);
@@ -259,6 +284,7 @@ void TeamPreview::pad(u32 mask)
 
 int TeamPreview::hit(int x, int y) const
 {
+    if (!stage.settled()) return HitNone;
     const QPointF pt(x, y);
     for (int i = 0; i < int(info.theirCount); i++) if (theirRects[i].contains(pt)) return HitTheirs + i;
     for (int i = 0; i < int(info.ourCount); i++) if (ourRects[i].contains(pt)) return HitOurs + i;
@@ -283,7 +309,13 @@ int TeamPreview::hit(int x, int y) const
 
 void TeamPreview::act(int t)
 {
-    if (t >= HitTheirs && t < HitTheirs + 6) { popup = popup == t - HitTheirs ? -1 : t - HitTheirs; ver++; return; }
+    if (t >= HitTheirs && t < HitTheirs + 6)
+    {
+        const int i = t - HitTheirs;
+        popup = popup == i || info.theirs[i].egg ? -1 : i;   // (an Egg's types are a secret)
+        ver++;
+        return;
+    }
     if (popup >= 0) { popup = -1; ver++; }
     if (t >= HitOurs && t < HitOurs + 6) toggle(t - HitOurs);
     else if (t == HitAuto) autoFill();
@@ -292,7 +324,7 @@ void TeamPreview::act(int t)
 
 void TeamPreview::press(int x, int y)
 {
-    if (lesson.up()) { lesson.press(x, y); pressTarget = HitLesson; return; }
+    if (lesson.up() && stage.settled()) { lesson.press(x, y); pressTarget = HitLesson; return; }
     pressTarget = hit(x, y);
 }
 
@@ -317,7 +349,7 @@ void TeamPreview::lift(int x, int y)
 
 bool TeamPreview::typeKey(const QString&, int qtKey)
 {
-    if (!shown()) return false;
+    if (!shown() || !stage.settled()) return false;
     if (lesson.up()) return lesson.typeKey(qtKey);
     if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { confirm(); return true; }
     return false;
@@ -325,7 +357,7 @@ bool TeamPreview::typeKey(const QString&, int qtKey)
 
 bool TeamPreview::numberKey(int digit)
 {
-    if (!shown() || lesson.up() || digit > 6) return false;
+    if (!shown() || !stage.settled() || lesson.up() || digit > 6) return false;
     if (digit > 0) toggle(digit - 1);
     else undo();
     return true;
@@ -342,6 +374,7 @@ QString TeamPreview::speciesName(unsigned sp) const
 QString TeamPreview::ourName(int i) const
 {
     const auto& m = info.ours[i];
+    if (m.egg) return "Egg";
     if (m.nick[0]) return GameData::Name(m.nick, 10);
     return speciesName(m.species);
 }
@@ -410,6 +443,19 @@ void Pixels(QPainter& p, const QRectF& dst, const QImage& img, const QRect& src)
     p.restore();
 }
 
+// an Egg's card: its picture and "Egg", marked as a fainted one is
+void EggCard(QPainter& p, const QRectF& r, const QImage& icon, bool upright, qreal s)
+{
+    p.save();
+    p.setOpacity(0.5);
+    GameButton(p, r.toRect(), Duo::Dim, 8 * s, true);
+    p.restore();
+    const QRectF at = upright ? QRectF(r.x() + 6 * s, r.center().y() - 18 * s, 32 * s, 32 * s) : QRectF(r.center().x() - 16 * s, r.y() + 5 * s, 32 * s, 32 * s);
+    Pixels(p, at, icon, QRect(0, 0, 32, 32));
+    const QRectF word = upright ? QRectF(at.right() + 6 * s, at.y(), 60 * s, at.height()) : QRectF(r.x(), at.bottom(), r.width(), 14 * s);
+    Text(p, word, (upright ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, "Egg", 11, s, Duo::Pink);
+}
+
 // the order badge: a round tag with the number, lead colour for the leads
 void Badge(QPainter& p, QPointF c, qreal rad, int n, bool lead, qreal scale)
 {
@@ -433,6 +479,7 @@ void TeamPreview::paintTheirCard(QPainter& p, int i, const QRectF& r)
 {
     const auto& m = info.theirs[i];
     const qreal s = scale;
+    if (m.egg) { EggCard(p, r, icon(GameData::EggIcon(0)), upright, s); return; }
     GameButton(p, r.toRect(), Duo::Pink, 8 * s, true);
     const QImage& ic = icon(m.species);
     const bool tall = r.height() > r.width() * 0.6 && !upright;   // sideways: icon on top, text under it
@@ -462,6 +509,7 @@ void TeamPreview::paintOurCard(QPainter& p, int i, const QRectF& r, const std::v
 {
     const auto& m = info.ours[i];
     const qreal s = scale;
+    if (m.egg) { EggCard(p, r, icon(GameData::EggIcon(0)), upright, s); return; }
     auto it = std::find(shown.begin(), shown.end(), i);
     const int order = it == shown.end() ? -1 : int(it - shown.begin());
     const bool lead = order >= 0 && order < leads();
@@ -555,27 +603,118 @@ void TeamPreview::paintTypesPopup(QPainter& p)
     if (t2 >= 0) Pixels(p, QRectF(r.x() + 44 * s, r.y() + 20 * s, 32 * s, 16 * s), typeIcon(t2), QRect(0, 0, 32, 16));
 }
 
-void TeamPreview::paint(QPainter& p, int winW, int winH, bool keepRects)
+void TeamPreview::paint(QPainter& p, int winW, int winH, bool keepRects, bool rosa)
 {
     if (!shown()) return;
     if (keepRects)
     {
-        paintScreen(p, winW, winH);
-        lesson.paint(p, spots(), winW, winH);
+        paintScreen(p, winW, winH, true, rosa);
         return;
     }
     // (the layout of this picture is drawn, then the window's tap areas are put back)
     QRectF t[6], o[6], a = autoRect, c = confirmRect, cr = cardRect;
     std::copy(theirRects, theirRects + 6, t); std::copy(ourRects, ourRects + 6, o);
     const qreal sc = scale; const bool up = upright;
-    paintScreen(p, winW, winH);
-    lesson.paint(p, spots(), winW, winH, false);
+    paintScreen(p, winW, winH, false, rosa);
     std::copy(t, t + 6, theirRects); std::copy(o, o + 6, ourRects);
     autoRect = a; confirmRect = c; cardRect = cr; scale = sc; upright = up;
 }
 
-void TeamPreview::paintScreen(QPainter& p, int winW, int winH)
+void TeamPreview::paintLook(QPainter& p, int winW, int winH, const RomArt& art, bool keepRects, bool rosa)
 {
+    using namespace TeamPreviewLook;
+    const bool phone = PhoneLayoutTP();
+    const QRectF whole(0, 0, winW, winH);
+    View v;
+    v.look = &LeaderStage::LookOf(info.trainer);
+    v.theirTitle = !info.title.isEmpty();
+    v.title = v.theirTitle ? title() : title().toUpper();
+    v.headline = info.lastSend == 0 && !info.error.isEmpty() ? "Not taken: " + info.error : headline();
+    v.away = stage.away();
+    v.rosa = rosa;
+    v.button = sent ? Button::Sent : complete() ? Button::Battle : Button::Counting;
+    v.buttonText = buttonText();
+    v.types = popup;
+    if (padShown && !sent && !lesson.up()) v.cursor = cur.row == 0 ? cur.col : cur.row == 1 ? Ours + cur.col : cur.col == 0 ? AutoPick : Battle;
+    const auto common = [](auto& m, const QString& name) {
+        Mon out;
+        if (m.egg)
+        {
+            out.egg = true;
+            out.name = "Egg";
+            out.icon = icon(GameData::EggIcon(0));
+            return out;
+        }
+        out.species = int(m.species);
+        out.level = int(m.level);
+        out.gender = int(m.gender);
+        out.name = name;
+        out.icon = icon(m.species);
+        int t1 = -1, t2 = -1;
+        if (typesOf(m.species, t1, t2)) out.types = {typeIcon(t1), t2 == t1 ? QImage() : typeIcon(t2)};
+        return out;
+    };
+    for (int i = 0; i < int(info.theirCount); i++) v.theirs.push_back(common(info.theirs[i], speciesName(info.theirs[i].species)));
+    const std::vector<int> picked = shownPicks();
+    for (int i = 0; i < int(info.ourCount); i++)
+    {
+        const auto& m = info.ours[i];
+        Mon out = common(m, ourName(i));
+        out.nicknamed = m.nick[0];
+        out.item = m.egg ? QString() : m.item ? GameData::ItemName(int(m.item)) : QString("No item");
+        out.held = m.item != 0;
+        out.hp = int(m.hp);
+        out.most = int(m.maxHP);
+        const auto at = std::find(picked.begin(), picked.end(), i);
+        out.order = at == picked.end() ? 0 : int(at - picked.begin()) + 1;
+        out.lead = out.order && out.order <= leads();
+        out.faded = (!out.order && (int(picked.size()) >= need() || sent)) || !able(i);
+        v.ours.push_back(out);
+    }
+
+    p.save();
+    UiPage page(p, phone ? TouchControls::PageRoom(winW, winH, Rows) : UiRoom(whole), art, rosa);   // (what can be tapped is hit()'s)
+    const qreal dense = DeviceScale(p);
+    const QImage place = stage.picture((QSizeF(winW, winH) * dense).toSize(), phone, keepRects);
+    if (place.isNull()) Ground(page, v);
+    else
+    {
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        // (a picture of another size takes the window's: as much of it as has this shape)
+        QSizeF part = whole.size().scaled(place.size(), Qt::KeepAspectRatio);
+        p.drawImage(whole, place, QRectF(QPointF((place.width() - part.width()) / 2, (place.height() - part.height()) / 2), part));
+    }
+    Paint(page, art, v);
+
+    const Layout l = LayoutOf(page);
+    const auto at = [&](const QRect& r) { return page.toWindow(r, UiPage::Foot); };
+    for (int i = 0; i < 6; i++)
+    {
+        theirRects[i] = i < int(info.theirCount) ? at(l.theirs[size_t(i)]) : QRectF();
+        ourRects[i] = i < int(info.ourCount) ? at(l.ours[size_t(i)]) : QRectF();
+    }
+    autoRect = at(l.autoPick);
+    confirmRect = at(l.battle);
+    cardRect = at(l.window);
+    scale = page.unit() * PixelCanvas::Wide / LandW;
+    if (lesson.up() && stage.settled())
+    {
+        const PickLesson::Says w = lesson.says();
+        const LessonButtons to = PaintLesson(page, art, v, {w.step, w.steps, w.title, w.body, w.left, w.right, w.small, w.focus});
+        if (keepRects) lesson.placed(to.left, to.right, spots());
+    }
+    p.restore();
+}
+
+void TeamPreview::paintScreen(QPainter& p, int winW, int winH, bool keepRects, bool rosa)
+{
+    if (winW > winH)
+        if (const RomArt* art = UiLook::For(UiLook::Screen::Preview, PhoneLayoutTP()))
+        {
+            upright = false;
+            paintLook(p, winW, winH, *art, keepRects, rosa);
+            return;
+        }
     p.save();
     p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);   // over the battle's black opening
     // a phone: clear of the camera cutout (the on-screen controls are hidden meanwhile)
@@ -645,6 +784,7 @@ void TeamPreview::paintScreen(QPainter& p, int winW, int winH)
     if (info.lastSend == 0 && !info.error.isEmpty())
         Text(p, QRectF(cardRect.x(), cardRect.bottom() - 16 * s, cardRect.width(), 14 * s), Qt::AlignCenter, "Not taken: " + info.error, 9, s, Duo::Pink);
     p.restore();
+    lesson.paint(p, spots(), winW, winH, keepRects);
 }
 
 QJsonObject TeamPreview::state() const
@@ -675,14 +815,14 @@ QJsonObject TeamPreview::state() const
         const auto& m = info.ours[i];
         const bool picked = std::find(shown.begin(), shown.end(), i) != shown.end();
         ours.append(QJsonObject{{"species", int(m.species)}, {"form", int(m.form)}, {"name", ourName(i)}, {"level", int(m.level)},
-                                {"gender", int(m.gender)}, {"item", int(m.item)}, {"hp", int(m.hp)}, {"max_hp", int(m.maxHP)},
+                                {"gender", int(m.gender)}, {"item", int(m.item)}, {"hp", int(m.hp)}, {"max_hp", int(m.maxHP)}, {"egg", m.egg}, {"able", able(i)},
                                 {"faded", !picked && (full || sent)},   // the unpicked, once four are in
                                 {"rect", RectJson(ourRects[i])}});
     }
     for (int i = 0; i < int(info.theirCount); i++)
     {
         const auto& m = info.theirs[i];
-        theirs.append(QJsonObject{{"species", int(m.species)}, {"form", int(m.form)}, {"name", speciesName(m.species)},
+        theirs.append(QJsonObject{{"species", int(m.species)}, {"form", int(m.form)}, {"name", m.egg ? QString("Egg") : speciesName(m.species)}, {"egg", m.egg},
                                   {"level", int(m.level)}, {"gender", int(m.gender)}, {"rect", RectJson(theirRects[i])}});
     }
     o["ours"] = ours;
@@ -693,6 +833,7 @@ QJsonObject TeamPreview::state() const
     o["confirm_enabled"] = complete() && !sent;
     o["popup"] = popup;
     o["cursor"] = QJsonObject{{"row", cur.row}, {"col", cur.col}, {"shown", padShown}};
+    if (stage.moving()) o["stage"] = stage.state();   // the new look's (LeaderStage.h)
     o["lesson"] = lesson.state();         // Pick four's question and tutorial (PickLesson.h)
     return o;
 }

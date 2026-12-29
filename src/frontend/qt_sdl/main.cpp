@@ -533,7 +533,8 @@ int main(int argc, char** argv)
     for (int i = 0; i < kMaxEmuInstances; i++)
         emuInstances[i] = nullptr;
 
-    qputenv("QT_SCALE_FACTOR", "1");
+    // Duotone: IRON_DENSITY = a test window's pixels for each of its units (a phone's window on a computer: 3)
+    qputenv("QT_SCALE_FACTOR", qEnvironmentVariableIsSet("IRON_DENSITY") ? qgetenv("IRON_DENSITY") : QByteArray("1"));
 
 #if QT_VERSION_MAJOR == 6 && defined(__WIN32__)
     // Allow using the system dark theme palette on Windows

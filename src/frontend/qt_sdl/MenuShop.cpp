@@ -232,7 +232,7 @@ void MenuShop::pad(MenuHost& host, const MenuPad& p)
     {
         padShown = true;
         const int n = int(cards.size()), cols = columns();
-        if (n > 0 && !sc.visible(focus / cols))   // (a focus a drag left out of view: to the nearest row in view first)
+        if (n > 0 && !sc.staysVisible(focus / cols))   // (a focus a drag left out of view: to the nearest row in view first)
             focus = std::clamp(sc.nearestVisible(focus / cols) * cols + focus % cols, 0, n - 1);
         else if (n > 0)
         {
@@ -257,7 +257,7 @@ void MenuShop::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 void MenuShop::press(MenuHost& host, QPointF at)
 {
     targets.press(at);
-    if (data.part != PartMenu && !sheet && !asksTypes() && !tells() && sc.press(at, hits.grid, hits.bar)) host.redraw();
+    if (data.part != PartMenu && !sheet && !asksTypes() && !tells() && sc.press(at, hits.grid, more.grip(hits.bar))) host.redraw();
 }
 
 void MenuShop::drag(MenuHost& host, QPointF, QPointF to)

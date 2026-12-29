@@ -24,6 +24,9 @@
       0x21100 against the event work's 0x1FF00), +0x1500 + 8 the Pokedex's caught bits (84 bytes,
       as MenuRouteDex's readDex reads the game's arrays).
 
+    Two looks: today's, painted here, and Black 2's own (UiLook's "beaten": BeatenLook.cpp has its paint) with
+    0.3.0's words: the Champion's, for when the story opens the page after Iris.
+
     Threads: read() / pad() on the emulator thread, the rest on the GUI thread, all under the
     battle panel's mutex (MenuScreens.h).
 */
@@ -40,8 +43,12 @@
 #include <QRadialGradient>
 
 #include "NDS.h"
+#include "NDSCart.h"
+#include "BeatenLook.h"
 #include "PanelStyle.h"
 #include "GameData.h"
+#include "PokeSprite.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace MenuStyle;
@@ -57,8 +64,14 @@ const char* const SubLine = "Cheren's Basic Badge is yours. That's the end of th
 const char* const NextReleaseLine = "That's all the story we have so far. The next release is coming in about a week, and your save carries over.";
 const char* const ExploreLine = "Unova is still open: keep training, catching and exploring.";
 const char* const ButtonText = "Keep exploring";
+// the new look's: 0.3.0's words (approved by the lead)
+const char* const ChampionTitle = "Champion of Unova!";
+const char* const ChampionLine = "You beat Iris and the Elite Four. That's the end of the story so far.";
+const char* const MoreLine = "There's more to come, and your save carries over.";
+const int ChampionSprite = 155;   // Iris: the trainer picture of trainer 341's class, 193
 
 const qint64 LockMs = 1000;   // input ignored this long after it opens
+const qint64 FallMs = 100;    // a step of the new look's confetti
 u32 g_playerState = 0;
 
 qint64 NowMs() { return QDateTime::currentMSecsSinceEpoch(); }
@@ -95,6 +108,7 @@ public:
 
     bool read(const MenuReader& r) override
     {
+        readChampion(r);
         const u32 ps = g_playerState;
         if (!MenuReader::ram(ps)) return true;   // (nothing new to read: keep what it showed)
         const u32 gd = ps - 0x114;
@@ -133,8 +147,13 @@ public:
 
     bool animating() override { return true; }   // confetti, rays, the badge's shine
 
+    void press(MenuHost&, QPointF at) override { targets.press(at); }
+    void drag(MenuHost&, QPointF, QPointF to) override { targets.drag(to); }
+    void lost(MenuHost&) override { targets.lost(); }
+
     void lift(MenuHost& h, QPointF from, QPointF to) override
     {
+        targets.lift(to);
         // a tap anywhere once it's ready (the page has one answer: Keep exploring)
         (void)from;
         lifts++;
@@ -155,12 +174,13 @@ public:
 
     QJsonObject state() const override
     {
+        const bool look = newPainted();
         QJsonArray party;
         for (const Mon& m : data.party) party.append(QJsonObject{{"species", m.species}, {"level", m.level}, {"egg", m.egg}});
         return QJsonObject{{"name", data.name}, {"rosa", data.rosa}, {"play_time", QString("%1:%2").arg(data.hours).arg(data.minutes, 2, 10, QChar('0'))},
                            {"badges", data.badges}, {"caught", data.caught}, {"party", party}, {"ready", ready()},
-                           {"headline", QString("%1 - %2").arg(HeadTop, HeadBottom)}, {"line", NextReleaseLine},
-                           {"button", RectJson(hits.button)}, {"panel", RectJson(hits.panel)}, {"badge", RectJson(hits.badge)},
+                           {"headline", QString("%1 - %2").arg(HeadTop, look ? ChampionTitle : HeadBottom)}, {"line", look ? MoreLine : NextReleaseLine},
+                           {"button", RectJson(look ? targets.rect(BeatenLook::Button) : hits.button)}, {"panel", RectJson(look ? targets.rect(BeatenLook::Card) : hits.panel)}, {"badge", RectJson(look ? QRectF() : hits.badge)}, {"champion", !champion.isNull()}, {"look", look},
                            {"lifts", lifts}, {"lift_at", QJsonArray{liftAt.x(), liftAt.y()}}};
     }
 
@@ -174,12 +194,26 @@ public:
 
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
+        loadPictures(h);
+        if (const RomArt* art = sideways.at(c.window.size(), h.phone(), keep))
+        {
+            const bool rosa = data.rosa || h.theme().rosa;
+            UiPage page(p, c.room(UiPage::Low), *art, rosa, targets, keep);
+            BeatenLook::Paint(page, view(), rosa);
+            return;
+        }
+        if (keep) targets = {};
+        paintToday(p, c, h, keep);
+    }
+
+private:
+    void paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+    {
         const Theme& t = h.theme();
         const qint64 now = NowMs();
         const qreal T = (now - openedAt) / 1000.0;   // seconds since it opened
         const bool rosa = data.rosa || t.rosa;
         const QColor you = rosa ? Duo::Pink : Duo::Blue, other = rosa ? Duo::Blue : Duo::Pink;
-        loadPictures(h);
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);
@@ -390,14 +424,51 @@ public:
         p.restore();
     }
 
-private:
     Data data;
     qint64 openedAt = 0;
     int lifts = 0;   // (tests: taps the page took)
     QPointF liftAt;
-    struct Hits { QRectF panel, button, badge; } hits;
+    struct Hits { QRectF panel, button, badge; } hits;   // today's look's
+    UiLook::Sideways sideways{UiLook::Screen::Beaten};
+    UiTargets targets;                                   // the new look's
+    const u8* romFor = nullptr;                          // the game `champion` was read from
+    QImage champion;
     QImage logo;
     bool logoTried = false;
+
+    bool newPainted() const { return !targets.rect(BeatenLook::Button).isEmpty(); }
+
+    void readChampion(const MenuReader& r)
+    {
+        auto* cart = r.nds->NDSCartSlot.GetCart();
+        if (!cart || cart->GetROM() == romFor) return;
+        romFor = cart->GetROM();
+        PokeSprite ps;
+        ps.setRom(cart->GetROM(), cart->GetROMLength());
+        PokeSprite::Anim a;
+        champion = ps.renderTrainer(ChampionSprite, a) ? PokeSprite::Trim(PokeSprite::Picture(a, 1, -1)) : QImage();
+    }
+
+    // the page as the new look paints it
+    BeatenLook::View view() const
+    {
+        BeatenLook::View v;
+        v.logo = logo;
+        v.head = HeadTop;
+        v.title = ChampionTitle;
+        v.line = ChampionLine;
+        v.next = MoreLine;
+        v.explore = ExploreLine;
+        v.button = ButtonText;
+        v.time = QString("%1:%2").arg(data.hours).arg(data.minutes, 2, 10, QChar('0'));
+        v.caught = QString::number(data.caught);
+        v.badges = QString::number(std::max(1, data.badges));
+        v.team = data.name.isEmpty() ? QString("Your team") : QString("%1's team").arg(data.name);
+        for (const Mon& m : data.party) v.party.push_back({GameData::MonIcon(m.egg ? 0 : m.species), m.egg ? QString("Egg") : QString("Lv%1").arg(m.level)});
+        v.champion = champion;
+        v.tick = int((NowMs() - openedAt) / FallMs);
+        return v;
+    }
 
     void loadPictures(MenuHost& h)
     {

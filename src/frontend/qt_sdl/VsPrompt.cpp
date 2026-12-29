@@ -32,7 +32,7 @@ bool VsPrompt::set(bool show, const Ask& a, bool free)
 
 void VsPrompt::paint(QPainter& p, const AppView& v)
 {
-    if (const RomArt* art = v.upright ? nullptr : UiLook::For(UiLook::Screen::Vs, v.phone)) { paintLook(p, v, *art); return; }
+    if (const RomArt* art = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps())) { paintLook(p, v, *art); return; }
     if (v.keeps()) targets = {};
     const int winW = v.winW, winH = v.winH;
     p.save();

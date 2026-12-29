@@ -42,7 +42,7 @@ void TextBoxScreen::paint(QPainter& p, const AppView& v)
     const QRectF safe = v.phone && text.introStage() ? TouchControls::IntroArea(winW, winH) : QRectF(0, 0, winW, winH);
 #endif
     naming.willPaint(v);
-    text.paint(p, winW, winH, safe);
+    text.paint(p, winW, winH, safe, v.keeps());
 }
 
 bool TextBoxScreen::wantsPoint(QPoint at) const { return text.wantsPoint(at.x(), at.y()); }
@@ -91,7 +91,7 @@ bool TextBoxScreen::tapAnywhere()
 // --- the place banner --------------------------------------------------------------------------
 
 bool PlaceBannerScreen::visible() const { return host.overField() && banner.enabled(); }
-void PlaceBannerScreen::paint(QPainter& p, const AppView& v) { banner.paint(p, v.winW, v.winH); }
+void PlaceBannerScreen::paint(QPainter& p, const AppView& v) { banner.paint(p, v.winW, v.winH, v.keeps()); }
 
 bool PlaceBannerScreen::wantsPoint(QPoint at) const
 {
@@ -161,6 +161,8 @@ bool AffixSummaryScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
     return false;
 }
 
+u32 AffixSummaryScreen::keepsButtons() const { return affix.onTheWay() ? DsButton::All : 0; }
+
 bool AffixSummaryScreen::scrollStick(float y) { return visible() && affix.scrollStick(y); }
 
 void AffixSummaryScreen::dsLayout(const AppDsLayout& l) { affix.setTopOnly(l.topAlone(), l.top, l.touch); }
@@ -197,19 +199,16 @@ bool CatchCardScreen::wantsTurbo() const { return caught.turbo(); }
 u32 CatchCardScreen::version() const { return caught.version(); }
 bool CatchCardScreen::animating() { return caught.animating(); }
 
-void CatchCardScreen::paint(QPainter& p, const AppView& v) { caught.paint(p, v.winW, v.winH, v.phone, text); }
+void CatchCardScreen::paint(QPainter& p, const AppView& v) { caught.paint(p, v, text); }
 void CatchCardScreen::saveHits() { caught.saveHits(text); }
 void CatchCardScreen::restoreHits() { caught.restoreHits(text); }
 
 void CatchCardScreen::paintTouchPicture(QPainter& p, const QRectF& touch) { caught.paintBackdrop(p, touch); }
 
 bool CatchCardScreen::press(QPoint at) { return caught.click(at.x(), at.y(), text); }   // (its keys: typed when lifted)
-void CatchCardScreen::drag(QPoint at) { text.drag(at.x(), at.y()); }
-void CatchCardScreen::release(QPoint at, bool lost)
-{
-    caught.lifted(lost);
-    text.release(at.x(), at.y());
-}
+void CatchCardScreen::drag(QPoint at) { caught.drag(at.x(), at.y(), text); }
+void CatchCardScreen::release(QPoint at, bool lost) { caught.release(at.x(), at.y(), lost, text); }
+bool CatchCardScreen::scrollStick(float y) { return caught.scrollStick(y); }
 bool CatchCardScreen::typing() const { return caught.typing(); }
 bool CatchCardScreen::key(int qtKey, const QString& typed) { return caught.typeKey(typed, qtKey, text); }   // the nickname
 
@@ -218,6 +217,11 @@ bool CatchCardScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
     caught.pad(mask, text);   // (the nickname step: the text overlay's keyboard)
     return false;   // (a cover: nobody behind is asked; the mask as left goes to the game)
 }
+
+// --- Pick four ---------------------------------------------------------------------------------
+
+void TeamPreviewScreen::paint(QPainter& p, const AppView& v) { page.paint(p, v.winW, v.winH, v.asWindow(), v.game.rosa); }
+bool TeamPreviewScreen::animating() { return page.moving(); }
 
 // --- the new-game page ---------------------------------------------------------------------------
 

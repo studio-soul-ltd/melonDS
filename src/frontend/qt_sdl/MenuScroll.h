@@ -149,11 +149,20 @@ public:
     }
 
     // ---- touch (GUI thread) --------------------------------------------------------------------
+    // The scroll bar: where a finger takes hold of it, and what its handle runs in, `least` high or more. (Only a
+    // rectangle: both are that)
+    struct Bar
+    {
+        Bar(const QRectF& all = QRectF()) : felt(all), groove(all) {}
+        Bar(const QRectF& felt, const QRectF& groove, qreal least) : felt(felt), groove(groove), least(least) {}
+        QRectF felt, groove;
+        qreal least = 0;
+    };
     // a press in the list (or on its bar): a rolling list stops. false = not ours
-    bool press(QPointF p, const QRectF& list, const QRectF& bar = QRectF())
+    bool press(QPointF p, const QRectF& list, const Bar& bar = {})
     {
         held = moved = barHeld = false;
-        if (!bar.isEmpty() && bar.contains(p) && total > shown) { barHeld = held = moved = true; barRect = bar; dragBar(p); return true; }
+        if (bar.felt.contains(p) && total > shown) { barHeld = held = moved = true; heldBar = bar; dragBar(p); return true; }
         if (!list.contains(p)) return false;
         const bool wasMoving = vel != 0 || target >= 0;
         vel = 0; target = -1; wanted = -1;
@@ -284,8 +293,9 @@ private:
     void dragBar(QPointF p)
     {
         // the thumb's middle follows the finger
-        const qreal h = std::max<qreal>(1, barRect.height() * shown / std::max(1, total));
-        const qreal f = std::clamp((p.y() - barRect.top() - h / 2) / std::max<qreal>(1, barRect.height() - h), 0.0, 1.0);
+        const QRectF& in = heldBar.groove;
+        const qreal h = std::max({qreal(1), heldBar.least, in.height() * shown / std::max(1, total)});
+        const qreal f = std::clamp((p.y() - in.top() - h / 2) / std::max<qreal>(1, in.height() - h), 0.0, 1.0);
         pos = f * maxTop();
         vel = 0; target = -1; wanted = -1;
     }
@@ -300,7 +310,7 @@ private:
     bool held = false, moved = false, stopped = false, barHeld = false, active = false, sideways = false, fresh = true;
     QPointF from;
     qreal start = 0;
-    QRectF barRect;
+    Bar heldBar;
     struct Sample { qint64 ms; qreal y; };
     static constexpr int N = 8;
     static constexpr qint64 PushMs = 60;   // (the stick is asked every frame: after so long without it, it was let go)

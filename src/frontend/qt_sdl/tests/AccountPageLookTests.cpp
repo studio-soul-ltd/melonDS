@@ -28,6 +28,7 @@
 #include "PhoneGlasses.h"
 #include "TextAudit.h"
 #include "TouchControls.h"
+#include "UiRarityTests.h"
 #include "UiText.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -338,7 +339,7 @@ std::vector<AccountCardLook::Mon> team()
     called(0, "Lillipup", 0, 2, {swift, stout});
     all[0].plate.level = 14;
     all[0].moves = {{{"Tackle", type}}};
-    called(2, "Klink", 2, 4, {swift, brief, swift, brief, stout, stout, stout, stout});
+    called(2, "Klink", 2, 1, {swift, brief, swift, brief, stout, stout, stout, stout});
     called(3, "WWWWWWWWWW", 1, 3, {fox});
     called(4, QString(QChar(0x6F22)) + "Nidoran", 0, 0, {});
     all[4].stats.fill({});   // (nothing known of it: still a picture)
@@ -405,6 +406,17 @@ void cards(const QString& folder)
         check(AccountCardLook::One(art(), who, other, 1) != AccountCardLook::One(art(), who, two, 1), "one: part " + std::to_string(part) + " of a stat is drawn");
         check(AccountCardLook::Team(art(), who, other) == AccountCardLook::Team(art(), who, two), "... and the whole team's picture doesn't have it");
     }
+    const auto with = [&](bool whole) {
+        return [&two, whole](int rarity) {
+            std::vector<AccountCardLook::Mon> mons = two;
+            mons[0].plate.rarity = rarity;
+            const AccountCardLook::Who who{"route19_runner", "Nate", false};
+            return whole ? AccountCardLook::Team(art(), who, mons) : AccountCardLook::One(art(), who, mons, 0);
+        };
+    };
+    rarityInInk(check, "one: the plate", UiInks::RarityOn::Band, with(false));
+    rarityInInk(check, "one: the affixes' table", UiInks::RarityOn::Paper, with(false));
+    rarityInInk(check, "the whole team: a card", UiInks::RarityOn::Dark, with(true));
     check(AccountPng::Bare("nothing").isEmpty() && AccountPng::Bare(QByteArray::fromHex("89504e470d0a1a0a")).isEmpty(), "no PNG: none");
 }
 }
@@ -475,6 +487,8 @@ int main(int argc, char** argv)
                   at + std::to_string(first.kept) + " pieces are kept");
             check(again.made == first.made, at + "the same page again: nothing is drawn anew");
         }
+    const QJsonArray mistakes = art().report()["mistakes"].toArray();
+    check(!art().whole() || mistakes.isEmpty(), "every part and word drawn is asked for as it can be: " + QJsonDocument(mistakes).toJson(QJsonDocument::Compact).toStdString());
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

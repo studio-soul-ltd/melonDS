@@ -29,7 +29,7 @@ inline const char* const Natures[25] = {"Hardy", "Lonely", "Brave", "Adamant", "
 // the stats in the order shown (the game keeps HP, Atk, Def, Spe, SpA, SpD)
 inline constexpr int ShowOrder[6] = {0, 1, 2, 4, 5, 3};
 inline const char* const StatShort[6] = {"HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"};
-// the battle panel's type colours (TextUI MonTypeColors), the game's type order (17 = Fairy)
+// the battle panel's type colours (TextUIStarter.cpp MonTypeColors), the game's type order (17 = Fairy)
 inline const QColor TypeColors[18] = {
     QColor(0x9F, 0xA1, 0x9F), QColor(0xFF, 0x80, 0x00), QColor(0x81, 0xB9, 0xEF),
     QColor(0x91, 0x41, 0xCB), QColor(0x91, 0x51, 0x21), QColor(0xAF, 0xA9, 0x81),
@@ -37,6 +37,12 @@ inline const QColor TypeColors[18] = {
     QColor(0xE6, 0x28, 0x29), QColor(0x29, 0x80, 0xEF), QColor(0x3F, 0xA1, 0x29),
     QColor(0xFA, 0xC0, 0x00), QColor(0xEF, 0x41, 0x79), QColor(0x3D, 0xCE, 0xF3),
     QColor(0x50, 0x60, 0xE1), QColor(0x62, 0x4D, 0x4E), QColor(0xEF, 0x70, 0xEF)};
+
+inline QString Capital(QString words)
+{
+    if (!words.isEmpty()) words[0] = words[0].toUpper();
+    return words;
+}
 
 // the M line's target kinds in words (the battle panel's allowTargets kinds)
 inline QString TargetWords(const QString& t)

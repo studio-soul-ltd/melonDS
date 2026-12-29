@@ -14,7 +14,7 @@
         picture's brightest lights (the street lamps) and eleven faint ones drifting, pixel dust
         motes rising, a pastel haze from the top and a soft dark vignette;
       Juniper: her own picture from the game's intro (PokeSprite::introProfessor), whole device
-        pixels per DS pixel (at most 55 % of the height: Place), feet at DS row 133, a pastel
+        pixels per DS pixel (at most 55 % of the height: place), feet at DS row 133, a pastel
         light behind her and a soft shadow; she settles down from a little above and fades in over 0.45 s on her
         idle loop (she tosses her Poke Ball): down, where Hugh and the player rise (Playwright
         approved her motion in the video, 2026-12-10; to be confirmed with them);
@@ -42,6 +42,7 @@
 #include <QImage>
 #include <QPainter>
 #include <QRectF>
+#include <optional>
 #include <vector>
 
 #include "PokeSprite.h"
@@ -82,8 +83,8 @@ public:
     // A figure standing whole, one rule for Juniper, the player alone and Hugh (TextUI::paintRival;
     // re-review 2 S2): whole device pixels per DS pixel, the most that fit 55 % of the window's
     // height for a figure `figureH` DS pixels high; its feet on DS row 133 (above the message
-    // box); its entrance over 0.45 s from shownMs, fading in as it slides 0.06 of the height into
-    // place, from below (Slide::Up: Hugh, the player) or from above (Slide::Down: Juniper, see
+    // box), or where standAbove puts them; its entrance over 0.45 s from shownMs, fading in as it
+    // slides 0.06 of the height into place, from below (Slide::Up: Hugh, the player) or from above (Slide::Down: Juniper, see
     // paintProfessor). Each caller draws its own figure, light and shadow from it.
     enum class Slide { Up, Down };
     struct Placement
@@ -95,13 +96,17 @@ public:
         double opacity = 1;   // the entrance's fade
         qreal size(qreal ds) const { return ds * k / dpr; }   // DS pixels -> window pixels
     };
-    static Placement Place(const QPainter& p, int winH, int figureH, long long shownMs, Slide slide);
+    Placement place(const QPainter& p, int winH, int figureH, long long shownMs, Slide slide) const;
+    // A message box whose top is higher than row 133's (the new look's on a phone): the figures stand
+    // above it, shadow included. None: on row 133.
+    void standAbove(std::optional<qreal> top) { boxTop = top; }
+    static constexpr qreal ShadowBelow = 0.07;   // a figure's shadow reaches at most this much of its height below the feet
 
     // Juniper. Her rectangle as drawn (window pixels; empty: no picture) and the device pixels
     // per DS pixel in `scale`.
     QRectF paintProfessor(QPainter& p, int winW, int winH, const Talk& talk, int& scale);
     // A trainer's battle sprite frame standing whole in the middle as Hugh's does (the player
-    // alone, 2026-12-10): Place's rule, rising into place (Slide::Up) from shownMs, on the same
+    // alone, 2026-12-10): place's rule, rising into place (Slide::Up) from shownMs, on the same
     // light and shadow as Juniper.
     // originX: its feet's x in the frame (DS pixels). Its rectangle as drawn and its scale.
     QRectF paintFigure(QPainter& p, int winW, int winH, const QImage& frame, int originX, long long shownMs, int& scale);
@@ -121,11 +126,12 @@ private:
     void rebuild(QSize device, qreal dpr, int winW, int winH);
     static QImage gradeTown(QImage cut);                     // the town cut (TownCut), blurred and graded
     std::vector<QPointF> lights(const QImage& small) const;  // the brightest lights (fractions of the picture)
-    // the two figures' layout: Juniper's placement (Place, from her idle figure; her Pokemon at
+    // the two figures' layout: Juniper's placement (place, from her idle figure; her Pokemon at
     // her scale) and where each stands across (feet, window pixels)
     struct Stage { Placement at; qreal juniperX = 0, pokemonX = 0; };
     Stage stage(const QPainter& p, int winW, int winH, const Talk& talk) const;
 
+    std::optional<qreal> boxTop;  // standAbove's, window pixels
     QImage town;                  // the prologue's picture (implicitly shared)
     qint64 townKey = 0;           // its cacheKey (0: none)
     PokeSprite::Anim throwing, pose, idle, pokemon;

@@ -42,22 +42,6 @@ u16 Map::onScreen(int column, int row) const
     return at((column + unit.BGXPos[layer] / 8) % columns(), (row + unit.BGYPos[layer] / 8) % rows());
 }
 
-u32 Map::pictureHash(int column0, int row0, int column1, int row1) const
-{
-    const u16 control = unit.BGCnt[layer];
-    const u32 tiles = ((control >> 2) & 15) * 0x4000 + (unit.Num == 0 ? ((unit.DispCnt >> 24) & 7) * 0x10000 : 0);
-    const u32 bytes = control & 0x80 ? 64 : 32;         // a tile's: 8 or 4 bits a pixel
-    u32 hash = 2166136261u;
-    for (int row = row0; row < row1; row++)
-        for (int column = column0; column < column1; column++)
-        {
-            const u16 entry = onScreen(column, row);
-            hash = (hash ^ entry) * 16777619u;
-            for (u32 b = 0; b < bytes; b += 2) hash = (hash ^ vram(tiles + (entry & 0x3FF) * bytes + b)) * 16777619u;
-        }
-    return hash;
-}
-
 const char* Name(FoeLayer use)
 {
     static const char* const names[] = {"", "background", "stats", "closing", "popup"};

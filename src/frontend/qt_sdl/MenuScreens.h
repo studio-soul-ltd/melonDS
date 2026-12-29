@@ -50,6 +50,8 @@
 #include "AffixLines.h"
 #include "IRONMENU_reader.h"
 #include "MenuPad.h"
+#include "MenuSlide.h"
+#include "StatsTrip.h"
 #include "UiRoom.h"
 
 namespace melonDS { class NDS; }
@@ -263,6 +265,8 @@ public:
     virtual AppShellHost* shell() { return nullptr; }
     virtual bool isUp(const Menu& page) const { (void)page; return false; }   // this page shows now, no other over it (UiKeySheet::open's `still`)
     KeyBindings::Hint controlHint(int action);   // what to press for an action: the shell's answer
+    // from the summary to the Stats page and back (StatsTrip.h)
+    virtual StatsTrip& statsTrip() = 0;
     // the route Pokedex's data (zones, wild tables, seen areas: RouteDex.h), for our own pages
     virtual RouteDex* routeDex() { return nullptr; }
     virtual Menu* screenOf(melonDS::u16 id) = 0;   // this window's own screen of that number, up or not (made on first use); null: not ours
@@ -322,7 +326,9 @@ public:
     struct SaveNote
     {
         QString line, detail;
-        bool operator==(const SaveNote& o) const { return line == o.line && detail == o.detail; }
+        bool reason = false;   // detail says why, in words that aren't ours
+        bool file = false;     // the last save isn't in its file yet: what the game does now goes on
+        bool operator==(const SaveNote& o) const { return line == o.line && detail == o.detail && reason == o.reason && file == o.file; }
         bool operator!=(const SaveNote& o) const { return !(*this == o); }
     };
     virtual SaveNote saveNote() const { return {}; }
@@ -429,6 +435,8 @@ public:
     // The screen comes up (a new question attached): reset what needs resetting (the focus stays
     // where the player left it within a session)
     virtual void opened() {}
+    // Emulator thread: the game asks for this screen (a new question), before its first read()
+    virtual void askedFor(MenuHost& host) { (void)host; }
     // Emulator thread, every frame while the screen is up, after read(): things that need the host
     // without the player doing anything (a redraw when what it shows changed, a tap for the game)
     virtual void tick(MenuHost& host) { (void)host; }
@@ -484,6 +492,9 @@ public:
     // code, until the game asks again (Save: its own save runs while ours shows the progress).
     // Input still reaches the screen; it can't answer meanwhile.
     virtual bool keepWhileWaiting() const { return false; }
+    // Emulator thread: how much lower the map should stand while this screen is up, as a share of the
+    // screen's height (Save in the new look: its card needs the room over the player's head)
+    virtual float mapDrop() const { return 0; }
     // A place, not a page: while it shows, a cover opened in front of it (the Moves page over the
     // PC's island) keeps it drawn behind (AppScreen::showsUnderCovers). Painted then with
     // keep = false (no tap areas: the cover has the input)
@@ -509,7 +520,7 @@ struct MenuRegistrar
 class MenuScreens : public MenuHost
 {
 public:
-    MenuScreens();
+    explicit MenuScreens(StatsTrip& trip);
     ~MenuScreens() override;
 
     // <ROM dir> (build/): icons, the font
@@ -536,7 +547,7 @@ public:
     void press(int x, int y);
     void drag(int x, int y);
     void wheel(int steps);
-    bool animating() { return (shown() && screen->animating()) || slideOnTheWay(); }
+    bool animating() { return (shown() && screen->animating()) || slide.moving() || drop.moving(); }
     // One of our OWN pages (no screen of the game behind it, no mailbox: the route Pokedex, 40):
     // shown over the map like any screen (every button and touch is its own, so the player stands
     // still) until it closes itself (host.close()), closeLocal() or the map goes (a battle).
@@ -582,7 +593,7 @@ public:
 
     // MenuHost
     void answer(melonDS::u16 cmd, melonDS::u32 a0, melonDS::u32 a1, melonDS::u32 a2) override;
-    void close() override { answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
+    void close() override { trip.close(); answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
     void showGameScreen() override { gameScreenNext = true; }
     void openDuotonePage(int page) override { pendingPage = page; }
     const MenuStyle::Theme& theme() const override { return themeShown; }
@@ -592,6 +603,7 @@ public:
     AppShellHost* shell() override { return inShell; }
     bool isUp(const Menu& page) const override { return shown() && screen == &page; }
     void setShell(AppShellHost* s) { inShell = s; }   // (AppShell, once)
+    StatsTrip& statsTrip() override { return trip; }
     RouteDex* routeDex() override { return dex; }
     Menu* screenOf(melonDS::u16 id) override { return screenFor(id); }
     QJsonObject storeHead() override;
@@ -629,14 +641,15 @@ public:
     bool openOver(melonDS::u16 id) override;
     // The X menu beside the player: the list's slide, the camera pan (AppShell writes fieldPan()
     // into the game's IRONVIEW mailbox +0x24 every frame), the player's head for the Save bubble
-    qreal listSlide() const override { return slideValue(); }
+    qreal listSlide() const override { return slide.value(); }
     void setListRect(const QRectF& r, qreal areaLeft) override;
     bool playerHead(QPointF& at, qreal& dsPx) const override;
     void setTopScreen(const QTransform& t, bool shown) { topXf = t; topShown = shown; }
-    void setAppliedPan(float v) { appliedPan = v; }   // what the game was given last (0: an older ROM)
+    void setAppliedPan(QPointF pan) { appliedPan = pan; }   // what the game was given last (0: an older ROM)
     void setTopAspect(float a) { topAspect = a; }   // the top screen's shown width / height (AppShell)
     bool playerSteady() const override;
-    float fieldPan() const;            // emulator thread: the picture's sideways shift, screen half-widths (- = left)
+    // emulator thread: the picture's shift: across in screen half-widths (- = left), down in half-heights
+    QPointF fieldPan() const;
     // our X menu / its Save over the map (the game's dimmed band under its menu buttons is hidden
     // meanwhile: AppShell, NoDim + the top screen's 2D layers), sliding out included
     bool fieldMenuUp() const;
@@ -652,11 +665,10 @@ public:
     bool panEnabled() const { return panOn; }
 
 private:
-    // the list's slide: from -> to over a few hundred ms of real time (slideValue() eased)
-    qint64 slideT0 = 0;
-    float slideFrom = 0, slideTo = 0;
+    MenuSlide slide;                   // the X menu's list: 0 out, 1 in
+    MenuSlide drop;                    // how much lower the map stands (Menu::mapDrop)
     float panTarget = 0;               // the pan at full slide (setListRect)
-    float appliedPan = 0;              // the pan the game was given last (AppShell::writeViewMailbox)
+    QPointF appliedPan;                // the pan the game was given last (AppShell::writeViewMailbox)
     float topAspect = 0;               // the top screen's shown aspect (0: unknown)
     // the player's head / feet in DS top-screen pixels (pan left out) projected through the game's
     // current camera each frame (projectPlayer: GFL's 3D system at *0x2141924); valid = a perspective
@@ -684,9 +696,6 @@ private:
     bool topShown = false;
     int realW = 0, realH = 0, paintW = 0, paintH = 0;   // the window's size (paints that keep rects) / this paint's
     Menu* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)
-    qreal slideValue() const;
-    bool slideOnTheWay() const { return std::abs(slideValue() - slideTo) > 0.001; }
-    void setSlide(float to);
     void updateSlide();
 public:
     bool ghostShown() const;           // the X menu's list still sliding out with nothing (or Save) up
@@ -698,6 +707,13 @@ private:
     void write16(melonDS::NDS* nds, melonDS::u32 off, melonDS::u16 v);
     Menu* screenFor(melonDS::u16 id);
 
+    // the buttons, taps and keys are the screen's: no answer on its way, and it isn't only standing there
+    bool takesInput() const { return !pending.on && !trip.moves(); }
+    // the summary up now was opened from our party screen, which waits for it to end
+    StatsTrip::Door summaryDoor(bool field) const;
+    void askOverSummary(melonDS::NDS* nds, bool field);
+
+    StatsTrip& trip;
     bool enabled = true;
     melonDS::u32 box = 0;                // the live mailbox (0 = not found)
     int scanWait = 0;

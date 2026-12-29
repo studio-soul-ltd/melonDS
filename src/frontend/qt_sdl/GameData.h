@@ -37,6 +37,7 @@
 #include <QImage>
 #include <QString>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,8 @@ namespace GameData
 {
 // The DS's main RAM as the reader's memory (0x02000000-0x023FFFFF; anything else isn't readable).
 DuoGameMemory Memory(melonDS::NDS* nds);
+// The Gym badges of the save in play (playerState: PartyInPlay's, RouteDex::playerState); none: no save there
+std::optional<int> Badges(melonDS::NDS* nds, melonDS::u32 playerState);
 
 void Open(const std::string& dir);
 QString Text(int kind, int id);

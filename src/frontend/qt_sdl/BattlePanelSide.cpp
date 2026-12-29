@@ -17,6 +17,7 @@
 #include "NDS.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
+#include "UiLook.h"
 #include "BattlePanelParts.h"
 #include "BattlePanelDraw.h"
 #include "BattleDraw.h"
@@ -46,12 +47,9 @@ using namespace BattleDraw;
 namespace
 {
 const int SideBagPocket[4][2] = {{190, 41}, {63, 41}, {63, 112}, {190, 112}};   // Poke Balls, HP / PP, Status, Battle Items
-const char* const SideCatNames[4] = {"Poké Balls", "HP / PP", "Status", "Battle Items"};
-const int SideCatIcon[4] = {4, 17, 27, 57};   // Poke Ball, Potion, Full Heal, X Attack (their real icons)
 const int SideBagCell[6][2] = {{65, 35}, {190, 35}, {65, 85}, {190, 85}, {65, 135}, {190, 135}};
 bool PpItem(int item) { return item == 38 || item == 39 || item == 154; }   // Ether, Max Ether, Leppa Berry: a move to pick
 constexpr int SideItemIds = 60;      // SideItem + a category's place (the ids up to SideUse)
-constexpr int SidePageItems = 12;    // items on a page of the Bag panel (4 x 3)
 bool IsSideItem(int id) { return id >= SideItem && id < SideItem + SideItemIds; }
 }
 
@@ -104,6 +102,22 @@ void BattlePanel::sideCursorOn(int id)
     const auto hits = sidePadHits();
     for (int k = 0; k < int(hits.size()); k++)
         if (hits[k].second == id) { sideCursor = k; return; }
+}
+
+// A Pokemon picked: the highlight goes on to Switch in, so A sends it in (it can't come in: the
+// highlight stays on it, to walk on from).
+void BattlePanel::sidePickMon(int k)
+{
+    sideMon = k;
+    sideCursorOn(SideMon + k);
+    sideCursorOn(SideSwitch);   // (not among the parts when it can't come in)
+}
+
+void BattlePanel::sideUnpickMon()
+{
+    const int was = sideMon;
+    sideMon = -1;
+    sideCursorOn(SideMon + was);
 }
 
 // The parts the controller walks (the panel's tap areas that do something), in reading order
@@ -216,12 +230,13 @@ void BattlePanel::sideAction(int id)
             sidePanel = Side::None;
             sideUseItem = 0;
         }
-        else sideMon = sideMon == k ? -1 : k;
+        else if (sideMon == k) sideUnpickMon();
+        else sidePickMon(k);
     }
     else if (game == Side::Mon && id == SideBack)
     {
         if (sideUseItem) { sideUseItem = 0; sidePanel = Side::Bag; sideCursorOn(SideItem + sideItem); }   // back to the Bag, on the item
-        else if (sideMon >= 0) sideMon = -1;
+        else if (sideMon >= 0) sideUnpickMon();
         else sidePanel = Side::None;
     }
     else if (game == Side::Mon && (id == SideSwitch || id == SideSummary) && sideMon >= 0)
@@ -323,14 +338,17 @@ void BattlePanel::sidePad(u32 pressed)
         return;
     }
     // A presses the highlighted part, B goes back (from Use: to its item); sideAction puts the
-    // highlight where the step leads (else the first part), and on the Bag's items it picks
+    // highlight where the step leads (else it stays where it was; that part gone: the first), and
+    // on the Bag's items it picks
+    const int at = hits[c].second;
     int id = -1;
     if (pressed & BtnA) id = hits[c].second;
     else if (pressed & BtnB && sidePanel == Side::Bag && hits[c].second == SideUse) { sideCursorOn(SideItem + sideItem); host.redraw(); return; }
     else if (pressed & BtnB) id = sidePanel == Side::Bag ? (sideCat >= 0 ? SideBack : SideClose) : SideBack;
     if (id < 0) return;
-    sideCursor = 0;
+    sideCursor = -1;
     sideAction(id);
+    if (sideCursor < 0) { sideCursor = 0; sideCursorOn(at); }
     sidePickHovered();
 }
 
@@ -384,11 +402,10 @@ std::vector<std::pair<QRectF, int>> BattlePanel::sideParts(const SideGeom& g) co
     }
     else if (sidePanel == Side::Mon)
     {
-        for (int i = 0; i < 6; i++) if (state.party[i].valid) hits.push_back({g.mons[i], SideMon + i});
+        for (int i = 0; i < 6; i++) if (state.party[i].valid && !state.party[i].egg) hits.push_back({g.mons[i], SideMon + i});
         if (sideMon >= 0 && !sideUseItem)
         {
-            const State::Card& cd = state.party[sideMon];
-            if (state.direct ? directMonOk(sideMon) : cd.valid && !cd.out && cd.m.hp > 0) hits.push_back({g.switchIn, SideSwitch});
+            if (state.direct ? directMonOk(sideMon) : state.party[sideMon].able()) hits.push_back({g.switchIn, SideSwitch});
             hits.push_back({g.summary, SideSummary});
             hits.push_back({g.back, SideBack});
         }
@@ -408,7 +425,9 @@ std::vector<std::pair<QRectF, int>> BattlePanel::sideHits() const
     const qreal cm = TouchControls::CornerMargin() * 0.4;
     const QRectF area = TouchControls::FullArea(paintWin.width(), paintWin.height()).adjusted(cm, cm, -cm, -cm);
     const QPoint off = area.topLeft().toPoint();
-    auto hits = sideParts(sideGeom(dockWide(int(area.width()), int(area.height())), 0));
+    const QSize clear(int(area.width()), int(area.height()));
+    const RomArt* look = sidePanel == Side::Outside ? nullptr : UiLook::For(UiLook::Screen::Battle, PhoneLayout());
+    auto hits = look ? lookSideHits(*look, QRectF(-off, QSizeF(paintWin)), clear) : sideParts(sideGeom(dockWide(clear.width(), clear.height()), 0));
     for (auto& h : hits) h.first.translate(off);
     // On a phone a part's tap area is at least a fingertip (44 units) tall: the panels' bottom rows
     // (Close, Back, Switch in) are drawn 33-37 tall at 869 x 400. The area grows into the free
@@ -455,6 +474,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
     // the tap areas, in reading order (the controller walks it); the highlight = the cursor's one
     const std::vector<std::pair<QRectF, int>> hits = [&] { auto h = sideParts(g); if (!h.empty()) h.pop_back(); return h; }();
     if (picture == AppPicture::Window && t >= 1) sideDrawn = sideParts(g);   // (at rest: what a tap should hit)
+    if (sidePanel == Side::Outside && sideFrom->drawsFrame()) { sideFrom->paintSide(p, panel, k, acc, accHi, playerSex == 1); return; }
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     QPainterPath pp = RoundBox(panel, 20 * k);
@@ -585,7 +605,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             const Mon& m = cd.m;
             const bool fainted = m.hp == 0, sel = i == sideMon;
             p.save();
-            if (fainted && !sideUseItem) p.setOpacity(p.opacity() * 0.5);
+            if (cd.egg || (fainted && !sideUseItem)) p.setOpacity(p.opacity() * 0.5);
             else if (picked && !sel) p.setOpacity(p.opacity() * 0.55);
             if (sel)
             {
@@ -601,7 +621,13 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             p.setPen(QPen(QColor(255, 255, 255, 64), 2 * k));
             p.setBrush(QColor(255, 255, 255, 16));
             p.drawEllipse(ic, 17 * k, 17 * k);
-            iconAt(GameData::MonIconSheet(m.species), ic, 34 * k, QRect(0, 0, 32, 32));
+            iconAt(GameData::MonIconSheet(cd.egg ? GameData::EggIcon(0) : m.species), ic, 34 * k, QRect(0, 0, 32, 32));
+            if (cd.egg)   // that it is one, and nothing else about it
+            {
+                WText(p, QRectF(r.x() + 54 * k, r.y() + 18 * k, r.width() - 64 * k, 18 * k), Qt::AlignLeft | Qt::AlignVCenter, "Egg", 16 * k, Duo::Text);
+                p.restore();
+                continue;
+            }
             const QString name = displayName(m.species, m.nick);
             WText(p, QRectF(r.x() + 54 * k, r.y() + 9 * k, r.width() - 64 * k, 18 * k), Qt::AlignLeft | Qt::AlignVCenter, name, 16 * k, Duo::Text);
             WText(p, QRectF(r.x() + 54 * k, r.y() + 27 * k, 80 * k, 15 * k), Qt::AlignLeft | Qt::AlignVCenter, QString("Lv%1").arg(m.level), 12 * k, Duo::Dim);
@@ -636,13 +662,14 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
         if (picked)
         {
             const State::Card& cd = state.party[sideMon];
-            const bool can = state.direct ? directMonOk(sideMon) : cd.valid && !cd.out && cd.m.hp > 0;
+            const bool can = state.direct ? directMonOk(sideMon) : cd.able();
             // who it replaces: the Pokemon choosing now (the game's party screen swaps that one)
             const QRectF box = g.box;
             WShape(p, RoundBox(box, 14 * k), tileBg, line, 2 * k, 0);
             const Mon& ch = state.targets[ram.tagLayout ? ram.tagSelf : (state.triple && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1)];
             const QString line1 = !cd.valid ? QString() : cd.out ? QString("%1 is in battle already.").arg(displayName(cd.m.species, cd.m.nick))
                                 : cd.m.hp == 0 ? QString("%1 can't battle.").arg(displayName(cd.m.species, cd.m.nick))
+                                : state.replace ? QString("%1 goes in.").arg(displayName(cd.m.species, cd.m.nick))   // (the game doesn't say for whom)
                                 : QString("%1 replaces %2.").arg(displayName(cd.m.species, cd.m.nick)).arg(ch.valid ? displayName(ch.species, ch.nick) : QString("the one choosing"));
             WText(p, box.adjusted(14 * k, 0, -14 * k, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, line1, 15 * k, can ? Duo::Text : Duo::Dim);
             button(g.switchIn, "Switch in", true, can, 19);

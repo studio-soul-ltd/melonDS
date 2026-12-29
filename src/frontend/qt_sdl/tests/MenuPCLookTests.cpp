@@ -26,6 +26,7 @@
 #include "MenuPictures.h"
 #include "PhoneGlasses.h"
 #include "TouchControls.h"
+#include "WordsWritten.h"
 
 bool TouchControls::PhoneLayout() { return false; }
 
@@ -107,8 +108,10 @@ View details(int affixes)
     View v = box();
     v.over = Over::Details;
     for (int i = 0; i < affixes; i++)
-        v.affixes.push_back({i % 2 ? "of the Swift" : "Graced by Virizion", i % 2 ? "It is a little faster." : "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn.",
-                             i % 2 ? "It is 17.5% faster.  15% + 2.5% from Speed EVs" : "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn."});
+    {
+        const QString plain = i % 2 ? "It is a little faster." : "It heals a little when its moves work, more with status moves, and may cure its own status at the end of each turn.";
+        v.affixes.push_back({i % 2 ? "of the Swift" : "Graced by Virizion", plain, plain, i % 2 ? "It is 17.5% faster.  15% + 2.5% from Speed EVs" : plain});
+    }
     v.help = "Hold Shift: numbers";
     v.buttons = {{win(1), "BACK", UiState::Picked}};
     return v;
@@ -344,10 +347,53 @@ void affixes()
                 last = r;
             }
             View numbers = plain;
-            for (View::Affix& a : numbers.affixes) a.text = a.longest;
+            for (View::Affix& a : numbers.affixes) a.text = a.numbers;
             const UiTargets then = paint(numbers, on).targets;
             for (int i = 0; i < count; i++) check(at.rect(QString("pc.affix.%1").arg(i)) == then.rect(QString("pc.affix.%1").arg(i)), "in numbers it stands where it stood");
         }
+}
+
+QStringList written(const View& v, const Glass& on) { return wordsWritten([&] { paint(v, on); }); }
+
+// A text with line breaks of its own: as many lines as one of src/affixes.json may have
+void brokenLines()
+{
+    if (!art().whole()) return;   // (how wide a line is is the ROM's letters')
+    const QString text = "The wanderer\nWhen it comes out, the Speed of every foe next to it falls by one stage, and its own rises.";
+    for (const Glass& on : {WindowGlass({1920, 1080}), PhoneGlasses(LowRows)[0]})
+        for (int count = 1; count <= 8; count++)
+        {
+            View v = details(count);
+            for (View::Affix& a : v.affixes) a.text = a.plain = a.numbers = text;
+            const QStringList lines = written(v, on);
+            const std::string where = std::to_string(count) + (on.room.phone ? " affixes with line breaks on a phone: " : " affixes with line breaks: ");
+            const int own = int(lines.count("The wanderer"));
+            // (a phone has no small letters: where its rows are full a text goes without its breaks)
+            check(own == count || (on.room.phone && own == 0 && count > 2), where + "the first line stands alone, " + std::to_string(own));
+            check(lines.filter("...").isEmpty(), where + "nothing is cut");
+            for (View::Affix& a : v.affixes) a.subtitle = "Dialga's Champion";
+            const QStringList titled = written(v, on);
+            const int subtitles = int(titled.count("Dialga's Champion"));
+            check(subtitles == count, where + "subtitles, " + std::to_string(subtitles));
+            check(titled.filter("...").isEmpty(), where + "nothing is cut under a subtitle");
+        }
+    // a subtitle beside a name stays or goes with both names, whichever shows
+    const Glass on = WindowGlass({1920, 1080});
+    View v = details(8);
+    for (View::Affix& a : v.affixes) a.text = a.plain = a.numbers = text;
+    int stayed = 0, gone = 0;
+    for (int letters = 20; letters <= 80; letters++)
+    {
+        const QString subtitle = QString(letters, 'n');
+        const auto shown = [&](const QString& name, const QString& other) {
+            for (View::Affix& a : v.affixes) { a.name = name; a.otherName = other; a.subtitle = subtitle; }
+            return int(written(v, on).count(subtitle));
+        };
+        const int plain = shown("the Swift", "the Swift III"), numbered = shown("the Swift III", "the Swift");
+        check(plain == numbered, "a subtitle of " + std::to_string(letters) + " letters: " + std::to_string(plain) + " in words, " + std::to_string(numbered) + " in numbers");
+        (plain ? stayed : gone)++;
+    }
+    check(stayed && gone, "of 61 subtitles " + std::to_string(stayed) + " fit beside the name and " + std::to_string(gone) + " don't");
 }
 
 void odd()
@@ -386,6 +432,7 @@ int main(int argc, char** argv)
     kept();
     moves();
     affixes();
+    brokenLines();
     odd();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones
     {

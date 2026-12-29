@@ -80,7 +80,7 @@ void MenuXtransceiver::press(MenuHost& host, QPointF at)
 {
     targets.press(at);
     if (!newPainted()) return;
-    sc.press(at, keptList);
+    sc.press(at, keptList, part == 2 ? MenuScroll::Bar() : more.grip());   // (2: a call comes in, the list isn't there)
     host.redraw();
 }
 

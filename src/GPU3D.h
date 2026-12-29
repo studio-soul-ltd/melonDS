@@ -360,6 +360,9 @@ public:
     bool IronDropTail = false;
     u32 IronDropped = 0;
     static bool IronIsTail(const Polygon* p) noexcept;
+    // ... and where the last frame's points, DS pixels (TextUI's own box has a tail of its own there)
+    struct TailTip { bool on = false; s32 x = 0, y = 0; } IronTail;
+    static TailTip IronTipOf(const Polygon& tail) noexcept;
     // Duotone (tests: control poly3d / poly_stats; docs/MAP_STUDIO.md "The frame budget"): the
     // DS's per-frame limits, 2,048 polygons / 6,144 vertices in polygon RAM. A polygon that
     // doesn't fit is left out of the frame (the hardware sets DISP3DCNT bit 13): whatever the game

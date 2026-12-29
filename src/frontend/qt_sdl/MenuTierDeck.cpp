@@ -25,10 +25,14 @@
     gen_battle_data.summary_lines / engine/ondevice). The example Pokemon
     are the ROM's battle sprites (PokeSprite: their idle loops).
 
+    Two looks: today's, painted here, and Black 2's own (UiLook's "tierdeck": TierDeckLook.cpp has its paint).
+
     Threads: read() / pad() on the emulator thread, the rest on the GUI thread, all under the
     battle panel's mutex (MenuScreens.h).
 */
 #include "MenuScreens.h"
+#include "AffixLines.h"
+#include "AffixScreens.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,6 +50,8 @@
 #include "PanelStyle.h"
 #include "GameData.h"
 #include "PokeSprite.h"
+#include "TierDeckLook.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace MenuStyle;
@@ -84,12 +90,14 @@ const int Steps = 6;
 const char* const Kicker = "RARE POKÉMON";
 const char* const IntroTitle = "Some Pokémon are special";
 const char* const IntroText = "Now and then a wild Pokémon is born stronger than the rest. There are four tiers, and the rarer the tier, the more affixes it carries.";
+const char* const ShortIntro = "Now and then a wild Pokémon is born stronger. Four tiers: the rarer, the more affixes.";   // the new look's
 const char* const LastTitle = "Where to read them";
 const char* const LastText = "Catch one and it keeps its tier and its affixes.";
 const char* const BattleTip = "In battle, tap a Pokémon's HP box (or press L) to read its affixes. A foe's show up as it uses them.";
 const char* const SummaryTip = "On a Pokémon's summary, the Affixes tab lists every one of yours.";
 
 const qint64 LockMs = 700;   // input ignored this long after it opens (a button held through Bianca's lines)
+const qint64 TapMs = 270;    // a step of the tapping finger (the new look's last page)
 qint64 NowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 qreal Ease(qreal x) { x = std::clamp<qreal>(x, 0, 1); return 1 - std::pow(1 - x, 3); }
@@ -151,10 +159,24 @@ public:
 
     bool animating() override { return true; }   // sprites' idle loops, the cards moving
 
+    void press(MenuHost& h, QPointF at) override
+    {
+        targets.press(at);
+        if (newPainted()) h.redraw();
+    }
+    void drag(MenuHost&, QPointF, QPointF to) override { targets.drag(to); }
+    void lost(MenuHost& h) override
+    {
+        targets.lost();
+        if (newPainted()) h.redraw();
+    }
+
     void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         (void)from;
+        const QString mine = targets.lift(to);
         lifts++;
+        if (newPainted()) { h.redraw(); if (ready()) tap(h, mine); return; }
         if (!ready()) return;
         if (hits.skip.contains(to)) { h.close(); return; }
         if (hits.next.contains(to)) { next(h); return; }
@@ -185,13 +207,16 @@ public:
 
     QJsonObject state() const override
     {
+        const bool look = newPainted();
+        const auto at = [&](const QString& name, const QRectF& today) { return RectJson(look ? targets.rect(name) : today); };
         QJsonArray cards;
         for (int i = 0; i < 4; i++)
-            cards.append(QJsonObject{{"tier", Tiers[i].name}, {"rect", RectJson(hits.card[i])}, {"sprite", anim[i].ok && !anim[i].frames.empty()},
-                                     {"affixes", QJsonArray{words(Tiers[i].ex[0]).first, words(Tiers[i].ex[1]).first}}});
+            cards.append(QJsonObject{{"tier", Tiers[i].name}, {"rect", at(TierDeckLook::CardTarget(i), hits.card[i])}, {"sprite", anim[i].ok && !anim[i].frames.empty()},
+                                     {"affixes", QJsonArray{words(Tiers[i].ex[0]).name, words(Tiers[i].ex[1]).name}},
+                                     {"subtitles", QJsonArray{words(Tiers[i].ex[0]).subtitle, words(Tiers[i].ex[1]).subtitle}}});
         return QJsonObject{{"step", step}, {"steps", Steps}, {"title", title()}, {"ready", ready()}, {"cards", cards},
-                           {"next", RectJson(hits.next)}, {"back", RectJson(hits.back)}, {"skip", RectJson(hits.skip)},
-                           {"words_from_tsv", int(duo_data_count(DUO_LIST_AFFIXES, 0))}, {"lifts", lifts}};
+                           {"next", at(TierDeckLook::Next, hits.next)}, {"back", at(TierDeckLook::Back, hits.back)}, {"skip", at(TierDeckLook::Skip, hits.skip)},
+                           {"words_from_tsv", int(duo_data_count(DUO_LIST_AFFIXES, 0))}, {"lifts", lifts}, {"fits", fits}, {"look", look}};
     }
 
     QString act(MenuHost& h, const QJsonObject& a) override
@@ -205,6 +230,22 @@ public:
     }
 
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
+    {
+        if (const RomArt* art = sideways.at(c.window.size(), h.phone(), keep))
+        {
+            const bool rosa = h.theme().rosa;
+            UiPage page(p, c.room(UiPage::Low), *art, rosa, targets, keep);
+            const TierDeckLook::View v = view();
+            TierDeckLook::Paint(page, *art, c.screen, v, rosa);
+            if (keep) fits = TierDeckLook::Fits(*art, v);
+            return;
+        }
+        if (keep) targets = {};
+        paintToday(p, c, h, keep);
+    }
+
+private:
+    void paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     {
         const Theme& t = h.theme();
         const qint64 now = NowMs();
@@ -275,7 +316,7 @@ public:
         }
 
         // the details of the front tier, or the tips
-        if (front >= 0) paintDetails(p, c, t, at(560, 136, 430, 330), front, S);
+        if (front >= 0) paintDetails(p, c, t, at(560, 136, 430, 330), c.u(356), front, S);
         if (tips) paintTips(p, c, t, at(64, 150, 896, 300), S);
 
         // Back / dots / Next, Skip
@@ -295,13 +336,71 @@ public:
         p.restore();
     }
 
-private:
     const u8* romFor = nullptr;
     PokeSprite::Anim anim[4];
     qint64 openedAt = 0, stepAt = 0;
     int step = 0, prevStep = 0, shown = 0, lifts = 0;
+    bool fits = true;   // the details' words, painted last
     int order[4] = {0, 1, 2, 3};
-    struct Hits { QRectF card[4], next, back, skip; } hits;
+    struct Hits { QRectF card[4], next, back, skip; } hits;   // today's look's
+    UiLook::Sideways sideways{UiLook::Screen::TierDeck};
+    UiTargets targets;                                        // the new look's
+
+    bool newPainted() const { return !targets.rect(TierDeckLook::Next).isEmpty(); }
+
+    void tap(MenuHost& h, const QString& name)
+    {
+        if (name == TierDeckLook::Skip) h.close();
+        else if (name == TierDeckLook::Next) next(h);
+        else if (name == TierDeckLook::Back) go(h, step - 1);
+        for (int i = 0; i < 4; i++) if (name == TierDeckLook::CardTarget(i)) go(h, i + 1);
+    }
+
+    // the page as the new look paints it
+    TierDeckLook::View view() const
+    {
+        using View = TierDeckLook::View;
+        const qint64 up = NowMs() - openedAt;
+        View v;
+        v.step = step;
+        v.steps = Steps;
+        v.title = title();
+        v.subtitle = subtitle();
+        const int front = step == 0 || step == Steps - 1 ? -1 : step - 1;
+        for (int i = 0; i < 4; i++)
+        {
+            TierDeckLook::Card& card = v.cards[i];
+            card.name = Tiers[i].name;
+            card.share = Tiers[i].pill;
+            card.count = Tiers[i].count;
+            const PokeSprite::Anim& a = anim[i];
+            if (!a.ok || a.frames.empty()) continue;
+            card.frame = front >= 0 && i != front ? 0 : std::clamp(a.frameAt(up * 60 / 1000), 0, int(a.frames.size()) - 1);
+            card.sprite = a.frames[card.frame];
+            card.from = SpriteBox(a, card.sprite);
+        }
+        if (step == 0) { v.subtitle = ShortIntro; return v; }
+        v.page = step == Steps - 1 ? View::Page::WhereToRead : View::Page::Tier;
+        v.tier = v.page == View::Page::Tier ? step - 1 : 2;   // (the last page's HP box: the Champion's)
+        const Tier& tier = Tiers[v.tier];
+        v.mon = tier.species ? tier.mon : "???";
+        v.note = tier.note;
+        if (v.page == View::Page::Tier) v.subtitle = QString("%1, %2").arg(tier.odds, tier.count);
+        const auto before = words(tier.ex[0]), after = words(tier.ex[1]);
+        v.before = {before.name, before.text, before.subtitle};
+        v.after = {after.name, after.text, after.subtitle};
+        v.inBattle = BattleTip;
+        v.inSummary = SummaryTip;
+        v.tick = int(up / TapMs) % TierDeckLook::TapTicks;
+        return v;
+    }
+
+    // what every frame of a sprite needs of its picture
+    static QRect SpriteBox(const PokeSprite::Anim& a, const QImage& img)
+    {
+        const QRect box = a.box.translated(PokeSprite::OriginX, PokeSprite::OriginY).intersected(img.rect());
+        return box.isEmpty() ? img.rect() : box;
+    }
 
     QString title() const
     {
@@ -316,8 +415,8 @@ private:
         return QString("%1 · %2").arg(Tiers[step - 1].odds, Tiers[step - 1].count);
     }
 
-    // an example affix's name and words, as the data has them now
-    static std::pair<QString, QString> words(int id) { return {GameData::Text(DUO_TEXT_AFFIX_NAME, id), GameData::Text(DUO_TEXT_AFFIX_TEXT, id)}; }
+    // an example affix's words, as the data has them now
+    static AffixScreens::Affix words(int id) { return AffixScreens::affixOf(id).value_or(AffixScreens::Affix()); }
 
     void paintSprite(QPainter& p, const QRectF& box, int i, qreal T)
     {
@@ -325,8 +424,7 @@ private:
         if (!a.ok || a.frames.empty()) return;
         const int f = a.frameAt((long long)(T * 60));
         const QImage& img = a.frames[std::clamp(f, 0, int(a.frames.size()) - 1)];
-        QRect src = a.box.translated(PokeSprite::OriginX, PokeSprite::OriginY).intersected(img.rect());
-        if (src.isEmpty()) src = img.rect();
+        const QRect src = SpriteBox(a, img);
         const qreal fit = std::min(box.width() / src.width(), box.height() / src.height());
         const qreal sc = fit >= 1 ? std::floor(fit) : fit;
         const QRectF dst(box.center().x() - src.width() * sc / 2, box.bottom() - src.height() * sc, src.width() * sc, src.height() * sc);
@@ -407,12 +505,42 @@ private:
         Text(p, QRectF(r.left(), pill.bottom() + c.u(6) * k, r.width(), c.u(18) * k), Qt::AlignCenter, tier.count, t.textDim);
     }
 
+    // The details' two affix cards and their note: how high they are, at the biggest size with room for all of it
+    struct Explained { AffixLines::Shown affix[2]; qreal card[2]; qreal px, height; bool fits; };
+    Explained explain(QPainter& p, const Canvas& c, const Tier& tier, qreal w, qreal room) const
+    {
+        Explained e;
+        for (int k = 0; k < 2; k++)
+        {
+            const AffixScreens::Affix a = words(tier.ex[k]);
+            e.affix[k] = {a.name, a.text, {}, false, a.subtitle};
+        }
+        for (const qreal px : {13, 12, 11, 10})
+        {
+            e.px = px;
+            Font(p, c, px);
+            for (int k = 0; k < 2; k++) e.card[k] = std::max(c.u(80), c.u(48) + AffixLines::WordsHeight(e.affix[k], wordsIn(p, w - c.u(28))));
+            e.height = e.card[0] + e.card[1] + c.u(16) + wordsIn(p, w)(tier.note);
+            e.fits = e.height <= room;
+            if (e.fits) break;
+        }
+        return e;
+    }
+    static AffixLines::Measure wordsIn(QPainter& p, qreal w)
+    {
+        return [&p, w](const QString& words) { return QFontMetricsF(p.font()).boundingRect(QRectF(0, 0, w, 100000), Qt::TextWordWrap, words).height(); };
+    }
+
     // the front tier's affixes, explained: an example name (prefix before, suffix after), two
-    // affix cards with their words, and a note
-    void paintDetails(QPainter& p, const Canvas& c, const Theme& t, const QRectF& box, int i, qreal S)
+    // affix cards with their words, and a note. The box grows down to `most` when they need it
+    void paintDetails(QPainter& p, const Canvas& c, const Theme& t, QRectF box, qreal most, int i, qreal S)
     {
         const Tier& tier = Tiers[i];
+        const qreal over = c.u(98), foot = c.u(6);
         p.save();
+        const Explained e = explain(p, c, tier, box.width() - c.u(44), most - over - foot);
+        box.setHeight(std::clamp(over + e.height + foot, box.height(), most));
+        fits = e.fits;
         p.setOpacity(p.opacity() * S);
         p.translate(c.u(24) * (1 - S), 0);
         Panel(p, c, box, t);
@@ -421,25 +549,22 @@ private:
         Font(p, c, 12);
         Text(p, QRectF(L, y, W, c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, "FOR EXAMPLE", t.textDim);
         y += c.u(22);
-        const auto pre = words(tier.ex[0]), suf = words(tier.ex[1]);
+        const auto& [pre, suf] = e.affix;
         // "Prefix Pokemon suffix": the prefix blue, the Pokemon white, the suffix pink (the
         // caught screen's chips), wrapped over two lines when it's long
         Font(p, c, 17);
         const QString mon = tier.species ? QString(tier.mon) : QString("???");
-        const QString line1 = pre.first + " " + mon, line2 = suf.first;
         const QFontMetricsF fm(p.font());
         qreal x = L;
-        Text(p, QRectF(x, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, pre.first, Duo::Blue);
-        x += fm.horizontalAdvance(pre.first + " ");
+        Text(p, QRectF(x, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, pre.name, Duo::Blue);
+        x += fm.horizontalAdvance(pre.name + " ");
         Text(p, QRectF(x, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, mon, t.text);
         y += c.u(24);
-        Text(p, QRectF(L, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, line2, Duo::Pink);
-        (void)line1;
+        Text(p, QRectF(L, y, W, c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, suf.name, Duo::Pink);
         y += c.u(34);
-        const std::pair<QString, QString> ex[2] = {pre, suf};
         for (int k = 0; k < 2; k++)
         {
-            const QRectF card(L, y, W, c.u(80));
+            const QRectF card(L, y, W, e.card[k]);
             QPainterPath cp;
             cp.addRoundedRect(card, c.u(12), c.u(12));
             p.fillPath(cp, t.surfaceRaised);
@@ -451,13 +576,15 @@ private:
                  k == 0 ? "BEFORE ITS NAME" : "AFTER ITS NAME", t.textDim);
             Font(p, c, 15);
             Text(p, QRectF(card.left() + c.u(14), card.top() + c.u(24), card.width() - c.u(28), c.u(20)), Qt::AlignLeft | Qt::AlignVCenter,
-                 ex[k].first, k == 0 ? Duo::Blue : Duo::Pink);
-            Font(p, c, 13);
-            Text(p, QRectF(card.left() + c.u(14), card.top() + c.u(46), card.width() - c.u(28), c.u(32)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                 ex[k].second, t.text);
-            y += c.u(90);
+                 e.affix[k].name, k == 0 ? Duo::Blue : Duo::Pink);
+            Font(p, c, e.px);
+            const QRectF room(card.left() + c.u(14), card.top() + c.u(46), card.width() - c.u(28), card.height() - c.u(46));
+            AffixLines::PaintWords(room, e.affix[k], wordsIn(p, room.width()), [&](const QRectF& at, const QString& words, bool quiet) {
+                Text(p, at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, quiet ? t.textDim : t.text);
+            });
+            y += e.card[k] + c.u(10);
         }
-        Font(p, c, 13);
+        Font(p, c, e.px);
         Text(p, QRectF(L, y - c.u(4), W, box.bottom() - y), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, tier.note, tier.colour);
         p.restore();
     }

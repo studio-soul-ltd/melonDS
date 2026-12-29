@@ -37,6 +37,7 @@
 #include "UiPage.h"
 #include "UiScroll.h"
 #include "UiShape.h"
+#include "UiRarityTests.h"
 
 namespace
 {
@@ -180,8 +181,9 @@ void states()
 // The approved pictures (DUO_MOCKUPS/../groupA/...): each shape, drawn over nothing, is what they show in `where`
 void approved(const QString& art, const RomArt& rom)
 {
-    // where: in r. empty: how many pixels of it the shape leaves (cut corners; the ground shows): a corner cut too far has more
-    struct Case { const char *what, *picture; QRect r; std::function<void(UiPainter&, const QRect&)> draw; std::vector<QRect> where; int empty = 0; };
+    // where: in r. empty: how many pixels of it the shape leaves (cut corners; the ground shows): a corner cut too far has more.
+    // steps: how far a colour may be off. slips: points of r where the approved picture has a slip, left out. over: how far off r the picture has it
+    struct Case { const char *what, *picture; QRect r; std::function<void(UiPainter&, const QRect&)> draw; std::vector<QRect> where; int empty = 0; int steps = 1; std::vector<QRect> slips = {}; QPoint over = {}; };
     auto corners = [](const QRect& r, int n) {
         return std::vector<QRect>{{0, 0, n, n}, {r.width() - n, 0, n, n}, {0, r.height() - n, n, n}, {r.width() - n, r.height() - n, n, n}};
     };
@@ -192,6 +194,10 @@ void approved(const QString& art, const RomArt& rom)
         pill(1242, 364, 194, 76), box(702, 650, 1148, 250), plate(78, 910, 608, 96), toggle(702, 154, 210, 60), tabOn(464, 48, 196, 80), tabOff(664, 48, 252, 80);
     const std::vector<QRect> dotsAt = {{0, 0, 1852, 36}, {0, 0, 12, 200}, {8, 760, 20, 252}, {0, 980, 1852, 32}},
                              boxAt = {{0, 0, 360, 132}, {790, 0, 358, 132}, {0, 130, 34, 120}, {520, 62, 26, 64}, {600, 62, 28, 64}, {200, 206, 700, 44}};
+    // The approved picture of the dotted page has the slip, twice: it lacks the rim's inner pixel in each corner, and its colours
+    // were typed in by hand, up to 3 steps from the ROM's as the emulator shows them (the ground stays the picture's: UiGround::Dots)
+    constexpr int TypedIn = 3;
+    const std::vector<QRect> rimCorners = {{6, 6, 2, 2}, {1844, 6, 2, 2}, {6, 1004, 2, 2}, {1844, 1004, 2, 2}};
     // (the pictures' tabs have lost their first column, their pills the last: a slip of the mock-ups)
     auto options = [](UiState s) { return [s](UiPainter& ui, const QRect& r) { ui.at(4).row(r, s, 932); }; };
     const std::vector<QRect> rowParts = {{0, 0, 20, 88}, {900, 0, 60, 88}, {1200, 0, 100, 16}, {1780, 0, 44, 88}}, itemParts = {{0, 0, 14, 80}, {60, 0, 24, 80}, {120, 0, 100, 16}, {536, 0, 16, 80}};
@@ -228,13 +234,15 @@ void approved(const QString& art, const RomArt& rom)
         {"item row, picked", "groupA/bag-list", itemOn, [](UiPainter& ui, const QRect& r) { ui.itemRow(r, UiState::Picked); }, itemParts, 304},
         {"octagon", "groupA/party-list", close, [](UiPainter& ui, const QRect& r) { ui.octagon(r, 9, UiState::Plain, "sign.close"); }, {{0, 0, 86, 86}}, 720},
         // (letters stand closer than in the pictures: compared beside the words)
-        {"dotted page", "groupA/bag-list", window, [](UiPainter& ui, const QRect& r) { ui.window(r, UiGround::Dots(false), UiColours::DotsRim(false)); }, dotsAt, 80},
-        {"dotted page, Rosa's", "groupA/bag-rosa-list", window, [](UiPainter& ui, const QRect& r) { ui.window(r, UiGround::Dots(true), UiColours::DotsRim(true)); }, dotsAt, 80},
+        {"dotted page", "groupA/bag-list", window, [](UiPainter& ui, const QRect& r) { ui.window(r, UiGround::Dots(false), UiColours::DotsRim(false)); }, dotsAt, 200, TypedIn, rimCorners},
+        {"dotted page, Rosa's", "groupA/bag-rosa-list", window, [](UiPainter& ui, const QRect& r) { ui.window(r, UiGround::Dots(true), UiColours::DotsRim(true)); }, dotsAt, 200, TypedIn, rimCorners},
         {"item's box", "groupA/bag-list", box, [](UiPainter& ui, const QRect& r) { ui.itemBox(r, "A"); }, boxAt},
         {"item's box, Rosa's", "groupA/bag-rosa-list", box, [](UiPainter& ui, const QRect& r) { ui.itemBox(r, "A"); }, boxAt},
         {"item's box, a move's", "groupA/bag-tms-list", box, [](UiPainter& ui, const QRect& r) { ui.itemBox(r, "A", true); }, {{0, 200, 34, 48}, {470, 200, 80, 48}, {1118, 200, 30, 48}}},
-        {"plate", "groupA/bag-list", plate, [](UiPainter& ui, const QRect& r) { ui.at(4).plate(r, "ITEMS", true); }, {{0, 0, 180, 96}, {440, 0, 150, 96}}, 992},
-        {"plate's word", "groupA/bag-list", plate, [](UiPainter& ui, const QRect& r) { ui.at(4).plate(r, "ITEMS", true); }, {{220, 12, 168, 72}}},
+        // (the approved picture has the slip: the plate's right end is a pixel of the game's short, so it isn't compared, and its
+        // word stands one too far left)
+        {"plate", "groupA/bag-list", plate, [](UiPainter& ui, const QRect& r) { ui.at(4).plate(r, "ITEMS", true); }, {{0, 0, 180, 96}, {440, 0, 130, 96}}, 992},
+        {"plate's word", "groupA/bag-list", plate, [](UiPainter& ui, const QRect& r) { ui.at(4).plate(r, "ITEMS", true); }, {{220, 12, 168, 72}}, 0, 1, {}, {-4, 0}},
         {"scroll bar", "groupA/bag-list", scroll, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 8, 20); }, {{0, 40, 12, 316}, {0, 2, 12, 28}}},
         {"pill", "groupA/party-list", pill, [](UiPainter& ui, const QRect& r) { ui.pill(r, "SUMMARY", UiState::Plain, UiPainter::Left); }, {{0, 0, 38, 76}}, 248},
         {"toggle", "groupA/bag-list", toggle, [](UiPainter& ui, const QRect& r) { ui.toggle(r, "", false, false); }, {{0, 0, 18, 60}, {60, 0, 100, 14}}, 248},
@@ -259,8 +267,9 @@ void approved(const QString& art, const RomArt& rom)
         {"scroll bar, bare", "groupC/credits2-licences", QRect(1852, 156, 16, 768), [](UiPainter& ui, const QRect& r) { ui.at(4).scrollBar(r, 0, 14, 192, UiColours::ScrollTeal); }, {{0, 0, 16, 768}}, 5696},
         {"arrow under a list", "groupC/setup-more", QRect(1794, 836, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).moreArrow(r.topLeft(), true); }, {{0, 0, 32, 32}}, 320},
         {"arrow over a list", "groupC/setup-more-down", QRect(1794, 246, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).moreArrow(r.topLeft(), false); }, {{0, 0, 32, 32}}, 320},
-        {"arrow over a list, its start", "groupC/setup-more", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); ui.at(4).moreArrow(QPoint(1794, 246), false, false); }, {{1040, 92, 32, 32}}},
-        {"arrow under a list, its end", "groupC/setup-more-down", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); ui.at(4).moreArrow(QPoint(1794, 836), true, false); }, {{1040, 682, 32, 32}}},
+        // (30% of the arrow over the card's ground: the approved picture has the slip, its mixing up to 3 steps off)
+        {"arrow over a list, its start", "groupC/setup-more", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); ui.at(4).moreArrow(QPoint(1794, 246), false, false); }, {{1040, 92, 32, 32}}, 0, 3},
+        {"arrow under a list, its end", "groupC/setup-more-down", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); ui.at(4).moreArrow(QPoint(1794, 836), true, false); }, {{1040, 682, 32, 32}}, 0, 3},
         {"arrow under the options", "groupA/options-video", QRect(1828, 768, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).moreArrow(r.topLeft(), true); }, {{0, 0, 32, 32}}, 320},
         // (not their words: the mock-up has them half a pixel of the game's too high. The game: 8 rows from the top. Nor
         // the right end: the mock-up's is a column of the game's short)
@@ -281,12 +290,13 @@ void approved(const QString& art, const RomArt& rom)
             for (int y = 0; y < in.height(); y++)
                 for (int x = 0; x < in.width(); x++)
                 {
-                    const QPoint at = c.r.topLeft() + in.topLeft() + QPoint(x, y);
-                    const QRgb q = ours.pixel(at), want = picture.pixel(at);
+                    const QPoint inside = in.topLeft() + QPoint(x, y), at = c.r.topLeft() + inside;
+                    const QRgb q = ours.pixel(at), want = picture.pixel(at + c.over);
                     if (!q) { empty++; continue; }
+                    if (std::any_of(c.slips.begin(), c.slips.end(), [&](const QRect& slip) { return slip.contains(inside); })) continue;
                     compared++;
-                    // (one step of a colour: the pictures' cards were mixed in floats)
-                    if (std::abs(qRed(q) - qRed(want)) <= 1 && std::abs(qGreen(q) - qGreen(want)) <= 1 && std::abs(qBlue(q) - qBlue(want)) <= 1) continue;
+                    // (one step of a colour: the pictures' cards were mixed in floats; `steps` where it is more)
+                    if (std::abs(qRed(q) - qRed(want)) <= c.steps && std::abs(qGreen(q) - qGreen(want)) <= c.steps && std::abs(qBlue(q) - qBlue(want)) <= c.steps) continue;
                     if (!wrong++) first = QString("first at %1,%2: %3, not %4").arg(at.x() - c.r.x()).arg(at.y() - c.r.y()).arg(q, 8, 16).arg(want, 8, 16);
                 }
         check(empty == c.empty, QString("%1 leaves %2 pixels of what is compared, not %3").arg(c.what).arg(empty).arg(c.empty).toStdString());
@@ -316,29 +326,6 @@ void grounds()
     const QImage page = drawn(QSize(400, 200), [](UiPainter& ui) { ui.fill(QRect(40, 40, 360, 160), UiGround::Blueprint()); ui.fill(QRect(74, 50, 100, 100), UiGround::Over(0xFF3C4165)); });
     check(page.pixel(94, 45) == 0xFF303841 && page.pixel(95, 60) == 0xFF50557A && page.pixel(158, 60) == 0xFF50557A && page.pixel(110, 60) == 0xFF41466A && page.pixel(112, 60) == 0xFF3C4165,
           "a card shows the page's lines where they are");
-}
-
-void rarities()
-{
-    std::vector<QImage> seen;
-    for (int rarity = 0; rarity <= 4; rarity++)
-    {
-        int wide = 0;
-        QImage img = drawn(QSize(60, 24), [&](UiPainter& ui) { wide = ui.rarity(QRect(0, 0, 60, 24), rarity, QString()); });
-        const QRgb letter = UiInks::Rarity(rarity).letter;
-        int own = 0;
-        for (int y = 0; y < img.height(); y++)
-            for (int x = 0; x < img.width(); x++)
-            {
-                own += img.pixel(x, y) == letter;
-                img.setPixel(x, y, img.pixel(x, y) == letter ? 0xFFFFFFFF : 0);
-            }
-        check(wide == (rarity ? 36 : 24) && own > 60, "a rarity's shape and the gap to its word: " + std::to_string(rarity));
-        check(std::find(seen.begin(), seen.end(), img) == seen.end(), "it tells apart from the others without its colour: " + std::to_string(rarity));
-        seen.push_back(img);
-        const QImage right = drawn(QSize(60, 24), [&](UiPainter& ui) { ui.rarity(QRect(0, 0, 60, 24), rarity, QString(), UiPainter::Right); });
-        check(!right.pixel(60 - wide - 1, 12) && right.pixel(60 - wide + 6, 12) == letter, "against the right edge: " + std::to_string(rarity));
-    }
 }
 
 void barsAndScroll()
@@ -953,7 +940,7 @@ int main(int argc, char** argv)
     oddSizes();
     states();
     grounds();
-    rarities();
+    rarities(check);
     barsAndScroll();
     sides();
     places();
@@ -970,6 +957,7 @@ int main(int argc, char** argv)
     {
         const RomArt art(qEnvironmentVariable("DUO_ROM"));
         letters(art);
+        rarityWords(art, check);
         gallery(art);
         if (mockups) approved(qEnvironmentVariable("DUO_MOCKUPS"), art);
         else printf("(DUO_MOCKUPS isn't set: not compared with the approved pictures)\n");

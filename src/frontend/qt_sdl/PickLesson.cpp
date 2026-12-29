@@ -16,6 +16,8 @@ using namespace PickFourStyle;
 
 namespace
 {
+const QString AskedOnce = QString::fromUtf8("Asked once. Settings › Game can show the tutorial again.");
+
 // a count in words, as the tutorial says it ("all six of theirs"); digits past six
 QString Words(int n)
 {
@@ -50,6 +52,7 @@ void PickLesson::open(bool ask, const Counts& c)
     focus = Left;   // (the question's first: "No, show me")
     padShown = false;
     pressTarget = None;
+    leftRect = rightRect = spotRect = QRectF();   // (nothing to tap before it is painted)
     ver++;
 }
 
@@ -198,10 +201,25 @@ QString PickLesson::body() const
     }
 }
 
+QString PickLesson::leftLabel() const { return phase == Phase::Question ? "No, show me" : "Skip"; }
+
 QString PickLesson::rightLabel() const
 {
     if (phase == Phase::Question) return "Yes, I know it";
     return stepNow + 1 >= Steps ? "Got it, let me pick" : "Next";
+}
+
+PickLesson::Says PickLesson::says() const
+{
+    // (the game's letters have no "›")
+    return {phase == Phase::Tutorial ? stepNow + 1 : 0, Steps, title(), body(), leftLabel(), rightLabel(), QString(AskedOnce).replace(QChar(0x203A), '>'), padShown ? focus : -1};
+}
+
+void PickLesson::placed(const QRectF& left, const QRectF& right, const Spots& spots)
+{
+    leftRect = left;
+    rightRect = right;
+    spotRect = phase == Phase::Tutorial ? spot(spots) : QRectF();
 }
 
 QRectF PickLesson::spot(const Spots& sp) const
@@ -241,11 +259,11 @@ void PickLesson::paintQuestion(QPainter& p, const Spots& sp, int winW, int winH)
     leftRect = QRectF(x, by, bw, bh);
     rightRect = QRectF(x + bw + gap, by, bw, bh);
     GameButton(p, leftRect.toRect(), Duo::Blue, 9 * s, true);
-    Text(p, leftRect, Qt::AlignCenter, "No, show me", 12, s, Duo::Text);
+    Text(p, leftRect, Qt::AlignCenter, leftLabel(), 12, s, Duo::Text);
     GameButton(p, rightRect.toRect(), Duo::Green, 9 * s, true);
     Text(p, rightRect, Qt::AlignCenter, rightLabel(), 12, s, Duo::Text);
     Text(p, QRectF(x, card.y() + 146 * s, iw, 26 * s), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap,
-         QString::fromUtf8("Asked once. Settings › Game can show the tutorial again."), 8, s, Duo::Dim);
+         AskedOnce, 8, s, Duo::Dim);
     if (padShown)
     {
         const QRectF f = focus == Left ? leftRect : rightRect;
@@ -279,7 +297,7 @@ void PickLesson::paintStep(QPainter& p, const Spots& sp, int winW, int winH)
     const qreal tx = bar.x() + 58 * s, tw = leftRect.x() - 10 * s - tx;
     Text(p, QRectF(tx, bar.y() + 6 * s, tw, 16 * s), Qt::AlignLeft | Qt::AlignVCenter, title(), 13, s, Duo::Pastel);
     Text(p, QRectF(tx, bar.y() + 22 * s, tw, 26 * s), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, body(), 9, s, Duo::Text);
-    Text(p, leftRect, Qt::AlignCenter, "Skip", 11, s, Duo::Dim);
+    Text(p, leftRect, Qt::AlignCenter, leftLabel(), 11, s, Duo::Dim);
     GameButton(p, rightRect.toRect(), Duo::Blue, 8 * s, true);
     Text(p, rightRect, Qt::AlignCenter, rightLabel(), 12, s, Duo::Text);
     if (padShown)
@@ -298,7 +316,7 @@ QJsonObject PickLesson::state() const
     if (phase == Phase::Off) return o;
     o["title"] = title();
     o["body"] = body();
-    o["left_text"] = phase == Phase::Question ? "No, show me" : "Skip";
+    o["left_text"] = leftLabel();
     o["right_text"] = rightLabel();
     o["left"] = RectJson(leftRect);     // No, show me / Skip
     o["right"] = RectJson(rightRect);   // Yes, I know it / Next (the last: Got it, let me pick)

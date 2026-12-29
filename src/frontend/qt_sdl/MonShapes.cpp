@@ -75,17 +75,21 @@ void MonShapes::Figure(UiPainter& ui, const MonFigure& f)
     ui.picture(QPoint(left, std::max(FigureAt.y(), top - f.hop * scale)), scale, img);
 }
 
-void MonShapes::Plate(UiPainter& ui, const MonPlate& m)
+void MonShapes::PlateShape(UiPainter& ui, const QRect& r)
 {
     // its left end steps in, a column a row, where the name's line ends
     constexpr int Step = 30, Tab = 6, In = Tab - 1;
-    const int wide = PlateAt.width() / Dot, high = PlateAt.height() / Dot;
+    const int wide = r.width() / Dot, high = r.height() / Dot;
     const auto edge = [&](int row) { return row < Step ? 0 : std::min(row - Step + 1, In); };
     for (int layer = 0; layer < 3; layer++)
-        for (int row = layer; row < high - layer; row++) ui.fill(dots(PlateAt, edge(row) + layer, row, wide - layer - edge(row) - layer), UiColours::Frame[layer]);
-    ui.fill(QRect(PlateAt.x(), PlateAt.y(), Dot, Step * Dot), PlateStep);
-    ui.fill(PlateAt.adjusted((Tab + 2) * Dot, 3 * Dot, -3 * Dot, -3 * Dot), UiGround::Paper());
+        for (int row = layer; row < high - layer; row++) ui.fill(dots(r, edge(row) + layer, row, wide - layer - edge(row) - layer), UiColours::Frame[layer]);
+    ui.fill(QRect(r.x(), r.y(), Dot, Step * Dot), PlateStep);
+    ui.fill(r.adjusted((Tab + 2) * Dot, 3 * Dot, -3 * Dot, -3 * Dot), UiGround::Paper());
+}
 
+void MonShapes::Plate(UiPainter& ui, const MonPlate& m)
+{
+    PlateShape(ui, PlateAt);
     ui.icon(QPoint(112, 474), 2, m.ball);
     const QString sign = m.gender == 0 ? "♂" : m.gender == 1 ? "♀" : "";
     QRect end = Units(200, 229, 94, 15);
@@ -101,7 +105,7 @@ void MonShapes::Plate(UiPainter& ui, const MonPlate& m)
     Fitting(ui, Units(50, 254, 246, 15), full);
     ui.text(Units(50, 274, 80, 15), QString("Lv. %1").arg(m.level), UiInks::Soft, UiType::Note);
     ui.band(Units(150, 271, 148, 20));
-    if (m.rarity >= 0) ui.rarity(Units(170, 275, 120, 13), m.rarity, RarityWord(m.rarity), UiPainter::Right);
+    if (m.rarity >= 0) ui.rarity(Units(170, 274, 120, 15), m.rarity, RarityWord(m.rarity), UiPainter::Right, UiInks::RarityOn::Band, UiType::Note);
 }
 
 int MonShapes::BlockUnder(UiPainter& ui, QPoint at, const Block& b, int step, int least)

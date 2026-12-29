@@ -31,7 +31,7 @@ void MenuPalPad::pad(MenuHost& host, const MenuPad& pd)
     if (pd.dx || pd.dy)
     {
         if (!padShown) padShown = true;
-        else if (focus < n && pd.dy && !sc.visible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); follow(); }   // (a drag left it out of view)
+        else if (focus < n && pd.dy && !sc.staysVisible(focus)) { focus = std::clamp(sc.nearestVisible(focus), 0, n - 1); follow(); }   // (a drag left it out of view)
         else if (focus < n && pd.dy)   // the list: one row at a time, scrolling
         {
             if (pd.dy < 0 && focus > 0) focus--;
@@ -68,7 +68,7 @@ void MenuPalPad::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 
 void MenuPalPad::press(MenuHost& host, QPointF at)
 {
-    const bool list = sc.press(at, keptList);
+    const bool list = sc.press(at, keptList, newPainted() ? more.grip() : MenuScroll::Bar());
     targets.press(at);
     if (list || newPainted()) host.redraw();
 }

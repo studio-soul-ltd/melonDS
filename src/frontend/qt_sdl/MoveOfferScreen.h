@@ -10,8 +10,10 @@
         field, an upright window, the game's own screen up in battle: never the game's hidden touch
         screen) it is this App screen: the same panel as a card in the middle of the window over the
         dimmed game. So an offer is always drawn by one of the two.
-      - Controls: the D-pad walks the four known moves (2 x 2), A = Learn (forget the selected
-        one), B = Skip; taps on a move, Learn, Skip.
+      - Controls: the D-pad walks the four known moves (2 x 2), A picks the one to forget and goes
+        to Learn, A there learns; B goes back from Learn to the moves, B on them = Skip. It
+        opens with nothing picked: the first press picks the first move, a tap picks one, and only
+        then does Learn answer. So no single press, key or tap forgets a move (Playwright 2026-12-28).
       - The first Skip per save shows a line for a moment: "<move> skipped. You can learn it any
         time: Party > Moves." Story variable 0x4080 (src/events_vars.json) = 1 once shown.
 
@@ -34,6 +36,8 @@
 #include "BattleSide.h"
 #include "MenuPad.h"
 #include "MoveOfferLink.h"
+#include "UiLook.h"
+#include "UiPage.h"
 #include "types.h"
 
 class MoveOfferScreen : public AppScreen, public BattleSide
@@ -60,6 +64,7 @@ public:
     std::vector<std::pair<QRectF, int>> sideParts(const QRectF& panel, qreal k) const override;
     // the panel's content (its frame, dim and slide are the battle panel's); accent = the player's
     void paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& accent, const QColor& light, bool rosa) override;
+    bool drawsFrame() const override { return art != nullptr; }
     void sideAction(int id) override;      // a tap on a part (sideParts' ids)
     void sidePad(melonDS::u32 pressed) override;   // the DS buttons just pressed (active high)
 
@@ -76,8 +81,8 @@ public:
     bool animating() override;
     void beginPaint(const AppView& v) override;
     void paint(QPainter& p, const AppView& v) override;
-    void saveHits() override { savedHits = hits; }
-    void restoreHits() override { hits = savedHits; }
+    void saveHits() override { savedHits = hits; savedArt = art; }
+    void restoreHits() override { hits = savedHits; art = savedArt; }
     bool comesAfterMessages() const override { return cardUp(); }   // (the skipped line takes no taps)
     bool press(QPoint at) override;
     void release(QPoint at, bool lost) override;
@@ -85,15 +90,20 @@ public:
     bool key(int qtKey, const QString& text) override;
 
     // the control port (Moves.h puts the parts' fields together under state.moves_screen)
-    void addState(QJsonObject& o) const;    // its own keys: sel, say, hint, battle_panel
+    void addState(QJsonObject& o) const;    // its own keys: sel, on_learn, say, hint, battle_panel
     QJsonArray hitsJson() const;            // the card's parts as last painted ([x, y, w, h, id] each)
     QString act(const QJsonObject& a) override;   // select, learn, skip, hint_reset, pad; "" done, else why not
 
 private:
     void choose(int choice);                // the answer: 0-3 learn over that slot, 4 skip
     void moveSel(int dx, int dy);           // the 2 x 2 walk
+    void onPad(int dx, int dy, bool a, bool b);   // the controller, in the battle's panel and on the card alike
+    bool tooSoon() const { return onLearn && learnPress.tooSoon(host.clock().nowMs()); }
     void hintStep(melonDS::NDS* nds, melonDS::u32 playerState);
     void paintCard(QPainter& p, const AppView& v);
+    // the new look (MoveOfferLook.h)
+    void paintNew(UiPage& page, bool rosa, QPoint at) const;
+    void paintNewCard(QPainter& p, const AppView& v, const RomArt& art);
     void paintHint(QPainter& p, const AppView& v);
     QString sayLine() const;                // "X forgets Y and learns Z."
     static constexpr qint64 HintMs = 4500;  // the skip hint's time on screen
@@ -102,7 +112,9 @@ private:
     MoveOfferLink& link;
     std::function<bool()> battleShows;      // BattlePanel::showsSide
     melonDS::u32 seen = 0;                  // the link's serial() last taken
-    int sel = 0;                            // the selected slot (0-3)
+    int sel = -1;                           // the selected slot (0-3; -1: none picked yet)
+    bool onLearn = false;                   // the controller is on Learn: sel is picked, A learns
+    DoublePress learnPress;                 // ... and the A that put it there
     bool padUsed = false;                   // the controller moved last (its glow shows on the card it is on)
     qint64 openedAt = 0;   // (overlay clock ms)
     MenuPadRepeat pad;
@@ -115,6 +127,11 @@ private:
 
     struct Hit { QRectF r; int id; };       // the card's parts (sideParts' ids)
     std::vector<Hit> hits, savedHits;
+    UiLook::Sideways sideways{UiLook::Screen::MoveOffer};
+    // The look of this paint (null: today's), chosen where it begins: the card, the battle's side panel and what is
+    // tapped in them are always the same one. Between paints: the window's
+    const RomArt* art = nullptr;
+    const RomArt* savedArt = nullptr;
     int pressId = -1;
     melonDS::u32 ver = 1;
 };

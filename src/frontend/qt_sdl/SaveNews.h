@@ -37,7 +37,7 @@ public:
     static constexpr double Apart = 10;      // between two notes
 
     // The Save screen's words about a save that waits
-    struct Words { QString line, detail; };
+    struct Words { QString line, detail; bool file = false; };   // file: about the save file, not the Pocket
     // ... the Pocket Dimension's (`pocket`, line "" = none) before the file's
     static Words OnSaveScreen(const Words& pocket, Trouble t);
     static QString Why(Trouble t);

@@ -130,6 +130,7 @@ public:
     void release(QPoint at, bool lost) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;   // L / R / Y on the summary (never takes all)
     bool scrollStick(float y) override;          // the new look's page on a phone
+    melonDS::u32 keepsButtons() const override;  // all, on the way to the Stats page and back
     // where the DS screens are (the three adapters share one AffixScreens: this one tells it)
     void dsLayout(const AppDsLayout& l) override;
 
@@ -194,6 +195,7 @@ public:
     bool press(QPoint at) override;
     void drag(QPoint at) override;
     void release(QPoint at, bool lost) override;
+    bool scrollStick(float y) override;
     bool typing() const override;
     bool key(int qtKey, const QString& typed) override;
     // its own presses and the name keyboard's; never takes all (the mask goes on to the game)
@@ -237,7 +239,13 @@ private:
     const char* id;
     const bool afterMessages;
 };
-using TeamPreviewScreen = WholePageScreen<TeamPreview>;
+class TeamPreviewScreen : public WholePageScreen<TeamPreview>
+{
+public:
+    using WholePageScreen::WholePageScreen;
+    void paint(QPainter& p, const AppView& v) override;
+    bool animating() override;
+};
 // (its two columns scroll on a phone)
 class NewGameScreen : public WholePageScreen<NewGameSetup>
 {

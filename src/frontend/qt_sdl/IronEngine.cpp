@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -28,7 +29,9 @@
 #include "NDS.h"
 #include "Platform.h"
 extern QString emuDirectory;   // main.cpp: the data folder (Android/data/<package>/files on the phone)
+#include "BattleCaught.h"
 #include "GameData.h"
+#include "IRONENGN_reader.h"
 
 namespace IronEngine
 {
@@ -525,6 +528,16 @@ unsigned BattleBag(melonDS::NDS* nds)
     return state(nds, true, s) ? s.bag : 0;
 }
 
+std::optional<bool> WildBattle(melonDS::NDS* nds)
+{
+    DuoLinkState s;
+    if (!state(nds, false, s) || !s.on_engine || !s.mailbox) return std::nullopt;
+    const auto word = [&](melonDS::u32 at) { melonDS::u32 v; std::memcpy(&v, &nds->MainRAM[at & nds->MainRAMMask], 4); return v; };
+    const melonDS::u32 setup = word(s.mailbox + IronMailbox::Engn::OffSetup);
+    if (setup < 0x02000000 || setup >= 0x02400000) return std::nullopt;
+    return WildSetup(word(setup));
+}
+
 bool TeamPreview(melonDS::NDS* nds, Preview& out)
 {
     out = Preview();
@@ -540,6 +553,7 @@ bool TeamPreview(melonDS::NDS* nds, Preview& out)
         o.species = m.species; o.form = m.form; o.level = m.level; o.gender = m.gender;
         o.item = m.item; o.hp = m.hp; o.maxHP = m.max_hp;
         std::memcpy(o.nick, m.nick, sizeof(o.nick));
+        o.egg = m.egg;
         return o;
     };
     out.status = p.status;

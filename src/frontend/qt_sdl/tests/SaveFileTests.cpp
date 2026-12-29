@@ -234,7 +234,9 @@ void news()
 
     check(SaveNews::OnSaveScreen({}, Trouble::Fine).line.isEmpty(), "the Save screen: nothing");
     check(SaveNews::OnSaveScreen({}, Trouble::CantWrite).detail.contains("read-only"), "the Save screen: the file, with why");
-    check(SaveNews::OnSaveScreen({"Waiting", "a box"}, Trouble::NoRoom).line == "Waiting", "the Save screen: the Pocket Dimension first");
+    const SaveNews::Words both = SaveNews::OnSaveScreen({"Waiting", "a box"}, Trouble::NoRoom);
+    check(both.line == "Waiting" && !both.file, "the Save screen: the Pocket Dimension first");
+    check(SaveNews::OnSaveScreen({}, Trouble::NoRoom).file, "... and it knows the file's words from the Pocket's");
 }
 
 // A disk that says it is full part of the way (any system: SaveFile::FullAt)

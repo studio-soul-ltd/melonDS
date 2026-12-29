@@ -56,7 +56,7 @@ void MenuMedals::pad(MenuHost& host, const MenuPad& pd)
     if (pd.y) { mine = !mine; focus = 0; sc.reset(); host.redraw(); return; }
     if (pd.dx || pd.dy)
     {
-        if (n > 0 && !sc.visible(std::clamp(focus, 0, n - 1) / cols))   // (a focus a drag left out of view: the nearest row in view)
+        if (n > 0 && !sc.staysVisible(std::clamp(focus, 0, n - 1) / cols))   // (a focus a drag left out of view: the nearest row in view)
         {
             padShown = true;
             focus = std::clamp(sc.nearestVisible(std::clamp(focus, 0, n - 1) / cols) * cols + focus % cols, 0, n - 1);
@@ -89,7 +89,7 @@ void MenuMedals::press(MenuHost& host, QPointF at)
 {
     targets.press(at);
     sliding = newPainted() && keptBar.contains(at);
-    const bool list = sliding ? sc.press(forBar(at), QRectF(), QRectF(keptBar.y(), keptBar.x(), keptBar.height(), keptBar.width())) : sc.press(at, keptGrid, newPainted() ? QRectF() : keptBar);
+    const bool list = sliding ? sc.press(forBar(at), QRectF(), QRectF(keptBar.y(), keptBar.x(), keptBar.height(), keptBar.width())) : sc.press(at, keptGrid, newPainted() ? more.grip() : MenuScroll::Bar(keptBar));
     if (list || newPainted()) host.redraw();
 }
 

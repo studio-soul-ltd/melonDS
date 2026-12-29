@@ -67,6 +67,8 @@
 #include <QRectF>
 #include <QString>
 #include <deque>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -77,12 +79,18 @@
 #include "TextUI.h"
 #include "types.h"
 
+class AppShellHost;
+struct AppView;
+struct SummaryView;
 namespace melonDS { class NDS; }
 
 class CaughtScreen
 {
 public:
-    explicit CaughtScreen(const OverlayClock& c) : overlay(c), clock(c) {}
+    CaughtScreen(const OverlayClock& clock, AppShellHost& host, TextUI& text);
+    ~CaughtScreen();
+    // the new look's details: a Pokemon as the Summary shows it, all but its affixes (AffixScreens::viewOf)
+    std::function<SummaryView(const DuoMon& record, int moveFocus)> summaryOf;
     void load(const std::string& romDir);
     // Emulator thread, every frame. inBattle = the battle panel's client is up (the battle's own
     // menus), battleLoaded = the battle overlay is in RAM, onField = back on the map; playerState = the field's player state
@@ -105,16 +113,18 @@ public:
     // name screen up they play our keys (TextUI's controller); else they move round the step's
     // buttons. None reach the game; our own presses of A are added.
     void pad(melonDS::u32& mask, TextUI& text);
-    // GUI thread. The Duo look, the same for both players. Its tap areas (and the keys') are set
+    // GUI thread. The new look where it is on (CaughtScreenLook.h), else the Duo look, the same for both players. Its tap areas (and the keys') are set
     // as it paints; a recording's or a test's picture keeps the window's (saveHits / restoreHits)
-    void paint(QPainter& p, int winW, int winH, bool phone, TextUI& text);
+    void paint(QPainter& p, const AppView& v, TextUI& text);
     void saveHits(TextUI& text) { savedHits = hits; savedField = fieldRect; savedKeys = text.namingKeyboard().keys; }
     void restoreHits(TextUI& text) { hits = savedHits; fieldRect = savedField; text.restoreKeyRects(savedKeys); }
     // the screen's backdrop over `r` (the recorder's picture of the touch screen: the game's name
     // screen is under the screen there)
     void paintBackdrop(QPainter& p, const QRectF& r) const;
     bool click(int x, int y, TextUI& text);   // true = ours (every touch is, while shown)
-    void lifted(bool lost);                   // the touch let go (an affix held)
+    void drag(int x, int y, TextUI& text);
+    void release(int x, int y, bool lost, TextUI& text);
+    bool scrollStick(float y);                // the right stick: the new look's details on a phone
     // Emulator thread, when it changes: the affix numbers' key (AppShellHost::affixKey)
     void setAffixKey(const AffixLines::Key& k) { if (k == affixKey) return; affixKey = k; asked.setHeld(k.held); ver++; }
     bool typing() const { return shown() && step == Step::Name; }   // the nickname
@@ -125,6 +135,8 @@ public:
     bool animating() const { return shown(); }
 
 private:
+    class NewLook;   // (CaughtScreenLook.h)
+
     enum Phase { Idle, Starting, Naming, Finishing, Done };
     enum class Step { Caught, Details, Name };   // what the player sees (the top's three steps)
     // what the player asked for before the name screen was up: done when it comes
@@ -169,6 +181,10 @@ private:
     void typeEarly(int qtKey, const QString& s);   // a key typed before the name screen: kept, and shown
     QString nameShown(bool& typed) const;          // the box's text (typed: the player's, else the species')
 
+    bool toPC() const { return partyBefore >= 6; }   // or the store: `goes`
+    QString waitingWords() const;     // what happens once the player is done
+    void lifted(bool lost);           // the touch let go (an affix held)
+    void paintToday(QPainter& p, int winW, int winH, bool phone, TextUI& text);
     void paintCaught(QPainter& p, const QRectF& card, qreal s, bool phone);
     void paintDetails(QPainter& p, const QRectF& card, qreal s, bool phone);
     void paintName(QPainter& p, const QRectF& card, qreal s, bool phone, bool keys, TextUI& text);
@@ -243,6 +259,8 @@ private:
     std::vector<HitRect> savedHits;   // (saveHits / restoreHits)
     QRectF savedField;
     std::vector<std::pair<QRectF, int>> savedKeys;
+
+    std::unique_ptr<NewLook> look;
 };
 
 #endif

@@ -11,7 +11,7 @@
 #include <cstring>
 
 #include "GPU.h"
-#include "GPU3D_OpenGL_World_shaders.h"
+#include "GPU3D_OpenGL_WorldText.h"
 
 namespace melonDS
 {
@@ -45,22 +45,11 @@ void Bind(int unit, GLuint tex)
     glBindTexture(GL_TEXTURE_2D, tex);
 }
 
-// the scene's texture units, in the order of kWorldPrelude's samplers
+// the scene's texture units, in the order of the prelude's samplers
 enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, UnitViews, Units };
 // where the pieces' uniform block is bound (0: the renderers' uConfig)
 constexpr GLuint PiecesBinding = 1;
 constexpr size_t PiecesSize = (WorldLook::MaxPieces * 2 + WorldLook::MaxLines * 4) * 4 * sizeof(float);     // (uPieces: the shader's two lists are as long)
-
-// kWorldPrelude with the lengths of its lists, which are WorldLook's.
-std::string WorldPrelude()
-{
-    std::string all = kWorldPrelude, lengths;
-    for (const auto& [name, length] : {std::pair {"VALUES", WorldLook::MaxValues}, {"LIGHTS", WorldLook::MaxLights * WorldLook::LightSize},
-                                       {"LAMPS", WorldLook::MaxLamps * WorldLook::LampSize}, {"VIEWS", WorldLook::MaxViews},
-                                       {"PIECES", WorldLook::MaxPieces * 2}, {"LINES", WorldLook::MaxLines * 4}})
-        lengths += std::string("#define DUO_") + name + " " + std::to_string(length) + "\n";
-    return all.insert(all.find('\n') + 1, lengths);     // (#version comes first)
-}
 }
 
 void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
@@ -156,7 +145,7 @@ void GLWorldPass::DeletePrograms()
 bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragment)
 {
     GLuint id = 0;
-    if (!OpenGL::CompileVertexFragmentProgram(id, kWorldVS, fragment, name, {{"vPosition", 0}}, {{"oColor", 0}}))
+    if (!OpenGL::CompileVertexFragmentProgram(id, WorldText::Vertex, fragment, name, {{"vPosition", 0}}, {{"oColor", 0}}))
         return false;
     p.Id = id;
     glUseProgram(id);
@@ -215,9 +204,9 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
         Dirty = false;
         DeletePrograms();
         Built = !Source.empty()
-            && Build(WorldProgram, "WorldPass", WorldPrelude() + Source + kWorldFS)
-            && Build(GlowProgram, "WorldGlow", WorldPrelude() + Source + kWorldGlowFS)
-            && Build(BlurProgram, "WorldBlur", kWorldBlurFS);
+            && Build(WorldProgram, "WorldPass", WorldText::Prelude() + Source + WorldText::Picture)
+            && Build(GlowProgram, "WorldGlow", WorldText::Prelude() + Source + WorldText::Glow)
+            && Build(BlurProgram, "WorldBlur", WorldText::Blur);
         Error = Built || Source.empty() ? "" : "the world shader doesn't compile (melonDS's log has the compiler's message)";
     }
     return Built;

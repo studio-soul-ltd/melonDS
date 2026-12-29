@@ -100,7 +100,7 @@ std::vector<SlidingKeys::Key> SlidingKeys::keys() const
     add(Key::Sign, ",", 3, 1.5, 1);
     add(Key::Space, "Space", 3, 2.5, ok ? 4 : 6.5);
     add(Key::Sign, ".", 3, ok ? 6.5 : 9, 1);
-    if (ok) add(Key::Ok, "OK", 3, 7.5, 2.5);
+    if (ok) add(Key::Ok, field.okLabel(field.text()), 3, 7.5, 2.5);
     if (field.asks)
     {
         const QPoint band(0, -BandHigh - KeysTop);

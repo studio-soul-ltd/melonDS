@@ -2,45 +2,16 @@
 
 #include <algorithm>
 
+#include "MovePlate.h"
 #include "SummaryToday.h"
 
 using namespace MonShapes;
 using namespace MonTables;
 
-namespace MonTableColours
-{
-// a move's plate, from outside: its edge, its line (lighter at the top, darker at the foot), the line's shade, the face
-struct PlateTones { QRgb edge, top, line, foot, shade, inner, face; };
-constexpr PlateTones PlatePlain = {0xFF202020, 0xFFC369F3, 0xFFBA59F3, 0xFFB249EB, 0xFF7130AA, 0xFF202020, 0xFF303030},
-                     PlateNate = {0xFF202020, 0xFFA8D8FF, 0xFFA8D8FF, 0xFFA8D8FF, 0xFF1C4F9C, 0xFF202020, 0xFF215A9C},
-                     PlateRosa = {0xFF202020, 0xFFFFB8C8, 0xFFFFB8C8, 0xFFFFB8C8, 0xFF9C2440, 0xFF202020, 0xFFB8304E},
-                     PlateLifted = {0xFF202020, 0xFFF8E038, 0xFFF8E038, 0xFFF8E038, 0xFFA08000, 0xFF202020, 0xFF303030};
-}
 using namespace MonTableColours;
 
 namespace
 {
-// A plate pointed at both ends, a column every two rows
-void DrawPlate(UiPainter& ui, const QRect& r, const PlateTones& t)
-{
-    constexpr int Dot = 2, Deep = 10, Least = 2;
-    const int high = r.height() / Dot, wide = r.width() / Dot;
-    const auto in = [&](int row) { return std::max(Least, Deep - std::min(row, high - 1 - row) / 2); };
-    const auto span = [&](int row, int from, int to, QRgb colour) { ui.fill(QRect(r.x() + from * Dot, r.y() + row * Dot, (to - from) * Dot, Dot), colour); };
-    for (int row = 0; row < high; row++)
-    {
-        const int end = std::min(row, high - 1 - row), from = in(row);
-        if (end == 0) { span(row, from, wide - from, t.edge); continue; }
-        // where the edge steps the line is as long as the step, so it stays whole
-        const int line = from + 1, next = line + 1 + (end > 1 && in(end - 1) > from ? 1 : 0);
-        span(row, from, wide - from, t.edge);
-        span(row, line, wide - line, row < 12 || end == 1 ? t.top : row < 27 ? t.line : t.foot);
-        if (end == 1) continue;
-        span(row, next, wide - next, row == high - 3 ? t.shade : t.inner);
-        if (end > 2) span(row, next + 1, wide - next - 1, t.face);
-    }
-}
-
 // The first that all of them fit with
 constexpr AffixRows Roomy = {24, 80, 40, 34, UiType::Note}, Tight = {12, 50, 34, 12, UiType::Note}, Smallest = {12, 48, 24, 12, Fine};
 
@@ -49,7 +20,7 @@ constexpr int AffixTop = 24, RarityHigh = 80;
 int AffixHigh(const RomArt& art, const MonAffix& a, const AffixRows& how, int wide)
 {
     const auto lines = [&](const QString& words) { return int(UiText::Wrap(art, words, wide, how.type).size()); };
-    const int most = std::max({1, lines(a.plain), lines(a.numbers) + lines(a.numbersSplit)});
+    const int most = lines(a.subtitle) + std::max({1, lines(a.plain), lines(a.numbers) + lines(a.numbersSplit)});
     return how.words + (most - 1) * how.step + UiText::High(how.type) + how.under;
 }
 }
@@ -101,7 +72,7 @@ int MonTables::Strips(UiPainter& ui, const MonStrips& s)
 
 void MonTables::Move(UiPainter& ui, const QRect& r, MoveState state, bool rosa, const QString& name, const QImage& sign)
 {
-    DrawPlate(ui, r, state == MoveState::Lifted ? PlateLifted : state == MoveState::Plain ? PlatePlain : rosa ? PlateRosa : PlateNate);
+    MovePlate::DrawPlate(ui, r, state == MoveState::Lifted ? MovePlate::Lifted : state == MoveState::Plain ? MovePlate::Plain : rosa ? MovePlate::Rosa : MovePlate::Nate);
     const int middle = r.y() + (r.height() - 32) / 2;
     const QRect at(r.x() + 120, middle, 320, Line);
     if (name.isEmpty()) { ui.text(at, "-", UiInks::Dim, UiType::Note); return; }
@@ -154,7 +125,7 @@ void MonTables::Affixes(UiPainter& ui, const RomArt& art, const std::vector<MonA
         if (table.rarity)
         {
             RowName(ui, QRect(table.at.x(), y, table.at.width(), RarityHigh), "Rarity");
-            const int wide = ui.rarity(at, std::max(0, rarity), RarityWord(rarity));
+            const int wide = ui.rarity(at, std::max(0, rarity), RarityWord(rarity), UiPainter::Left, UiInks::RarityOn::Paper, UiType::Note);
             const int n = int(affixes.size());
             if (n && page.tables.size() == 1) ui.text(phone ? QRect(at.x() + wide + 20, at.y(), 200, Line) : QRect(at.x() + wide + 20, at.y() + 6, 200, 18), n == 1 ? QString("1 affix") : QString("%1 affixes").arg(n), Often, FineOn(phone));
         }
@@ -175,10 +146,10 @@ void MonTables::Affixes(UiPainter& ui, const RomArt& art, const std::vector<MonA
         const QRect at(row.x() + table.column + 20, row.y() + how.name, row.width() - table.column - 44, Line);
         const int often = a.often.isEmpty() ? 0 : ui.text(phone ? at : at.adjusted(0, 4, 0, -8), a.often, Often, FineOn(phone), UiPainter::Right) + 12;
         ui.text(at.adjusted(0, 0, -often, 0), a.name, a.prefix ? UiInks::Name : UiInks::Red, UiType::Note);
-        const QStringList text = ui.lines(a.text, at.width(), how.type), split = ui.lines(a.split, at.width(), how.type);
+        const QStringList subtitle = ui.lines(a.subtitle, at.width(), how.type), text = ui.lines(a.text, at.width(), how.type), split = ui.lines(a.split, at.width(), how.type);
         int y = row.y() + how.words;
         const int foot = std::min(row.y() + row.height(), table.at.y() + table.at.height() - 8);
-        for (const auto& [lines, ink] : {std::pair<const QStringList&, UiInk>{text, UiInks::Soft}, {split, Aside}})
+        for (const auto& [lines, ink] : {std::pair<const QStringList&, UiInk>{subtitle, Aside}, {text, UiInks::Soft}, {split, Aside}})
         {
             if (lines.isEmpty() || y + UiText::High(how.type) > foot) continue;
             Lines(ui, QRect(at.x(), y, at.width(), foot - y), lines, ink, how.step, how.type);

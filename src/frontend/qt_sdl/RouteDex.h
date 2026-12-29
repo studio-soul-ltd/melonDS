@@ -74,6 +74,8 @@ public:
     AreaStats areaStats(melonDS::NDS* nds, const std::string& place);
     // How many species, of those `counted` takes, the player has seen / caught (record 1, else the game's own arrays, as areaStats). false = neither can be read. Emulator thread
     bool dexCounts(melonDS::NDS* nds, const std::function<bool(int species)>& counted, int& seen, int& caught);
+    // The player has caught this species (any form), as dexCounts reads it. false too when it can't be read. Emulator thread
+    bool hasCaught(melonDS::NDS* nds, int species);
     std::string placeName(int zone) const { auto it = zones.find(zone); return it == zones.end() ? std::string() : it->second.name; }
 
     // ---- the fog of war: which places of the Unova map the player has reached ------------------

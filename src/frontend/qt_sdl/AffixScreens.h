@@ -62,6 +62,7 @@
 #include "OutfitDraw.h"
 #include "PageScroll.h"
 #include "PokeSprite.h"
+#include "StatsTrip.h"
 #include "SummarySteps.h"
 #include "UiPage.h"
 #include "UiScroll.h"
@@ -74,9 +75,9 @@ struct UiPrompt;
 class AffixScreens
 {
 public:
-    explicit AffixScreens(const OverlayClock& c) : clock(c) {}
+    AffixScreens(const OverlayClock& c, StatsTrip& t) : clock(c), trip(t) {}
     // One affix as battle_data.tsv's A lines give it (src/affixes.json).
-    struct Affix { int id = 0; bool prefix = true; QString weight, name, text; };
+    struct Affix { int id = 0; bool prefix = true; QString weight, name, text, subtitle; };
 
     // Once: the game data reader's tables (GameData::Open: names, moves, level caps, icons) and
     // the forms' battle sprite entries.
@@ -111,6 +112,7 @@ public:
     // switch the tabs and Y flips the Pokemon over (all three taken from the game); everything else
     // stays the game's. Returns the mask.
     melonDS::u32 pad(melonDS::u32 mask);
+    melonDS::u32 leavingKey(melonDS::u32 mask);   // ... with the B that leaves the summary in it, until it is gone
     // keepRects false: a picture of another size (screenshot, recorder): tap areas stay the window's
     void paint(QPainter& p, int winW, int winH, bool keepRects = true);
     // A touch / click (window coordinates): the tabs, the Pokemon (flips it). true = taken.
@@ -136,6 +138,8 @@ public:
     // ("the Flying Veteran" matches "the %type% Veteran"); null when none.
     static std::optional<Affix> affixByName(const QString& name);
     static std::optional<Affix> affixOf(int id);   // none = an id the tables don't have
+    static constexpr int Mews = 50;                // the affix that teaches a move (src/affixes.json "mew": ids never change)
+    static QString NameOf(int id);                 // as the tables name it ("": they don't have it)
     // The tier word and colour Engine 9 uses everywhere (battle HP boxes, send-out messages):
     // 1 Trained = Duo Green, 2 Gifted = Duo Blue, 3 Champion = Duo Pink, 4 Legendary = Duo Amber.
     static QString TierName(int rarity);
@@ -178,6 +182,7 @@ private:
     static constexpr melonDS::u32 BoxRecord = 136;   // a Pokemon in a box, and the first part of one in the party
     void scan(melonDS::NDS* nds);
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, bool boxForm, Mon& out) const;
+    bool fill(DuoMon d, bool boxForm, Mon& out) const;
     bool readShown(melonDS::NDS* nds, melonDS::u32 work, melonDS::u32& record, Mon& out) const;
     QString speciesName(int sp) const;
     QString affixName(const Mon& m, int id) const;
@@ -264,6 +269,7 @@ private:
 public:
     static bool Phone();
     bool phoneSummary() const { return Phone() && summaryShown(); }
+    bool onTheWay() const { return trip.moves(); }   // to the Stats page, or back from it (StatsTrip.h)
     // The summary card's "Change moves": the Moves page (MovesPage.h) for the record at `record`,
     // party place `slot` (AppShell sets it: its Moves page's ask())
     std::function<void(melonDS::u32, int)> movesPage;
@@ -271,6 +277,10 @@ public:
     // now, newest first (the Moves page's list: MovesRom::learnable)
     std::function<KeyBindings::Hint(int action)> controlHint;
     std::function<std::vector<MoveRow>(int species, int form, int level)> learnable;
+    // What the new look's Summary says of a Pokemon that is in no list yet (the caught page's Details), every tab but the
+    // affixes, which that page fills in by viewAffixes (their words can be its own)
+    SummaryView viewOf(const DuoMon& record, int moveFocus) const;
+    static void viewAffixes(SummaryView& v, const std::vector<AffixLines::Line>& lines, const AffixLines::Asked& asked);
 private:
     QRectF phoneButtons[3];                // Up, Down, B (window coordinates; empty = not painted)
     SummarySteps steps;                    // what a finger asked for last: another Pokemon, or back (pad() presses the game's keys for it)
@@ -289,8 +299,18 @@ private:
     int moveFocus = 0, grab = -1, markFocus = 0;
     bool moveMode = false, markMode = false;
     QRectF moveRects[4], markRects[6], stripRects[6], swapButton, detailRect, cardRect;   // (window; empty = not painted)
+    // The new look's CHANGE by the EVs: the Stats page, and back here (StatsTrip.h)
+    StatsTrip& trip;
+    QRectF evsButton;                      // (window; empty = not painted)
+    bool ownParty = false;                 // the list is the player's own party
+    bool standing = false;                 // the game's summary is gone: its last picture, until the Stats page shows
+    qreal placeKept = 0;                   // how far down the page was
+    bool noteIsWhy = false;                // the note says why the Stats page doesn't open
+    bool hasEvsButton() const;
+    QString whyNoStats() const;            // empty: it opens
+    void toStats();
     QRectF changeButton;   // "Change moves": the Moves page (movesPage) for a party Pokemon (window; empty = not painted)
-    // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card, 3 a marking), a
+    // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card, 3 a marking, 4 the EVs' CHANGE), a
     // drag (a move held and moved)
     struct Touch { bool on = false; QPointF at; qint64 ms = 0; int kind = 0, index = -1, over = -1; bool dragging = false; };   // (ms: holdClock)
     Touch touch;
@@ -380,10 +400,10 @@ private:
     void newPage();
     QPointF felt(QPointF at) const;        // a touch near enough to a small target counts as on it
     SummaryView view(bool buttons) const;
-    void viewColumn(SummaryView& v) const;
-    void viewInfo(SummaryView& v) const;
-    void viewMoves(SummaryView& v) const;
-    void viewAffixes(SummaryView& v) const;
+    std::vector<MoveRow> learnsOfMon(const Mon& m) const;   // but for the moves it knows
+    void viewColumn(SummaryView& v, const Mon& m) const;
+    void viewInfo(SummaryView& v, const Mon& m) const;
+    void viewMoves(SummaryView& v, const Mon& m, const std::vector<MoveRow>& learns, int moveFocus) const;
     std::vector<UiPrompt> prompts() const;
     struct Turn { qreal wide = 1, high = 1, up = 0; bool back = false; };   // up: 0 on the ground .. 1
     Turn turnNow() const;                  // the figure's, both looks

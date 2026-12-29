@@ -40,7 +40,7 @@ struct RouteDexMapView
     struct Line { QString what, value; bool waits = false; };   // waits: for its Trainers to be beaten
     std::vector<Line> lines;           // RouteDexLook::Lines at most
     struct Kind { QImage picture; bool caught = false; };       // picture null: not seen yet
-    std::vector<Kind> some;            // the first RouteDexLook::Kinds of them; "+11" says how many more
+    std::vector<Kind> some;            // the first RouteDexLook::Kinds of them: all, or one fewer and "and 12 more"
 };
 
 struct RouteDexPlaceView

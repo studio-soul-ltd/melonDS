@@ -111,6 +111,20 @@ int main()
         rest(s);
         isAt(s, 10, "... and showing that one doesn't pull the list back");
     }
+    {
+        // a phone's (UiScroll): felt over the arrows too, the handle 20 high in the groove between them
+        const QRectF list(0, 0, 100, 200);
+        const MenuScroll::Bar bar(QRectF(100, 0, 40, 200), QRectF(110, 30, 20, 140), 20);
+        const auto held = [&](qreal y) { MenuScroll s = opened(); check(s.press(QPointF(120, y), list, bar), "a phone's bar is taken hold of over its arrows too"); return s; };
+        isAt(held(4), 0, "over the upper arrow: the top");
+        isAt(held(196), Rows - Shown, "over the lower arrow: the end");
+        isAt(held(160), Rows - Shown, "the handle's middle as low as it goes: the end");
+        MenuScroll s = held(40);
+        isAt(s, 0, "... as high as it goes: the top");
+        s.drag(QPointF(120, 40 + 120 / 3.0));
+        isAt(s, (Rows - Shown) / 3, "a third of the handle's way: a third of the rows");
+        check(!s.press(QPointF(145, 100), list, bar), "beside it: not the list's");
+    }
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

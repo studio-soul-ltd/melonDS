@@ -6,36 +6,30 @@
 */
 #include "MegaCutInPaint.h"
 
-#include <algorithm>
-#include <cmath>
-
 #include <QPainterPath>
+
+#include "CutInCurves.h"
+#include "KeyStoneBurst.h"
+
+using namespace CutInCurves;
+using KeyStoneBurst::Moment;
 
 namespace
 {
-constexpr double Pi = 3.14159265358979;
-
 constexpr double BandTilt = 0.12, BladeTilt = -0.07;   // radians
-constexpr double ShutFrom = 1.22, ShutEnd = 1.52;
 constexpr double WideFrom = 0.46, WideEnd = 0.68;      // from the eyes to the whole of them
-constexpr double StoneFrom = 0.62, StoneFull = 0.84, StoneFlash = 0.86;
+constexpr double Widens = 0.45;                        // how much wider the burst pushes the band
 constexpr double Reach = 1.4;                          // further than any screen's edge, sideways
 
-double Clamped(double x) { return std::clamp(x, 0.0, 1.0); }
-double Fract(double x) { return x - std::floor(x); }
-double Mix(double a, double b, double t) { return a + (b - a) * t; }
-double Smooth(double a, double b, double x) { const double t = Clamped((x - a) / (b - a)); return t * t * (3 - 2 * t); }
-double RushIn(double a, double b, double x) { return 1 - std::pow(1 - Clamped((x - a) / (b - a)), 4); }
-double RushOut(double a, double b, double x) { return std::pow(Clamped((x - a) / (b - a)), 3); }
 QColor Dark(QRgb c, double k) { const QColor q(c); return QColor::fromRgbF(q.redF() * k, q.greenF() * k, q.blueF() * k); }
 
-// How far the band is open at t, 0 .. 1; `out` = how far it has shut again.
+// How far the band is open at t: 0 .. 1, and more as the burst pushes it.
 struct Band
 {
-    double in, out, open;
-    explicit Band(double t) : in(RushIn(0, MegaCutInPaint::OpenSeconds, t)), out(RushOut(ShutFrom, ShutEnd, t)), open(in * (1 + 0.05 * t) * (1 - out)) {}
-    double top(double x) const { return 0.31 * open + (0.035 * Ridge(x * 0.9 + 0.2) + 0.02 * (Fract(x * 1.7) >= 0.5)) * (1 - out); }
-    double bottom(double x) const { return -0.29 * open - (0.045 * Ridge(x * 0.7 + 0.6) + 0.02 * (Fract(x * 1.3 + 0.3) >= 0.6)) * (1 - out); }
+    double in, open;
+    explicit Band(double t) : in(RushIn(0, MegaCutInPaint::OpenSeconds, t)), open(in * (1 + 0.05 * t) * (1 + Widens * KeyStoneBurst::Spread(t))) {}
+    double top(double x) const { return 0.31 * open + 0.035 * Ridge(x * 0.9 + 0.2) + 0.02 * (Fract(x * 1.7) >= 0.5); }
+    double bottom(double x) const { return -0.29 * open - 0.045 * Ridge(x * 0.7 + 0.6) - 0.02 * (Fract(x * 1.3 + 0.3) >= 0.6); }
     static double Ridge(double x) { return std::abs(Fract(x) - 0.5) * 2; }
     QPolygonF shape(double less) const
     {
@@ -78,166 +72,122 @@ void PaintShards(QPainter& p, const Band& band, QRgb colour, double t)
     }
 }
 
-// The Key Stone, a glass ball with a turning rainbow, in the picture's own pixels.
-QImage KeyStone(double radius, double t)
+// `img` with its bottom left corner there, a pixel of it `pixel` screen heights large.
+void DrawPixels(QPainter& p, const QImage& img, QPointF bottomLeft, double pixel)
 {
-    const int n = int(std::ceil(radius)) * 2;
-    QImage stone(n, n, QImage::Format_ARGB32_Premultiplied);
-    stone.fill(0);
-    for (int y = 0; y < n; y++)
-        for (int x = 0; x < n; x++)
-        {
-            const double bx = (x + 0.5 - n / 2.0) / radius, by = (n / 2.0 - y - 0.5) / radius, l = std::hypot(bx, by);
-            if (l > 1) continue;
-            const double swirl = std::sin(std::atan2(by, bx) * 2 + l * 4 - t * 5), lit = 0.55 + 0.45 * Smooth(0.5, 0.8, t);
-            double c[3];
-            for (int i = 0; i < 3; i++)
-            {
-                const double rainbow = 0.55 + 0.45 * std::cos(2 * Pi * (i / 3.0 + swirl * 0.18 + l * 0.45 + t * 0.25));
-                const double glass[] = {0.75, 0.9, 1}, rim[] = {0.1, 0.12, 0.25};
-                c[i] = l > 0.93 ? rim[i] : Mix(glass[i], rainbow, 0.75) * lit;
-            }
-            if (std::hypot(bx + 0.3, by - 0.35) < 0.22) c[0] = c[1] = c[2] = 1;
-            stone.setPixel(x, y, QColor::fromRgbF(Clamped(c[0]), Clamped(c[1]), Clamped(c[2])).rgb());
-        }
-    return stone;
-}
-
-// The light of the stone at `at`: a glow, a long star, turning rays, one ring going out.
-void PaintLight(QPainter& p, QPointF at, double t)
-{
-    const double on = Smooth(StoneFrom, StoneFull, t), flash = std::exp(-std::pow((t - StoneFlash) / 0.09, 2));
-    if (on <= 0) return;
     p.save();
-    p.translate(at);
-    p.setCompositionMode(QPainter::CompositionMode_Plus);
-    p.setPen(Qt::NoPen);
-    const auto rainbow = [&](double turn, double alpha) { return QColor::fromHsvF(Fract(turn + t * 0.6), 0.5, 1, Clamped(alpha)); };
-    constexpr int Rays = 14;
-    for (int i = 0; i < Rays; i++)
-    {
-        const double a = 2 * Pi * i / Rays + t * 0.5, length = (0.22 + 0.16 * std::sin(i * 2.4 + t * 5)) * (0.8 + 0.5 * flash), half = 0.035;
-        QRadialGradient fade(QPointF(0, 0), length);
-        fade.setColorAt(0, rainbow(double(i) / Rays, on * (0.5 + 0.4 * flash)));
-        fade.setColorAt(1, Qt::transparent);
-        p.setBrush(fade);
-        p.drawPolygon(QPolygonF({{0, 0}, {std::cos(a - half) * length, std::sin(a - half) * length}, {std::cos(a + half) * length, std::sin(a + half) * length}}));
-    }
-    const auto spark = [&](double wide, double high)
-    {
-        p.setBrush(QColor(255, 255, 255, int(255 * Clamped(on * (0.75 + flash)))));
-        p.drawPolygon(QPolygonF({{-wide, 0}, {0, high}, {wide, 0}, {0, -high}}));
-    };
-    spark(0.75 * (0.8 + 0.4 * flash), 0.012);
-    spark(0.010, 0.30 * (0.8 + 0.4 * flash));
-    QRadialGradient glow(QPointF(0, 0), 0.30);
-    glow.setColorAt(0, QColor(255, 255, 255, int(255 * on)));
-    glow.setColorAt(0.14, QColor(255, 255, 255, int(190 * on)));
-    glow.setColorAt(0.3, rainbow(0.55, 0.35 * on));
-    glow.setColorAt(1, Qt::transparent);
-    p.setBrush(glow);
-    p.drawEllipse(QPointF(0, 0), 0.30, 0.30);
-    const double out = (t - 0.80) * 1.7;
-    if (out > 0)
-    {
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(rainbow(0.3, std::exp(-(t - 0.80) * 4)), 0.03));
-        p.drawEllipse(QPointF(0, 0), out, out);
-    }
-    QRadialGradient burst(QPointF(0, 0), 1.3);
-    burst.setColorAt(0, QColor(255, 255, 255, int(200 * flash)));
-    burst.setColorAt(1, Qt::transparent);
-    p.fillRect(QRectF(-2 * Reach, -1, 4 * Reach, 2), burst);
-    p.restore();
-}
-
-// Where the band's contents are sideways: they rush in with it and out with it.
-double Slide(const Band& band) { return (1 - band.in) * 2.6 - band.out * 3.2; }
-
-// No picture of the trainer: the stone alone, coming nearer.
-void PaintStone(QPainter& p, const Band& band, double t)
-{
-    constexpr double Ball = 14;
-    const double pixel = 0.0136 * (1 + 0.10 * t);   // (as large as a trainer's)
-    const QImage stone = KeyStone(Ball, t);
-    p.save();
-    p.translate(Slide(band), 0);
+    p.translate(bottomLeft);
     p.scale(pixel, -pixel);
-    p.drawImage(QPointF(-stone.width() / 2.0, -stone.height() / 2.0), stone);
+    p.drawImage(QPointF(0, -img.height()), img);
     p.restore();
-    PaintLight(p, QPointF(Slide(band), 0), t);
 }
 
-// The trainer: close on the eyes, then the snap back to the whole of them. y is up here, a picture's down.
-void PaintTrainer(QPainter& p, const QImage& picture, const MegaCutInPaint::Trainer& who, const Band& band, double t)
+// The stone of `card` with its middle at `at`.
+void DrawStone(QPainter& p, const MegaCutInPaint::Card& card, QPointF at, double pixel, double t)
 {
-    const double wide = RushIn(WideFrom, WideEnd, t), w = picture.width();
-    const double pixel = Mix(0.0225 * (1 + 0.10 * t), 0.0136 * (1 + 0.05 * t), wide);   // a picture's pixel in screen heights
-    const QPointF eyes = QPointF(0.02, 0.02) - (who.eyes - QPointF(w / 2, 0)) * pixel;
-    const QPointF feet(Mix(eyes.x(), 0.10 - 0.05 * t, wide) + Slide(band), Mix(eyes.y(), -0.43, wide));
-    const auto draw = [&](const QImage& img, QPointF bottomLeft)
+    const QPointF half(card.stone.width() / 2.0 * pixel, card.stone.height() / 2.0 * pixel);
+    DrawPixels(p, KeyStoneBurst::Stone(card.stone, t), at - half, pixel);
+}
+
+// Where the trainer stands in the band: close on the eyes, then the snap back to the whole of them. y is up here, a
+// picture's down.
+struct Stand
+{
+    double pixel;     // a picture's pixel in screen heights
+    QPointF corner;   // the picture's bottom left
+    Stand(const MegaCutInPaint::Card& card, double slide, double t)
     {
-        p.save();
-        p.translate(bottomLeft);
-        p.scale(pixel, -pixel);
-        p.drawImage(QPointF(0, -img.height()), img);
-        p.restore();
-    };
-    QImage shadow = picture;
-    {
-        QPainter black(&shadow);
-        black.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        black.fillRect(shadow.rect(), QColor(5, 5, 5));
+        const double wide = RushIn(WideFrom, WideEnd, t), w = card.body.width();
+        pixel = Mix(0.0225 * (1 + 0.10 * t), 0.0136 * (1 + 0.05 * t), wide);
+        const QPointF eyes = QPointF(0.02, 0.02) - (card.eyes - QPointF(w / 2, 0)) * pixel;
+        corner = {Mix(eyes.x(), 0.10 - 0.05 * t, wide) + slide - w / 2 * pixel, Mix(eyes.y(), -0.43, wide)};
     }
-    const QPointF corner = feet - QPointF(w / 2 * pixel, 0);
-    draw(shadow, corner - QPointF(0.035, 0));
-    draw(picture, corner);
-    const QImage stone = KeyStone(who.ball, t);
-    const QPointF hand = corner + who.hand * pixel, half(stone.width() / 2.0 * pixel, stone.height() / 2.0 * pixel);
-    draw(stone, hand - half);
-    PaintLight(p, hand, t);
-}
-}  // namespace
+};
 
-void MegaCutInPaint::Draw(QPainter& p, const QRectF& screen, const Trainer& trainer, const QImage& picture, double t)
+void DrawTrainer(QPainter& p, const MegaCutInPaint::Card& card, const Stand& stand, const Moment& m)
 {
-    const Band band(t);
-    p.save();
-    p.fillRect(screen, QColor(0, 0, 0, int(184 * band.in * (1 - band.out))));
+    const QPointF stone(card.hand.x(), card.body.height() - card.hand.y());   // (y down)
+    DrawPixels(p, card.shadow, stand.corner - QPointF(0.035, 0), stand.pixel);
+    DrawPixels(p, KeyStoneBurst::Lit(card.body, stone, m.t), stand.corner, stand.pixel);
+    DrawStone(p, card, m.at, stand.pixel, m.t);
+    if (card.fingers.isNull()) return;
+    const QPointF top(card.fingersAt.x(), card.body.height() - card.fingersAt.y() - card.fingers.height());   // (y down)
+    DrawPixels(p, KeyStoneBurst::Lit(card.fingers, stone - top, m.t), stand.corner + card.fingersAt * stand.pixel, stand.pixel);
+}
+
+// Axes in screen heights from the middle of `screen`, y up, and nothing drawn outside it.
+void EnterScreen(QPainter& p, const QRectF& screen)
+{
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
     p.setClipRect(screen);
     p.translate(screen.center());
     p.scale(screen.height(), -screen.height());
     p.setPen(Qt::NoPen);
+}
 
-    const auto turned = [&](double tilt, auto&& draw)
+template <typename Draw>
+void Turned(QPainter& p, double tilt, const Draw& draw)
+{
+    p.save();
+    p.rotate(-tilt * 180 / Pi);
+    draw();
+    p.restore();
+}
+}  // namespace
+
+void MegaCutInPaint::Draw(QPainter& p, const QRectF& screen, const Card& card, int frame, bool light)
+{
+    if (frame >= KeyStoneBurst::WhiteFrame) return p.fillRect(screen, Qt::white);
+    const double t = frame / FramesPerSecond;
+    const Band band(t);
+    const bool alone = card.body.isNull();
+
+    // everything in the band rushes in with it
+    Moment m {t, screen.width() / screen.height(), {(1 - band.in) * 2.6, 0}, light};
+    Stand stand(card, m.at.x(), t);
+    stand.corner += KeyStoneBurst::Shake(m);
+    if (!alone) m.at = stand.corner + card.hand * stand.pixel;
+
+    p.save();
+    p.fillRect(screen, QColor(0, 0, 0, int(184 * band.in)));
+    EnterScreen(p, screen);
+    Turned(p, BladeTilt, [&]   // a flat blade behind the band, moving the other way
     {
-        p.save();
-        p.rotate(-tilt * 180 / Pi);
-        draw();
-        p.restore();
-    };
-    turned(BladeTilt, [&]   // a flat blade behind the band, moving the other way
-    {
-        const auto half = [&](double x) { return std::max(0.0, 0.40 * band.in - 0.10 * std::abs(Fract(x * 0.55 - t * 0.25) - 0.5)) * (1 - band.out); };
+        const auto half = [&](double x) { return std::max(0.0, 0.40 * band.in - 0.10 * std::abs(Fract(x * 0.55 - t * 0.25) - 0.5)); };
         QPolygonF blade;
         for (double x = -Reach; x <= Reach; x += 0.05) blade << QPointF(x, 0.02 + half(x));
         for (double x = Reach; x >= -Reach; x -= 0.05) blade << QPointF(x, 0.02 - half(x));
-        p.setBrush(Dark(trainer.colour, 0.42));
+        p.setBrush(Dark(card.colour, 0.42));
         p.drawPolygon(blade);
     });
+    const KeyStoneBurst::Layer rays = KeyStoneBurst::Rays(m);
+    rays.show(p, 0.75 * KeyStoneBurst::Spread(t));   // past the band's edges
     QPainterPath inside;
     inside.addPolygon(band.shape(0.011));
-    turned(BandTilt, [&]
+    Turned(p, BandTilt, [&]
     {
         p.setBrush(Qt::white);
         p.drawPolygon(band.shape(0));   // the white edge: what the picture inside leaves of it
         p.setClipPath(inside, Qt::IntersectClip);
-        PaintShards(p, band, trainer.colour, t);
+        PaintShards(p, band, card.colour, t);
     });
+    p.save();
     p.setClipPath(QTransform().rotate(-BandTilt * 180 / Pi).map(inside), Qt::IntersectClip);
-    if (picture.isNull()) PaintStone(p, band, t);
-    else PaintTrainer(p, picture, trainer, band, t);
+    rays.show(p);
+    if (alone) DrawStone(p, card, m.at, 0.019 * (1 + 0.10 * t), t);
+    else DrawTrainer(p, card, stand, m);
+    KeyStoneBurst::Gather(p, m);
+    KeyStoneBurst::Glow(p, m);
+    p.restore();
+    KeyStoneBurst::Burst(p, m);
+    p.restore();
+}
+
+void MegaCutInPaint::DrawOpening(QPainter& p, const QRectF& screen, int frame, bool light)
+{
+    p.save();
+    EnterScreen(p, screen);
+    KeyStoneBurst::Opening(p, {frame / FramesPerSecond, screen.width() / screen.height(), {0, 0}, light}, frame);
     p.restore();
 }

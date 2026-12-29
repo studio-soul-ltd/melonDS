@@ -70,6 +70,14 @@ namespace GameData
 {
 DuoGameMemory Memory(NDS* nds) { return DuoGameMemory{nds, ReadRam}; }
 
+std::optional<int> Badges(NDS* nds, u32 playerState)
+{
+    const DuoGameMemory memory = Memory(nds);
+    const u32 save = playerState ? duo_reader_save_from_player_state(&memory, playerState) : 0;
+    if (!save) return std::nullopt;
+    return duo_reader_badges(&memory, save);
+}
+
 void Open(const std::string& dir)
 {
     if (dir.empty()) return;

@@ -20,6 +20,7 @@ const char* const AtReached = "%s never had more than this. Battles and candies 
 const char* const Never = "%s has no EVs yet. Battles and candies give them.";
 const char* const AtCeiling = "%s once had %r EVs. %n is the most for now: another badge raises that.";
 const char* const AtTotal = "%s once had %r EVs, but a Pokémon can't have more than %t in all. Lower another stat first.";
+const char* const NoEgg = "An Egg has no EVs to change.";
 const char* const NotHere = "EVs can't be changed during a dungeon run or in a Rift.";
 const char* const TooHurt = "It's too hurt for fewer HP EVs. Heal it first.";
 const char* const NotDone = "The game didn't take that (reason %1).";
@@ -84,10 +85,12 @@ QString EvPage::keyAt(QPointF from, QPointF to) const
 
 void EvPage::refused(int why) { refusal = why; }
 
+QString EvPage::WhyNot(bool egg, bool mayChange) { return egg ? NoEgg : mayChange ? QString() : QString(NotHere); }
+
 QString EvPage::says() const
 {
     if (!readable) return {};
-    if (!allowed || refusal == WhyPartyPlace) return NotHere;
+    if (!allowed || refusal == WhyPartyPlace) return WhyNot(false, false);
     if (refusal == WhyPartyHurt) return TooHurt;
     if (refusal) return QString(NotDone).arg(refusal);
     const DuoEvRow& r = rows[Shown[focus]];
@@ -119,7 +122,7 @@ EvPageView EvPage::view(const QString& who, const u8* rom, u32 romLen)
         QString& named = line.prefix ? v.plate.before : v.plate.behind;
         if (named.isEmpty()) named = line.plain.name;
         const AffixLines::Shown& numbers = line.shown(true);
-        v.affixes.push_back({line.prefix, line.plain.name, numbers.text, line.now, line.most, numbers.split, !line.now.isEmpty() && line.fedBy(Shown[focus])});
+        v.affixes.push_back({line.prefix, line.plain.name, numbers.text, line.now, line.most, numbers.split, !line.now.isEmpty() && line.fedBy(Shown[focus]), numbers.subtitle});
     }
     v.hp = mon.hp;
     v.maxHp = mon.stats[0];
@@ -153,7 +156,8 @@ void EvPage::drew(const UiTargets& targets)
 
 QJsonObject EvPage::json() const
 {
-    QJsonArray stats, controls;
+    QJsonArray stats, controls, told;
+    for (const AffixLines::Line& line : affixes) told.append(AffixLines::Json(line.shown(true)));
     for (int stat = 0; stat < EvFacts::Stats; stat++)
     {
         const DuoEvRow& r = rows[stat];
@@ -163,5 +167,5 @@ QJsonObject EvPage::json() const
     }
     for (const Control& k : drawn) controls.append(QJsonObject{{"key", k.key}, {"rect", MenuGadgets::RectJson(k.at)}, {"enabled", k.on}});
     return {{"slot", slot}, {"readable", readable}, {"allowed", allowed}, {"ceiling", ceiling}, {"focus", Shown[focus]}, {"stats", stats},
-            {"hp", mon.hp}, {"says", says()}, {"refusal", refusal}, {"controls", controls}};
+            {"hp", mon.hp}, {"says", says()}, {"refusal", refusal}, {"controls", controls}, {"affix_lines", told}};
 }

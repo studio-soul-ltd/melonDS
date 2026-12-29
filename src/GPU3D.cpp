@@ -2633,6 +2633,22 @@ bool GPU3D::IronIsTail(const Polygon* p) noexcept
     return true;
 }
 
+// The corner that is farthest up or down from the other two: those are on the box's edge
+GPU3D::TailTip GPU3D::IronTipOf(const Polygon& tail) noexcept
+{
+    TailTip tip;
+    s32 most = -1;
+    for (u32 v = 0; v < 3; v++)
+    {
+        const s32 y = tail.Vertices[v]->FinalPosition[1];
+        const s32 a = std::abs(y - tail.Vertices[(v + 1) % 3]->FinalPosition[1]), b = std::abs(y - tail.Vertices[(v + 2) % 3]->FinalPosition[1]);
+        if (std::min(a, b) <= most) continue;
+        most = std::min(a, b);
+        tip = {true, tail.Vertices[v]->FinalPosition[0], y};
+    }
+    return tip;
+}
+
 void GPU3D::VBlank() noexcept
 {
     if (IronAdded != IronAddedNext)
@@ -2669,6 +2685,9 @@ void GPU3D::VBlank() noexcept
 
                 RenderNumPolygons = NumPolygons;
                 IronDropped = 0;
+                IronTail = {};
+                for (u32 i = 0; i < RenderNumPolygons && !IronTail.on; i++)
+                    if (IronIsTail(RenderPolygonRAM[i])) IronTail = IronTipOf(*RenderPolygonRAM[i]);
                 if (IronDropTail)
                 {
                     u32 o = 0;

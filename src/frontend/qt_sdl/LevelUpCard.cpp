@@ -10,13 +10,16 @@
 #include <QJsonArray>
 
 #include "AffixStats.h"
+#include "AppScreen.h"
 #include "BattleDraw.h"
 #include "DsRam.h"
 #include "GameData.h"
 #include "GPU.h"
 #include "IronDebug.h"
+#include "LevelUpLook.h"
 #include "MenuIcons.h"
 #include "NDS.h"
+#include "TouchControls.h"
 
 using namespace melonDS;
 using namespace BattleDraw;
@@ -42,20 +45,43 @@ bool PartyStats(NDS* nds, u32 pk, bool affixesOn, int& level, int st[6])
     st[0] = shown[0]; st[1] = shown[1]; st[2] = shown[2]; st[3] = shown[4]; st[4] = shown[5]; st[5] = shown[3];
     return level >= 1 && level <= 100 && st[0] > 0 && st[0] < 1000;
 }
+
+// The clients' PokeCon: +0 the main module, +4 the four parties; the main module: +0x10 the four
+// clients (docs/BATTLE_ENGINE.md). A client: the command it runs now (its function; its
+// step, which the function counts up itself), written by the client's dispatcher (0x21B6F18).
+constexpr u32 ConMain = 0, ConParties = 4, PartyBytes = 0x1C, MainClients = 0x10;
+constexpr u32 ClientCommand = 0x184, ClientStep = 0x188;
+constexpr u32 LevelUpCommand = 0x021B7E19;   // BtlClient_LevelUp
+// its steps while the box is up: each waits for A, B or a touch once its page is drawn; 11 = it closes
+constexpr u32 StepGains = 9, StepTotals = 10;
+
+bool InRam(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
+
+// The page of the game's box: 1 the gains, 2 the totals, 0 neither
+int BoxPage(NDS* nds, u32 pokeCon, int me)
+{
+    const u32 main = pokeCon ? Rd32(nds, pokeCon + ConMain) : 0;
+    const u32 client = InRam(main) ? Rd32(nds, main + MainClients + 4 * me) : 0;
+    if (!InRam(client) || Rd32(nds, client + ClientCommand) != LevelUpCommand) return 0;
+    const u32 step = Rd32(nds, client + ClientStep);
+    return step == StepGains ? 1 : step == StepTotals ? 2 : 0;
+}
 }
 
-bool LevelUpCard::frame(NDS* nds, bool battle, bool open, u32 party, bool affixesOn, int instance)
+bool LevelUpCard::frame(NDS* nds, bool battle, bool open, u32 pokeCon, int me, bool affixesOn, int instance)
 {
     bool changed = false;
     if (!battle)
     {
-        if (!seen.empty() || !queue.empty() || pageNow) { seen.clear(); lastRead.clear(); queue.clear(); pageNow = 0; boxOpen = false; changed = true; }
+        if (!seen.empty() || !queue.empty() || pageNow) { seen.clear(); lastRead.clear(); queue.clear(); pageNow = gamePage = 0; boxOpen = false; changed = true; }
+        hold.page(0);
         return changed;
     }
     // our side's Pokemon (both trainers' parties when two share it: ours are the ones the game
     // levels up; a partner's never gain EXP here)
-    if (party)
+    if (pokeCon)
     {
+        const u32 party = pokeCon + ConParties + PartyBytes * me;
         const u8 n = Rd8(nds, party + 24);
         for (int i = 0; i < n && n <= 6; i++)
         {
@@ -87,24 +113,18 @@ bool LevelUpCard::frame(NDS* nds, bool battle, bool open, u32 party, bool affixe
             seen[pk] = now;
         }
     }
-    // the game's box, on the top screen's BG3 (the game's own DispCnt: our hiding isn't in it)
+    const int was = pageNow, gameWas = gamePage;
+    gamePage = BoxPage(nds, pokeCon, me);
+    if (gamePage == 1 && gameWas != 1 && !queue.empty()) { card = queue.front(); queue.pop_front(); pageNow = 1; }
+    else if (gamePage && pageNow) pageNow = gamePage;
+    else if (!open) pageNow = 0;   // (it closes over a few frames, hidden to the last)
+    boxOpen = open;
+    hold.page(pageNow);
+    changed |= pageNow != was;
+    // the game's box goes, on the top screen's BG3 (our card instead)
     using namespace BattleLayers;
     GPU2D::Unit& u = Top(nds);
-    const u32 hash = open ? Map(nds->GPU, u, 3).pictureHash(StatsLeft, StatsTop, StatsRight, StatsBottom) : 0;
-    if (open && !boxOpen)
-    {
-        openFrames = 0;
-        if (!queue.empty()) { card = queue.front(); queue.pop_front(); pageNow = 1; boxHash = 0; changed = true; }
-    }
-    if (open && pageNow)
-    {
-        // the first page's picture once it has settled (drawn over a few frames), then any change = the totals
-        if (++openFrames == 8) boxHash = hash;
-        else if (openFrames > 8 && pageNow == 1 && hash != boxHash) { pageNow = 2; changed = true; }
-    }
-    if (!open && boxOpen && pageNow) { pageNow = 0; changed = true; }
-    boxOpen = open;
-    if (open && pageNow && u.NumHideRects < GPU2D::Unit::MaxHideRects)   // the game's box goes (our card instead)
+    if (open && pageNow && u.NumHideRects < GPU2D::Unit::MaxHideRects)
     {
         GPU2D::Unit::HideRect& r = u.HideRects[u.NumHideRects++];
         r.bg = 3;
@@ -113,16 +133,25 @@ bool LevelUpCard::frame(NDS* nds, bool battle, bool open, u32 party, bool affixe
     return changed;
 }
 
+void LevelUpCard::keepFromGame(u32& mask, bool& touching)
+{
+    constexpr u32 Buttons = DsButton::A | DsButton::B, Finger = 1u << 31;
+    const u32 kept = hold.keep((~mask & Buttons) | (touching ? Finger : 0));
+    mask |= kept & Buttons;
+    if (kept & Finger) touching = false;
+}
+
 // --- the card (GUI thread) -----------------------------------------------------------------------
 
 // The level-up card (the lead's mock-up build/battle_ff/mock/levelup.png): a Panel card with the
 // player's top line, the Pokemon's icon, name and "Lv. N -> N+1", a STAT GAINS / NEW STATS chip
 // and the six stats in a 3 x 2 grid (gained ones with a player-colour rim and light number). It
 // slides up from the text box's top edge (`above`: its bottom left and width; 150 ms) and away.
-void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
+void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
 {
     const QRectF& above = place.above;
     const qreal k = place.k;
+    const RomArt* art = sideways.at(c.window.size(), TouchControls::PhoneLayout(), place.animate);
     drawnRect = QRectF();
     isSliding = false;
     // (aimed by the window's paint; every paint shows where it is now, from the overlay clock)
@@ -131,12 +160,14 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
         const qreal want = pageNow ? 1 : 0;
         slide.aim(want, want > slide.value(place.nowMs) ? 1 / 0.15 : 1 / 0.12, place.nowMs);
         if (slide.value(place.nowMs) != want) isSliding = true;   // (the shell keeps the window redrawing)
+        else if (pageNow) hold.painted();
     }
     shownT = slide.value(place.nowMs);
     const qreal t = place.shot ? (pageNow ? 1 : 0) : shownT;
     if (t <= 0.001 || !card.to) return;
     const PanelStyle::PlayerTheme& th = place.theme ? *place.theme : PanelStyle::ThemeFor(0);
     const qreal e = 1 - (1 - t) * (1 - t) * (1 - t);   // ease out
+    if (art) { paintNew(p, *art, e); return; }
     const qreal W = std::min<qreal>(452 * k, above.width()), H = 140 * k;
     const QRectF r(above.left(), above.bottom() - H + (1 - e) * 24 * k, W, H);
     p.save();
@@ -221,13 +252,40 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
     drawnRect = r;
 }
 
+// The same in the new look (LevelUpLook.h): `e` of the way up
+void LevelUpCard::paintNew(QPainter& p, const RomArt& art, qreal e)
+{
+    LevelUpLook::View v;
+    v.name = name ? name(card.species, card.nick) : QString();
+    v.icon = GameData::MonIconSheet(card.species);
+    v.species = card.species;
+    v.from = card.from;
+    v.to = card.to;
+    v.totals = pageNow == 2;
+    std::copy(card.before, card.before + 6, v.before);
+    std::copy(card.after, card.after + 6, v.after);
+    const bool rosa = place.theme == &PanelStyle::ThemeFor(1);
+    const QRectF& above = place.above;
+    const QPointF shift(0, (1 - e) * 24 * PixelCanvas::Wide / 1024);
+    p.save();
+    p.setOpacity(p.opacity() * e);
+    {
+        UiPage page(p, LevelUpLook::Room(above.bottomLeft(), above.width(), place.k * 1024 / PixelCanvas::Wide), art, rosa);
+        p.setClipRect(QRectF(above.left(), above.top(), above.width(), above.height()), Qt::IntersectClip);   // (comes out of the box's edge)
+        LevelUpLook::Paint(page, v, rosa, shift);
+        drawnRect = page.toWindow(LevelUpLook::Card);
+    }
+    p.restore();
+}
+
 QJsonObject LevelUpCard::state() const
 {
     QJsonArray before, after;
     for (int i = 0; i < 6; i++) { before.append(card.before[i]); after.append(card.after[i]); }
     return QJsonObject{{"page", pageNow}, {"queued", int(queue.size())}, {"box_open", boxOpen},
                        {"species", card.species}, {"from", card.from}, {"to", card.to}, {"before", before}, {"after", after},
-                       {"shown", shownT}};
+                       {"shown", shownT},
+                       {"look", sideways.now(TouchControls::PhoneLayout()) != nullptr}};
 }
 
 QString LevelUpCard::act(MenuHost&, const QJsonObject& args)

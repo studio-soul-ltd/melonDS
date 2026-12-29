@@ -23,6 +23,7 @@
 #include <QJsonObject>
 #include <QRect>
 
+#include "MenuScroll.h"
 #include "UiPage.h"
 
 class UiScroll
@@ -52,6 +53,12 @@ public:
     // The sign, in the last Wide pixels of `view`. nowMs: the overlay clock's; keep: what the page's paint was told
     void paint(UiPage& page, const QRect& view, const Length& l, qint64 nowMs, bool keep, UiPlace place = UiPage::Middle);
 
+    // The bar for MenuScroll::press(): taken hold of anywhere in `felt`, the arrows' room too; the sign's handle, when
+    // there is a sign, follows the finger
+    MenuScroll::Bar grip(const QRectF& felt) const { return drawn ? MenuScroll::Bar(felt, bar, handle.height()) : MenuScroll::Bar(felt); }
+    // ... felt in the sign's own column; nothing to take hold of when there is no sign (a page whose look on a computer has no bar)
+    MenuScroll::Bar grip() const { return drawn ? grip(column) : MenuScroll::Bar(); }
+
     QJsonObject state() const;        // for a test: as it was last painted for the window
 
 private:
@@ -61,7 +68,7 @@ private:
     Length first;                     // as the page came up
     bool drawn = false, bobs = false;
     Length last;
-    QRectF bar, handle;               // window units
+    QRectF column, bar, handle;       // window units
 };
 
 #endif

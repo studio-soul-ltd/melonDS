@@ -14,7 +14,7 @@
 
     The one home of this fit: the co-op name tag (AppShell::paintCoop) and a trainer leaving
     (IronLeave) place through it, with the View the game's 3D was given
-    (AppShellHost::topViewGiven: the IRONVIEW mailbox's shape and the X menu's pan; a
+    (AppShellHost::topViewGiven: the IRONVIEW mailbox's shape and a menu's pan; a
     test window gives the game 4:3, its recording stretches that to 16:9, so the window's own
     shape is not the one). Follow-up: the game's own field camera, which the IRONEFFX mailbox now
     hands over (camPos / camUp / camTarget / camMtx while the game draws its effects), read and
@@ -28,10 +28,11 @@ namespace FieldPlace
 constexpr float HeadX = 127.5f, HeadY = 72.5f, TilePx = 13.5f, BodyDown = 6.0f, BodyPx = 26.0f, LiftPx = 12.0f;
 
 // What the game's 3D was given for the top screen: its width / height (0 = none given: the game
-// widens to 16:9) and the X menu's sideways pan (screen half-widths, - = the world slides left).
+// widens to 16:9) and how far a menu moved the picture: sideways (screen half-widths, - = the world
+// slides left: the X menu) and down (half-heights: Save in the new look).
 struct View
 {
-    float aspect = 0, panX = 0;
+    float aspect = 0, panX = 0, panY = 0;
 };
 
 // A spot (dx, dz) tiles from the player and dh tiles above the player's ground: where a person's
@@ -42,7 +43,7 @@ inline void Head(float dx, float dz, float dh, const View& v, float& x, float& y
     const float across = v.aspect > 0.1f ? (16.0f / 9.0f) / v.aspect : 1.0f;
     persp = 1.0f + 0.037f * dz;
     x = HeadX + 128.0f * v.panX + TilePx * across * dx * persp;
-    y = HeadY + TilePx * dz + 0.6f * dz * dz - LiftPx * dh;
+    y = HeadY + 96.0f * v.panY + TilePx * dz + 0.6f * dz * dz - LiftPx * dh;
 }
 
 // The same spot: a person's middle (x, y: DS pixels) and a person's height there (size, DS pixels).

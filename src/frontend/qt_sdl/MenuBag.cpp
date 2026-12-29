@@ -348,7 +348,7 @@ void MenuBag::press(MenuHost& h, QPointF at)
 {
     targets.press(at);
     const bool list = modal == NoModal && sortMoves.empty() && !(look && zone == Actions) && !asksTypes();   // (what the new look asks lies over it)
-    if (list && scroll[pocket].press(at, lastHits.items, lastHits.scrollBar)) h.redraw();
+    if (list && scroll[pocket].press(at, lastHits.items, more.grip(lastHits.scrollBar))) h.redraw();
 }
 
 void MenuBag::drag(MenuHost& h, QPointF, QPointF to)
@@ -685,7 +685,7 @@ void MenuBag::stepCursor(const MenuPad& p)
     if (cols == 1 && p.dx) { if (moving < 0) setPocket(nextPocket(p.dx > 0 ? 1 : -1)); return; }
     if (n == 0) return;
     int i = cursor[pocket];
-    if (!scroll[pocket].visible(i / cols))   // (a focus a drag left out of view: to the nearest row in view first)
+    if (!scroll[pocket].staysVisible(i / cols))   // (a focus a drag left out of view: to the nearest row in view first)
     {
         cursor[pocket] = std::min(n - 1, scroll[pocket].nearestVisible(i / cols) * cols + i % cols);
         clampCursor(pocket);

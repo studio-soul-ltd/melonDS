@@ -7,267 +7,323 @@ using namespace TownMapLook;
 
 namespace TownMapColours
 {
-constexpr QRgb Ground = 0xFF20698A, Rim = 0xFF61AAC3, Rule = 0xFFFBFBFB, FrameEdge = 0xFF181818, Frame = 0xFFFBB218;
+constexpr QRgb Ground = 0xFF20698A, Rim = 0xFF61AAC3, Rule = 0xFFFBFBFB, FrameEdge = 0xFF181818, Frame = 0xFFFBB218, Strip = 0xFF181820;
 constexpr UiInk Words = {0xFFFFFFFF, 0xFF184D69};
-// the lens of the game's upper screen: its place's edge, the dark glass, the title's band, the page and its lines
-constexpr QRgb LensEdge = 0xFF184D69, Glass = 0xFF282828, Band = 0xFFDBDBCB, BandEdge = 0xFF797979,
-               Paper = 0xFFFBFBFB, PaperEdge = 0xFFAAAAAA, PaperMiddle = 0xFF717171, PaperLine = 0xFFDBDBCB;
-constexpr QRgb UnseenEdge = 0xFF797979, Unseen = 0xFFC3C3B2;
-constexpr UiInk UnseenSign = {0xFFFBFBFB, 0xFF797979};
+// the card, in the colours of the game's upper screen: its edge and line, the paper, the name's band, a heading's
+constexpr QRgb CardEdge = 0xFF282828, CardLine = 0xFFAAAAAA, Paper = 0xFFFBFBFB, Band = 0xFFDBDBCB, BandEdge = 0xFF797979, Heading = 0xFF184D69;
+constexpr UiInk OnHeading = {0xFFFBFBFB, 0xFF303030}, Remark = {0xFF797171, 0xFFC3C3CB};
+constexpr QRgb BoxEdge = 0xFF797979, Seen = 0xFFDFEECF, Unseen = 0xFFC3C3B2;
+constexpr UiInk UnseenSign = {0xFFFBFBFB, 0xFF696961};
 }
 using namespace TownMapColours;
 
 namespace
 {
 constexpr int Dot = 4;                                      // the whole page is approved at the game's pixels ×4
-constexpr QRect Window(34, 34, 1852, 1012), Head(34, 34, 1852, 118), Foot(34, 944, 1852, 102);
-constexpr QRect Bar(40, 944, 1840, 96), Button(1126, 944, 432, 96);
-constexpr QRect Zoom(1590, 948, 88, 88), Close(1682, 948, 88, 88), Back(1774, 948, 108, 88);
-constexpr int Small = 30;                                   // a small line's height
-
-// The pieces between the head and the foot, beside each other: the map's, the legend's, the lens's
-struct Pieces { QRect map, legend, side; };
-Pieces PiecesOf(const Places& at)
-{
-    const int top = Head.y() + Head.height() - at.up, end = Foot.y() - at.down, right = 1126;
-    const QRect side(right, top, 760, end - top);
-    if (!at.low) return {QRect(34, top, 1092, 684), QRect(34, top + 684, 1092, 108), side};
-    const int beside = at.map.x() + at.map.width() + 4;
-    return {QRect(34, top, beside - 34, end - top), QRect(beside, top, right - beside, end - top), side};
-}
-
-// The lens's rows, the game's pixels: its title's band, its page with a line across, the first of the ruled lines under that
-// and from one to the next; middle: where the round glass is widest
-struct LensRows { int band, page, across, ruled, step, end, middle; };
-LensRows RowsOf(const Places& at)
-{
-    if (!at.low) return {21, 45, 99, 105, 12, 180, 112};
-    const int high = at.lens.height() / Dot;
-    return {5, 28, 64, 69, high >= 148 ? 12 : 11, high - 4, high - 60};
-}
+constexpr int Left = 78, Right = 1842, Margin = 34;
+// the foot's row, from where the bar begins
+constexpr QRect Bar(40, 0, 1840, 96), Said(78, 0, 582, 96), List(672, 0, 432, 96), Button(1126, 0, 432, 96);
+constexpr QRect Zoom(1590, 4, 88, 88), Close(1682, 4, 88, 88), Back(1774, 4, 108, 88);
 
 void DrawGround(UiPainter& ui, const Places& at) { ui.window(at.window, UiGround::Flat(Ground), Rim); }
 
-// The lens, the game's pixels: a round glass, cut off at its sides and its foot, on it the title's band and the page.
-// lines: the page's ruled lines
-void DrawLens(UiPainter& ui, const QRect& Lens, const LensRows& rows, int lines)
+// ---- the head ----------------------------------------------------------------------------------------
+// The title, what to press, where the player is. A long place's name and long keys together: the words at the right
+// are a size smaller then, rather than a prompt left out
+void DrawHead(UiPainter& ui, const TownMapView& v, const Places& at, const UiPrompts& tips)
 {
-    const int Wide = Lens.width() / Dot, High = Lens.height() / Dot;
-    constexpr int Middle = 90;
-    auto fill = [&](int from, int y, int to, QRgb colour) { ui.fill(QRect(Lens.x() + from * Dot, Lens.y() + y * Dot, (to - from + 1) * Dot, Dot), colour); };
-    auto half = [&](int y, int wide, int high) { return wide * std::sqrt(std::max(0.0, 1 - double(y - rows.middle) * (y - rows.middle) / (high * high))); };
-    for (int y = 0; y < High; y++)
+    const int line = at.low ? 56 : 76, high = UiText::High(UiType::Body);
+    const int title = Left + ui.text(QRect(Left, line, 300, high), v.flying ? "FLY" : "TOWN MAP", Words);
+    constexpr int Gap = 28;
+    UiType type = UiType::Body;
+    int been = 0, you = 0;
+    auto stand = [&] {
+        been = Right - ui.width(v.been, type);
+        you = v.youAre.isEmpty() ? been : been - Gap - ui.width(v.youAre, type);
+        return tips.empty() || tips.width(ui) <= you - title - 2 * Gap;
+    };
+    if (!stand()) { type = UiType::Note; stand(); }
+    ui.text(QRect(been, line, Right - been + type.scale, high), v.been, UiInks::White, type);
+    if (!v.youAre.isEmpty()) ui.text(QRect(you, line, been - you, high), v.youAre, Words, type);
+    if (!tips.empty()) tips.draw(ui, QRect(title + Gap, line - 12, you - title - 2 * Gap, UiPrompts::High));
+    ui.fill(QRect(Left, line + 52, Right - Left, 2), Rule);
+}
+
+// ---- the map -----------------------------------------------------------------------------------------
+// The lists' own arrow at each edge of the frame with more of Unova beyond it: in the edge's middle, or beside that where
+// a place's mark or the player stands there
+void DrawMore(UiPainter& ui, const QRect& map, const GameMapView& v)
+{
+    constexpr int Size = 8 * Dot, In = 8;
+    const QRect& seen = v.shown;
+    const int scale = map.width() / seen.width();
+    auto on = [&](QPoint place) { return map.topLeft() + (place - seen.topLeft()) * scale; };
+    QRegion taken;
+    if (v.youThere) taken += QRect(on(v.you) + QPoint(-5, -18) * Dot, QSize(10, 18) * Dot);
+    for (int i = 0; i < int(v.marks.size()); i++)
     {
-        if (y == 0 || y == High - 1) fill(0, y, Wide - 1, LensEdge);
-        else { fill(0, y, 0, LensEdge); fill(Wide - 1, y, Wide - 1, LensEdge); }
-        auto across = [&](double half, QRgb colour) { fill(std::max(0, int(std::ceil(Middle - half))), y, std::min(Wide - 1, int(std::floor(Middle + half))), colour); };
-        if (y > 2) across(half(y, 96, 110), Glass);
-        const double page = half(y, 94, 108);
-        const int inBand = y - rows.band, inRuled = y - rows.ruled;
-        if (inBand >= 0 && inBand <= 20) across(page, inBand == 0 || inBand == 20 ? BandEdge : Band);
-        if (y < rows.page || y > rows.end) continue;
-        const bool line = inRuled >= 0 && inRuled % rows.step == 0 && inRuled / rows.step < lines;
-        across(page, y == rows.page || y == rows.end || y == rows.across || y == rows.across + 2 ? PaperEdge : y == rows.across + 1 ? PaperMiddle : line ? PaperLine : Paper);
+        const QPoint place = on(v.marks[i].at);
+        const int half = i == v.picked ? 10 : 7;   // (its ring; a town's own, a dungeon's diamond)
+        taken += QRect(place - QPoint(half, half) * scale, QSize(2 * half, 2 * half) * scale);
+        if (i == v.picked) taken += QRect(place + QPoint(-1, -14) * Dot, QSize(16, 16) * Dot);
     }
+    auto clear = [&](QPoint at, QPoint aside) {
+        for (const int way : {0, 1, -1})
+            if (!taken.intersects(QRect(at + aside * way, QSize(Size, Size)))) return at + aside * way;
+        return at;
+    };
+    const QPoint middle = map.topLeft() + QPoint(map.width() - Size, map.height() - Size) / 2, across(map.width() / 4, 0), down(0, map.height() / 4);
+    if (seen.y() > 0) ui.moreArrow(clear(QPoint(middle.x(), map.y() + In), across), false);
+    if (seen.y() + seen.height() < UnovaMap::H) ui.moreArrow(clear(QPoint(middle.x(), map.y() + map.height() - Size - In), across), true);
+    if (seen.x() > 0) ui.moreAside(clear(QPoint(map.x() + In, middle.y()), down), false);
+    if (seen.x() + seen.width() < UnovaMap::W) ui.moreAside(clear(QPoint(map.x() + map.width() - Size - In, middle.y()), down), true);
 }
 
-// The place's words as lines in the round page: the lines nearer its middle are longer
-QStringList Lines(const UiPainter& ui, const QString& words, UiType type)
-{
-    constexpr int Room[] = {592, 628, 648};
-    QStringList lines = {QString()};
-    for (const QString& word : words.split(' ', Qt::SkipEmptyParts))
-    {
-        const QString more = lines.last().isEmpty() ? word : lines.last() + ' ' + word;
-        if (lines.last().isEmpty() || ui.width(more, type) <= Room[std::min<int>(lines.size(), 3) - 1]) lines.last() = more;
-        else lines << word;
-    }
-    if (lines.size() > 3) lines = QStringList{lines[0], lines[1], lines.mid(2).join(' ')};   // (words of ours that are too long: cut, and said to be)
-    return lines;
-}
-
-// A kind the player hasn't seen: a "?" on a grey disc, 20 of the game's pixels wide, each of them `dot`
-void DrawUnseen(UiPainter& ui, QPoint at, int dot)
-{
-    constexpr int Wide = 20;
-    for (int y = 0; y < Wide; y++)
-        for (const auto& [reach, colour] : {std::pair(9.9, UnseenEdge), std::pair(8.7, Unseen)})
-        {
-            const double down = y - 9.5, half = std::sqrt(std::max(0.0, reach * reach - down * down));
-            const int from = int(std::ceil(9.5 - half)), to = int(std::floor(9.5 + half));
-            if (to >= from) ui.fill(QRect(at.x() + from * dot, at.y() + y * dot, (to - from + 1) * dot, dot), colour);
-        }
-    ui.text(QRect(at.x(), at.y() + 3 * dot, 21 * dot, 15 * dot), "?", UnseenSign, dot == Dot ? UiType::Large : UiType::Body, UiPainter::Centre);
-}
-
-// What is there, two to a line. Where not all of it has room, "+2" stands after the last one, or in its place
-// when both would be too wide
-void DrawThere(UiPainter& ui, const QStringList& there, int room, QPoint first, int second, int right, int step)
-{
-    constexpr int Gap = 24;
-    auto place = [&](int i) { return QRect(i % 2 ? second : first.x(), first.y() + i / 2 * step, (i % 2 ? right : second) - (i % 2 ? second : first.x()), Small); };
-    auto more = [&](int shown) { return QString("+%1").arg(there.size() - shown); };
-    int shown = std::min(int(there.size()), room);
-    const bool cut = shown < int(there.size()), after = cut && ui.width(there[shown - 1], UiType::Note) + Gap + ui.width(more(shown), UiType::Note) <= place(shown - 1).width();
-    if (cut && !after) shown--;
-    for (int i = 0; i < shown; i++) ui.text(place(i), there[i], UiInks::Soft, UiType::Note);
-    if (after) ui.text(place(shown - 1), more(shown), UiInks::Soft, UiType::Note, UiPainter::Right);
-    else if (cut) ui.text(place(shown), more(shown), UiInks::Soft, UiType::Note);
-}
-
-void DrawSide(UiPainter& ui, const TownMapView& v, const Places& at)
-{
-    // what is there, two to a line, and under it a line for the shaking grass: two lines, or three and the rest lower
-    constexpr int Left = 1174, Second = 1506, Right = 1802, Most = 3;
-    const QRect& Lens = at.lens;
-    const LensRows on = RowsOf(at);
-    const auto rowAt = [&](int row) { return Lens.y() + row * Dot; };
-    const int First = rowAt(on.ruled) + 10, RowHigh = on.step * Dot;
-    const int own = v.shaking.isEmpty() ? 0 : 1, rows = std::clamp((int(v.there.size()) + 1) / 2 + own, 2, Most), more = rows - 2;
-    DrawLens(ui, Lens, on, 4 + more);
-    if (v.name.isEmpty()) return;
-    ui.text(QRect(Lens.x(), rowAt(on.band) + 10, Lens.width(), 60), v.name, UiInks::Soft, UiType::Large, UiPainter::Centre);
-    const UiType letters = at.low ? UiType::Body : UiType::Large;
-    const QStringList lines = Lines(ui, v.words, letters);
-    for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(1194, rowAt(on.page) + (at.low ? 6 + i * 46 : 10 + i * 64), 648, UiText::High(letters)), lines[i], UiInks::Soft, letters);
-    DrawThere(ui, v.there, 2 * (rows - own), QPoint(Left, First), Second, Right, RowHigh);
-    if (own) ui.text(QRect(Left, First + (rows - 1) * RowHigh, Right - Left, Small), v.shaking, UiInks::Soft, UiType::Note);
-
-    const QRect wild(Left, First + rows * RowHigh, Right - Left, Small);
-    ui.text(wild, v.wild == TownMapView::Wild::Some ? "Wild Pokémon" : v.wild == TownMapView::Wild::None ? "No wild Pokémon live here." : "You haven't been there yet.", UiInks::Soft, UiType::Note);
-    if (v.wild != TownMapView::Wild::Some) return;
-    ui.text(wild, QString("Caught %1 / %2").arg(v.caught).arg(v.all), UiInks::Soft, UiType::Note, UiPainter::Right);
-    const int n = std::min(int(v.kinds.size()), Kinds);
-    // on a low page in the middle of what is left, a size smaller where a third line took the room
-    const int under = wild.y() + wild.height(), left = rowAt(on.end) - under, dot = at.low && left < 32 * Dot ? 3 : Dot;
-    const int feet = at.low ? under + (left + 32 * dot) / 4 * 2 : 856 + more * 16, top = feet - 22 * dot;
-    for (int i = 0; i < n; i++)
-    {
-        const int middle = Lens.x() + Lens.width() / 2 + (2 * i - (n - 1)) * 50;
-        if (v.kinds[i].isNull()) DrawUnseen(ui, QPoint(middle - 10 * dot, top), dot);
-        else ui.standing(QPoint(middle, feet), dot, v.kinds[i]);
-    }
-}
-
+// ---- the legend --------------------------------------------------------------------------------------
 void DrawLegend(UiPainter& ui, const TownMapView& v, const Places& at)
 {
     using UnovaMapLook::Sign;
-    // sign: the room its picture takes; at: where the approved picture has it, as long as there are four at most
-    struct Item { Sign sign; const char* words; int wide, down, at; };
-    std::vector<Item> items = {{Sign::You, "You", 64, 846, 86}, {Sign::Fly, "You can fly there", 76, 848, 246}, {Sign::Place, "Place", 76, 848, 606}};
-    if (v.dungeons || !v.rift) items.push_back({Sign::Dungeon, "Dungeon", 76, 848, 806});
-    if (v.rift) items.push_back({Sign::Rift, "Today's Rift", 56, 848, 0});
-    if (at.low)
-    {
-        // beside the map, one under another
-        const int left = at.map.x() + at.map.width() + 20, step = 100;
-        int y = at.map.y() + (at.map.height() - int(items.size()) * step) / 2;
-        for (const Item& i : items)
-        {
-            UnovaMapLook::DrawSign(ui, QPoint(left + (i.sign == Sign::You ? 20 : i.sign == Sign::Rift ? 16 : 32), y + step / 2), i.sign, v.map);
-            const int wide = 1118 - left - i.wide;
-            const QStringList lines = ui.lines(i.words, wide, UiType::Note);
-            for (int k = 0; k < int(lines.size()); k++) ui.text(QRect(left + i.wide, y + (step - int(lines.size()) * 34) / 2 + k * 34, wide, Small), lines[k], TownMapColours::Words, UiType::Note);
-            y += step;
-        }
-        return;
-    }
-    int taken = 0, x = 86;
-    for (const Item& i : items) taken += i.wide + ui.width(i.words, UiType::Note);
-    const int gap = (1102 - x - taken) / std::max(1, int(items.size()) - 1);
+    struct Item { Sign sign; const char* words; int middle, wide; };   // wide: the room its picture takes, `middle` its middle in that
+    std::vector<Item> items = {{Sign::You, "You", 20, 60}, {Sign::Fly, "Can fly", 32, 76}, {Sign::Place, "Place", 32, 76}, {Sign::Dungeon, "Dungeon", 32, 76}};
+    if (v.rift) items.push_back({Sign::Rift, "Today's Rift", 16, 48});
+    int x = at.legend.x() + (at.low ? 22 : 8), taken = 0;
+    for (const Item& i : items) taken += i.wide + ui.width(i.words);
+    const int gap = std::min(100, (at.legend.x() + at.legend.width() - 16 - x - taken) / int(items.size() - 1));
     for (const Item& i : items)
     {
-        const int left = items.size() <= 4 && i.at ? i.at : x;
-        UnovaMapLook::DrawSign(ui, QPoint(left + (i.sign == Sign::You ? 20 : i.sign == Sign::Rift ? 16 : 32), i.down + 32), i.sign, v.map);
-        const int wide = ui.text(QRect(left + i.wide, 866, 400, Small), i.words, TownMapColours::Words, UiType::Note);
-        x = left + i.wide + wide + gap;
+        UnovaMapLook::DrawSign(ui, QPoint(x + i.middle, at.legend.y() + at.legend.height() / 2), i.sign, v.map);
+        x += i.wide;
+        x += ui.text(QRect(x, at.legend.y(), at.legend.x() + at.legend.width() - x, at.legend.height()), i.words, at.low ? OnHeading : Words) + gap;
     }
 }
 
+// ---- the card ----------------------------------------------------------------------------------------
+constexpr int Inside = 28, CardEnd = 8, LineStep = 46, HeadingHigh = 48;
+QRect InCard(const Places& at, int y, int high) { return QRect(at.card.x() + Inside, y, at.card.width() - 2 * Inside, high); }
+
+// A colour on `r`, its four corners cut in steps of two
+void Cut(UiPainter& ui, const QRect& r, int steps, QRgb colour)
+{
+    for (int i = 0; i < steps; i++)
+    {
+        const int in = 2 * (steps - i);
+        ui.fill(QRect(r.x() + in, r.y() + 2 * i, r.width() - 2 * in, 2), colour);
+        ui.fill(QRect(r.x() + in, r.y() + r.height() - 2 * i - 2, r.width() - 2 * in, 2), colour);
+    }
+    ui.fill(r.adjusted(0, 2 * steps, 0, -2 * steps), colour);
+}
+
+void DrawHeading(UiPainter& ui, const Places& at, int y, const QString& words, const QString& right = QString())
+{
+    const QRect r(at.card.x() + 6, y, at.card.width() - 12, HeadingHigh);
+    ui.fill(r, Heading);
+    ui.text(r.adjusted(18, 0, -18, 0), words, OnHeading);
+    if (!right.isEmpty()) ui.text(r.adjusted(18, 0, -18, 0), right, OnHeading, UiType::Body, UiPainter::Right);
+}
+
+// What is there, from y on. Where all of it would be too high the lines stand closer: none is left out
+void DrawThere(UiPainter& ui, const TownMapView& v, const Places& at, int y)
+{
+    DrawHeading(ui, at, y, "What's here");
+    y += HeadingHigh + 12;
+    constexpr int Least = 6, Most = 16;   // between the last of them and the shaking grass
+    const int high = UiText::High(UiType::Body), n = int(v.there.size()), own = v.shaking.isEmpty() || !n ? 0 : 1;
+    const int room = at.card.y() + at.card.height() - CardEnd - y - (v.shaking.isEmpty() ? 0 : high) - own * Least;
+    const int step = n ? std::min(42, room / n) : 0;
+    for (const QString& line : v.there)
+    {
+        const QRect r = InCard(at, y, high);
+        ui.fill(QRect(r.x(), y + 16, 12, 12), Ground);
+        ui.text(r.adjusted(28, 0, 0, 0), line, UiInks::Soft);
+        y += step;
+    }
+    if (!v.shaking.isEmpty()) ui.text(InCard(at, y + own * std::clamp(room - n * step + Least, Least, Most), high), v.shaking, UiInks::Soft);
+}
+
+// A kind in its box: its picture and, caught, the ball; or a "?"
+void DrawKind(UiPainter& ui, const QRect& box, const TownMapView::Kind& kind)
+{
+    ui.fill(box, BoxEdge);
+    ui.fill(box.adjusted(4, 4, -4, -4), kind.seen ? Seen : Unseen);
+    if (!kind.seen) { ui.text(box.adjusted(0, 0, Dot, 0), "?", UnseenSign, UiType::Large, UiPainter::Centre); return; }
+    // (the highest of the game's icons would not fit a low page's box at 4)
+    const int high = UiPainter::DrawnOf(kind.picture).height() * Dot;
+    ui.standing(QPoint(box.x() + box.width() / 2, box.y() + box.height() - 4), high <= box.height() - 8 ? Dot : 3, kind.picture);
+    if (kind.caught) ui.part(QPoint(box.x() + box.width() - 40, box.y() + 8), Dot, "dex.ball");
+}
+
+void DrawWild(UiPainter& ui, const TownMapView& v, const Places& at, int y)
+{
+    const bool some = v.wild == TownMapView::Wild::Some;
+    DrawHeading(ui, at, y, "Wild Pokémon", some ? QString("Caught %1 of %2").arg(v.caught).arg(v.all) : QString());
+    y += HeadingHigh + 16;
+    const int high = UiText::High(UiType::Body);
+    if (!some) { ui.text(InCard(at, y, high), v.wild == TownMapView::Wild::None ? "No wild Pokémon live here." : "You haven't been there yet.", UiInks::Soft); return; }
+    constexpr int Across = 3, Rows = Kinds / Across, Gap = 12;
+    const int room = at.card.y() + at.card.height() - CardEnd - y - high;
+    const int boxHigh = std::min(at.low ? 92 : 120, room / Rows - Gap) / 2 * 2, n = std::min(int(v.kinds.size()), Kinds);
+    bool unseen = false;
+    for (int i = 0; i < n; i++)
+    {
+        DrawKind(ui, QRect(at.card.x() + Inside + i % Across * 212, y + i / Across * (boxHigh + Gap), 200, boxHigh), v.kinds[i]);
+        unseen = unseen || !v.kinds[i].seen;
+    }
+    const QRect under = InCard(at, y + (n + Across - 1) / Across * (boxHigh + Gap), high);
+    if (unseen) ui.text(under, "?  Not seen yet", Remark);
+    if (v.all > n) ui.text(under, QString("and %1 more kind%2").arg(v.all - n).arg(v.all - n == 1 ? "" : "s"), Remark, UiType::Body, UiPainter::Right);
+}
+
+void DrawCard(UiPainter& ui, const TownMapView& v, const Places& at)
+{
+    const QRect& r = at.card;
+    Cut(ui, r, 4, CardEdge);
+    Cut(ui, r.adjusted(4, 4, -4, -4), 2, CardLine);
+    Cut(ui, r.adjusted(6, 6, -6, -6), 1, Paper);
+    ui.fill(QRect(r.x() + 6, r.y() + 6, r.width() - 12, 68), Band);
+    ui.fill(QRect(r.x() + 6, r.y() + 74, r.width() - 12, 4), BandEdge);
+    if (v.name.isEmpty()) return;
+    ui.text(InCard(at, r.y() + 14, UiText::High(UiType::Large)).adjusted(0, 0, v.canFly ? -72 : 0, 0), v.name, UiInks::Soft, UiType::Large);
+    if (v.canFly) UnovaMapLook::DrawSign(ui, QPoint(r.x() + r.width() - 60, r.y() + 42), UnovaMapLook::Sign::Fly, v.map);
+    int y = r.y() + 88;
+    for (const QString& line : ui.lines(v.words, r.width() - 2 * Inside))
+    {
+        ui.text(InCard(at, y, UiText::High(UiType::Body)), line, UiInks::Soft);
+        y += LineStep;
+    }
+    if (v.list) DrawThere(ui, v, at, y + 6);
+    else DrawWild(ui, v, at, y + 8);
+}
+
+// ---- the foot ----------------------------------------------------------------------------------------
 void DrawFoot(UiPainter& page, const TownMapView& v, const Places& at)
 {
     UiPainter ui = page.at(Dot);
-    const int down = at.down;
     DrawGround(page, at);
-    ui.promptBar(Bar.translated(0, -down));
-    ui.text(QRect(78, 966 - down, 1036, 60), v.said, UiInks::Tab(false), UiType::Large);
-    ui.pill(Button.translated(0, -down), v.flying ? "FLY HERE" : "WILD POKÉMON", v.can ? UiState::Picked : UiState::LockedPicked, UiPainter::Left);
-    ui.part(QPoint(1594, 952 - down), Dot, v.closeUp ? "map.minus" : "map.plus");
-    ui.part(QPoint(1706, 960 - down), Dot, "sign.close");
-    ui.part(QPoint(1800, 960 - down), Dot, "sign.back");
+    ui.promptBar(Bar.translated(0, at.foot));
+    // a long answer ("No wild Pokémon live in ...") on two lines
+    const QRect said = Said.translated(0, at.foot);
+    if (ui.width(v.said, UiType::Large) <= said.width()) ui.text(said, v.said, UiInks::Tab(false), UiType::Large);
+    else ui.paragraph(said.adjusted(0, 6, 0, 0), v.said, UiInks::Tab(false), UiType::Body, -3);
+    auto pill = [&](const QRect& r, const char* words, bool can) { ui.pill(r.translated(0, at.foot), words, can ? UiState::Picked : UiState::Locked); };
+    pill(List, v.list ? "CLOSE LIST" : "WHAT'S HERE", v.lists());
+    pill(Button, v.flying ? "FLY HERE" : "WILD POKÉMON", v.can);
+    ui.part(QPoint(1594, at.foot + 8), Dot, v.closeUp ? "map.minus" : "map.plus");
+    ui.part(QPoint(1706, at.foot + 16), Dot, "sign.close");
+    ui.part(QPoint(1800, at.foot + 16), Dot, "sign.back");
 }
 }
 
-TownMapLook::Places::Places(int high) : low(high < PixelCanvas::High)
+// ---- where all of it stands ----------------------------------------------------------------------------
+TownMapLook::Places::Places(int high)
+    : low(high < PixelCanvas::High), foot(high - 136),
+      window(Margin, Margin, PixelCanvas::Wide - 2 * Margin, high - 2 * Margin),
+      card(QPoint(1130, low ? 128 : 148), QPoint(1130 + 712 - 1, foot - 20 - 1)),
+      map(Left, card.y() + 2, 1024, UnovaMap::H * Dot), legend(Left, map.y() + map.height() + 8, 1024, 104)
 {
-    // (in eights, so that the map and the lens stay on the game's pixels)
-    const int less = (PixelCanvas::High - high) / 8 * 8;
-    up = std::min(16, less / 8 * 4);
-    down = less - up;
-    window = QRect(Window.x(), Window.y() - up, Window.width(), Window.height() - less + 2 * up);
-    lens = QRect(1126, 156 - up, 724, 768 - down + up);
-    map = QRect(78, 156, 1024, 672);
     if (!low) return;
-    const QSize whole = UnovaMapLook::Whole * 3;
-    const int room = Foot.y() - down - 8 - lens.y();
-    map = QRect(QPoint(map.x(), lens.y() + (room - whole.height()) / 4 * 2), whole);
+    // whole pixels of the close-up; what is over goes to the strip
+    constexpr int Strip = 72, Close = 2 * Dot;
+    const int room = foot - 20 - 2 - map.y();
+    map.setHeight(std::min(map.height(), (room - Strip) / Close * Close));
+    legend = QRect(Left, map.y() + map.height(), map.width(), room - map.height());
+}
+
+QSize TownMapLook::Places::seen(bool closeUp) const
+{
+    const int wide = closeUp ? UnovaMapLook::CloseUp.width() : UnovaMapLook::Whole.width();
+    return QSize(wide, map.height() * wide / map.width());
+}
+
+namespace
+{
+// further than a tap may move; box: where the map is drawn (1024 of the page's pixels wide)
+bool Beyond(QPointF by, qreal slop) { return std::max(std::abs(by.x()), std::abs(by.y())) >= slop; }
+}
+
+bool TownMapLook::MapPull::swiped(QPointF from, QPointF to, const QRectF& box) { return Beyond(to - from, box.width() * Slop / 1024); }
+
+void TownMapLook::MapPull::press(QPointF at, const QRectF& box, const QRect& now)
+{
+    letGo();
+    if (now.isEmpty() || now.contains(QRect(0, 0, UnovaMap::W, UnovaMap::H))) return;
+    held = true;
+    from = at;
+    start = now;
+    scale = box.width() / now.width();
+    slop = box.width() * Slop / 1024;
+}
+
+bool TownMapLook::MapPull::drag(QPointF at)
+{
+    const QPointF by = at - from;
+    if (!held || (!moved && !Beyond(by, slop))) return false;
+    moved = pulled = free = true;
+    // (up to Unova's edge; a view that was past it already may stay there)
+    auto along = [&](int start, qreal by, int seen, int all) { return std::clamp(start - qRound(by / scale), std::min(0, start), std::max(all - seen, start)); };
+    shown = QRect(QPoint(along(start.x(), by.x(), start.width(), UnovaMap::W), along(start.y(), by.y(), start.height(), UnovaMap::H)), start.size());
+    return true;
+}
+
+QPoint TownMapLook::ViewAt(const Places& at, bool closeUp, QPoint focus, QPoint picked, const QRectF& area, const MapPull& pull)
+{
+    const QSize seen = at.seen(closeUp);
+    const bool pulled = pull.holds(seen);
+    if (pulled && pull.anywhere()) return pull.corner();
+    const QPoint from = pulled ? pull.corner() : UnovaMap::closeUpAt(seen, focus, area);
+    // what stands on a place, in the map's pixels: the ring round it (it grows with the map); the arrow to its right
+    // and the player over it (they don't: 15 and 18 of the page's)
+    const int scale = at.map.width() / seen.width();
+    const int before = 10, after = std::max(9, 15 * Dot / scale), over = std::max(11, 18 * Dot / scale), under = 9;
+    return QPoint(std::clamp(from.x(), picked.x() + after + 1 - seen.width(), picked.x() - before),
+                  std::clamp(from.y(), picked.y() + under + 1 - seen.height(), picked.y() - over));
 }
 
 void TownMapLook::Paint(UiPage& page, const RomArt& art, const TownMapView& v, const UiPrompts& tips)
 {
     const Places at(page.high());
-    const Pieces pieces = PiecesOf(at);
     page.back(UiColours::Shade);
     page.touch("townmap.window", at.window);
 
-    constexpr int Right = 1850, Gap = 28;
-    const int been = Right - UiText::Width(art, v.been, UiType::Note), you = been - Gap - UiText::Width(art, v.youAre, UiType::Note);
-    const int line = 86 - at.up;
-    page.piece(Head.translated(0, -at.up), PictureKey("townmap.head") << v.flying << v.youAre << v.been, [&](UiPainter& ui) {
+    // the window in five pieces: its head, the map's and the legend's, the card's, its foot
+    const int top = at.card.y() - 4, beside = 1118, end = at.window.x() + at.window.width();
+    page.piece(QRect(Margin, Margin, end - Margin, top - Margin), PictureKey("townmap.head") << v.flying << v.youAre << v.been << tips.key(), [&](UiPainter& ui) {
         DrawGround(ui, at);
-        ui.text(QRect(76, line, 300, Small), v.flying ? "Fly" : "Town Map", Words, UiType::Note);
-        ui.text(QRect(been, line, Right - been + UiType::Note.scale, Small), v.been, UiInks::White, UiType::Note);
-        if (!v.youAre.isEmpty()) ui.text(QRect(you, line, been - you, Small), v.youAre, Words, UiType::Note);
-        ui.fill(QRect(78, line + 46, 1772, 2), Rule);
+        DrawHead(ui, v, at, tips);
     });
-    if (!tips.empty())
-    {
-        const int left = v.flying ? 168 : 220;
-        const QRect r(left, line - 14, you - Gap - left, UiPrompts::High);
-        page.piece(r, PictureKey("townmap.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, r); });
-    }
 
     PictureKey map("townmap.map");
     v.map.add(map);
-    page.piece(pieces.map, map << v.name, [&](UiPainter& page) {
+    const QRect legend = at.low ? at.legend : QRect(Margin, at.legend.y(), beside - Margin, at.foot - at.legend.y());
+    const int mapEnd = at.low ? at.foot : legend.y();
+    page.piece(QRect(Margin, top, beside - Margin, mapEnd - top), map, [&](UiPainter& page) {
         UiPainter ui = page.at(Dot);
         DrawGround(page, at);
-        page.fill(at.map.adjusted(-4, -4, 4, 4), FrameEdge);
-        page.fill(at.map.adjusted(-2, -2, 2, 2), Frame);
+        const QRect framed = at.low ? at.map.united(at.legend) : at.map;
+        page.fill(framed.adjusted(-4, -4, 4, 4), FrameEdge);
+        page.fill(framed.adjusted(-2, -2, 2, 2), Frame);
+        page.fill(framed, Strip);   // (no gold under the seam between the map and the legend's strip)
         UnovaMapLook::Draw(ui, art, at.map, v.map);
-        if (v.name.isEmpty()) return;
-        ui.part(at.map.topLeft() + QPoint(4, 8), Dot, "map.plaque");
-        ui.text(QRect(at.map.topLeft() + QPoint(62, 26), QSize(480, 60)), v.name, UiInks::Soft, UiType::Large);
+        DrawMore(ui, at.map, v.map);
     });
     page.touch("townmap.map", at.map);
-    page.piece(pieces.legend, PictureKey("townmap.legend") << v.map.town.cacheKey() << v.dungeons << v.rift, [&](UiPainter& page) {
+    page.piece(legend, PictureKey("townmap.legend") << v.map.town.cacheKey() << v.rift, [&](UiPainter& page) {
         UiPainter ui = page.at(Dot);
-        DrawGround(page, at);
+        if (at.low) page.fill(at.legend, Strip);
+        else DrawGround(page, at);
         DrawLegend(ui, v, at);
     });
 
-    PictureKey side("townmap.side");
-    side << v.name << v.words << v.there.join('\n') << v.shaking << v.wild << v.caught << v.all;
-    for (const QImage& kind : v.kinds) side << kind.cacheKey();
-    page.piece(pieces.side, side, [&](UiPainter& page) {
+    PictureKey card("townmap.card");
+    card << v.name << v.words << v.canFly << v.map.town.cacheKey() << v.list << v.there.join('\n') << v.shaking << v.wild << v.caught << v.all;
+    for (const TownMapView::Kind& kind : v.kinds) card << kind.seen << kind.caught << kind.picture.cacheKey();
+    page.piece(QRect(beside, top, end - beside, at.foot - top), card, [&](UiPainter& page) {
         UiPainter ui = page.at(Dot);
         DrawGround(page, at);
-        DrawSide(ui, v, at);
+        DrawCard(ui, v, at);
     });
 
-    page.piece(Foot.translated(0, -at.down), PictureKey("townmap.foot") << v.said << v.flying << v.can << v.closeUp, [&](UiPainter& ui) { DrawFoot(ui, v, at); });
-    page.touch(v.flying ? "townmap.fly" : "townmap.wild", Button.translated(0, -at.down));
-    page.touch("townmap.zoom", Zoom.translated(0, -at.down));
-    page.touch("townmap.close", Close.translated(0, -at.down));
-    page.touch("townmap.back", Back.translated(0, -at.down));
+    page.piece(QRect(Margin, at.foot, end - Margin, at.window.y() + at.window.height() - at.foot),
+               PictureKey("townmap.foot") << v.said << v.flying << v.can << v.closeUp << v.list << v.lists(), [&](UiPainter& ui) { DrawFoot(ui, v, at); });
+    for (const auto& [name, r] : {std::pair("townmap.list", List), {v.flying ? "townmap.fly" : "townmap.wild", Button}, {"townmap.zoom", Zoom}, {"townmap.close", Close}, {"townmap.back", Back}})
+        page.touch(name, r.translated(0, at.foot));
 }

@@ -37,8 +37,8 @@ void UiScroll::paint(UiPage& page, const QRect& view, const Length& l, qint64 no
     }
     if (!shown) return;
 
-    const QRect column(view.x() + view.width() - Wide, view.y(), Wide, view.height());
-    const QRect groove(column.x() + (Wide - BarWide) / 2, column.y() + ArrowRoom, BarWide, (column.height() - 2 * ArrowRoom) / Dot * Dot);
+    const QRect whole(view.x() + view.width() - Wide, view.y(), Wide, view.height());
+    const QRect groove(whole.x() + (Wide - BarWide) / 2, whole.y() + ArrowRoom, BarWide, (whole.height() - 2 * ArrowRoom) / Dot * Dot);
     const int high = std::clamp(int(groove.height() * l.shown / l.all) / Dot * Dot, std::min(LeastHandle, groove.height()), groove.height());
     const int down = int(std::lround((groove.height() - high) / Dot * std::clamp(l.at / (l.all - l.shown), 0.0, 1.0))) * Dot;
     const QRect hold(groove.x(), groove.y() + down, BarWide, high);
@@ -48,12 +48,12 @@ void UiScroll::paint(UiPage& page, const QRect& view, const Length& l, qint64 no
         ui.fill(hold, UiColours::ScrollGold.frame);
         ui.fill(hold.adjusted(Dot, Dot, -Dot, -Dot), UiColours::ScrollGold.handle);
     }, place);
-    if (keep) { bar = page.toWindow(groove, place); handle = page.toWindow(hold, place); }
+    if (keep) { column = page.toWindow(whole, place); bar = page.toWindow(groove, place); handle = page.toWindow(hold, place); }
 
     for (const bool under : {false, true})
     {
         if (!(under ? l.under() : l.over())) continue;
-        const QRect room(column.x(), under ? column.y() + column.height() - ArrowRoom : column.y(), Wide, ArrowRoom);
+        const QRect room(whole.x(), under ? whole.y() + whole.height() - ArrowRoom : whole.y(), Wide, ArrowRoom);
         const QRect at(room.x() + (Wide - ArrowSide) / 2, room.y() + (ArrowRoom - ArrowSide) / 2, ArrowSide, ArrowSide);
         qreal by = 0;
         if (under && !scrolled && !rests)

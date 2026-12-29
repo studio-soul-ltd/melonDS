@@ -153,6 +153,15 @@ void view()
     same(mew[0].shown(false).text, "It knows Surf.", "the move's name without asking for numbers");
     check(mew[0].taught == 57 && read[0].taught == 0, "the move, on that affix only");
     check(!ReadView(names, {numbers[0]}, textOf)[0].shown(true).numbers, "numbers that don't fit the names aren't used");
+    // a subtitle is the tables' alone, plain and in numbers
+    const auto titled = [](const QString& name) { return std::optional<Words>({true, "rare", name, "text", name == "the Swift" ? "" : "Dialga's Champion"}); };
+    const auto champion = ReadView(names, numbers, titled);
+    same(champion[0].shown(false).subtitle, "Dialga's Champion", "a subtitle");
+    same(champion[0].shown(true).subtitle, "Dialga's Champion", "... in numbers too");
+    check(champion[1].shown(false).subtitle.isEmpty() && champion[1].shown(true).subtitle.isEmpty(), "most have none");
+    const auto byId = Read(R"([{"id": 27, "name": "Chronomancer II", "detail": "a"}])",
+                           [](int) { return std::optional<Words>({true, "rare", "Chronomancer", "b", "Dialga's Champion"}); }, "");
+    check(byId[0].shown(false).subtitle == "Dialga's Champion" && byId[0].shown(true).subtitle == "Dialga's Champion", "a screen's by its id");
 }
 
 void asking()
@@ -233,6 +242,13 @@ void room()
     drawn.clear();
     PaintWords(r, l.shown(false), height, draw, 1);
     check(drawn.size() == 1, "no split, nothing under it");
+    Shown titled{"the One", "It does 5%.", "4% + 1%", true};
+    titled.subtitle = "The first";
+    check(WordsHeight(titled, height, 1) == 41, "a subtitle's line over the text");
+    drawn.clear();
+    PaintWords(r, titled, height, draw, 1);
+    check(drawn.size() == 3 && drawn[0] == std::make_pair(r, QString("split: The first")) && drawn[1] == std::make_pair(QRectF(5, 110, 50, 70), QString("It does 5%."))
+              && drawn[2] == std::make_pair(QRectF(5, 131, 50, 49), QString("split: 4% + 1%")), "the subtitle, the text, the split");
 }
 
 void help()

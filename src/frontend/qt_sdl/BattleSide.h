@@ -33,6 +33,8 @@ public:
     virtual std::vector<std::pair<QRectF, int>> sideParts(const QRectF& panel, qreal k) const = 0;
     // its content (the frame is drawn); accent / light = the player's colours, rosa = the player is Rosa
     virtual void paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& accent, const QColor& light, bool rosa) = 0;
+    // it draws a card of its own, so the battle panel leaves its frame away (the new look: UiLook.h)
+    virtual bool drawsFrame() const { return false; }
     virtual void sideAction(int id) = 0;               // a tap on one of its parts (or A on the highlight)
     virtual void sidePad(melonDS::u32 pressed) = 0;    // the DS buttons just pressed (active high): its own walk
 };
