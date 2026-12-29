@@ -23,12 +23,14 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 
 #include <QDir>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QPaintDevice>
 
+#include "AppScreen.h"
 #include "DressedFigure.h"
 #include "DressingInterface.h"
 #include "DressingRoom.h"
@@ -39,6 +41,7 @@
 #include "MenuScroll.h"
 #include "NDS.h"
 #include "NDSCart.h"
+#include "OverlayClock.h"
 #include "RoomPicture.h"
 
 using namespace melonDS;
@@ -134,19 +137,21 @@ public:
         padShown = nudging = false;
         said.clear();
         scroll.reset();
-        clock.start();
+        clock.reset();   // (tick starts it: the shell's clock comes with the host)
+        hand.start();
     }
 
     // (the rest of a frame, with the host at hand)
     void tick(MenuHost& h) override
     {
+        startClock(h);
         if (state_ == Gone) { h.close(); return; }
         if (!nds) return;
         if (state_ == Opening && !open(h)) return;
         const QString saidBefore = said;
         if (carryOut() || ++sinceLook >= LookAgain) look(h);
         if (said != saidBefore) h.redraw();
-        if (saidUntil && clock.elapsed() > saidUntil) { saidUntil = 0; said.clear(); h.redraw(); }
+        if (saidUntil && elapsed() > saidUntil) { saidUntil = 0; said.clear(); h.redraw(); }
     }
 
     void forgetGame() override
@@ -201,7 +206,7 @@ public:
 
     void moveWithStick(MenuHost& h, float x, float y)
     {
-        const qint64 now = clock.nsecsElapsed();
+        const qint64 now = hand.nsecsElapsed();
         const qreal seconds = std::clamp((now - stickAt) / 1.0e9, 0.0, 0.05);
         stickAt = now;
         const qreal out = std::hypot(x, y);
@@ -223,13 +228,14 @@ public:
     // ---- the GUI thread ------------------------------------------------------------------------
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
+        startClock(h);
         const Layout l = MakeLayout(c, view.ownLook);
         const Shown s = shown();
         const int rows = (int(s.shelf.size()) + Layout::Columns - 1) / Layout::Columns;
         scroll.layout(l.row, Layout::Rows, rows);
         scroll.step();
         const RoomPicture::Answer a = pictureNow();
-        if (roomSince < 0 && !a.image.isNull()) roomSince = clock.elapsed();
+        if (roomSince < 0 && !a.image.isNull()) roomSince = elapsed();
         if (keep)
         {
             layout = l;
@@ -321,7 +327,7 @@ public:
         for (int slot = 0; slot < DUO_OUTFIT_SLOTS; slot++)
             if (const auto [ok, middle] = middleOf(slot); ok) at[QString::number(slot)] = QJsonArray{middle.x(), middle.y()};
         return QJsonObject{
-            {"open", state_ == Open}, {"name", s.name}, {"side", back ? "back" : "front"}, {"turning", turning()}, {"scrolling", scroll.moving()}, {"form", view.form},
+            {"open", state_ == Open}, {"name", s.name}, {"side", back ? "back" : "front"}, {"turning", turning()}, {"step", double(step60())}, {"scrolling", scroll.moving()}, {"form", view.form},
             {"forms", int(room.forms().size())}, {"own_look", view.ownLook}, {"tab", TabNames[tab]}, {"chosen", chosen}, {"shelf", props},
             {"nothing", s.nothing}, {"title", s.title}, {"line", s.line}, {"count", s.count}, {"tilt", s.tilt}, {"can_undo", view.canUndo}, {"can_other", s.canOther},
             {"worn", Wardrobe::ToJson(view.outfit)}, {"waiting", int(wants.size())}, {"nudging", nudging}, {"pad", padShown},
@@ -541,7 +547,7 @@ private:
     void tell(const QString& line)
     {
         said = line;
-        saidUntil = clock.elapsed() + MessageMs;
+        saidUntil = elapsed() + MessageMs;
     }
     void say(MenuHost& h, const QString& line)
     {
@@ -610,7 +616,7 @@ private:
     {
         nudging = false;
         back = !back;
-        turnedAt = clock.elapsed();
+        turnedAt = elapsed();
     }
 
     // The focus one step on: inside the shelf from tile to tile, else to the nearest thing that way
@@ -742,18 +748,26 @@ private:
     }
 
     // ---- the picture ----------------------------------------------------------------------------------
-    long long step60() const { return clock.isValid() ? clock.elapsed() * 60 / 1000 : 0; }
-    bool turning() const { return turnedAt >= 0 && clock.elapsed() - turnedAt < TurnMs; }
+    // What moves here goes by the shell's clock (OverlayClock.h): right in a video however slowly the game runs
+    void startClock(MenuHost& h)
+    {
+        if (clock || !h.shell()) return;
+        clock.emplace(h.shell()->clock());
+        clock->start();
+    }
+    qint64 elapsed() const { return clock ? clock->elapsed() : 0; }
+    long long step60() const { return elapsed() * 60 / 1000; }
+    bool turning() const { return turnedAt >= 0 && elapsed() - turnedAt < TurnMs; }
     // The room's picture changes from paint to paint
-    bool moving() const { return turning() || (resizedAt >= 0 && clock.elapsed() - resizedAt < ResizeMs); }
+    bool moving() const { return turning() || (resizedAt >= 0 && elapsed() - resizedAt < ResizeMs); }
     // How far the room has come up: 0 not built yet .. 1 there
-    qreal roomThere() const { return roomSince < 0 ? 0 : std::min(1.0, qreal(clock.elapsed() - roomSince) / FadeMs); }
+    qreal roomThere() const { return roomSince < 0 ? 0 : std::min(1.0, qreal(elapsed() - roomSince) / FadeMs); }
     // How far round it is seen, eased: 0 the front .. 1 the back
     qreal turned() const
     {
         const qreal to = back ? 1 : 0;
         if (!turning()) return to;
-        const qreal t = qreal(clock.elapsed() - turnedAt) / TurnMs, eased = t * t * (3 - 2 * t);
+        const qreal t = qreal(elapsed() - turnedAt) / TurnMs, eased = t * t * (3 - 2 * t);
         return back ? eased : 1 - eased;
     }
     // Window pixels a sprite's pixel, the same whatever it wears
@@ -806,7 +820,7 @@ private:
         ask.feet = QPointF((l.feet.x() - c.screen.left()) / c.screen.width(), (l.feet.y() - c.screen.top()) / c.screen.height());
         ask.zoom = broken ? std::numeric_limits<float>::quiet_NaN() : float(l.zoom);
         ask.turned = float(turned());
-        if (!askedSize.isEmpty() && ask.pixels != askedSize) resizedAt = clock.elapsed();
+        if (!askedSize.isEmpty() && ask.pixels != askedSize) resizedAt = elapsed();
         askedSize = ask.pixels;
         ask.moving = moving();
         QMutexLocker g(&link->lock);
@@ -917,7 +931,8 @@ private:
     bool broken = false;             // a test's (act)
     std::shared_ptr<RoomPicture::Link> link;
     MenuScroll scroll;
-    QElapsedTimer clock;
+    std::optional<OverlayClock::Timer> clock;   // since it opened, once the shell is known (startClock)
+    QElapsedTimer hand;              // real time: how long the stick was held out, not an animation
     // the window's last paint
     Layout layout;
     std::vector<std::pair<Target, QRectF>> targets;
