@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <tuple>
+#include <utility>
 
 #include <QFile>
 #include <QJsonArray>
@@ -90,9 +91,8 @@ u8 RunLink::Run::drawn() const
 
 bool RunLink::boxLive(melonDS::NDS* nds, u32 a) const
 {
-    // (version 6 brings the props, which this app writes; a later version only adds
-    // fields after them. A ROM before it has no mailbox here, so no roll either: a release pairs
-    // the ROM and the app)
+    // (version 7 brings `reopened`, which this app takes; a later version only adds fields after it.
+    // A ROM before it has no mailbox here, so no roll either: a release pairs the ROM and the app)
     return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
            Rd32(nds, a + Mb::OffVersion) >= Mb::Version && Rd32(nds, a + Mb::OffSelf) == a;
 }
@@ -481,6 +481,16 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop, c
     hand(nds);
 }
 
+u32 RunLink::takeReopened(melonDS::NDS* nds, bool free)
+{
+    reopened = watch.box ? Rd32(nds, watch.box + Mb::OffReopened) : 0;
+    if (!reopened || !free) { freeFor = 0; return 0; }
+    if (++freeFor < FreeFrames) return 0;
+    freeFor = 0;
+    Wr32(nds, watch.box + Mb::OffReopened, 0);
+    return std::exchange(reopened, 0);
+}
+
 QJsonObject RunLink::state() const
 {
     QJsonArray rolls, held;
@@ -507,7 +517,7 @@ QJsonObject RunLink::state() const
                        {"coop", coop},
                        {"roll_state", now.rollStates[0]}, {"codes", rolls[0].toObject()["codes"]},
                        {"rolls", rolls}, {"roll_count", now.rollCount}, {"run_rolls", int(now.rolls)}, {"held", held}, {"money", int(now.money)},
-                       {"fresh", int(fresh)}, {"answered", int(answered)}, {"answers", int(answers)},
+                       {"fresh", int(fresh)}, {"reopened", int(reopened)}, {"answered", int(answered)}, {"answers", int(answers)},
                        {"handed", handedDungeon == 0xFFFF ? -1 : int(handedDungeon)},
                        {"finds_waiting", int(finds.size() + batch.lines.size())}, {"finds_handed", int(findsHanded)},
                        {"find_batches", int(batches)},

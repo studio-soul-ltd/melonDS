@@ -87,6 +87,8 @@ public:
     bool ironHasSave = false;     // the slot's save holds a game (set when the ROM is loaded)
     std::string ironSlotTag() const { return ironSaveSlot > 1 ? ".slot" + std::to_string(ironSaveSlot) : ""; }
     melonDS::u32 ironInputMask() const { return inputMask; }   // DS buttons, active low (save screen)
+    // ... as the player holds them, before a screen of ours or a test changes what the game gets (the report page over a running game)
+    melonDS::u32 ironPlayerMask() const { return playerMask.load(std::memory_order_relaxed); }
     melonDS::u32 ironHotkeys() const { return hotkeyMask; }    // the hotkeys held, bit i = HK_... i (tests)
     // Duotone: the key is a DS button before anything else: one is on it, and not only the one our own
     // layout puts there (Enter = Start, Backspace = Select: those keep their usual meaning too)
@@ -502,6 +504,7 @@ private:
     melonDS::u32 hotkeyPress, hotkeyRelease;
 
     melonDS::u32 inputMask;
+    std::atomic<melonDS::u32> playerMask {0xFFF};   // (ironPlayerMask)
 
     bool isTouching;
     melonDS::u16 touchX, touchY;

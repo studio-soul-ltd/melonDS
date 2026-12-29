@@ -51,7 +51,9 @@ void CoopWait::paint(QPainter& p, const AppView& v)
 {
     const QRectF window(0, 0, v.winW, v.winH);
     const QRectF area = v.topScreenShown ? v.topScreen.mapRect(QRectF(0, 0, 256, 192)) & window : window;
-    if (const RomArt* art = UiLook::For(UiLook::Screen::Coop, v.phone))
+    const RomArt* art = UiLook::For(UiLook::Screen::Coop, v.phone);
+    inNewLook = art != nullptr;
+    if (art)
     {
         using namespace CoopGearLook;
         UiPage page(p, area, *art, v.game.rosa);
@@ -74,6 +76,6 @@ void CoopWait::paint(QPainter& p, const AppView& v)
 
 QJsonObject CoopWait::state() const
 {
-    return QJsonObject{{"shown", isShown}, {"text", isShown ? line : QString()}, {"opening_ms", opened.isValid() ? double(opened.elapsed()) : 0.0},
+    return QJsonObject{{"shown", isShown}, {"text", isShown ? line : QString()}, {"look", isShown && inNewLook}, {"opening_ms", opened.isValid() ? double(opened.elapsed()) : 0.0},
                        {"waiting_ms", waited.isValid() ? double(waited.elapsed()) : 0.0}};
 }

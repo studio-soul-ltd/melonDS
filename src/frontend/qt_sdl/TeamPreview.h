@@ -31,16 +31,26 @@
 #include <vector>
 
 #include "IronEngine.h"
+#include "LeaderStage.h"
 #include "PickLesson.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
+class CartLease;
+class IronWorld;
+class RomArt;
 
 class TeamPreview
 {
 public:
+    explicit TeamPreview(const OverlayClock& c) : stage(c) {}
     // Once: the game data reader's tables (GameData::Open: names, types, items, trainers, icons).
     void load(const std::string& romDir);
+    // Emulator thread, before update(): what the new look reads the Leader's Gym with (LeaderStage.h)
+    // (`playerState`: RouteDex::playerState; `world`: the player's world effects)
+    void setStage(CartLease* cart, const QString& shaderDir, melonDS::u32 playerState, IronWorld* world) { stageCart = cart; stageShaders = shaderDir; stagePlayer = playerState; stageWorld = world; }
+    // The co-op partner's overworld model: who stands there in a VS battle
+    void setPartnerModel(int model) { partnerModel = model; }
     // Emulator thread, every frame: reads the engine's preview. true = what shows changed.
     // `taught` = this save has answered Pick four's question (NewGameSetup::PickFourTaught): a
     // new screen with more than four to choose from asks it otherwise.
@@ -52,7 +62,9 @@ public:
     void pad(melonDS::u32 mask);
     // keepRects false: a picture of another size (a screenshot, the recorder): the tap areas stay
     // the window's
-    void paint(QPainter& p, int winW, int winH, bool keepRects = true);
+    void paint(QPainter& p, int winW, int winH, bool keepRects = true, bool rosa = false);
+    // The new look's stage moves for as long as the page is up
+    bool moving() const { return shown() && stage.moving(); }
     // A touch / click (window coordinates): decided when lifted on the same thing it went down on.
     void press(int x, int y);
     void lift(int x, int y);
@@ -81,6 +93,8 @@ private:
     int leads() const { return info.style == 0 ? 1 : 2; }
     int need() const { return int(std::min<unsigned>(info.pick, info.ourCount)); }
     bool complete() const { return int(picks.size()) == need(); }
+    bool able(int i) const;   // our place i can be picked: neither fainted nor an Egg
+    std::vector<int> firstAble(int n) const;   // our first n of those
     // the picks the cards show: the tutorial's example while it shows one, else the player's
     std::vector<int> shownPicks() const;
     PickLesson::Spots spots() const;   // where the tutorial's spotlights go
@@ -106,7 +120,8 @@ private:
     void paintTheirCard(QPainter& p, int i, const QRectF& r);
     void paintOurCard(QPainter& p, int i, const QRectF& r, const std::vector<int>& shown);
     void paintTypesPopup(QPainter& p);
-    void paintScreen(QPainter& p, int winW, int winH);
+    void paintScreen(QPainter& p, int winW, int winH, bool keepRects, bool rosa);
+    void paintLook(QPainter& p, int winW, int winH, const RomArt& art, bool keepRects, bool rosa);
 
     bool loaded = false;
 
@@ -123,6 +138,14 @@ private:
     int repeatDir = 0, repeatFrames = 0;
     int pressTarget = HitNone;
     melonDS::u32 ver = 1;
+
+    // ---- the new look's: the Leader in their Gym behind the window ----
+    CartLease* stageCart = nullptr;
+    IronWorld* stageWorld = nullptr;
+    QString stageShaders;
+    melonDS::u32 stagePlayer = 0;
+    int partnerModel = 0;
+    LeaderStage stage;
 
     // ---- the layout, in window pixels (set by paint) ----
     qreal scale = 1;

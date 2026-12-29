@@ -118,7 +118,7 @@ void DrawStats(UiPainter& ui, const EvPageView& v, bool rosa)
 // ---- what its affixes do ---------------------------------------------------------------------------
 // Up to four are told in words, each as high as it needs, in small letters only when it is a long one; more have only
 // their name and their number. A phone has no small letters: what is told there makes its page longer
-struct AffixRow { QStringList words; bool note = false; int high = 0; QString now, most; bool below = false; };   // note: in its name's letters; below: the most on a line of its own
+struct AffixRow { QStringList words; int subtitle = 0; bool note = false; int high = 0; QString now, most; bool below = false; };   // subtitle: so many of the words' lines come first and are it; note: in its name's letters; below: the most on a line of its own
 struct AffixRows { std::vector<AffixRow> rows; int all = 0; };
 bool Told(const EvPageView& v) { return v.affixes.size() <= 4; }
 
@@ -136,9 +136,14 @@ AffixRows LayAffixes(const RomArt& art, const EvPageView& v)
         row.high = AffixLow;
         if (told)
         {
-            row.words = UiText::Wrap(art, a.text, AffixWide, UiType::Note);
+            const auto wrap = [&](UiType type) {
+                row.words = UiText::Wrap(art, a.subtitle, AffixWide, type);
+                row.subtitle = int(row.words.size());
+                row.words += UiText::Wrap(art, a.text, AffixWide, type);
+            };
+            wrap(UiType::Note);
             row.note = v.phone || row.words.size() <= NoteLines;
-            if (!row.note) row.words = UiText::Wrap(art, a.text, AffixWide, Fine);
+            if (!row.note) wrap(Fine);
             row.high = v.phone ? std::max(AffixHigh, AffixWords + int(row.words.size() + row.below) * NoteStep + PhoneFoot) : row.note ? AffixHigh : std::max(AffixHigh, AffixWords + int(row.words.size()) * AffixStep + AffixFoot);
         }
         laid.all += row.high;
@@ -177,7 +182,10 @@ void DrawAffixes(UiPainter& ui, const EvPageView& v, const AffixRows& laid, bool
         QRect foot(x, y + row.high - (told ? 28 : 34), AffixWide, FineHigh);
         if (v.phone) foot = QRect(x, y + row.high - 38 - (row.below ? NoteStep : 0), AffixWide, Line);
         const int from = y + AffixWords + (row.note && row.words.size() == 1 ? NoteStep / 4 : 0);   // (one line alone: nearer the middle)
-        if (told) Lines(ui, QRect(x, from, AffixWide, foot.y() - 4 - from), row.words, UiInks::Soft, row.note ? NoteStep : AffixStep, row.note ? UiType::Note : Fine);
+        const int step = row.note ? NoteStep : AffixStep, text = from + row.subtitle * step;
+        const UiType type = row.note ? UiType::Note : Fine;
+        if (told && row.subtitle) Lines(ui, QRect(x, from, AffixWide, text - from), row.words.mid(0, row.subtitle), Aside, step, type);
+        if (told) Lines(ui, QRect(x, text, AffixWide, foot.y() - 4 - text), row.words.mid(row.subtitle), UiInks::Soft, step, type);
         const int most = row.most.isEmpty() ? 0 : ui.text(row.below ? foot.translated(0, NoteStep) : foot, row.most, Aside, footType, row.below ? UiPainter::Left : UiPainter::Right) + 12;
         ui.text(foot.adjusted(0, 0, row.below ? 0 : -most, 0), row.now, a.now.isEmpty() || a.split.isEmpty() ? Aside : Gained, footType);
     }
@@ -203,7 +211,7 @@ void Columns(const Piece& piece, const EvPageView& v, const AffixRows& laid, boo
     piece(Middle, stats, [&](UiPainter& ui) { DrawStats(ui, v, rosa); });
     PictureKey affixes("stats.affixes");
     affixes << v.phone;
-    for (const EvPageView::Affix& a : v.affixes) affixes << a.prefix << a.name << a.text << a.now << a.most << a.split << a.lit;
+    for (const EvPageView::Affix& a : v.affixes) affixes << a.prefix << a.name << a.text << a.now << a.most << a.split << a.lit << a.subtitle;
     piece(Side.adjusted(0, 0, 0, AffixTable(laid).height() - AffixesAt.height()), affixes, [&](UiPainter& ui) { DrawAffixes(ui, v, laid, rosa); });
 }
 

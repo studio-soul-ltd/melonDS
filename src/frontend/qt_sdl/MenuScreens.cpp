@@ -380,7 +380,7 @@ void Text(QPainter& p, const QRectF& r, int flags, const QString& s, const QColo
         if (fm.boundingRect(r, flags, s).height() > r.height() + 1)
         {
             const int fit = std::max(1, int((r.height() + fm.leading()) / fm.lineSpacing()));
-            QTextLayout lay(s, p.font());
+            QTextLayout lay(QString(s).replace('\n', QChar::LineSeparator), p.font());   // (it breaks at no other)
             lay.beginLayout();
             QStringList lines;
             int restAt = -1;

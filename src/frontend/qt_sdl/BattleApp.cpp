@@ -151,15 +151,24 @@ bool BattlePanel::press(QPoint at)
     if (!host.game().inBattle) return false;   // (the intro's message: a tap anywhere moves it on, tapAnywhere)
     if (driveHidden) return true;   // the game's screen is being driven: wait
     if (sideUp()) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it (the affix card isn't drawn then)
+    barsHover.waiting = false;   // (a click while the mouse rests is an answer: nothing opens or closes after it)
     // an affix of ours: its numbers while held, a tap keeps them
-    if (affixAsked.press(at, AffixLines::NowMs())) { host.redraw(); return true; }
-    if (affixPopup >= 0 && affixPopupBig) { openAffixPopup(-1); host.redraw(); return true; }   // the phone's middle card: any tap closes it
+    if (affixAsked.press(at, AffixLines::NowMs()))
+    {
+        if (detailsHovered) openAffixPopup(affixPopup);
+        host.redraw();
+        return true;
+    }
+    if (affixPopup >= 0 && affixPopupBig && !detailsHovered) { openAffixPopup(-1); host.redraw(); return true; }   // the phone's middle card: any tap closes it
     // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
     // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
     // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
-    if (!(state.mode == Targets && !targetsByCircle && !battleUpright) && pressHpBox(x, y)) return true;
+    const bool boxIsTarget = (lookShown ? onBoxes() : state.mode == Targets && !targetsByCircle) && !battleUpright;
+    if (!boxIsTarget && pressHpBox(x, y)) return true;
+    if (detailsHovered) openAffixPopup(-1);
     // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing is held
-    if (SpriteCredits::HoldEnabled() && topScreenShown && pressSprite(x, y)) return true;
+    // (the new look names them in the details)
+    if (!lookShown && SpriteCredits::HoldEnabled() && topScreenShown && pressSprite(x, y)) return true;
     return pressBattle(x, y);   // >>, A through messages, its buttons
 }
 
@@ -202,10 +211,10 @@ bool BattlePanel::wantsPoint(QPoint at) const
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle) return false;
     if (sideUp() || driveHidden) return true;   // the Bag / Pokemon panel takes every touch
-    if (hitFF(x, y)) return true;   // >> (also while a message is up)
+    if (onFast(x, y)) return true;   // >> (also while a message is up)
     if (affixAsked.at(at) >= 0) return true;
     for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
-        if (r.contains(x, y) && affixInfo.count(id) && affixInfo.at(id).rarity > 0) return true;
+        if (r.contains(x, y) && hasDetails(id)) return true;
     if (state.mode == Hidden || overlayVisible || faintShown || state.subMenu) return false;
     for (int i = 0; i < 6; i++) if (hitButton(i, x, y)) return true;
     return hitBack(x, y) || hitShift(x, y) || hitMega(x, y) || nearBattleButton(x, y) >= 0;
@@ -229,9 +238,13 @@ bool BattlePanel::tapAnywhere()
     return true;
 }
 
-// The mouse over a move: its details, which stay when it leaves (the highlight is there)
+// The mouse over a move: its details, which stay when it leaves (the highlight is there). Over a
+// Pokemon's bars (the new look): hoverTick
 bool BattlePanel::hover(QPoint at)
 {
+    barsHover.at = at;
+    barsHover.here = true;
+    hoverBars(barsAt(at));
     if (!menuUp() || state.mode != Moves || state.subMenu || sideUp() || driveHidden || movePress >= 0) return false;
     for (int i = 0; i < 4; i++)
         if (state.moves[i].id && hitButton(i, at.x(), at.y())) { describeMove(i); return true; }
@@ -264,7 +277,7 @@ bool BattlePanel::hidesControls(const AppView& v) const
 // sliding, an ability tab moving, the move description's ticker
 bool BattlePanel::animating()
 {
-    return msgFading || (flashOn && host.game().inBattle && (state.mode == Targets || state.mode == Moves)) || sideSliding || wideAnim
+    return msgFading || (flashOn && host.game().inBattle && (state.mode == Targets || state.mode == Moves || (lookShown && state.mode == Actions))) || sideSliding || wideAnim
         || (tickerRunning && host.game().inBattle && state.mode == Moves);
 }
 

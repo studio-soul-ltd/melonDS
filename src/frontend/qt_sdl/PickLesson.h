@@ -73,7 +73,18 @@ public:
     // true = taken (every key while up).
     bool typeKey(int qtKey);
 
-    // Over the pick screen (the owner painted it first). keepRects false: a picture of another
+    // What it says and where its cursor is, for the new look (TeamPreviewLook::PaintLesson draws it)...
+    struct Says
+    {
+        int step, steps;    // 0: the question
+        QString title, body, left, right, small;
+        int focus;          // 0 the left button, 1 the right; -1: none shows
+    };
+    Says says() const;
+    // ... and where that put its buttons (in the window, for taps)
+    void placed(const QRectF& left, const QRectF& right, const Spots& spots);
+
+    // Today's look, over the pick screen (the owner painted it first). keepRects false: a picture of another
     // size (a screenshot, the recorder): the tap areas stay the window's.
     void paint(QPainter& p, const Spots& spots, int winW, int winH, bool keepRects = true);
     // control port state.team_preview.lesson: phase, step, the words, the buttons' rects
@@ -93,6 +104,7 @@ private:
     int hit(int x, int y) const;
     QString title() const;   // the question's, or the step's
     QString body() const;
+    QString leftLabel() const;
     QString rightLabel() const;
     QRectF spot(const Spots& sp) const;   // the step's spotlight
     void paintQuestion(QPainter& p, const Spots& sp, int winW, int winH);

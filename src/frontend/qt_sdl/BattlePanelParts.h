@@ -74,6 +74,11 @@ const u32 PartyFromIdTable = 0x80, PartySize = 0x1C;
 const int DemoMon = 0xFE, WildPosition = 1;
 const int SpritesShown = 3;             // this many more bottom-screen sprites = a touch screen is up   // PokeCon: BattleParty party[4] before it
 
+// The Bag panel: its four categories (their names, the items whose icons they wear), the items on a page (4 x 3)
+const char* const SideCatNames[4] = {"Poké Balls", "HP / PP", "Status", "Battle Items"};
+const int SideCatIcon[4] = {4, 17, 27, 57};   // Poke Ball, Potion, Full Heal, X Attack
+constexpr int SidePageItems = 12;
+
 // Touch-screen positions (DS pixels), measured from the game's battle screens.
 const int TapAction[4][2] = {{128, 96}, {38, 167}, {218, 167}, {128, 180}};   // Fight, Bag, Pokemon, Run
 const int TapMove[4][2] = {{63, 56}, {188, 56}, {63, 103}, {188, 103}};

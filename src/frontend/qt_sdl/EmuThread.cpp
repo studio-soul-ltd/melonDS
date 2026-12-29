@@ -349,9 +349,11 @@ void EmuThread::run()
             }
 
             // process input and hotkeys
+            bool touching = emuInstance->isTouching;
+            emuInstance->appShell.keepFromGame(emuInstance->inputMask, touching);
             emuInstance->nds->SetKeyMask(emuInstance->inputMask);
 
-            if (emuInstance->isTouching)
+            if (touching)
                 emuInstance->nds->TouchScreen(emuInstance->touchX, emuInstance->touchY);
             else
                 emuInstance->nds->ReleaseScreen();

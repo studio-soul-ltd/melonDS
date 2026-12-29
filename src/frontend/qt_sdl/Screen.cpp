@@ -485,6 +485,13 @@ void ScreenPanel::mouseMoveEvent(QMouseEvent* event)
     }
 }
 
+// Duotone: the mouse left the window: it is over no button
+void ScreenPanel::leaveEvent(QEvent* event)
+{
+    QWidget::leaveEvent(event);
+    if (emuInstance->emuIsActive()) emuInstance->appShell.hoverEnds();
+}
+
 // Duotone: the mouse wheel scrolls the shop / bag grids
 void ScreenPanel::wheelEvent(QWheelEvent* event)
 {

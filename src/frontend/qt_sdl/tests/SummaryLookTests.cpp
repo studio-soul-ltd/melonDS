@@ -32,6 +32,8 @@
 #include "SummaryLook.h"
 #include "StatsTrip.h"
 #include "SummarySteps.h"
+#include "UiRarityTests.h"
+#include "WordsWritten.h"
 
 namespace
 {
@@ -163,6 +165,15 @@ SummaryView boxed()
     return v;
 }
 
+// One just caught, in no list
+SummaryView caught()
+{
+    SummaryView v = boxed();
+    v.place = "Goes to the PC: your party is full.";
+    v.alone = v.buttons = true;
+    return v;
+}
+
 struct Drawn { QImage picture; UiTargets targets; };
 
 Drawn paint(const SummaryView& v, QSize size = {1920, 1080}, bool rosa = false)
@@ -181,7 +192,11 @@ std::map<std::string, SummaryView> all()
 {
     std::map<std::string, SummaryView> pages = {{"summary-info", info()}, {"summary-info-full", fullInfo()}, {"summary-info-why", toldWhy()}, {"summary-moves", moves()}, {"summary-moves-pc", boxed()}, {"summary-affixes", affixes(2)}, {"summary-affixes-four", affixes(4, true)},
                                                 {"summary-affixes-eight", affixes(8, true)}, {"summary-plain", affixes(0)}};
+    // (each of the five somewhere, on the plate and in the table)
     pages["summary-plain"].plate.rarity = 0;
+    pages["summary-moves"].plate.rarity = 1;
+    pages["summary-affixes-four"].plate.rarity = 3;
+    pages["summary-affixes-eight"].plate.rarity = pages["summary-info-full"].plate.rarity = 4;
     return pages;
 }
 
@@ -318,6 +333,40 @@ void onPhones()
     differs(phone(boxed()), {{"where it is in the PC", [](SummaryView& v) { v.place = "In the PC, place 5"; }, true}, {"up pressed", [](SummaryView& v) { v.held = 0; }}}, 0);
 }
 
+void alone()
+{
+    const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
+    const auto onlyBack = [](const UiTargets& at, const QRectF& glass, const std::string& where) {
+        const QRectF back = at.rect("summary.back");
+        check(!back.isEmpty() && glass.contains(back) && at.at(back.center()) == "summary.back", where + "Back is there");
+        for (const char* name : {"summary.up", "summary.down", "summary.party.0"}) check(at.rect(name).isEmpty(), where + "no " + name);
+        for (const char* name : {"summary.tab.info", "summary.tab.moves", "summary.tab.affixes", "summary.move.0"}) check(!at.rect(name).isEmpty(), where + name);
+    };
+    SummaryView elsewhere = caught(), listed = caught();
+    elsewhere.place = "It joined your party!";
+    listed.alone = false;
+    const Drawn desk = paint(caught());
+    onlyBack(desk.targets, QRectF(0, 0, 1920, 1080), "alone, on a computer: ");
+    const Drawn both = paint(listed);
+    const QRectF up = both.targets.rect("summary.up"), down = both.targets.rect("summary.down");
+    check(!up.isEmpty() && !down.isEmpty(), "in a list, it has up and down");
+    check(!changed(both.picture.copy(up.toRect()), desk.picture.copy(up.toRect())).isNull() && !changed(both.picture.copy(down.toRect()), desk.picture.copy(down.toRect())).isNull(), "alone, on a computer: up and down aren't drawn");
+    if (art().whole()) check(!changed(desk.picture, paint(elsewhere).picture).isNull(), "alone, on a computer: where it goes shows");
+    for (const Phone& glass : phones())
+    {
+        const std::string where = std::string("alone, ") + glass.name + ": ";
+        const PhoneDrawn drawn = paintPhone(caught(), glass), other = paintPhone(listed, glass);
+        onlyBack(drawn.targets, glass.room, where);
+        onThePhone(glass, drawn, where);
+        const QRectF down = other.targets.rect("summary.down");
+        const QRect step = QRectF(down.topLeft() * glass.density, down.size() * glass.density).toRect();   // (its picture is in the screen's own dots)
+        check(!step.isEmpty() && !changed(other.picture.copy(step), drawn.picture.copy(step)).isNull(), where + "up and down aren't drawn");
+        if (art().whole()) check(!changed(drawn.picture, paintPhone(elsewhere, glass).picture).isNull(), where + "where it goes shows");
+        if (!dir.isEmpty()) check(drawn.picture.save(dir + "/summary-alone-" + QString(glass.name).remove(' ').remove(',') + ".png"), where + "its picture");
+    }
+    if (!dir.isEmpty()) check(desk.picture.save(dir + "/summary-alone.png"), "alone, on a computer: its picture");
+}
+
 // Where a page is: 900 long, 700 of it shows, a grid pixel is half a window's
 void scrolling()
 {
@@ -400,6 +449,20 @@ void facts()
     check(!changed(paint(moves()).picture, paint(moves(), {1920, 1080}, true).picture).isNull(), "Rosa's plate is hers");
 }
 
+QStringList written(const SummaryView& v) { return wordsWritten([&] { paint(v); }); }
+
+// On the plate's grey band on every tab, and in the affixes' table on paper
+void rarityIsRead()
+{
+    const auto with = [](int rarity) {
+        SummaryView v = affixes(2);
+        v.plate.rarity = rarity;
+        return paint(v).picture;
+    };
+    rarityInInk(check, "the plate", UiInks::RarityOn::Band, with);
+    rarityInInk(check, "the affixes' table", UiInks::RarityOn::Paper, with);
+}
+
 void still()
 {
     SummaryView v = info();
@@ -421,6 +484,14 @@ void still()
         check(same, std::to_string(count) + " affixes stand still while their numbers show");
         const QRectF last = numbers.targets.rect(QString("summary.affix.%1").arg(count - 1));
         check(last.bottom() <= 1004 && last.height() >= 84, std::to_string(count) + " affixes have room on their table");
+        // line breaks of a text's own: as many lines as one of src/affixes.json may have
+        SummaryView broken = affixes(count);
+        for (auto& a : broken.affixes) a.text = a.plain = "The wanderer\nIts attacks ignore 12.5% of the target's defenses and its raised stats. It is faster.";
+        const QStringList lines = written(broken);
+        check(lines.count("The wanderer") == count && lines.filter("...").isEmpty(), std::to_string(count) + " affixes keep their own line breaks, whole");
+        for (auto& a : broken.affixes) a.subtitle = "Dialga's Champion";
+        const QStringList titled = written(broken);
+        check(titled.count("Dialga's Champion") == count && titled.count("The wanderer") == count && titled.filter("...").isEmpty(), std::to_string(count) + " affixes have their subtitles too");
     }
 }
 
@@ -572,9 +643,11 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     taps();
     onPhones();
+    alone();
     scrolling();
     kept();
     facts();
+    rarityIsRead();
     still();
     askedLast();
     trips();

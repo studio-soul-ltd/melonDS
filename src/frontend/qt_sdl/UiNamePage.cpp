@@ -123,7 +123,7 @@ std::vector<UiNamePage::Key> UiNamePage::keys(const Field& field, const QString&
     add(Key::Page, signs ? "ABC" : "#+=", Last, 0, 2);
     add(Key::Space, "Space", Last, 2, 4);
     add(Key::Erase, "DELETE", Last, 6, 2);
-    add(Key::Ok, "OK", Last, 8, 3);
+    add(Key::Ok, field.okLabel(text), Last, 8, 3);
     return all;
 }
 

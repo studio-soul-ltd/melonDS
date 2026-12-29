@@ -1433,7 +1433,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 }
                 o["naming"] = nm;
                 if (in.choiceSet >= 0)   // the starter's (set 0) / the gift's (set 1) choice screen (tests)
-                    o["choice"] = QJsonObject{{"set", in.choiceSet}, {"sel", in.choiceSel}, {"step", in.choiceStep}, {"chosen", in.choiceChosen}, {"open", in.choiceOpen}};
+                    o["choice"] = QJsonObject{{"set", in.choiceSet}, {"sel", in.choiceSel}, {"step", in.choiceStep}, {"chosen", in.choiceChosen}, {"open", in.choiceOpen}, {"no", in.choiceNo}, {"waits", in.choiceWaits}};
             }
             o["caught"] = inst->appShell.caughtState();   // the caught screen (CaughtScreen.h)
             o["cutscene"] = inst->appShell.cutsceneState();   // a cutscene a script asked for (FieldCutscene.h)
@@ -1876,6 +1876,16 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.vsPromptAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+        else if (cmd == "battle_bug")   // the "!" in battles (BattleBugButton.h): {"open": true | false}, {"pick": "send" | ...}
+        {
+            const QString err = inst->appShell.battleBugAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        else if (cmd == "camera_bar")   // tests: the bar where a phone's camera is (CameraBar.h): {"act": "battery", "percent", "charging"}
+        {
+            const QString err = inst->appShell.cameraBarAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "run_card")   // a dungeon run's card (RunCard.h): {"act": "open" | "close" | "preview"}
         {
             const QString err = inst->appShell.runCardAct(c);
@@ -2001,7 +2011,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             TouchControls::ScreenInsets in;
             in.left = c["left"].toDouble(); in.top = c["top"].toDouble(); in.right = c["right"].toDouble();
             in.bottom = c["bottom"].toDouble(); in.corner = c["corner"].toDouble();
-            QMetaObject::invokeMethod(inst->getMainWindow(), [in]() { TouchControls::SetInsets(in); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, in]() { TouchControls::SetInsets(in); inst->appShell.repaint(); }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
         else if (cmd == "naming_pad")   // tests: controller buttons for the name keyboard (pressed in turn, 3 frames each)
@@ -2360,15 +2370,24 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
             req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
         }
-        else if (cmd == "window_hover")   // {x, y} in window pixels: the mouse there, no button down, through the window's own mouse events
+        else if (cmd == "window_hover")   // {x, y} in window pixels: the mouse there, no button down, through the window's own mouse events. {then: [[x, y], ...]}: on to those at once; {touch: true}: as Qt sends a finger's touch; {leave: true}: out of the window
         {
             MainWindow* win = inst->getMainWindow();
-            const QPointF at(c["x"].toDouble(), c["y"].toDouble());
+            std::vector<QPointF> way;
+            if (c.contains("x")) way.emplace_back(c["x"].toDouble(), c["y"].toDouble());
+            for (const QJsonValue& to : c["then"].toArray()) way.emplace_back(to[0].toDouble(), to[1].toDouble());
+            const bool leave = c["leave"].toBool();
+            const auto source = c["touch"].toBool() ? Qt::MouseEventSynthesizedByQt : Qt::MouseEventNotSynthesized;
             if (!win) req->reply.set_value(failure("no window"));
-            else QMetaObject::invokeMethod(win, [win, at, req]() {
-                if (win->panel)
+            else QMetaObject::invokeMethod(win, [win, way, leave, source, req]() {
+                for (const QPointF& at : win->panel ? way : std::vector<QPointF>())
                 {
-                    QMouseEvent e(QEvent::MouseMove, at, win->panel->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                    QMouseEvent e(QEvent::MouseMove, at, at, win->panel->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier, source);
+                    QCoreApplication::sendEvent(win->panel, &e);
+                }
+                if (win->panel && leave)
+                {
+                    QEvent e(QEvent::Leave);
                     QCoreApplication::sendEvent(win->panel, &e);
                 }
                 req->reply.set_value(win->panel ? answer({}) : failure("no panel"));

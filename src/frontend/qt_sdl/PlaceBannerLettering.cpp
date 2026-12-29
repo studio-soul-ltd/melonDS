@@ -21,23 +21,6 @@ using namespace PanelStyle;
 
 namespace
 {
-// the zone header's weather (field 14 bits 0-5). Black 2 sets it in few places: 3 Route 4 /
-// Desert Resort (sandstorm), 12 the Desert Resort's inner part, 9 the Giant Chasm (its mist).
-QString WeatherWord(int w)
-{
-    switch (w)
-    {
-    case 3: case 12: return "Sandstorm";
-    case 9: return "Mist";
-    case 1: return "Rain";
-    case 2: return "Snow";
-    default: return "Weather";
-    }
-}
-
-// the sea routes (the lettering's Blue outline)
-bool SeaRoute(const QString& name) { return name == "Route 17" || name == "Route 21"; }
-
 // The place-kind icons (24 x 24 view, white lines: the mock-up's symbols)
 QPainterPath KindIcon(int kind)
 {

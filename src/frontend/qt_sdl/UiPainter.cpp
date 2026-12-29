@@ -178,7 +178,7 @@ void UiPainter::pixels(QPoint at, int scale, const std::vector<const char*>& row
                 if (rows[row][column] == sign) fill(QRect(at.x() + column * scale, at.y() + int(row) * scale, scale, scale), colour);
 }
 
-int UiPainter::rarity(const QRect& r, int rarity, const QString& word, Align align)
+int UiPainter::rarity(const QRect& r, int rarity, const QString& word, Align align, UiInks::RarityOn ground, UiType type)
 {
     static const std::vector<const char*> Shapes[] = {
         {".....", ".....", ".....", ".###.", "#####", "#####", "#####", ".###."},
@@ -188,10 +188,11 @@ int UiPainter::rarity(const QRect& r, int rarity, const QString& word, Align ali
         {"....###....", "..#######..", "###########", "###########", "###########", "###########", "###########", "###########", "###########", "..#######..", "....###...."},
     };
     constexpr int High = 12, Gap = 6;   // the game's pixels, the shadow included
-    const UiInk ink = UiInks::Rarity(rarity);
-    const UiType type = {UiType::Small.face, UiType::Small.scale * dot / 2};
+    const UiInk ink = UiInks::Rarity(rarity, ground);
+    type.scale = type.scale * dot / 2;
     const std::vector<const char*>& shape = Shapes[std::clamp(rarity, 0, 4)];
     const int sign = (int(std::char_traits<char>::length(shape[0])) + 1 + Gap) * dot, wide = sign + width(word, type);
+    if (!word.isEmpty() && wide - type.scale > r.width()) RomArt::Mistake(QString("\"%1\" and its shape don't fit into %2").arg(word).arg(r.width()));
     const int x = align == Left ? r.x() : align == Right ? r.x() + r.width() - wide : r.x() + (r.width() - wide) / 2;
     const QPoint at(x, r.y() + (r.height() - High * dot) / 2);
     pixels(at + QPoint(dot, dot), dot, shape, {{'#', ink.shadow}});
@@ -419,36 +420,59 @@ void UiPainter::message(const QRect& r, const UiLine& words, BoxKind kind)
     text(r.adjusted(in, 0, -in, 0), words, letters());
 }
 
-void UiPainter::speech(const QRect& r, Tail tail)
+void UiPainter::speech(const QRect& r, Tail tail, const UiColours::SpeechTones& tones)
 {
     whole(r, "a speech box");
     const UiShape edge = UiShape::Spoken(r, dot), line = edge.smaller(), face = line.smaller();
     const int high = edge.high();
-    Fill(p, edge.region(), UiColours::SpeechEdge);
-    Fill(p, line.region(), UiColours::RingPink);
-    for (int y = 1; y + 1 < high; y++) fill(line.dots(line.rows[y].from, y, y == 1 ? line.rows[y].to - line.rows[y].from + 1 : 1), UiColours::RingBlue);
+    Fill(p, edge.region(), tones.edge);
+    Fill(p, line.region(), tones.right);
+    for (int y = 1; y + 1 < high; y++) fill(line.dots(line.rows[y].from, y, y == 1 ? line.rows[y].to - line.rows[y].from + 1 : 1), tones.left);
     // its face darkens over 36 rows; in a higher box the middle ones are stretched, the ten at each end not
     constexpr int Own = 40, End = 10, First = 2, Last = Own - 3;
     for (int y = First; y + First < high; y++)
     {
         const int row = y < End ? y : y >= high - End ? Own - high + y : End + (y - End) * (Own - 2 * End) / std::max(1, high - 2 * End);
         auto one = [&](int top, int foot) { return top + (foot - top) * (std::clamp(row, First, Last) - First) / (Last - First); };
-        const QRgb a = UiColours::SpeechTop, b = UiColours::SpeechFoot;
+        const QRgb a = tones.top, b = tones.foot;
         fill(face.dots(face.rows[y].from, y, face.rows[y].to - face.rows[y].from + 1), qRgb(one(qRed(a), qRed(b)), one(qGreen(a), qGreen(b)), one(qBlue(a), qBlue(b))));
     }
     if (tail.way == Tail::None) return;
     // a column a row on its outer side, less than half of one on the inner; its foot opens into the box
     const bool left = tail.way == Tail::ToLeft;
-    const QPoint at(r.x() + tail.foot, r.y() - Tail::Over * dot);
-    auto cell = [&](int x, int y, int n, QRgb colour) { if (n > 0) fill(QRect(at.x() + (left ? Tail::Wide - x - n : x) * dot, at.y() + y * dot, n * dot, dot), colour); };
+    auto cell = [&](int x, int y, int n, QRgb colour) {
+        const int top = tail.below ? r.y() + r.height() + (Tail::Over - 1 - y) * dot : r.y() + (y - Tail::Over) * dot;
+        if (n > 0) fill(QRect(r.x() + tail.foot + (left ? Tail::Wide - x - n : x) * dot, top, n * dot, dot), colour);
+    };
     for (int y = 0; y < Tail::High; y++)
     {
         const int from = Tail::High - 1 - y, to = y == 0 ? Tail::Wide - 1 : (2490 - 43 * y) / 100;
-        cell(from, y, to - from + 1, UiColours::SpeechEdge);
-        if (y > 0) cell(from + 1, y, to - from - 1, UiColours::Box);
-        if (y > 1) cell(to - 1, y, 1, UiColours::RingPink);
-        if (y > 0) cell(from + 1, y, 1, UiColours::RingBlue);
+        cell(from, y, to - from + 1, tones.edge);
+        if (y > 0) cell(from + 1, y, to - from - 1, tail.below ? tones.foot : tones.tail);
+        if (y > 1) cell(to - 1, y, 1, tones.right);
+        if (y > 0) cell(from + 1, y, 1, tones.left);
     }
+}
+
+void UiPainter::mapWindow(const QRect& r)
+{
+    if (dot != 4) return at(4).mapWindow(r);
+    // a white line all round; inside it, over and under, two grey rows and a dark one, and a dark line at the sides
+    const auto rows = [&](const QRect& in, int high, QRgb colour) {
+        fill(QRect(in.x(), in.y(), in.width(), high * dot), colour);
+        fill(QRect(in.x(), in.y() + in.height() - high * dot, in.width(), high * dot), colour);
+    };
+    const auto sides = [&](const QRect& in, QRgb colour) {
+        fill(QRect(in.x(), in.y(), dot, in.height()), colour);
+        fill(QRect(in.x() + in.width() - dot, in.y(), dot, in.height()), colour);
+    };
+    const QRect grey = r.adjusted(dot, dot, -dot, -dot), dark = grey.adjusted(0, 2 * dot, 0, -2 * dot);
+    fill(dark.adjusted(dot, dot, -dot, -dot), UiColours::FoundFace);   // (see-through: nothing lies under it)
+    rows(r, 1, UiColours::FoundLine);
+    sides(r, UiColours::FoundLine);
+    rows(grey, 2, UiColours::FoundGrey);
+    rows(dark, 1, UiColours::FoundDark);
+    sides(dark, UiColours::FoundDark);
 }
 
 void UiPainter::plate(const QRect& r, const QString& word, bool arrows)

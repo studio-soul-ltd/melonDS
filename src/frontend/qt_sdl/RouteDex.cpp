@@ -28,7 +28,7 @@ const int ToastDelay = 24, ToastSlide = 14;   // frames before it slides in; fra
 // Our own dungeons on the map, by their entrances (src/areas/<name>.json "join"): the Woods'
 // steps are at the Ranch's west edge, the Grotto's mouth on Route 20's riverbank.
 // Their trainers come back with each badge, which clears the beaten flags: revealedFlag is set by
-// the map's script when all of them had been beaten (src/areas/<name>.json "revealed_flag").
+// the game's code (run_reopen.h) when all of them had been beaten (src/areas/<name>.json "revealed_flag").
 struct OurPlace { int zone, nearZone, dx, dy, revealedFlag; };
 const OurPlace OurPlaces[] = {{220, 444, -11, -8, 0x248}, {221, 446, 6, 9, 0x254}};
 
@@ -209,6 +209,13 @@ bool RouteDex::dexCounts(NDS* nds, const std::function<bool(int)>& counted, int&
     for (int sp = 1; sp < 2048; sp++)
         if ((seenBits[sp] || caught[sp]) && counted(sp)) { seenCount += seenBits[sp]; caughtCount += caught[sp]; }
     return true;
+}
+
+bool RouteDex::hasCaught(NDS* nds, int species)
+{
+    std::bitset<2048> caught, seenBits;
+    if (!saveBox) saveScan = 0;   // (look for our record now: the game's own arrays know no species past 649)
+    return nds && species > 0 && species < 2048 && readDex(nds, playerState(nds), caught, seenBits) && caught[species];
 }
 
 RouteDex::AreaStats RouteDex::areaStats(NDS* nds, const std::string& place)

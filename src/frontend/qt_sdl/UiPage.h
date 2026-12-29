@@ -106,6 +106,8 @@ public:
 
     // The whole grid in the design's coordinates: it starts left of 0 on a wide window
     QRect all() const;
+    // What shows of `window` round the grid too, in steps of `dot` (the game's pixels), whole ones: a band from edge to edge
+    QRect seen(const QRectF& window, int dot) const;
     // A colour over the whole window, beyond `room` too (the map dimmed behind the page)
     void back(QRgb colour);
     // A colour from the window's left edge to its right, `high` from y on: what a page's bar goes on with past the design

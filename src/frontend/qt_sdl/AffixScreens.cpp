@@ -113,8 +113,10 @@ std::optional<AffixScreens::Affix> AffixScreens::affixOf(int id)
     const QString kind = GameData::Text(DUO_TEXT_AFFIX_KIND, id);
     if (kind.isEmpty()) return std::nullopt;
     return Affix{id, kind == "prefix", GameData::Text(DUO_TEXT_AFFIX_WEIGHT, id), GameData::Text(DUO_TEXT_AFFIX_NAME, id),
-                 GameData::Text(DUO_TEXT_AFFIX_TEXT, id)};
+                 GameData::Text(DUO_TEXT_AFFIX_TEXT, id), GameData::Text(DUO_TEXT_AFFIX_SUBTITLE, id)};
 }
+
+QString AffixScreens::NameOf(int id) { return GameData::Text(DUO_TEXT_AFFIX_NAME, id); }
 
 std::optional<AffixScreens::Affix> AffixScreens::affixByName(const QString& name)
 {
@@ -167,7 +169,11 @@ bool AffixScreens::readMon(NDS* nds, u32 at, bool boxForm, Mon& m) const
 {
     m = Mon();
     DuoMon d;
-    if (!InRAM(at) || !GameData::Record(nds, at, d, !boxForm)) return false;
+    return InRAM(at) && GameData::Record(nds, at, d, !boxForm) && fill(d, boxForm, m);
+}
+
+bool AffixScreens::fill(DuoMon d, bool boxForm, Mon& m) const
+{
     m.valid = true;
     m.boxForm = boxForm;
     m.pid = d.pid;

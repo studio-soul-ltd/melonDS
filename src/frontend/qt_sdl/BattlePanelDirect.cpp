@@ -149,7 +149,7 @@ bool BattlePanel::directItemUsable(int item) const
 
 bool BattlePanel::directMonOk(int m) const
 {
-    if (m < 0 || m >= 6 || !state.party[m].valid) return false;
+    if (m < 0 || m >= 6 || !state.party[m].valid || state.party[m].egg) return false;   // (an Egg never battles, and no item is used on it)
     if (state.replace) return state.partyFlags[m] == 1;
     if (sideUseItem)
     {
@@ -349,8 +349,12 @@ bool BattlePanel::directSide(int id)
     {
         if (id == SideOutside || id == SideClose || id == SideBack)
         {
-            if (sideMon >= 0) sideMon = -1;
-            else if (!dirc.replPicks.empty()) dirc.replPicks.pop_back();
+            if (sideMon >= 0) sideUnpickMon();
+            else if (!dirc.replPicks.empty())   // the last pick taken back, the highlight on it
+            {
+                sideCursorOn(SideMon + dirc.replPicks.back());
+                dirc.replPicks.pop_back();
+            }
             return true;
         }
         if (id == SideSummary) return true;
@@ -358,7 +362,7 @@ bool BattlePanel::directSide(int id)
         {
             if (!directMonOk(sideMon)) return true;
             dirc.replPicks.push_back(sideMon);
-            sideMon = -1;
+            sideUnpickMon();
             if (int(dirc.replPicks.size()) >= state.replCount) { dirc.replPending = true; sidePanel = Side::None; }
             return true;
         }

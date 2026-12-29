@@ -30,8 +30,6 @@ public:
     melonDS::u16 at(int column, int row) const;
     melonDS::u16 onScreen(int column, int row) const;
     static bool Used(melonDS::u16 entry) { return entry & 0x3FF; }
-    // a 32-bit sum over the entries under a part of the screen and their tiles' pixels: whether its picture changed
-    melonDS::u32 pictureHash(int column0, int row0, int column1, int row1) const;
 
 private:
     melonDS::u16 vram(melonDS::u32 address) const;

@@ -61,6 +61,7 @@ constexpr int BlockWide = 524;
 void Beams(UiPainter& ui, QPoint by = {}, int foot = 1080);   // over the window's ground, under everything else
 void Figure(UiPainter& ui, const MonFigure& f);
 void Plate(UiPainter& ui, const MonPlate& m);
+void PlateShape(UiPainter& ui, const QRect& r);     // ... its paper alone, anywhere
 // "Ability > Blaze" and what it does, from `at` down; gives back where it ends. Its words' lines `step` apart, at least
 // `least` of them high
 struct Block { QString label, name; QImage icon; QStringList lines; };

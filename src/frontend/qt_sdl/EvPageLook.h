@@ -47,6 +47,7 @@ struct EvPageView
         QString now, most;                 // the number its EVs move; empty: they move none
         QString split;                     // "15% + 2.5% from Speed EVs"
         bool lit = false;                  // the picked stat feeds it
+        QString subtitle;                  // the line under its name; often empty
     };
     std::vector<Affix> affixes;
 

@@ -16,7 +16,7 @@ namespace UiLook
 namespace
 {
 constexpr int Screens = int(Screen::Count);
-constexpr const char* Names[] = {"xmenu", "bag", "shop", "party", "options", "townmap", "routedex", "summary", "stats", "newgame", "picker", "saves", "loading", "title", "firststart", "opening", "naming", "touch", "credits", "round_menu", "pc", "report", "palpad", "xtransceiver", "medals", "coop", "account", "keys", "vs", "pokedex", "save", "card"};
+constexpr const char* Names[] = {"xmenu", "bag", "shop", "party", "options", "townmap", "routedex", "summary", "stats", "newgame", "picker", "saves", "loading", "title", "firststart", "opening", "naming", "touch", "credits", "round_menu", "pc", "report", "palpad", "xtransceiver", "medals", "coop", "account", "keys", "vs", "pokedex", "save", "card", "levelup", "moveoffer", "places", "run", "tierdeck", "beaten", "caught", "moves", "starter", "preview", "popups", "camera_bar", "battle"};
 static_assert(std::size(Names) == Screens, "every screen has a name");
 
 // The screens that are on: on a computer, and with a phone's layout
@@ -140,6 +140,15 @@ const RomArt* Ours(Screen screen, bool phone)
     std::lock_guard<std::mutex> lock(l.mutex);
     return (phone ? l.on.phone : l.on.computer)[int(screen)] ? &RomArt::StandIn() : nullptr;
 }
+
+const RomArt* Sideways::at(QSizeF window, bool phone, bool keep)
+{
+    const bool tall = window.height() > window.width();
+    if (keep) upright = tall;
+    return tall ? nullptr : For(screen, phone);
+}
+
+const RomArt* Sideways::now(bool phone) const { return upright ? nullptr : For(screen, phone); }
 
 QString Switch(const QStringList& screens)
 {

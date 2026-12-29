@@ -21,6 +21,23 @@ using namespace PanelStyle;
 namespace
 {
 const char* SeasonWords[4] = {"Spring", "Summer", "Autumn", "Winter"};
+// the zone header's weather (field 14 bits 0-5). Black 2 sets it in few places: 3 Route 4 /
+// Desert Resort (sandstorm), 12 the Desert Resort's inner part, 9 the Giant Chasm (its mist).
+QString WeatherWord(int w)
+{
+    switch (w)
+    {
+    case 3: case 12: return "Sandstorm";
+    case 9: return "Mist";
+    case 1: return "Rain";
+    case 2: return "Snow";
+    default: return "Weather";
+    }
+}
+
+// the sea routes (Blue; the others are Green, towns Amber)
+bool SeaRoute(const QString& name) { return name == "Route 17" || name == "Route 21"; }
+
 // the season chips (STYLE.md "C: banners": palette only)
 QColor SeasonColour(int s)
 {
@@ -41,6 +58,7 @@ const qreal BandH = 96;     // the top band's height (canvas units: 32 / 192 of 
 const qreal SeasonH = 72;   // the season's band, bottom right
 const qreal TierAt = 0.35, TierIn = 0.24, ChipAt = 0.52, ChipIn = 0.26;
 const qreal CardIn = 0.70, CardOutAt = 3.2, CardOut = 0.60;
+const int AwaitedFrames = 180; // the game's band comes within this of entering a dungeon, once the map has faded in
 const int HeldFrames = 180;   // a dungeon's card waits this long for the level cap (found within 120 frames of the map)
 const qreal SeasonIn = 0.5, SeasonOutAt = 2.8, SeasonOut = 0.4;
 const qreal ToastIn = 0.2, ToastOutAt = 2.0, ToastOut = 0.25;

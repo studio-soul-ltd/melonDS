@@ -31,6 +31,7 @@
 
 #include "TouchControls.h"
 #include "TouchFrame.h"
+#include "UiLook.h"
 #include "AppShell.h"
 #include "WindowDevice.h"
 #include "MenuOptions.h"
@@ -50,6 +51,7 @@ void MenuPokedexCryResult(bool ok, std::vector<float> loudness);
 #include "IronLeave.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
+#include "SummaryLook.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuGadgets.h"
@@ -74,6 +76,7 @@ void AppShell::cartGoes()
 {
     std::lock_guard<ShellMutex> lock(mutex);
     menus.cartGoes();
+    moves.cartGoes();
     evolvedOutfits = EvolvedOutfits();
 #ifndef IRON_RELEASE
     testRoom.close();
@@ -157,6 +160,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         skipTitle = inst->getGlobalConfig().GetBool("Duotone.SkipTitle");   // (Settings page, Game)
         battle.setDirect(inst->getGlobalConfig().GetBool("Duotone.DirectBattle") && !getenv("IRON_NO_DIRECT"));   // (Settings page, Game)
         battle.setHpBoxSize(inst->getGlobalConfig().GetInt("Duotone.HpBoxSize"));   // (Settings page, Game)
+        battleBug.setWords(inst->getGlobalConfig().GetBool("Duotone.BattleReportWords"));   // (the checkbox in its own menu)
         outfitsShown = BattleOutfits::Choice(std::clamp(inst->getGlobalConfig().GetInt("Duotone.Outfits"), 0, int(BattleOutfits::Choice::Count) - 1));   // (Options, Game)
         SpriteCredits::HoldEnabled() = inst->getGlobalConfig().GetBool("Duotone.SpriteCredits");   // (Settings page, Game)
         SpriteCredits::Load(romDir);
@@ -217,6 +221,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
         teamPreview.load(romDir);
+        teamPreview.setStage(inst ? &inst->cartLease : nullptr, QString::fromStdString(IronFx::ShaderDir()), routeDex.playerState(nds), &world);
         if (teamPreview.update(nds, playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) stateVersion++;
         if (teamPreview.takeLessonAnswered()) playBits.ask(NewGameSetup::PickFourTaught, true);
         // the play bits asked for, into the settings' story variable (the save keeps them at its next
@@ -252,20 +257,27 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
                 return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
-                                           battle.hpScaleWanted(), rosaSave, creditsRomDir,
+                                           battle.hpScaleWanted(), UiLook::For(UiLook::Screen::Battle, TouchControls::PhoneLayout()) != nullptr,
+                                           rosaSave, creditsRomDir,
                                            bool(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)};
             };
         if (!tests.wild)
         {
             tests.wild = [this](u16 packed, bool mine) { coop.requestTestWild(packed, 30, mine); };
-            tests.started = [this]() { roundMenu.close(); };
+            tests.started = [this]() { roundMenu.close(); battleBug.close(); };
         }
         if (!roundMenu.activate)
         {
             roundMenu.activate = [this](int item) { menuActivate(item); };
             roundMenu.openX = [this]() { openXMenu(); };
+            battleBug.keepWords = [this](bool on)
+            {
+                this->inst->getGlobalConfig().SetBool("Duotone.BattleReportWords", on);
+                QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+            };
         }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
+        if (!battle.caughtInDex) battle.caughtInDex = [this](NDS* game, int species) { return routeDex.hasCaught(game, species); };
         if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
@@ -395,6 +407,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
+    if (s.inBattle && !facts.inBattle) battleBug.close();   // (as it ends it closes by itself, with its guard)
     if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); accountPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
@@ -468,10 +481,14 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.levelCap = facts.levelCap;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
+        bf.talkUp = textUI.talkUp();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
         playerFree = bf.field && !facts.fieldEvent && !bf.choiceUp && !placeBanner.animating();
         textUI.popups().hideAppNote(!bf.field || bf.choiceUp);
+        // a new badge opened dungeons again: said once, when no other note is up
+        if (const u32 again = runs.takeReopened(nds, playerFree && !textUI.popups().showsCards()))
+            textUI.popups().appNote(QString(), QString::fromStdString(IronEngine::RunOpenAgain(again)));
     }
     {
         // the X menu beside the player (MenuScreens.h, docs/MENUS.md "The X menu beside the player"):
@@ -565,6 +582,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         {
             battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
             coopWait.setPartner(QString::fromStdString(cs.peers[0].name), cs.peers[0].model);
+            teamPreview.setPartnerModel(cs.peers[0].model);
         }
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
@@ -663,8 +681,16 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 void AppShell::noteScreenFacts()
 {
     facts.seasonCard = placeBanner.enabled() && placeBanner.seasonCardUp();
+    facts.dungeonTitle = placeBanner.dungeonTitleUp();
     facts.training = training.active();
     facts.naming = textUI.namingUp();
+    // (the round menu button stands elsewhere meanwhile: the window is drawn again. Between two pages of a talk no box
+    // is up: it stays where it was until the event is over)
+    if (const bool now = textUI.boxAtFoot().value_or(facts.boxAtFoot && facts.fieldEvent); now != facts.boxAtFoot)
+    {
+        facts.boxAtFoot = now;
+        stateVersion++;
+    }
     facts.coop = coop.status().phase != CoopSession::Off;
     facts.devRoom = isDevRoomZone(routeDex.zone());
 }
@@ -884,7 +910,7 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
-    if (tab == 2 && row == 3)   // the HP boxes' size: Auto, Small, Normal, Large, Extra large
+    if (tab == 2 && row == SettingsPage::GameHpBoxRow)   // the HP boxes' size (today's battle look): Auto, Small, Normal, Large, Extra large
     {
         battle.setHpBoxSize((std::clamp(cfg.GetInt("Duotone.HpBoxSize"), 0, 4) + (dir < 0 ? 4 : 1)) % 5);
         cfg.SetInt("Duotone.HpBoxSize", battle.hpBoxSizeSetting());
@@ -1158,6 +1184,10 @@ AppShell::AppShell()
     };
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
     affixScreens.controlHint = [this](int action) { return controlHint(action); };
+    placeBanner.controlHint = [this](int action) { return controlHint(action); };
+    textUI.controlHint = [this](int action) { return controlHint(action); };
+    caught.summaryOf = [this](const DuoMon& record, int moveFocus) { return affixScreens.viewOf(record, moveFocus); };
+    moves.page.summaryOf = [this](const DuoMon& record, int moveFocus) { return affixScreens.viewOf(record, moveFocus); };
     affixScreens.learnable = [this](int species, int form, int level) {
         MovesMon m;
         m.species = species;
@@ -1220,6 +1250,9 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
     o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
+    o["report_cover"] = reportCover.state();   // the report page over a battle that runs on (ReportCover.h)
+    o["battle_bug"] = battleBug.state();   // the red "!" in battles (BattleBugButton.h)
+    o["camera_bar"] = cameraBar.state();   // the bar where a phone's camera is (CameraBar.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
@@ -1302,7 +1335,7 @@ QJsonObject AppShell::controlState(NDS* nds)
             QJsonArray lw;
             for (qreal w : m.lineW) lw.append(std::round(w * 10) / 10);
             boxes.append(QJsonObject{{"box", rf(m.box)}, {"game", rf(m.game)}, {"font_px", m.fontPx}, {"line_h", std::round(m.lineH * 10) / 10},
-                                     {"line_w", lw}, {"style", m.style}, {"text", m.text}, {"more", m.more}});
+                                     {"line_w", lw}, {"style", m.style}, {"text", m.text}, {"more", m.more}, {"look", m.look}});
         }
         o["text_boxes"] = boxes;
     }
@@ -1424,8 +1457,8 @@ void AppShell::saveBattleLog()
 }
 
 // The Debug corner's Send a bug report: today's debug report, then the report page asking what went
-// wrong (CrashGuard::Show: queued to the GUI; the page pauses the game; nothing is left pending, as
-// the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
+// wrong (CrashGuard::Show: queued to the GUI; the page pauses the game, unless the battle is
+// shared with another player; nothing is left pending, as the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
 // says so and no report is made. The newest DeadRuns::KeptBugReports bug reports stay on the
 // device. Mutex held.
 
@@ -1448,6 +1481,20 @@ void AppShell::sendBugReport()
     }
     DeadRuns::Prune(std::filesystem::path(dir).parent_path(), DeadRuns::KeptBugReports, ReportKind::Folders::Bug);
     CrashGuard::Show(dir, ReportKind::Bug);
+}
+
+bool AppShell::runsBehindReportPage()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    const bool shared = facts.inBattle && (facts.coop || battle.versus());
+    reportCover.show(shared);
+    return shared;
+}
+
+void AppShell::reportPageGone()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    reportCover.show(false);
 }
 
 void AppShell::saveReport(const char* why)
@@ -1572,6 +1619,12 @@ bool AppShell::takeTouchScreenToggle()
     return r;
 }
 
+void AppShell::keepFromGame(u32& mask, bool& touching)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    battle.keepFromGame(mask, touching);
+}
+
 void AppShell::watchMenuKey(u32 mask)
 {
     // EmuThread, the buttons as they go to the game (after the panel and the control port): X on
@@ -1619,6 +1672,13 @@ void AppShell::fieldSteps(NDS* nds)
     // the toast slides in or out, appears or goes: redraw (only then: while it stood still it redrew
     // the whole window every frame for 5.5 s, also under a menu or the place banner; card fnv34toe)
     if (routeDex.toastMoving() || routeDex.toastVisible() != hadToast) stateVersion++;
+    // (kept for the next battle: a Gym's badge comes after its battle, on the map)
+    if (facts.field && !facts.inBattle && ++badgeFrames >= 60)
+        if (const std::optional<int> n = GameData::Badges(nds, routeDex.playerState(nds)))
+        {
+            badgeFrames = 0;
+            battleBug.setBadges(n);
+        }
     if (coverUp()) return;
     // the route Pokedex's page is one of our menu screens (MenuRouteDex.cpp, screen 40)
     if (routeDex.takeOpenRequest() && menus.openLocal(40)) stateVersion++;
@@ -1816,6 +1876,7 @@ QRect AppShell::pictureChanges(int w, int h)
 {
     std::lock_guard<ShellMutex> lock(mutex);
     battle.holdTick();
+    battle.hoverTick();
     if (bannerClock.isValid())   // the editor's banner slides in / out
     {
         if (bannerClock.elapsed() > 6500) { bannerClock.invalidate(); bannerRect = QRect(); }
@@ -1888,7 +1949,19 @@ void AppShell::wheel(int steps)
 void AppShell::hover(int x, int y)
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    walk([&](AppScreen& s) { return s.hover(QPoint(x, y)); });
+    const Walked w = walk([&](AppScreen& s) { return s.hover(QPoint(x, y)); });
+    if (w.end == WalkEnd::Passed) return;
+    for (AppScreen* s : screens)   // (back to front: those behind it weren't asked)
+    {
+        if (s == w.by) break;
+        s->hoverEnds();
+    }
+}
+
+void AppShell::hoverEnds()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    for (AppScreen* s : screens) s->hoverEnds();
 }
 
 int AppShell::takeOverlayRequest()

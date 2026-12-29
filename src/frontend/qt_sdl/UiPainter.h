@@ -74,7 +74,8 @@ public:
 
     // A Pokemon's rarity (0 to 4): its shape and then its word, in the height's middle of `r`; gives back their width.
     // The five shapes tell apart without their colours: a dot, a triangle, a square, a pentagon, a hexagon
-    int rarity(const QRect& r, int rarity, const QString& word, Align align = Left);
+    // ground: what it stands on; type: the word's letters
+    int rarity(const QRect& r, int rarity, const QString& word, Align align = Left, UiInks::RarityOn ground = UiInks::RarityOn::Dark, UiType type = UiType::Small);
 
     // ---- windows and paper ----
     // A page's window: a black edge, Duotone's ring, a rim, the ground (UiGround::seeThrough: only the ground lets the page show)
@@ -90,9 +91,12 @@ public:
     void message(const QRect& r, const UiLine& words, BoxKind kind = BoxKind::Plain);
     // The box somebody on the map speaks in, two corners cut. Its tail stands on it from `foot` on (grid pixels from
     // r's left edge), Tail::Wide and High of the game's pixels, up to whoever it is, to the left or the right
-    struct Tail { enum Way { None, ToLeft, ToRight } way = None; int foot = 0; static constexpr int Wide = 26, High = 24, Over = 21; };   // Over: of it above the box
-    void speech(const QRect& r, Tail tail);
+    // below: it hangs under the box instead, to somebody lower on the screen
+    struct Tail { enum Way { None, ToLeft, ToRight } way = None; int foot = 0; bool below = false; static constexpr int Wide = 26, High = 24, Over = 21; };   // Over: of it outside the box
+    void speech(const QRect& r, Tail tail, const UiColours::SpeechTones& tones = UiColours::Talk);
     void speech(const QRect& r) { speech(r, Tail()); }
+    // The dark see-through window the game says in, on the map, what was found
+    void mapWindow(const QRect& r);
     void card(const QRect& r, int strip, UiState state);        // slanted, in two tones: the lower one `strip` high. Locked: an empty place
     // The same with a tab on top, `tab` wide, the stripes at its end; picked: in the colours of the player the stripes name
     void tabCard(const QRect& r, int tab, int strip, UiState state, Stripes stripes = Stripes::Both);

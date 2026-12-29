@@ -82,7 +82,7 @@ XMenuView view()
     v.money = "₽128,450";
     v.battery = true;
     v.party = {{1, 40, 40, false}, {2, 12, 40, false}, {3, 3, 40, false}, {4, 0, 0, true}};
-    v.cornerRows = {{"send", "SEND A REPORT", "Tell us what happened"}, {"save", "SEND YOUR SAVE", "A copy of your save"}, {"log", "SAVE BATTLE LOG", "The last battle"}};
+    v.bug.rows = {{"send", "SEND A REPORT", "Tell us what happened"}, {"save", "SEND YOUR SAVE", "A copy of your save"}, {"log", "SAVE BATTLE LOG", "The last battle"}};
     return v;
 }
 
@@ -123,7 +123,7 @@ void taps()
     for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
         for (bool open : {false, true})
         {
-            v.cornerOpen = open;
+            v.bug.open = open;
             const UiTargets at = paint(v, size).targets;
             const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + (open ? ", corner open: " : ": ");
             QStringList names;
@@ -171,7 +171,7 @@ void onPhones()
     for (const Phone& phone : phones())
         for (bool open : {false, true})
         {
-            v.cornerOpen = open;
+            v.bug.open = open;
             const Glass& glass = phone.glass;
             Glass before = glass;
             before.room.low = PixelCanvas::High;
@@ -206,7 +206,7 @@ void onPhones()
             check(std::fabs(at.rect("corner.button").top() - list.top()) < 1, where + "the corner's top is the list's");
         }
     // what the game refused still covers no row and no button
-    v.cornerOpen = false;
+    v.bug.open = false;
     const Glass& low = phones().front().glass;
     const Drawn quiet = paint(v, low);
     v.message = "The game didn't take that (reason 12).";
@@ -229,7 +229,7 @@ void account()
             XMenuView v = none;
             v.account = off;
             v.accountPicked = how == 1;
-            v.cornerOpen = how == 2;
+            v.bug.open = how == 2;
             if (how) v.picked = -1;
             const UiTargets at = paint(v, place.glass).targets, was = paint(none, place.glass).targets;
             const std::string where = std::string(place.name) + " " + std::to_string(place.glass.pixels.width()) + (how == 1 ? ", picked: " : how ? ", corner open: " : ": ");
@@ -268,7 +268,7 @@ void account()
 void kept()
 {
     XMenuView v = view();
-    v.cornerOpen = true;
+    v.bug.open = true;
     v.account = {true, true, "Connected", {}};
     MenuPictures::ClearThisThread();
     paint(v);
@@ -319,6 +319,17 @@ void facts()
     if (!art().whole()) return;
     const QRect low = differs([](XMenuView& now) { now.batteryLow = true; }), none = differs([](XMenuView& now) { now.battery = false; });
     check(!low.isNull() && none.contains(low), "a low battery shows in the battery's place");
+    // the camera bar says the rest: only the money stays, where it was
+    XMenuView alone = v;
+    alone.moneyAlone = true;
+    XMenuView poorer = alone;
+    poorer.money.clear();
+    const QImage bare = paint(alone).picture;
+    const QRect gone = changed(before.picture, bare), money = changed(bare, paint(poorer).picture);
+    check(!gone.isNull() && gone.contains(none) && !money.isNull() && before.picture.copy(money) == bare.copy(money), "beside the camera bar the clock, CO-OP and the battery go, and the money stays where it was");
+    alone.clock = "0:00";
+    alone.coop = !v.coop;
+    check(paint(alone).picture == bare, "... and none of them draws it again");
     check(!differs([](XMenuView& now) { now.party[3].icon = 5; now.party[3].egg = false; }).isNull(), "an egg has no HP bar");
 }
 
@@ -396,6 +407,9 @@ int main(int argc, char** argv)
         check(paint(v).picture.save(dir + "/xmenu.png"), "the picture is saved");
         for (const Phone& phone : phones()) check(paint(v, phone.glass).picture.save(dir + "/xmenu-phone-" + QString(phone.name).remove(' ') + ".png"), "a phone's");
         v.message = "The game didn't take that (reason 12).";
+        XMenuView alone = v;
+        alone.moneyAlone = true;
+        check(paint(alone, phones()[0].glass).picture.save(dir + "/xmenu-phone-money.png"), "beside the camera bar");
         check(paint(v).picture.save(dir + "/xmenu-refused.png"), "the refusal's");
         v.message.clear();
         v.account = {true, false, "Connect for free gifts (optional)", {}};
@@ -408,9 +422,9 @@ int main(int argc, char** argv)
         check(paint(v).picture.save(dir + "/xmenu-account-connected.png"), "... connected");
         check(paint(v, phones()[2].glass).picture.save(dir + "/xmenu-account-phone-picked.png"), "... picked, on a phone");
         v.accountPicked = false;
-        v.cornerOpen = true;
+        v.bug.open = true;
         v.picked = -1;
-        v.cornerPicked = 0;
+        v.bug.picked = 0;
         check(paint(v, {1920, 1080}, 1, true).picture.save(dir + "/xmenu-corner-rosa.png"), "the corner's is saved");
     }
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be");

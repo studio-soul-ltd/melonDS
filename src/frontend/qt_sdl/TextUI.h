@@ -32,6 +32,8 @@
 
 #include "IntroDream.h"
 #include "NameKeyboard.h"
+#include "StarterLook.h"
+#include "UiLook.h"
 
 #include "types.h"
 #include "FieldPopups.h"
@@ -66,8 +68,8 @@ public:
     QRect popupRect(int w, int h) { return fieldPopups.animRect(w, h); }
     void paint(QPainter& p, int winW, int winH);   // GUI thread; the window shows the top screen
     // the same, with every box and panel inside `safe` (the window less the on-screen
-    // controls on Android); the intro's backdrop still fills the window
-    void paint(QPainter& p, int winW, int winH, const QRectF& safe);
+    // controls on Android); the intro's backdrop still fills the window. keep: the player's window (AppView::keeps)
+    void paint(QPainter& p, int winW, int winH, const QRectF& safe, bool keep);
     bool click(int x, int y);                      // window coordinates; true if used
     bool key(int digit);                           // 1-9: pick that row of the open menu
     bool wantsPoint(int x, int y);                 // a menu row is there
@@ -96,11 +98,15 @@ public:
     void paintNameKeys(QPainter& p, QRectF area);
     bool namingText(QString& name, int& len, int& max);
     bool namingUp();   // a name screen is up (GameFacts::naming)
+    // Whether what is up over the map lies along the foot in the new look: a talk, a sign, an item's window, a
+    // choice, the starter's or the gift's. False: along the top, or today's look; empty: nothing is up
+    std::optional<bool> boxAtFoot();
     void namingFocusOK(bool pad);
     // The name screen as the new look shows it (NamingScreen.h): name = the game's codes, not look-alikes; gender -1:
     // not chosen in this run. With a painter set, it draws the whole screen in today's place, fades included: `paint`
-    // calls it with this object's lock held, so it calls nothing of this object's
-    struct NamingShown { bool up = false; QString question, name; int most = 0, species = 0, gender = -1; bool rival = false; };
+    // calls it with this object's lock held, so it calls nothing of this object's. keysLeft: the game hasn't typed
+    // everything yet, so `name` can still change
+    struct NamingShown { bool up = false; QString question, name; int most = 0, species = 0, gender = -1; bool rival = false, keysLeft = false; };
     using NamingPainter = std::function<void(QPainter& p, int winW, int winH, const NamingShown& shown)>;
     NamingShown namingShown();
     bool sceneFades();   // one scene is still becoming another (the text's own fades: PickFade)
@@ -124,7 +130,7 @@ public:
                        bool naming = false, rival = false; int species = 0; QString name;
                        QRectF done;                             // a phone's name card's Done as last painted (empty: none; tests)
                        // the starter's / the gift's choice screen (tests): set 0 starter / 1 gift, -1 none; sel = its cursor; step = the starter's psel step / the gift's phase
-                       int choiceSet = -1, choiceSel = 0, choiceStep = 0; bool choiceChosen = false, choiceOpen = false; };
+                       int choiceSet = -1, choiceSel = 0, choiceStep = 0; bool choiceChosen = false, choiceOpen = false, choiceNo = false, choiceWaits = false; };   // (choiceNo: No is lit; choiceWaits: Starter::waits)
     IntroInfo introInfo();
     // emulator thread, after frame(): the touch the overlay wants on the bottom screen this
     // frame (name screen typing): 1 = press at x, y; 0 = release; -1 = leave it to the player
@@ -150,6 +156,7 @@ public:
         o["card_rect"] = QJsonArray{popupCardRect.x(), popupCardRect.y(), popupCardRect.width(), popupCardRect.height()};
         return o;
     }
+    FieldPopups::Hint controlHint = [](int) { return KeyBindings::Hint(); };   // what to press, for the new look (the shell's)
     void setPlayerState(melonDS::u32 ps) { playerStateNow = ps; }
     // the town behind Juniper's dream: OpeningScreen::townPicture(), each frame (emulator thread)
     void setDreamTown(const QImage& town) { std::lock_guard<std::mutex> lock(mutex); dream.setTown(town); }
@@ -163,6 +170,7 @@ public:
     // field popups), the shop's list or the bag. The place banner holds off meanwhile (it never
     // covers a choice: PlaceBanner::Frame::choiceUp)
     bool choiceUp();
+    bool talkUp();   // a talk's, a sign's or an item's box is up (PlaceBanner::Frame::talkUp)
     // tests (state "game_menu"): the game's menu window now (valid, BMPWIN frame / x / y / w / h in
     // tiles) and how many menus set up but not drawn yet have their place cut out ahead
     QJsonObject gameMenuState();
@@ -170,8 +178,8 @@ public:
     // (the control port's state "text_boxes"; tools/debug/text_boxes.py): each message box as
     // last painted: the box (window px), the game's window it stands for (window px), the font's
     // pixel size, the line height, each line's width, the style (0 speech, 1 sign), the text
-    // more: the red arrow was drawn (waiting for A)
-    struct PaintedMessage { QRectF box, game; int fontPx = 0; qreal lineH = 0; std::vector<qreal> lineW; int style = 0; QString text; bool more = false; };
+    // more: the red arrow was drawn (waiting for A); look: drawn in the new look (SpeechLook)
+    struct PaintedMessage { QRectF box, game; int fontPx = 0; qreal lineH = 0; std::vector<qreal> lineW; int style = 0; QString text; bool more = false, look = false; };
     std::vector<PaintedMessage> paintedMessages();
     // draws a 1x sprite frame `k` device pixels per DS pixel (sharp, whole pixels), its top left
     // snapped to the device pixel grid
@@ -241,6 +249,7 @@ private:
     // menu + messages + Yes/No: msg = her current message, yesNo = the game's Yes/No cursor)
     struct Starter { bool valid = false; int set = 0; int step = 0, sel = 0; bool chosen = false; int white = 0, black = 0;   // white / black: the game's fade, 0-16
                      std::vector<std::vector<Run>> msg; bool more = false; int yesNo = 0;
+                     bool waits = false;   // the gift: its menu isn't there to press yet (after No, she still speaks)
                      bool rosa = false; };   // rosa: the player is Rosa (player status +0x1D): Yes / No in her colours
     struct Naming { bool valid = false; QString name, codes; int len = 0; int max = 7; int page = 0; int gender = -1; bool rival = false; int species = 0; bool cut = false; };   // cut: the intro's, as last read (Intro::cut)   // species: a Pokemon's nickname; len: characters (name may show one as two: "Zz")
     struct State
@@ -253,6 +262,8 @@ private:
         Menu menu;       // any other menu (Yes / No, choices)
         Menu shopList;   // the Poke Mart's Buy list, drawn as a grid
         Shop shop;
+        const RomArt* look = nullptr;   // the map's text in the new look (UiLook::Screen::Popups); null: today's
+        std::optional<int> tail;        // ... and where the game's speech tail points, DS pixels from the left
         bool cardAwaits = false;   // the item card waits for its message (FieldPopups::awaitsMessage, this frame)
     };
     struct Item { QString name, desc; int price = 0; };
@@ -280,6 +291,7 @@ private:
 
     std::string fontDir;
     static std::optional<Item> itemOf(int item);
+    static QString itemName(int item);           // ... its name, or its number
     void paintIcon(QPainter& p, int item, const QRectF& area);   // whole-pixel scale, centred
     void paintShop(QPainter& p, int winW, int winH, int unit);
     void paintBag(QPainter& p, int winW, int winH, int unit);
@@ -342,11 +354,19 @@ public:
     bool starterOpening() { std::lock_guard<std::mutex> lock(mutex); return pselOpening; }
 private:
     bool readStarter(melonDS::NDS* nds, Starter& st);
+    void tellStarterCursor(melonDS::NDS* nds, const Starter& st);   // writes to the game (TextUIStarterPresses.cpp)
     bool readPartner(State& s);                   // the support gift, from the menu and messages
-    int partnerPhase = 0, partnerSel = 0, partnerIdle = 0, partnerAutoA = 0;   // 0 none, 1 choosing, 2 explaining, 3 Yes/No, 4 received, 5 her reply
+    int partnerPhase = 0, partnerSel = 0, partnerIdle = 0, partnerAutoA = 0, partnerMenuFor = 0;   // 0 none, 1 choosing, 2 explaining, 3 Yes/No, 4 received, 5 her reply; MenuFor: frames its list menu has been up
     void loadStarterImages(int set);
     int starterImgSet = -1;
     void paintStarter(QPainter& p, int winW, int winH);
+    double starterHappyFor(long long now);
+    std::array<int, 3> starterFramesAt(long long now, bool first);
+    void paintStarterLook(QPainter& p, int winW, int winH, const RomArt& art);   // the new look (TextUIStarterLook.cpp)
+    UiLook::Sideways starterLook{UiLook::Screen::Starter};
+    const RomArt* starterArt = nullptr;          // painting thread: this paint's look (null: today's)
+    StarterLook::Motion starterMotion;           // painting thread: the new look's way from one state to the next
+    int starterShownSel = 0;                     // ... and whose words it last had: MORE shuts when it moves on
     double starterW[3] = {1, 1, 1}, starterScale[3] = {1, 1, 1}, starterAlpha[3] = {1, 1, 1}, starterTint[3] = {34, 88, 170};
     long long starterLastMs = 0;
     bool starterAnimating = false;
@@ -366,11 +386,12 @@ private:
     // put), drawn scaled with sharp pixels; starterSil = the same frames as dark silhouettes (the
     // ones not picked). Each plays all the time, a little out of step with the others.
     std::vector<QImage> starterFrames[3], starterSil[3];
+    std::vector<QRect> starterDrawn[3];          // what each frame fills of that box (the first: standing)
     std::vector<int> starterDur[3];
     int starterTotal[3] = {0, 0, 0};
     long long starterLoopMs = 0;                  // painting thread: when the screen opened (the loops' clock)
     long long starterNextMs = 0;                  // the next frame change of any loop: version() changes then (0 = not shown)
-    std::vector<std::pair<QRectF, int>> starterRects;   // window coordinates: 0-2 panels, 10 Yes, 11 No
+    std::vector<std::pair<QRectF, int>> starterRects;   // window coordinates: 0-2 panels, 10 Yes, 11 No, 20 the description's button, 30 nothing (the new look's window)
     QImage checkerCache;                          // painting thread: the checkered panel, drawn once per window size
     long long genderLastMs = 0;
     bool genderAnimating = false;                 // a fade is running: version() keeps changing
@@ -395,6 +416,18 @@ private:
     QPointF safeOff;                               // where the safe area starts (paint offset)
     bool fullBackdrop = false;                     // paintNaming: the caller filled the backdrop
     void paintArea(QPainter& p, int winW, int winH);
+    void paintMessages(QPainter& p, int winW, int winH, const QFont& font);
+    // The same, the answers and the field popups in the new look (TextUILookView.cpp)
+    void paintLook(QPainter& p);
+    UiRoom phoneRoom() const;
+    std::optional<qreal> talkBoxTop(QPainter& p) const;
+    SpeechLook::Placed paintSpeech(UiPage& page, const RomArt& art, const Message& m, bool tail);
+    PaintedMessage paintedAs(const UiPage& page, const RomArt& art, const Message& m, const SpeechLook::Placed& at) const;
+    bool rowsHidden() const;                     // some of the game's rows had no room
+    int middleRow() const;                       // the item in the middle of those that had
+    int menuWalkTo(int from, int rows) const;    // `rows` on from there, in the list
+    bool ownAnswers() const { return state.look || fieldPopups.on(); }   // the game's menu is drawn as our popup
+    void paintGameMenu(QPainter& p, int winW, int winH, int unit, const QFont& font);
     bool introAfterNaming = false;                 // held from the name screen: the intro comes back a moment later
     int kbClosed = 99;                             // emulator thread: frames since the name screen was last up (> 30: the next is a new one)
     std::deque<std::pair<int, int>> taps;          // bottom-screen taps to make
@@ -505,6 +538,9 @@ private:
     bool gridActive() const;
     int gridOfCursor() const;
     void gridInput(melonDS::u32& mask);   // emulator thread, mutex held
+    // The presses of the starter choice that the game would lose (TextUIStarterPresses.cpp)
+    bool starterKeeps() const;   // the new look: what is pressed now is kept until the gift's menu is there
+    void keepStarterPresses(melonDS::u32& mask, melonDS::u32 pad);
     void starterInput(melonDS::u32& mask);   // emulator thread, mutex held: the Yes / No highlight
     int starterYesNo = 0;                 // 0 Yes, 1 No (the overlay's own highlight)
     melonDS::u32 starterLastPad = 0xFFF;
@@ -521,7 +557,7 @@ private:
     // a touch on a game list menu longer than its window: decided when lifted (a tap picks the
     // row, a drag scrolls); the drag sets where the game's cursor should walk to (menuWalk, one
     // Up / Down press at a time in gamepad) so the game's own window shows the rows dragged to
-    struct MenuPress { bool on = false, dragged = false; int index = -1; QPointF start; int startTop = 0; qreal pitch = 1; } menuPress;
+    struct MenuPress { bool on = false, dragged = false; int index = -1; QPointF start; int startTop = 0, middle = 0; qreal pitch = 1; } menuPress;   // middle: rowsHidden's, else unused
     int menuWalk = -1;
     bool menuPickA = false;               // choose() with the field popups: A once menuWalk arrives
     int menuCursorFor(int top) const;

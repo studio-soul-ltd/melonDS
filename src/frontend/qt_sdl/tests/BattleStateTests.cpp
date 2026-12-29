@@ -5,7 +5,9 @@
       - the whole message shown, unless the game's printer says how much;
       - every byte the same whatever was there before: states are compared with memcmp;
       - the members' declared defaults say the same as clear() does;
-    and which moves can be picked (State::canUse): not one that is greyed, whoever refuses it.
+    and which moves can be picked (State::canUse): not one that is greyed, whoever refuses it;
+    which places on the field are foes' (isFoe); the caught ball (BattleCaught.h): asked until the battle's kind is
+    known, then settled.
 
         cmake --build <build> --target duotone-battlestate-tests && <build>/duotone-battlestate-tests
         (Duotone: make emulator-battlestate-test)
@@ -17,6 +19,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 
 #include "BattlePanel.h"
 
@@ -30,6 +33,58 @@ void check(bool ok, const char* what)
     if (ok) return;
     g_failed++;
     printf("FAILED: %s\n", what);
+}
+
+// The caught ball of one Pokemon, asked frame by frame
+struct Ball
+{
+    CaughtBefore before;
+    std::optional<bool> wild;
+    bool inDex = true;
+    int askedFor = 0;   // the species the Pokedex was asked for
+
+    bool shows(int species, bool foe = true)
+    {
+        return before.ball(melonDS::u16(species), foe, [&] { return wild; }, [&](melonDS::u16 of) { askedFor = of; return inDex; });
+    }
+};
+
+void testBall()
+{
+    constexpr int Ditto = 132, Snivy = 495;
+    {
+        Ball b;
+        check(!b.shows(Ditto) && !b.askedFor, "no ball while the battle's kind isn't known");
+        b.wild = true;
+        check(b.shows(Ditto), "the ball once it is known to be wild");
+        b.inDex = false;
+        check(b.shows(Snivy), "a Transform doesn't take it away");
+    }
+    {
+        Ball b;
+        b.shows(Ditto);
+        b.wild = true;
+        check(b.shows(Snivy) && b.askedFor == Ditto, "transformed before the kind was known: the species it came in as");
+    }
+    {
+        Ball b;
+        b.wild = true;
+        b.inDex = false;
+        check(!b.shows(Snivy), "no ball for a species not caught");
+        b.inDex = true;
+        check(!b.shows(Snivy), "nor once its twin is caught in this battle");
+    }
+    {
+        Ball b;
+        b.wild = false;
+        check(!b.shows(Snivy), "no ball on a trainer's");
+        Ball ours;
+        ours.wild = true;
+        check(!ours.shows(Snivy, false), "nor on our side");
+    }
+    check(WildSetup(0), "a wild battle");
+    check(!WildSetup(1) && !WildSetup(2) && !WildSetup(3), "a trainer, a facility, another player: not wild");
+    check(!WildSetup(4), "Bianca's catching lesson: not wild");
 }
 }
 
@@ -64,6 +119,9 @@ int main()
     check(!s.canUse(1), "a greyed move is never picked");
     check(!s.canUse(2), "an empty place is no move");
     check(!s.canUse(-1) && !s.canUse(4), "only the four places are moves");
+    const bool foes[BattlePanel::Targets6] = {true, true, false, false, true, false};
+    for (int i = 0; i < BattlePanel::Targets6; i++) check(BattlePanel::isFoe(i) == foes[i], "whose place on the field it is");
+    testBall();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

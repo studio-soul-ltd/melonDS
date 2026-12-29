@@ -55,6 +55,7 @@ std::vector<Line> Read(const QByteArray& strengths, const Lookup& words, const Q
             line.prefix = w->prefix;
             line.weight = w->weight;
             line.plain = {typed(w->name), typed(PlainText(o, w->text)), {}, false};
+            line.plain.subtitle = line.numbered.subtitle = w->subtitle;
         }
         else line.plain = {QString("Affix %1").arg(line.id), {}, {}, false};
         line.grade = o["grade"].toInt();
@@ -76,7 +77,8 @@ std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, c
     {
         Line line;
         line.plain.name = names[i].toString();
-        if (const auto w = words(line.plain.name))
+        const auto w = words(line.plain.name);
+        if (w)
         {
             line.prefix = w->prefix;
             line.weight = w->weight;
@@ -89,6 +91,7 @@ std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, c
             line.plain.text = PlainText(n, line.plain.text);
             line.numbered = {n["name"].toString(), n["detail"].toString(), n["split"].toString(), true};
         }
+        if (w) line.plain.subtitle = line.numbered.subtitle = w->subtitle;
         lines.push_back(line);
     }
     return lines;
@@ -136,7 +139,8 @@ bool Asked::release(bool lost, qint64 nowMs)
 
 qreal WordsHeight(const Shown& s, const Measure& height, qreal gap)
 {
-    return (s.text.isEmpty() ? 0 : height(s.text)) + (s.split.isEmpty() ? 0 : gap + height(s.split));
+    const auto of = [&](const QString& words) { return words.isEmpty() ? 0 : height(words); };
+    return of(s.subtitle) + of(s.text) + (s.split.isEmpty() ? 0 : gap + height(s.split));
 }
 
 qreal WordsHeight(const Line& l, const Measure& height, qreal gap)
@@ -146,8 +150,16 @@ qreal WordsHeight(const Line& l, const Measure& height, qreal gap)
 
 void PaintWords(const QRectF& r, const Shown& s, const Measure& height, const DrawWords& draw, qreal gap)
 {
-    if (!s.text.isEmpty()) draw(r, s.text, false);
-    if (!s.split.isEmpty()) draw(r.adjusted(0, WordsHeight({s.name, s.text, {}, s.numbers}, height) + gap, 0, 0), s.split, true);
+    qreal down = 0;
+    const auto next = [&](const QString& words, bool quiet) {
+        if (words.isEmpty()) return;
+        draw(r.adjusted(0, down, 0, 0), words, quiet);
+        down += height(words);
+    };
+    next(s.subtitle, true);
+    next(s.text, false);
+    down += gap;
+    next(s.split, true);
 }
 
 // (a hair of room before the colon: at some sizes the game's font runs "t:" together. "the Keys
@@ -175,6 +187,6 @@ Help HelpFor(const Key& key, const QString& what, const QString& shows)
 
 QJsonObject Json(const Shown& s)
 {
-    return {{"name", s.name}, {"text", s.text}, {"split", s.split}, {"numbers", s.numbers}};
+    return {{"name", s.name}, {"subtitle", s.subtitle}, {"text", s.text}, {"split", s.split}, {"numbers", s.numbers}};
 }
 }

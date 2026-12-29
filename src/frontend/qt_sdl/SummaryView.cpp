@@ -25,12 +25,6 @@ namespace
 constexpr int HopHigh = 9;                 // the figure's hop, its own pixels
 constexpr qint64 NoteMs = 2500;
 const QString Slash = QStringLiteral(" / ");
-
-QString Capital(QString words)
-{
-    if (!words.isEmpty()) words[0] = words[0].toUpper();
-    return words;
-}
 }
 
 void AffixScreens::readLook()
@@ -40,8 +34,7 @@ void AffixScreens::readLook()
     const std::array<int, 7> of = m.egg ? std::array<int, 7>{} : std::array<int, 7>{m.species, m.form, m.level, m.moves[0], m.moves[1], m.moves[2], m.moves[3]};
     if (of == learnsOf) return;
     learnsOf = of;
-    learns = learnable && !m.egg ? learnable(m.species, m.form, m.level) : std::vector<MoveRow>{};
-    learns.erase(std::remove_if(learns.begin(), learns.end(), [&](const MoveRow& row) { return std::find(m.moves, m.moves + 4, row.move) != m.moves + 4; }), learns.end());
+    learns = learnsOfMon(m);
     ver++;
 }
 
@@ -84,11 +77,17 @@ void AffixScreens::toStats()
     else steps.leave();
 }
 
+std::vector<MoveRow> AffixScreens::learnsOfMon(const Mon& m) const
+{
+    std::vector<MoveRow> learns = learnable && !m.egg ? learnable(m.species, m.form, m.level) : std::vector<MoveRow>{};
+    learns.erase(std::remove_if(learns.begin(), learns.end(), [&](const MoveRow& row) { return std::find(m.moves, m.moves + 4, row.move) != m.moves + 4; }), learns.end());
+    return learns;
+}
+
 QString AffixScreens::noteNow() const { return noteAt >= 0 && clock.elapsed() - noteAt < NoteMs ? note : QString(); }
 
-void AffixScreens::viewColumn(SummaryView& v) const
+void AffixScreens::viewColumn(SummaryView& v, const Mon& m) const
 {
-    const Mon& m = summary.mon;
     const Turn turn = turnNow();
     const PokeSprite::Anim& side = turn.back && back.ok ? back : front;
     if (spriteOk && side.ok && !side.frames.empty())
@@ -132,10 +131,9 @@ void AffixScreens::viewColumn(SummaryView& v) const
     v.credit = made.ours ? made.lines.join(". ") + "." : QString("Sprite and animation: the original game.");
 }
 
-void AffixScreens::viewInfo(SummaryView& v) const
+void AffixScreens::viewInfo(SummaryView& v, const Mon& m) const
 {
     using Fact = SummaryView::Fact;
-    const Mon& m = summary.mon;
     v.facts.push_back({"Dex No.", QString::number(m.species).rightJustified(3, '0')});
     Fact types{"Type"};
     if (DuoSpeciesFacts facts; duo_data_species(u16(m.species), &facts))
@@ -212,9 +210,8 @@ void AffixScreens::viewInfo(SummaryView& v) const
     if (noteIsWhy) v.said = noteNow();
 }
 
-void AffixScreens::viewMoves(SummaryView& v) const
+void AffixScreens::viewMoves(SummaryView& v, const Mon& m, const std::vector<MoveRow>& learns, int moveFocus) const
 {
-    const Mon& m = summary.mon;
     // while one is dragged the two are shown traded already
     int order[4] = {0, 1, 2, 3};
     const bool touched = touch.on && touch.kind == 1, dragging = touched && touch.dragging && touch.over >= 0 && touch.over != touch.index;
@@ -239,7 +236,7 @@ void AffixScreens::viewMoves(SummaryView& v) const
         v.facing.power = number(info.power, info.power > 1);
         v.facing.accuracy = number(info.accuracy, info.accuracy > 0 && info.accuracy <= 100);
         v.facing.priority = info.priority > 0 ? QString("+%1").arg(info.priority) : QString::number(info.priority);
-        v.facing.target = Capital(SummaryToday::TargetWords(info.target));
+        v.facing.target = SummaryToday::Capital(SummaryToday::TargetWords(info.target));
         v.facing.words = info.description.simplified();
     }
     const int all = int(learns.size()), rows = all > SummaryLook::Learns ? SummaryLook::Learns - 1 : all;
@@ -257,34 +254,52 @@ void AffixScreens::viewMoves(SummaryView& v) const
     else v.said = moveMode ? QString("Pick a move up to swap it.") : QString("Tap a move for its details, again to pick it up. Or drag it onto another.");
 }
 
-void AffixScreens::viewAffixes(SummaryView& v) const
+void AffixScreens::viewAffixes(SummaryView& v, const std::vector<AffixLines::Line>& lines, const AffixLines::Asked& asked)
 {
-    const std::vector<AffixLines::Line>& lines = affixLines.of(summary.mon.record);
     for (size_t i = 0; i < lines.size(); i++)
     {
         const AffixLines::Shown& now = lines[i].shown(asked.numbers(int(i)));
-        v.affixes.push_back({lines[i].prefix, now.name, lines[i].weight, now.text, now.split, lines[i].plain.text, lines[i].numbered.text, lines[i].numbered.split});
+        v.affixes.push_back({lines[i].prefix, now.name, lines[i].weight, now.text, now.split, lines[i].plain.text, lines[i].numbered.text, lines[i].numbered.split, now.subtitle});
     }
 }
 
 SummaryView AffixScreens::view(bool buttons) const
 {
     SummaryView v;
-    viewColumn(v);
+    viewColumn(v, summary.mon);
     v.buttons = buttons;
     constexpr u32 Keys[] = {SummarySteps::Up, SummarySteps::Down, SummarySteps::B};
     for (int i = 0; i < 3; i++)
         if (steps.pressing() == Keys[i]) v.held = i;
     const int now = tabNow();
     v.tab = now == TabMoves ? SummaryView::Tab::Moves : now == TabAffixes ? SummaryView::Tab::Affixes : SummaryView::Tab::Info;
-    if (now == TabMoves) { viewMoves(v); return v; }   // (its white box has the note)
+    if (now == TabMoves) { viewMoves(v, summary.mon, learns, moveFocus); return v; }   // (its white box has the note)
     v.foot = noteNow();
     v.done = !v.foot.isEmpty();
-    if (now != TabAffixes) { viewInfo(v); return v; }
-    viewAffixes(v);
+    if (now != TabAffixes) { viewInfo(v, summary.mon); return v; }
+    viewAffixes(v, affixLines.of(summary.mon.record), asked);
     // (a computer's key for the numbers is among the prompts; a finger, or no key, is told here)
     const KeyBindings::Hint key = controlHint ? controlHint(KeyBindings::Buttons + HK_AffixNumbers) : KeyBindings::Hint();
     if (!v.done && !v.affixes.empty() && UiPrompts([&](int) { return key; }, {{{0}, "NUMBERS"}}).empty()) v.foot = AffixLines::HelpFor(affixKey, "an affix").full();
+    return v;
+}
+
+// (the figure, the affixes and the prompts are the caller's; nothing of it can be changed)
+SummaryView AffixScreens::viewOf(const DuoMon& record, int moveFocus) const
+{
+    SummaryView v;
+    Mon m;
+    if (!fill(record, false, m)) return v;
+    viewColumn(v, m);
+    v.figure = {};
+    v.party = {};
+    v.shown = v.count = 0;
+    v.place.clear();
+    viewInfo(v, m);
+    v.mark = -1;
+    viewMoves(v, m, learnsOfMon(m), moveFocus);
+    v.change = false;
+    v.said.clear();
     return v;
 }
 

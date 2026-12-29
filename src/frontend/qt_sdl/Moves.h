@@ -41,6 +41,8 @@ public:
     // Emulator thread, every frame (AppShell::frame)
     void step(melonDS::NDS* nds, const PartyInPlay& inPlay);
 
+    void cartGoes();   // the ROM's file is about to go (AppShell::cartGoes)
+
     QJsonObject state() const;
     QString act(const QJsonObject& a);
 

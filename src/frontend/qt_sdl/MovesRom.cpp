@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "AffixScreens.h"
 #include "GameData.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -27,10 +28,10 @@ void MovesRom::load(NDS* nds)
     if (r == rom) return;
     rom = r;
     personal = learnsets = evolutions = nullptr;
-    personalLen = learnsetsLen = evolutionsLen = 0;
+    romLen = personalLen = learnsetsLen = evolutionsLen = 0;
     movePp.clear();
     if (!r) return;
-    const u32 len = cart->GetROMLength();
+    const u32 len = romLen = cart->GetROMLength();
     personal = PokeSprite::RomFile(r, len, "a/0/1/6", personalLen);
     learnsets = PokeSprite::RomFile(r, len, "a/0/1/8", learnsetsLen);
     evolutions = PokeSprite::RomFile(r, len, "a/0/1/9", evolutionsLen);
@@ -43,6 +44,14 @@ void MovesRom::load(NDS* nds)
             if (m.empty()) break;
             movePp.push_back(m.size() > 5 ? m[5] : 0);
         }
+}
+
+QString MoveRow::whenWords() const
+{
+    if (level == ByMew) return AffixScreens::NameOf(AffixScreens::Mews);
+    if (level == Asked) return "New";
+    if (from) return QString("%1 Lv. %2").arg(GameData::SpeciesNamed(from)).arg(level);
+    return level ? QString("Lv. %1").arg(level) : QString("On evolving");
 }
 
 int MovesRom::basePp(int move) const
@@ -59,6 +68,7 @@ bool Fill(const MovesRom& rom, const DuoMon& d, MovesMon& m)
 {
     if (!d.species || d.egg) return false;
     m.valid = true;
+    m.whole = d;
     m.pid = d.pid;
     m.species = d.species;
     m.form = d.form;

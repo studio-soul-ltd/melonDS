@@ -26,6 +26,12 @@ void Moves::step(NDS* nds, const PartyInPlay& inPlay)
     page.step(nds, inPlay, link.open());
 }
 
+void Moves::cartGoes()
+{
+    rom.cartGoes();
+    page.cartGoes();
+}
+
 QJsonObject Moves::state() const
 {
     QJsonObject o;

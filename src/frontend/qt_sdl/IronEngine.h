@@ -16,6 +16,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -136,6 +137,8 @@ bool Ending(melonDS::NDS* nds);
 bool HasKeyStone(melonDS::NDS* nds);
 // The battle's bag (BtlSetup +0x78: 614 x (u16 item, u16 count), the save's), on the engine; else 0.
 unsigned BattleBag(melonDS::NDS* nds);
+// The battle on the engine is against wild Pokemon (WildSetup), alone or beside the partner. nullopt: not known (yet), and without an engine
+std::optional<bool> WildBattle(melonDS::NDS* nds);
 // ---- Engine 14: Pick four's team preview screen (docs/BATTLE_ENGINE.md "Engine 14") ----
 // A Leader battle on the engine waits at its first wait, before command 1, for the player's four
 // (IRON_NO_TEAM_PREVIEW=1 = off: the first four, no screen).
@@ -145,6 +148,7 @@ struct PreviewMon
     unsigned gender = 2;               // 0 male, 1 female, 2 none
     unsigned item = 0, hp = 0, maxHP = 0;   // ours only (0 for the foe's: a preview doesn't show them)
     unsigned short nick[11] = {};      // ours: the nickname (0 = none), from the party Pokemon
+    bool egg = false;                  // an Egg: all the rest is 0 (its species is a secret), it can't be picked
 };
 struct Preview
 {
@@ -224,6 +228,8 @@ int RunDraw(unsigned dungeon, unsigned long long seed, unsigned index, unsigned 
 // What the run card and badge show for a run's Rolls (`count` codes, four a Roll; duo_run_view):
 // {"dungeon", "fixed", "effects", "words"}.
 QJsonObject RunView(unsigned dungeon, const unsigned short* codes, int count);
+// The notice for the dungeons a new badge opened again (IRONRUNS `reopened`; duo_run_open_again): "" = none.
+std::string RunOpenAgain(unsigned reopened);
 
 // The live mailbox's address in the first game (0 = none found in this battle).
 unsigned RelayMailbox();

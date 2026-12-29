@@ -37,7 +37,8 @@ void NamingScreen::frame(const AppFrame& f)
         if (art) begin(f, now);
         host.redraw();
     }
-    if (sent.frames < Unheard) sent.frames = now.name == sent.name ? Unheard : sent.frames + 1;
+    // (the same name with keys left isn't the answer: a letter typed and taken back at once is still to come)
+    if (sent.frames < Unheard) sent.frames = now.name == sent.name && !now.keysLeft ? Unheard : sent.frames + 1;
     sheetUp();
 }
 
