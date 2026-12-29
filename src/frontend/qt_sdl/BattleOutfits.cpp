@@ -197,9 +197,12 @@ bool BattleOutfits::repaint(const GPU& gpu, AddedPolygons& picture)
     for (Shown& s : shown)
     {
         if (s.owner == Anyones) continue;
-        std::array<u8, SpriteMosaic::SheetBytes> sheet;
-        for (u32 i = 0; i < sheet.size(); i++) sheet[i] = gpu.ReadVRAM_Texture<u8>(s.sprite.texture + i);
-        s.blocks = SpriteMosaic::BlockSide(sheet.data(), s.pieces, s.sprite.mosaic);
+        if (s.sprite.mosaic)
+        {
+            std::array<u8, SpriteMosaic::SheetBytes> sheet;
+            for (u32 i = 0; i < sheet.size(); i++) sheet[i] = gpu.ReadVRAM_Texture<u8>(s.sprite.texture + i);
+            s.blocks = SpriteMosaic::BlockSide(sheet.data(), s.pieces, s.sprite.mosaic);
+        }
         for (size_t i = 0; i < kept.size(); i++)
         {
             if (kept[i].owner != s.owner || kept[i].used != pictures || kept[i].blocks == s.blocks) continue;

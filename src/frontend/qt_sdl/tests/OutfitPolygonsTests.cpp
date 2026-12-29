@@ -190,8 +190,8 @@ void NoRoom()
     Check(quads.empty(), "a prop without room for its picture is left out");
 }
 
-// A sheet with an outlined shape at its left in blocks of `side`, begun again every 32 pixels as the game
-// does, and the same shape, sharp, further right.
+// A sheet with an outlined shape at its left in blocks of `side`, begun again every 32 pixels (the
+// game does at each piece), and the same shape, sharp, further right.
 const int SharpFrom = 128;
 std::vector<u8> SheetInBlocks(int side)
 {

@@ -24,7 +24,7 @@ struct Piece { int left, top, right, bottom; };
 
 // The side of the blocks these pieces are in, 1 when they are sharp. `sheet`: SheetBytes; `strength`: the
 // game's (BattleSprites::Sprite::mosaic). Sharp or not is told by the runs of one colour along the rows: in
-// blocks hardly any is a single pixel, and only at the edge of a hardware sprite, where a new block starts.
+// blocks hardly any is a single pixel, and only at a piece's edge, where its last block is cut off.
 inline int BlockSide(const melonDS::u8* sheet, const std::vector<Piece>& pieces, int strength)
 {
     int runs = 0, single = 0;
