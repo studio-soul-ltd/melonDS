@@ -88,13 +88,16 @@ void AccountFlow::questions()
 
 bool AccountFlow::asksShare() const { return pieces.has(AccountPiece::PlayData) && !account.on[Account::Telemetry]; }
 
+bool AccountFlow::offersCandies(Page p) const { return p == Page::Share && owesThanks(); }
+bool AccountFlow::owesThanks() const { return pieces.has(AccountPiece::ThankYou) && !account.thanksGiven; }
+
 void AccountFlow::answered() { ask(acts.answered); }
 
-void AccountFlow::change(Account::Switch s, bool on)
+void AccountFlow::change(Account::Switch s, bool on, int words)
 {
-    wanted = {s, on};
+    wanted = {s, on, words};
     failed = unchanged = false;
-    ask([&] { acts.change(s, on); });
+    ask([&] { acts.change(s, on, words); });
 }
 
 // The switch on its way has its answer
@@ -109,7 +112,7 @@ void AccountFlow::changed()
     }
     const Wanted was = *std::exchange(wanted, std::nullopt);
     if (was.s != Account::Telemetry || !was.on) return;
-    if (pieces.has(AccountPiece::ThankYou) && !account.thanksGiven)
+    if (owesThanks())
     {
         thanking = true;
         balls = false;
@@ -339,7 +342,7 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
         v.sent = AccountMail::Day(message.sent);
         v.last = lastPart();
     }
-    v.candies = pieces.has(AccountPiece::ThankYou) && !account.thanksGiven;
+    v.candies = offersCandies(v.page);
     v.balls = balls;
     return v;
 }
@@ -441,8 +444,9 @@ void AccountFlow::tapped(const QString& name)
     else if (name == "cancel") ask(acts.cancel);
     else if (name == "yes")
     {
+        const int words = AccountWords::Share(offersCandies(now)).version;
         under = Under::Main;
-        change(Account::Telemetry, true);
+        change(Account::Telemetry, true, words);
     }
     else if (name == "no") answered();
     else if (name == "leave") go(Under::Leaving);
@@ -469,7 +473,7 @@ void AccountFlow::tapped(const QString& name)
     else if (name == "choices") go(Under::Choices);
     else if (name == "retry")
     {
-        if (failed) change(wanted->s, wanted->on);
+        if (failed) change(wanted->s, wanted->on, wanted->words);
         else if (account.phase == Phase::NotConnected) ask(acts.connect);   // (it ran out)
         else ask(acts.retry);
     }
@@ -479,7 +483,7 @@ void AccountFlow::tapped(const QString& name)
             told = pick = name;
             const bool on = !account.on[r->s];
             if (r->s == Account::Telemetry && on) go(Under::ShareOn);   // (each time: what it sends is said before)
-            else change(r->s, on);
+            else change(r->s, on, AccountWords::Switches[r->s].version);
         }
     settle();
 }

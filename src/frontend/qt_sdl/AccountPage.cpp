@@ -243,7 +243,7 @@ AccountFlow::Acts AccountPage::acts()
     a.retry = plain(&Account::retry);
     a.answered = plain(&Account::setQuestionsDone);
     a.thanked = plain(&Account::setThanksGiven);
-    a.change = [this](Account::Switch s, bool on) { later([s, on](Account& to) { to.change(s, on); }); };
+    a.change = [this](Account::Switch s, bool on, int words) { later([=](Account& to) { to.change(s, on, words); }); };
     a.read = [this](AccountFlow::Paper which) { later([open = openPaper, which](Account&) { open(which); }); };
     a.thank = [this](bool balls) { give(balls); };
     a.receive = [this](const QString& id, const QString& period) { receive(id, period); };

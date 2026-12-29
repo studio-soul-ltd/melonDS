@@ -54,6 +54,7 @@ struct Player
 {
     Account::View account;
     std::vector<std::string> asked;
+    int words = 0;   // the version the last switch went with
     Hand flow;
 
     explicit Player(const char* pieces = All) : flow(AccountPieces::Of(pieces), acts()) { flow.standFor(UiFreshGuard::StandsMs); }
@@ -69,7 +70,7 @@ struct Player
         a.disconnect = note("disconnect");
         a.retry = note("retry");
         a.read = [this](AccountFlow::Paper p) { asked.emplace_back(p == AccountFlow::Paper::Terms ? "terms" : "privacy"); };
-        a.change = [this](Account::Switch s, bool on) { asked.push_back("change " + std::to_string(int(s)) + (on ? " on" : " off")); };
+        a.change = [this](Account::Switch s, bool on, int words) { this->words = words; asked.push_back("change " + std::to_string(int(s)) + (on ? " on" : " off")); };
         a.answered = [this] { asked.emplace_back("answered"); account.questionsDone = true; account.shown++; };
         a.thanked = [this] { asked.emplace_back("thanked"); account.thanksGiven = true; account.shown++; };
         a.seen = [this](const QString& id) { asked.push_back("seen " + id.toStdString()); };
@@ -273,7 +274,7 @@ void eighteen()
         check(p.count("answered") == 0, "A with nothing picked: nothing");
         p.flow.move(-1, 0);
         p.flow.a();
-        check(p.count("change 1 on") == 1, "YES: the switch");
+        check(p.count("change 1 on") == 1 && p.words == 2, "YES: the switch, with the words that have the candies");
         p.now(Phase::Connected, on);
         check(p.count("thank") == 1 && p.count("answered") == 0, "... on: the thank-you, without the balls");
         p.flow.thankedNow(AccountFlow::Thanked::Saved);
@@ -288,6 +289,7 @@ void eighteen()
         p.flow.touch("play");
         check(p.page() == Page::ShareOn, "off, and on again: said each time");
         p.flow.touch("yes");
+        check(p.words == 1, "... in the words without the candies");
         p.now(Phase::Connected, on);
         check(p.count("thank") == 1, "... and no second thank-you");
     }
@@ -319,7 +321,7 @@ void eighteen()
         check(p.page() == Page::Failed && p.count("answered") == 0, "YES, and no answer: said, not marked");
         p.flow.touch("retry");
         p.now(Phase::Connected, on);
-        check(p.count("change 1 on") == 2 && p.count("thank") == 1, "TRY AGAIN: the same switch");
+        check(p.count("change 1 on") == 2 && p.words == 2 && p.count("thank") == 1, "TRY AGAIN: the same switch, the same words");
         p.flow.thankedNow(AccountFlow::Thanked::NotNow);
         p.look();
         check(p.page() == Page::Connected && p.count("answered") == 0 && p.count("thanked") == 0, "the save can't take it now: nothing is marked");
@@ -799,12 +801,24 @@ void missingPieces()
         check(p.page() == Page::Connected && p.asked.back() == "answered", "... a switch that isn't there can't be turned");
     }
     {
+        Player p;
+        p.connects(18);
+        p.flow.touch("no");
+        p.opens(Phase::Connected, [](auto& v) { v.questionsDone = true; });
+        p.flow.touch("play");
+        check(p.page() == Page::ShareOn && !p.view().candies, "NO, and the switch later: the candies aren't promised there");
+        p.flow.touch("yes");
+        check(p.words == 1, "... so those words");
+        p.now(Phase::Connected, [](auto& v) { v.on[Account::Telemetry] = true; });
+        check(p.count("thank") == 1, "... and they come all the same");
+    }
+    {
         Player p("play_data");
         p.connects(18);
         check(p.page() == Page::Share && !p.view().candies, "no thank-you yet: the question doesn't promise it");
         p.flow.touch("yes");
         p.now(Phase::Connected, [](auto& v) { v.on[Account::Telemetry] = true; });
-        check(p.count("thank") == 0 && p.count("answered") == 1 && p.page() == Page::Connected && p.view().rows.size() == 1, "... YES: on, marked, and its row alone");
+        check(p.words == 1 && p.count("thank") == 0 && p.count("answered") == 1 && p.page() == Page::Connected && p.view().rows.size() == 1, "... YES: on, marked, and its row alone");
     }
     {
         Player p("gifts");

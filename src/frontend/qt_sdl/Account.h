@@ -94,7 +94,7 @@ public:
     void connectAccount();              // NotConnected, Failed: a new sign-in. Not before the store was read: then that again
     void openAgain();                   // Waiting: the browser's page once more
     void cancel();                      // Waiting, or a sign-in just starting
-    void change(Switch s, bool on);     // Connected
+    void change(Switch s, bool on, int words);   // Connected. words: the version of those the player saw
     void disconnectAccount();           // Connected: delete everything. Did it? NotConnected with ended = Deleted
     void retry();                       // Failed: what failed, again
     void setQuestionsDone();            // the two marks. Both go when the connection is forgotten

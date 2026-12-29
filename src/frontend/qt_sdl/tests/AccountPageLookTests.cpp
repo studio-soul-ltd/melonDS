@@ -63,7 +63,7 @@ std::vector<Shown> pages()
     const auto none = [] {};
     acts.visit = acts.connect = acts.openAgain = acts.cancel = acts.disconnect = acts.retry = none;
     acts.read = [](AccountFlow::Paper) {};
-    acts.change = [](Account::Switch, bool) {};
+    acts.change = [](Account::Switch, bool, int) {};
     acts.answered = [&] { now.questionsDone = true; now.shown++; };
     acts.thanked = [&] { now.thanksGiven = true; now.shown++; };
     acts.thank = [](bool) {};
@@ -217,7 +217,7 @@ std::vector<Shown> withoutGifts()
     AccountFlow::Acts acts;
     const auto none = [] {};
     acts.visit = acts.connect = acts.openAgain = acts.cancel = acts.disconnect = acts.retry = acts.thanked = none;
-    acts.change = [](Account::Switch, bool) {};
+    acts.change = [](Account::Switch, bool, int) {};
     acts.answered = [&] { now.questionsDone = true; now.shown++; };
     AccountFlow flow(AccountPieces::Of("sync_team,play_data,report_name,messages"), acts);
     flow.standFor(UiFreshGuard::StandsMs);

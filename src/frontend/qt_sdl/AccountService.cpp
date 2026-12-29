@@ -177,9 +177,9 @@ void AccountService::pollSignin(const QByteArray& secret, Done<Polled> done) { a
 void AccountService::me(const QByteArray& session, Done<Me> done) { ask("GET", "/v1/me", session, {}, Reader("me", MeOf, std::move(done))); }
 
 // (with the version of the words the player saw: the service keeps who said yes or no to what)
-void AccountService::change(const QByteArray& session, Switch s, bool on, Done<Me> done)
+void AccountService::change(const QByteArray& session, Switch s, bool on, int words, Done<Me> done)
 {
-    ask("PATCH", "/v1/me", session, Json({{SwitchNames[s], QJsonObject{{"on", on}, {"words", AccountWords::Switches[s].version}}}}), Reader("change", MeOf, std::move(done)));
+    ask("PATCH", "/v1/me", session, Json({{SwitchNames[s], QJsonObject{{"on", on}, {"words", words}}}}), Reader("change", MeOf, std::move(done)));
 }
 
 void AccountService::disconnectAccount(const QByteArray& session, Done<Deleted> done) { ask("DELETE", "/v1/me", session, {}, Reader("disconnect", DeletedOf, std::move(done))); }

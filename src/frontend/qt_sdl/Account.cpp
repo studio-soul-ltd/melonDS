@@ -251,15 +251,15 @@ void Account::isKept(const QByteArray& saved, bool yes)
 
 // ---- connected ------------------------------------------------------------------------------------
 
-void Account::change(Switch s, bool on)
+void Account::change(Switch s, bool on, int words)
 {
-    here([this, s, on] {
+    here([this, s, on, words] {
         if (now.phase != Phase::Connected || now.changing) return;
         View v = now;
         v.changing = true;
         v.changeFailed = false;
         show(v);
-        service.change(session, s, on, [this, s, on](const AccountService::Answer<AccountService::Me>& a) {
+        service.change(session, s, on, words, [this, s, on](const AccountService::Answer<AccountService::Me>& a) {
             // (no answer: the service may have changed it all the same, so it is asked how things are)
             if (a.kind == AccountService::Kind::Later) service.me(session, [this, s, on](const auto& asked) { switched(s, on, asked); });
             else switched(s, on, a);

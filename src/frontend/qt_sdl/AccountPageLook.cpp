@@ -189,14 +189,14 @@ void drawBrowser(UiPainter& ui, const View& v)
 
 void drawShare(UiPainter& ui, const View& v, const Pictures& pictures)
 {
-    const AccountWords::Question q = AccountWords::Share();
+    const AccountWords::Question q = AccountWords::Share(v.candies);
     line(ui, 12, 29, q.title, AccountColours::Asks, UiType::Large);
     lines(ui, 12, 46, 12, q.why);
     lines(ui, 12, 75, 12, q.what);
-    if (v.candies)
+    if (!q.candies.isEmpty())
     {
         ui.icon(QPoint(X(26), Y(127)), Dot, pictures.item(SmallCandy));
-        line(ui, 44, 120, "You get 5 Small Candies as a thank-you.", AccountColours::Gold);
+        line(ui, 44, 120, q.candies, AccountColours::Gold);
     }
     const QRect facts = factsAt(v.candies ? v.page : Page::ShareOn);   // (without the candies' line it moves up)
     ui.at(Dot).well(facts);

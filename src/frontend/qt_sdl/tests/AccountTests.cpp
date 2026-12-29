@@ -152,12 +152,12 @@ void unreachable()
             Broken b;
             auto g = connectedTo(b);
             b.says["PATCH /v1/me"] = {t.reply, Me(true)};
-            (*g)->change(Account::SyncTeam, true);
+            (*g)->change(Account::SyncTeam, true, 1);
             check(g->view().changing, name + ": a switch on its way");
             check(until([&] { return !g->view().changing; }), name + ": ... ends");
             const Account::View v = g->view();
             check(v.phase == Phase::Connected && v.changeFailed && !v.on[Account::SyncTeam] && keepsAll(*g), name + " at a switch: it stays as it was, and says so");
-            (*g)->change(Account::SyncTeam, true);
+            (*g)->change(Account::SyncTeam, true, 1);
             check(until([&] { return g->view().on[Account::SyncTeam]; }) && !g->view().changeFailed, name + ": the switch again: on");
         }
         {
@@ -200,7 +200,7 @@ void unreachable()
         check(until([&] { return g->view().on[Account::SyncTeam]; }), "(a switch is on)");
         b.says["GET /v1/me"] = {t.reply};
         b.says["PATCH /v1/me"] = {t.reply};
-        (*g)->change(Account::Telemetry, true);
+        (*g)->change(Account::Telemetry, true, 1);
         check(until([&] { return !g->view().changing; }) && g->view().changeFailed && g->view().on[Account::SyncTeam] && !g->view().name.isEmpty(), std::string(t.name) + " at a switch: the others stay as they were");
         (*g)->visit();
         check(g->comesTo(Phase::Failed) && keepsAll(*g), std::string(t.name) + " at a visit: says so, keeps everything");
@@ -220,12 +220,12 @@ void lostAnswer()
     auto g = connectedTo(b);
     b.says["PATCH /v1/me"] = {{200, {}, true}};
     b.says["GET /v1/me"] = {Me(true)};
-    (*g)->change(Account::SyncTeam, true);
+    (*g)->change(Account::SyncTeam, true, 1);
     check(until([&] { return g->view().on[Account::SyncTeam]; }) && !g->view().changing && !g->view().changeFailed, "a switch's answer lost, but it is on: shown on");
     const auto patch = std::find_if(b.heard.begin(), b.heard.end(), [](const QByteArray& h) { return h.startsWith("PATCH "); });
     check(patch != b.heard.end() && patch->contains("{\"sync_team\":{\"on\":true,\"words\":1}}"), "... and it went with the version of the words the player saw");
     b.says["GET /v1/me"] = {{401, SignedOut}};
-    (*g)->change(Account::SyncTeam, false);
+    (*g)->change(Account::SyncTeam, false, 1);
     check(g->comesTo(Phase::NotConnected) && g->isGone() && g->view().ended == Account::Ended::SignedOut, "... and signed out meanwhile: that");
 }
 
@@ -243,13 +243,20 @@ void sameWords(const QString& standin)
     for (int s = 0; s < AccountService::Switches; s++)
     {
         const AccountWords::Switch& row = AccountWords::Switches[s];
-        QStringList shown = {QString(row.name) + ":", row.help};
-        if (s == AccountService::Telemetry)
+        const QStringList shown = {QString(row.name) + ":", row.help};
+        const QJsonArray of = versions[names[s]].toArray();
+        if (s != AccountService::Telemetry)
         {
-            const AccountWords::Question q = AccountWords::Share();
-            shown << q.title << q.why << q.what << q.after;
+            same(of.at(row.version - 1).toObject(), shown, names[s]);
+            continue;
         }
-        same(versions[names[s]].toArray().at(row.version - 1).toObject(), shown, names[s]);
+        for (const bool candies : {false, true})   // its question has two: with the thank-you's line and without
+        {
+            const AccountWords::Question q = AccountWords::Share(candies);
+            QStringList all = shown + QStringList{q.title} + q.why + q.what;
+            if (candies) all << q.candies;
+            same(of.at(q.version - 1).toObject(), all + q.after, candies ? "telemetry, with the candies" : "telemetry");
+        }
     }
     for (const bool gifts : {false, true})
     {
@@ -311,9 +318,9 @@ void requests()
         Broken b;
         auto g = connectedTo(b);
         b.says["PATCH /v1/me"] = {{200, Me(true).body, false, {}, false, true}};
-        (*g)->change(Account::SyncTeam, true);
+        (*g)->change(Account::SyncTeam, true, 1);
         check(until([&] { return b.held.size() == 1; }), "(a switch is on its way)");
-        (*g)->change(Account::Telemetry, true);
+        (*g)->change(Account::Telemetry, true, 1);
         (*g)->visit();
         (*g)->disconnectAccount();
         pass(100);
@@ -348,7 +355,7 @@ void signedOut()
         Broken b;
         auto g = connectedTo(b);
         b.says["PATCH /v1/me"] = {over};
-        (*g)->change(Account::Telemetry, true);
+        (*g)->change(Account::Telemetry, true, 1);
         check(g->comesTo(Phase::NotConnected) && g->isGone() && g->view().ended == Account::Ended::SignedOut, "signed out, at a switch: the same");
     }
     {
@@ -556,7 +563,7 @@ void stores()
         g->visit();
         check(g.comesTo(Phase::Connected) && !g.view().kept, "... still at the next visit");
         b.says["PATCH /v1/me"] = {Me(true)};
-        g->change(Account::SyncTeam, true);
+        g->change(Account::SyncTeam, true, 1);
         check(until([&] { return g.view().on[Account::SyncTeam]; }) && !g.view().kept, "... a switch works as ever");
         g.start();
         g->visit();
@@ -792,10 +799,10 @@ void realService(const QString& script)
 
     for (int i = 0; i < Account::Switches; i++)
     {
-        g->change(Account::Switch(i), true);
+        g->change(Account::Switch(i), true, 1);
         check(until([&] { return g.view().on[i]; }), "service: switch " + std::to_string(i) + ": on");
     }
-    g->change(Account::Telemetry, false);
+    g->change(Account::Telemetry, false, 1);
     check(until([&] { return !g.view().changing; }) && g.view().on == std::array<bool, Account::Switches>{true, false, true, true}, "service: one off again, the others stay");
 
     g.start();

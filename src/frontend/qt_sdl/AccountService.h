@@ -99,7 +99,7 @@ public:
     void startSignin(Done<Signin> done);
     void pollSignin(const QByteArray& secret, Done<Polled> done);
     void me(const QByteArray& session, Done<Me> done);
-    void change(const QByteArray& session, Switch s, bool on, Done<Me> done);
+    void change(const QByteArray& session, Switch s, bool on, int words, Done<Me> done);
     void disconnectAccount(const QByteArray& session, Done<Deleted> done);
     // What the errands ask (AccountErrands.h). Each while its switch is on: the service refuses it otherwise
     void reportIsMine(const QByteArray& session, const QString& report, Done<Sent> done);   // the report service's number
