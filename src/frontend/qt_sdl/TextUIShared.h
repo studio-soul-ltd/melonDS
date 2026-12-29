@@ -55,6 +55,7 @@ inline bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
 }
 
 // The starter screen's steps (TextUIStarter.cpp) both looks ask for: choosing, and Yes or No
+inline const u32 PselTouched = 0x08, PselStep = 0x0C, PselCursor = 0x224;   // its work (TextUIStarter.cpp)
 inline const u32 PselChoose = 4, PselAsk = 11;
 
 // A species' name from the reader's tables, `fallback` when they don't have it.

@@ -25,6 +25,7 @@
 #include "CaughtScreen.h"
 #include "PageScroll.h"
 #include "SummaryLook.h"
+#include "UiLook.h"
 #include "UiNamePage.h"
 #include "UiPage.h"
 #include "UiScroll.h"
@@ -83,7 +84,7 @@ private:
     TextUI& text;
 
     const RomArt* art = nullptr;                       // the new look's parts; null: today's look
-    bool upright = false;                              // the window's last paint: an upright one keeps today's look
+    UiLook::Sideways sideways{UiLook::Screen::Caught};
     bool rosa = false;                                 // the player's colours
     UiTargets targets;                                 // the caught page's and the details'
 

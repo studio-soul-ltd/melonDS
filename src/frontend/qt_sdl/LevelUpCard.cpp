@@ -20,7 +20,6 @@
 #include "MenuIcons.h"
 #include "NDS.h"
 #include "TouchControls.h"
-#include "UiLook.h"
 
 using namespace melonDS;
 using namespace BattleDraw;
@@ -152,6 +151,7 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool
 {
     const QRectF& above = place.above;
     const qreal k = place.k;
+    const RomArt* art = sideways.at(c.window.size(), TouchControls::PhoneLayout(), place.animate);
     drawnRect = QRectF();
     isSliding = false;
     // (aimed by the window's paint; every paint shows where it is now, from the overlay clock)
@@ -167,8 +167,7 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool
     if (t <= 0.001 || !card.to) return;
     const PanelStyle::PlayerTheme& th = place.theme ? *place.theme : PanelStyle::ThemeFor(0);
     const qreal e = 1 - (1 - t) * (1 - t) * (1 - t);   // ease out
-    const bool upright = c.window.height() > c.window.width();
-    if (const RomArt* art = upright ? nullptr : UiLook::For(UiLook::Screen::LevelUp, TouchControls::PhoneLayout())) { paintNew(p, *art, e); return; }
+    if (art) { paintNew(p, *art, e); return; }
     const qreal W = std::min<qreal>(452 * k, above.width()), H = 140 * k;
     const QRectF r(above.left(), above.bottom() - H + (1 - e) * 24 * k, W, H);
     p.save();
@@ -286,7 +285,7 @@ QJsonObject LevelUpCard::state() const
     return QJsonObject{{"page", pageNow}, {"queued", int(queue.size())}, {"box_open", boxOpen},
                        {"species", card.species}, {"from", card.from}, {"to", card.to}, {"before", before}, {"after", after},
                        {"shown", shownT},
-                       {"look", UiLook::For(UiLook::Screen::LevelUp, TouchControls::PhoneLayout()) != nullptr}};
+                       {"look", sideways.now(TouchControls::PhoneLayout()) != nullptr}};
 }
 
 QString LevelUpCard::act(MenuHost&, const QJsonObject& args)

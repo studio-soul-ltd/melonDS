@@ -21,12 +21,16 @@
         IRON_UI_LOOK=xmenu,bag:phone,-bag     changes Released: on; on with a phone's layout; today's look
         control ui_look {"on": [...]}         exactly these are on, while running (without "on": how it is)
     (-bag: today's look on a computer; -bag:phone: with a phone's layout.)
+
+    A page that is drawn for a sideways window only asks through UiLook::Sideways: in an upright window it is
+    today's page as a whole: its paint, its input and its state. No page decides that by itself.
     A name that isn't in the list of screens is refused with a message, and nothing changes.
 */
 #ifndef UILOOK_H
 #define UILOOK_H
 
 #include <QJsonObject>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 
@@ -48,6 +52,23 @@ const RomArt* For(Screen screen, bool phone);
 const RomArt* ForAny(Screen screen, bool phone);
 // A page that may have nothing of the game's (the first start): RomArt::StandIn() whatever could be read, or null
 const RomArt* Ours(Screen screen, bool phone);
+
+// A page whose new look is drawn for a sideways window: For's answer, and null while the window is upright. Its owner
+// keeps one, under the owner's lock. The paint says which window it draws; input and state follow the last one that counts
+class Sideways
+{
+public:
+    explicit constexpr Sideways(Screen screen) : screen(screen) {}
+    // In a paint, before anything of it depends on the look. keep: the player's window (AppView::keeps), not a picture
+    // of it in another size
+    const RomArt* at(QSizeF window, bool phone, bool keep);
+    // Outside a paint
+    const RomArt* now(bool phone) const;
+
+private:
+    Screen screen;
+    bool upright = false;   // the player's window, as last painted
+};
 
 // Developers and tests: exactly these are on ("" or why not: then nothing changed); how it is now
 // {"on", "rom", "reads", and RomArt::report()'s}

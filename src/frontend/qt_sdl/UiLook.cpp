@@ -137,6 +137,15 @@ const RomArt* Ours(Screen screen, bool phone)
     return (phone ? l.on.phone : l.on.computer)[int(screen)] ? &RomArt::StandIn() : nullptr;
 }
 
+const RomArt* Sideways::at(QSizeF window, bool phone, bool keep)
+{
+    const bool tall = window.height() > window.width();
+    if (keep) upright = tall;
+    return tall ? nullptr : For(screen, phone);
+}
+
+const RomArt* Sideways::now(bool phone) const { return upright ? nullptr : For(screen, phone); }
+
 QString Switch(const QStringList& screens)
 {
     Chosen asked;

@@ -240,6 +240,7 @@ set(SOURCES_QT_SDL
     TextUIIntro.cpp
     TextUIStarter.cpp
     TextUIStarterLook.cpp
+    TextUIStarterPresses.cpp
     IntroDream.cpp
     NameKeyboard.cpp
     PhoneNameCard.cpp

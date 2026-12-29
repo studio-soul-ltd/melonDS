@@ -27,7 +27,7 @@ constexpr int PokeBall = 4;            // the item in the middle of Bianca's sec
 std::optional<bool> TextUI::boxAtFoot()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (state.starter.valid) return UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout()) != nullptr;
+    if (state.starter.valid) return starterLook.now(TouchControls::PhoneLayout()) != nullptr;
     if (!state.look)
     {
         if (state.messages.empty() && !state.menu.valid && !state.shopList.valid && !state.bag.valid) return {};

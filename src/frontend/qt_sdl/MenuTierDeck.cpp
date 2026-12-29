@@ -228,7 +228,7 @@ public:
 
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
-        if (const RomArt* art = UiLook::For(UiLook::Screen::TierDeck, h.phone()))
+        if (const RomArt* art = sideways.at(c.window.size(), h.phone(), keep))
         {
             const bool rosa = h.theme().rosa;
             UiPage page(p, c.room(UiPage::Low), *art, rosa, targets, keep);
@@ -337,6 +337,7 @@ private:
     int step = 0, prevStep = 0, shown = 0, lifts = 0;
     int order[4] = {0, 1, 2, 3};
     struct Hits { QRectF card[4], next, back, skip; } hits;   // today's look's
+    UiLook::Sideways sideways{UiLook::Screen::TierDeck};
     UiTargets targets;                                        // the new look's
 
     bool newPainted() const { return !targets.rect(TierDeckLook::Next).isEmpty(); }

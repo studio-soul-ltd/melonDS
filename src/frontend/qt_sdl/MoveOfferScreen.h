@@ -36,6 +36,7 @@
 #include "BattleSide.h"
 #include "MenuPad.h"
 #include "MoveOfferLink.h"
+#include "UiLook.h"
 #include "UiPage.h"
 #include "types.h"
 
@@ -63,7 +64,7 @@ public:
     std::vector<std::pair<QRectF, int>> sideParts(const QRectF& panel, qreal k) const override;
     // the panel's content (its frame, dim and slide are the battle panel's); accent = the player's
     void paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& accent, const QColor& light, bool rosa) override;
-    bool drawsFrame() const override { return look() != nullptr; }
+    bool drawsFrame() const override { return art != nullptr; }
     void sideAction(int id) override;      // a tap on a part (sideParts' ids)
     void sidePad(melonDS::u32 pressed) override;   // the DS buttons just pressed (active high)
 
@@ -80,8 +81,8 @@ public:
     bool animating() override;
     void beginPaint(const AppView& v) override;
     void paint(QPainter& p, const AppView& v) override;
-    void saveHits() override { savedHits = hits; }
-    void restoreHits() override { hits = savedHits; }
+    void saveHits() override { savedHits = hits; savedArt = art; }
+    void restoreHits() override { hits = savedHits; art = savedArt; }
     bool comesAfterMessages() const override { return cardUp(); }   // (the skipped line takes no taps)
     bool press(QPoint at) override;
     void release(QPoint at, bool lost) override;
@@ -100,8 +101,7 @@ private:
     bool tooSoon() const { return onLearn && host.clock().nowMs() - onLearnAt < DoublePressMs; }
     void hintStep(melonDS::NDS* nds, melonDS::u32 playerState);
     void paintCard(QPainter& p, const AppView& v);
-    // the new look (MoveOfferLook.h); null: today's. An upright window's card is always today's
-    static const RomArt* look();
+    // the new look (MoveOfferLook.h)
     void paintNew(UiPage& page, bool rosa, QPoint at) const;
     void paintNewCard(QPainter& p, const AppView& v, const RomArt& art);
     void paintHint(QPainter& p, const AppView& v);
@@ -127,6 +127,11 @@ private:
 
     struct Hit { QRectF r; int id; };       // the card's parts (sideParts' ids)
     std::vector<Hit> hits, savedHits;
+    UiLook::Sideways sideways{UiLook::Screen::MoveOffer};
+    // The look of this paint (null: today's), chosen where it begins: the card, the battle's side panel and what is
+    // tapped in them are always the same one. Between paints: the window's
+    const RomArt* art = nullptr;
+    const RomArt* savedArt = nullptr;
     int pressId = -1;
     melonDS::u32 ver = 1;
 };

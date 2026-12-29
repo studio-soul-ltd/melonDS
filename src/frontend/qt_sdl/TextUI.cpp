@@ -694,7 +694,7 @@ void TextUI::frame(NDS* nds, bool enabled)
             s.intro.input = false;
         }
         else { introHold = 0; introAfterNaming = false; }
-        readStarter(nds, s.starter);
+        if (readStarter(nds, s.starter)) tellStarterCursor(nds, s.starter);
     }
     if (enabled && readBag(nds, s.bag))
     {
@@ -1962,7 +1962,7 @@ void TextUI::paintItemPopup(QPainter& p, const QRectF& area, int item, qreal s, 
 
 void TextUI::paint(QPainter& p, int winW, int winH)
 {
-    paint(p, winW, winH, QRectF(0, 0, winW, winH));
+    paint(p, winW, winH, QRectF(0, 0, winW, winH), true);
 }
 
 // The new-game screens (boy / girl, a character alone, the name card, Hugh) change with a
@@ -2007,9 +2007,10 @@ QString TextUI::sceneKey(const State& s)
     return QString();
 }
 
-void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
+void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe, bool keep)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    starterArt = starterLook.at(QSizeF(winW, winH), TouchControls::PhoneLayout(), keep);
     const QString key = sceneKey(state);
     const qint64 now = clock.nowMs();
     if (key != fadeKey)

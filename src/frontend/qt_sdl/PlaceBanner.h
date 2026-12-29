@@ -61,6 +61,7 @@
 #include "KeyBindings.h"
 #include "MenuScreens.h"
 #include "PartyTierView.h"
+#include "UiLook.h"
 #include "UnovaMap.h"
 
 namespace melonDS { class NDS; }
@@ -126,7 +127,7 @@ public:
     bool takeButtons(melonDS::u32 mask);
 
     bool animating() const;               // something of ours is on screen or moving
-    void paint(QPainter& p, int winW, int winH);
+    void paint(QPainter& p, int winW, int winH, bool keep);   // keep: the player's window, not a picture (AppView::keeps)
     bool hitTier(int x, int y) const;     // the tier (opens the route Pokedex): GUI thread
     bool seasonCardUp() const { return seasonShown; }
     // The new look: a dungeon's title is up or about to be; the effects card and its button wait for it (GameFacts::dungeonTitle)
@@ -200,6 +201,7 @@ private:
     int hiddenFrames = 0;
     mutable melonDS::u32 dbgPs = 0, dbgField = 0, dbgWork = 0;   // (state(): how the work was found)       // frames the game's band was cut out while ours showed (tests)    // shown on our own (a NEW area the game shows no band for)
     bool rosa = false, phone = false;
+    UiLook::Sideways sideways{UiLook::Screen::Places};
     int lastZone = -1;        // where the field was last
     int awaited = 0;          // frames left in which the game's band for a dungeon just entered may still come
     // a first visit's tier waiting for the game's band (if none comes: ours on its own)

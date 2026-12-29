@@ -42,7 +42,7 @@ void TextBoxScreen::paint(QPainter& p, const AppView& v)
     const QRectF safe = v.phone && text.introStage() ? TouchControls::IntroArea(winW, winH) : QRectF(0, 0, winW, winH);
 #endif
     naming.willPaint(v);
-    text.paint(p, winW, winH, safe);
+    text.paint(p, winW, winH, safe, v.keeps());
 }
 
 bool TextBoxScreen::wantsPoint(QPoint at) const { return text.wantsPoint(at.x(), at.y()); }
@@ -91,7 +91,7 @@ bool TextBoxScreen::tapAnywhere()
 // --- the place banner --------------------------------------------------------------------------
 
 bool PlaceBannerScreen::visible() const { return host.overField() && banner.enabled(); }
-void PlaceBannerScreen::paint(QPainter& p, const AppView& v) { banner.paint(p, v.winW, v.winH); }
+void PlaceBannerScreen::paint(QPainter& p, const AppView& v) { banner.paint(p, v.winW, v.winH, v.keeps()); }
 
 bool PlaceBannerScreen::wantsPoint(QPoint at) const
 {

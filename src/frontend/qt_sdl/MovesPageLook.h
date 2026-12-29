@@ -13,6 +13,7 @@
 #include "MovesLook.h"
 #include "MovesPage.h"
 #include "SummaryLook.h"
+#include "UiLook.h"
 #include "UiPage.h"
 #include "UiScroll.h"
 
@@ -35,6 +36,7 @@ private:
     void keepHits();
 
     MovesPage& page;
+    UiLook::Sideways sideways{UiLook::Screen::Moves};
     const RomArt* art = nullptr;
     UiTargets targets;
     UiScroll more;

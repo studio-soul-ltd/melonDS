@@ -13,7 +13,6 @@
 #include "TouchControls.h"
 #include "UiColours.h"
 #include "UiKeySheet.h"
-#include "UiLook.h"
 #include "UiPrompts.h"
 
 using namespace melonDS;
@@ -53,8 +52,7 @@ QImage Footprint(const PokeSprite& rom, int species)
 
 // ---- what the caught screen tells it --------------------------------------------------------------
 
-// A phone's and a computer's are switched one by one; an upright window has today's card
-void CaughtScreen::NewLook::choose() { art = upright ? nullptr : UiLook::For(UiLook::Screen::Caught, TouchControls::PhoneLayout()); }
+void CaughtScreen::NewLook::choose() { art = sideways.now(TouchControls::PhoneLayout()); }
 
 void CaughtScreen::NewLook::begin()
 {
@@ -277,12 +275,8 @@ bool CaughtScreen::NewLook::scrollStick(float y)
 
 bool CaughtScreen::NewLook::paint(QPainter& p, const AppView& v)
 {
-    if (v.keeps() && upright != v.upright)
-    {
-        upright = v.upright;
-        choose();
-    }
-    const RomArt* parts = v.upright ? nullptr : UiLook::For(UiLook::Screen::Caught, v.phone);
+    const RomArt* parts = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps());
+    if (v.keeps()) art = parts;
     if (!parts) return false;
     const Step step = asks() ? caught.step : Step::Caught;
     if (step == Step::Details) paintDetails(p, v, *parts);

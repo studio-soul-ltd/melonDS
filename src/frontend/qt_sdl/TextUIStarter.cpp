@@ -19,7 +19,6 @@
 #include "TextUI.h"
 #include "TextUIShared.h"
 #include "TouchControls.h"
-#include "UiLook.h"
 
 using namespace melonDS;
 using namespace TextUIShared;
@@ -33,8 +32,7 @@ using namespace TextUIShared;
 
 namespace
 {
-const u32 PselTouched = 0x08, PselStep = 0x0C, PselGraphic = 0x14, PselMain = 0x38, PselCursor = 0x224;
-const u32 PselShowsCursor = 3;
+const u32 PselGraphic = 0x14, PselMain = 0x38;
 const u32 PselNo = 12, PselAfterYes = 14;   // No: 12, 13, 3, then 4
 struct StarterInfo { const char* file; const char* name; const char* type; QColor band; };
 const StarterInfo Starters[3] = {
@@ -80,11 +78,6 @@ const QColor MonTypeColors[18] = {
 }
 
 
-bool TextUI::starterKeeps() const
-{
-    return state.starter.waits && UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout());
-}
-
 // "Is this the Pokemon you want?": the game's own Yes / No cursor isn't in its work, so the
 // overlay keeps one: Up / Down move it (taken from the game), A sends A for Yes and B for No.
 void TextUI::starterInput(u32& mask)
@@ -105,16 +98,7 @@ void TextUI::starterInput(u32& mask)
         // the gift's menu is a list: Left / Right (the panels' direction) move it too; its
         // Yes / No is the game's own menu, so the buttons go to the game as they are
         starterSwapA = false;
-        if (starterKeeps())
-        {
-            // the game would lose these to her message: they go to the menu when it is there
-            for (const u32 b : {BtnLeft, BtnUp, BtnRight, BtnDown, BtnA})
-            {
-                const bool asked = !presses.empty() && presses.back() == BtnA;
-                if (!(pad & b) && (starterLastPad & b) && !asked) presses.push_back(b == BtnLeft ? BtnUp : b == BtnRight ? BtnDown : b);
-                mask |= b;
-            }
-        }
+        if (starterKeeps()) keepStarterPresses(mask, pad);
         else if (state.starter.step == (int)PselChoose)
         {
             if (!(pad & BtnLeft)) mask = (mask | BtnLeft) & ~BtnUp;
@@ -255,15 +239,6 @@ bool TextUI::readStarter(NDS* nds, Starter& st)
     if (st.step == (int)PselNo || st.step == (int)PselNo + 1) pselBacking = true;
     if (st.step >= (int)PselAfterYes && st.step < 0x40) { pselChosen = true; pselBacking = false; }
     if (st.step == (int)PselChoose) pselChosen = pselBacking = false;
-    if (st.step == (int)PselChoose && Rd32(nds, pselWork + PselTouched))
-    {
-        // the game takes the player's first key only to show its cursor, and shows it on Tepig: a press lost, and
-        // not the one shown as picked here. So it is told now what that key would tell it, on the one shown
-        Wr32(nds, pselWork + PselCursor, (u32)st.sel);
-        Wr32(nds, pselWork + PselTouched, 0);
-        Wr32(nds, pselWork + PselStep, PselShowsCursor);
-        pselBacking = true;   // (step 3 again: still the choice)
-    }
     st.chosen = pselChosen;
     pselOpening = st.step < (int)PselChoose && !pselChosen && !pselBacking;
     // steps 0-3 before the first choice are the game's own opening (Bianca holds out the box
@@ -330,7 +305,7 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
     p.setRenderHint(QPainter::TextAntialiasing, fontFamily.isEmpty());
     // the pictures: their battle sprites, rendered from the ROM (renderRomPictures)
     loadStarterImages(st.set);
-    if (const RomArt* art = UiLook::For(UiLook::Screen::Starter, TouchControls::PhoneLayout())) return paintStarterLook(p, winW, winH, *art);
+    if (starterArt) return paintStarterLook(p, winW, winH, *starterArt);
     const StarterInfo* set = st.set ? Partners : Starters;
 
     const bool pre = st.step < (int)PselChoose && !st.chosen;

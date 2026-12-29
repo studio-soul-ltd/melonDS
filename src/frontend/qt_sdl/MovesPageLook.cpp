@@ -5,7 +5,6 @@
 
 #include "SummaryToday.h"
 #include "TouchControls.h"
-#include "UiLook.h"
 
 using namespace melonDS;
 
@@ -18,7 +17,7 @@ void MovesPage::NewLook::opened()
 
 bool MovesPage::NewLook::paint(QPainter& p, const AppView& v)
 {
-    const RomArt* parts = v.upright ? nullptr : UiLook::For(UiLook::Screen::Moves, v.phone);
+    const RomArt* parts = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps());
     if (v.keeps()) art = parts;
     if (!parts) return false;
     const bool rosa = page.host.game().rosa;

@@ -23,7 +23,6 @@
 #include "RouteDex.h"
 #include "RouteDexTier.h"
 #include "PlaceBannerParts.h"
-#include "UiLook.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -384,13 +383,14 @@ void PlaceBanner::dismissSeason()
     if (seasonShown) seasonOutAt = std::min(seasonOutAt, std::max<qreal>(SeasonIn, seasonClock.elapsed() / 1000.0));
 }
 
-void PlaceBanner::paint(QPainter& p, int winW, int winH)
+void PlaceBanner::paint(QPainter& p, int winW, int winH, bool keep)
 {
+    const RomArt* art = sideways.at(QSizeF(winW, winH), phone, keep);
     tierRect = bandRect = seasonBandRect = QRectF();
     lastW = winW; lastH = winH;
     if (!on) return;
     p.save();
-    if (const RomArt* art = UiLook::For(UiLook::Screen::Places, phone))
+    if (art)
     {
         p.setRenderHint(QPainter::Antialiasing, false);
         paintLook(p, winW, winH, *art);
@@ -478,7 +478,7 @@ QJsonObject PlaceBanner::state() const
                   {"season_card_forced", seasonShown && seasonForced}, {"season_card_hold", seasonShown && seasonOutAt > 1e8},
                   {"season_particles", seasonShown ? seasonParticles : 0},
                   {"season_effect", SeasonEffect[seasonCardSeason & 3]},
-                  {"look", UiLook::For(UiLook::Screen::Places, phone) != nullptr},
+                  {"look", sideways.now(phone) != nullptr},
                   {"style", !cur.valid ? "" : cur.kind == KDungeon ? "dungeon" : "lettering"},
                   {"stats", QJsonArray{cur.kinds, cur.seenN, cur.caughtN, cur.fresh}}, {"dex_read", cur.dexRead},
                   {"toast", toastClock.isValid()}, {"toast_text", toastName + " -> " + toastPlace}, {"toast_count", toastCount},

@@ -406,7 +406,7 @@ QSizeF RunCard::paintCard(QPainter& p, const AppView& v)
 
 void RunCard::paint(QPainter& p, const AppView& v)
 {
-    const RomArt* art = v.winH > v.winW ? nullptr : UiLook::For(UiLook::Screen::Run, v.phone);   // (upright windows keep today's)
+    const RomArt* art = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps());
     if (v.keeps()) looks = art;
     if (art) { paintLook(p, v, *art); return; }
     if (badgeUp() && !cardUp()) paintBadge(p, v);

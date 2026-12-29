@@ -33,6 +33,7 @@
 #include "IntroDream.h"
 #include "NameKeyboard.h"
 #include "StarterLook.h"
+#include "UiLook.h"
 
 #include "types.h"
 #include "FieldPopups.h"
@@ -67,8 +68,8 @@ public:
     QRect popupRect(int w, int h) { return fieldPopups.animRect(w, h); }
     void paint(QPainter& p, int winW, int winH);   // GUI thread; the window shows the top screen
     // the same, with every box and panel inside `safe` (the window less the on-screen
-    // controls on Android); the intro's backdrop still fills the window
-    void paint(QPainter& p, int winW, int winH, const QRectF& safe);
+    // controls on Android); the intro's backdrop still fills the window. keep: the player's window (AppView::keeps)
+    void paint(QPainter& p, int winW, int winH, const QRectF& safe, bool keep);
     bool click(int x, int y);                      // window coordinates; true if used
     bool key(int digit);                           // 1-9: pick that row of the open menu
     bool wantsPoint(int x, int y);                 // a menu row is there
@@ -353,6 +354,7 @@ public:
     bool starterOpening() { std::lock_guard<std::mutex> lock(mutex); return pselOpening; }
 private:
     bool readStarter(melonDS::NDS* nds, Starter& st);
+    void tellStarterCursor(melonDS::NDS* nds, const Starter& st);   // writes to the game (TextUIStarterPresses.cpp)
     bool readPartner(State& s);                   // the support gift, from the menu and messages
     int partnerPhase = 0, partnerSel = 0, partnerIdle = 0, partnerAutoA = 0, partnerMenuFor = 0;   // 0 none, 1 choosing, 2 explaining, 3 Yes/No, 4 received, 5 her reply; MenuFor: frames its list menu has been up
     void loadStarterImages(int set);
@@ -361,6 +363,8 @@ private:
     double starterHappyFor(long long now);
     std::array<int, 3> starterFramesAt(long long now, bool first);
     void paintStarterLook(QPainter& p, int winW, int winH, const RomArt& art);   // the new look (TextUIStarterLook.cpp)
+    UiLook::Sideways starterLook{UiLook::Screen::Starter};
+    const RomArt* starterArt = nullptr;          // painting thread: this paint's look (null: today's)
     StarterLook::Motion starterMotion;           // painting thread: the new look's way from one state to the next
     int starterShownSel = 0;                     // ... and whose words it last had: MORE shuts when it moves on
     double starterW[3] = {1, 1, 1}, starterScale[3] = {1, 1, 1}, starterAlpha[3] = {1, 1, 1}, starterTint[3] = {34, 88, 170};
@@ -534,7 +538,9 @@ private:
     bool gridActive() const;
     int gridOfCursor() const;
     void gridInput(melonDS::u32& mask);   // emulator thread, mutex held
+    // The presses of the starter choice that the game would lose (TextUIStarterPresses.cpp)
     bool starterKeeps() const;   // the new look: what is pressed now is kept until the gift's menu is there
+    void keepStarterPresses(melonDS::u32& mask, melonDS::u32 pad);
     void starterInput(melonDS::u32& mask);   // emulator thread, mutex held: the Yes / No highlight
     int starterYesNo = 0;                 // 0 Yes, 1 No (the overlay's own highlight)
     melonDS::u32 starterLastPad = 0xFFF;

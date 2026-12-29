@@ -19,7 +19,6 @@
 #include "MovesDraw.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
-#include "UiLook.h"
 
 using namespace melonDS;
 using namespace BattleDraw;
@@ -89,8 +88,6 @@ MoveOfferLook::Move LookMove(int id, int pp, int maxPp)
 }
 }
 
-const RomArt* MoveOfferScreen::look() { return UiLook::For(UiLook::Screen::MoveOffer, TouchControls::PhoneLayout()); }
-
 void MoveOfferScreen::paintNew(UiPage& page, bool rosa, QPoint at) const
 {
     const MovesMon& mon = link.mon();
@@ -131,7 +128,7 @@ std::vector<std::pair<QRectF, int>> MoveOfferScreen::sideParts(const QRectF& pan
 {
     const MovesMon& mon = link.mon();
     std::vector<std::pair<QRectF, int>> out;
-    if (look())
+    if (art)
     {
         const bool phone = TouchControls::PhoneLayout();
         const qreal u = GridUnit(k);
@@ -163,7 +160,7 @@ QString MoveOfferScreen::sayLine() const
 
 void MoveOfferScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& acc, const QColor& light, bool rosa)
 {
-    if (const RomArt* art = look())
+    if (art)
     {
         const bool phone = TouchControls::PhoneLayout();
         const QRectF room = MoveOfferLook::BattleRoom(panel.topLeft(), GridUnit(k));
@@ -275,6 +272,7 @@ void MoveOfferScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const
 void MoveOfferScreen::beginPaint(const AppView& v)
 {
     if (v.keeps()) hits.clear();
+    art = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps());
 }
 
 void MoveOfferScreen::paint(QPainter& p, const AppView& v)
@@ -287,7 +285,7 @@ void MoveOfferScreen::paint(QPainter& p, const AppView& v)
 // the battle's panel as a card in the middle of the window over the dimmed game, in the menus' look.
 void MoveOfferScreen::paintCard(QPainter& p, const AppView& v)
 {
-    if (const RomArt* art = v.upright ? nullptr : look()) { paintNewCard(p, v, *art); return; }
+    if (art) { paintNewCard(p, v, *art); return; }
     const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);
     const MenuStyle::Theme t = MenuStyle::ForPlayer(host.game().rosa);
     const qreal fade = std::clamp<qreal>((host.clock().nowMs() - openedAt) / 220.0, 0, 1);

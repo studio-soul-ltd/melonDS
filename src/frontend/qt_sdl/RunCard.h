@@ -53,6 +53,7 @@
 #include "MenuPad.h"
 #include "RunLink.h"
 #include "RunLook.h"
+#include "UiLook.h"
 #include "UiPage.h"
 
 class FieldPopups;
@@ -142,6 +143,7 @@ private:
     // what the last window paint laid out (tests: the card's real width)
     std::vector<int> textLines, nameLines;
     struct Hits { QRect badge, card, ok; } hits, savedHits;
+    UiLook::Sideways sideways{UiLook::Screen::Run};
     bool looks = false;        // the card was last drawn in the new look, and its targets
     UiTargets targets;
     int picked = 0;            // the effect whose text the new look shows

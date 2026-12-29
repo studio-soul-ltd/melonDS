@@ -195,7 +195,7 @@ public:
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
         loadPictures(h);
-        if (const RomArt* art = UiLook::For(UiLook::Screen::Beaten, h.phone()))
+        if (const RomArt* art = sideways.at(c.window.size(), h.phone(), keep))
         {
             const bool rosa = data.rosa || h.theme().rosa;
             UiPage page(p, c.room(UiPage::Low), *art, rosa, targets, keep);
@@ -429,6 +429,7 @@ private:
     int lifts = 0;   // (tests: taps the page took)
     QPointF liftAt;
     struct Hits { QRectF panel, button, badge; } hits;   // today's look's
+    UiLook::Sideways sideways{UiLook::Screen::Beaten};
     UiTargets targets;                                   // the new look's
     const u8* romFor = nullptr;                          // the game `champion` was read from
     QImage champion;

@@ -35,6 +35,7 @@
 #include "MenuScreens.h"
 #include "OverlayClock.h"
 #include "PageHold.h"
+#include "UiLook.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -95,6 +96,7 @@ private:
     bool boxOpen = false;
     PageHold hold;
     Place place;
+    UiLook::Sideways sideways{UiLook::Screen::LevelUp};
     OverlayClock::Ramp slide;          // the card's slide 0 .. 1 (GUI thread; on the overlay clock: Place::nowMs)
     qreal shownT = 0;                  // where the last paint had it (state: shown)
     QRectF drawnRect;
