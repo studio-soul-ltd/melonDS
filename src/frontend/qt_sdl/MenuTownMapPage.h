@@ -80,7 +80,7 @@ public:
     // ---- emulator thread ------------------------------------------------------------------------
     bool read(const MenuReader& r) override;
     void opened() override;
-    void forgetGame() override { askedSerial = 0; }   // (a save state brings back an old number: the next map may have the last one's)
+    void forgetGame() override { askedSerial = NoOpening; }   // (a save state brings back an old number: the next map may have the last one's)
     void startPage(TownMap::Mode m, bool byGame);
     void refused(int why) override;
     void pad(MenuHost& h, const MenuPad& p) override;
@@ -184,7 +184,8 @@ private:
     // asked by the game (see the top): the page answers its question instead of being a page of ours
     bool asked = false, askedPending = false;
     TownMap::Mode askedNext = TownMap::Browse;
-    u32 askedSerial = 0;
+    static constexpr u32 NoOpening = 0;   // (the game counts from 1)
+    u32 askedSerial = NoOpening;
     int askedSource = 0, askedModeByte = 0;
     int cursor = -1, viewFocus = -1;
     bool zoom = true;

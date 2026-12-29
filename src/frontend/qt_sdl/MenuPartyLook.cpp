@@ -614,8 +614,6 @@ static Laid LayPaper(const RomArt& art, const PartyPlaces& at, const PartyView& 
     return Lay(art, at, v.paper, top, v.whole, v.finger);
 }
 
-bool PartyLook::PaperFits(const UiPage& page, const RomArt& art, const PartyView& v) { return LayPaper(art, PartyPlaces(page), v).fits; }
-
 bool PartyLook::Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger)
 {
     const PartyPlaces at(page);
@@ -630,7 +628,7 @@ PartyLook::LongPaper PartyLook::LongPaperOf(const UiPage& page, const RomArt& ar
     return {laid.view, laid.all};
 }
 
-void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking)
+bool PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking)
 {
     const PartyPlaces at(page);
     const bool asks = v.give.open || v.ask;
@@ -676,9 +674,14 @@ void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, c
     if (v.give.open)
     {
         page.back(Asking);
-        return PaintGive(p, page, v.give);
+        PaintGive(p, page, v.give);
+        return paper.fits;
     }
-    if (v.ask) return Ask(page, art, v.ask, at.raised);
+    if (v.ask)
+    {
+        Ask(page, art, v.ask, at.raised);
+        return paper.fits;
+    }
 
     page.touch("party.window", at.window);
     for (int i = 0; i < int(v.cards.size()); i++)
@@ -732,4 +735,5 @@ void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, c
     });
     page.touch("party.close", at.close);
     page.touch("party.back", at.back);
+    return paper.fits;
 }

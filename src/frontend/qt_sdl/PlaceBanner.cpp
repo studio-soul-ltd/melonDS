@@ -196,7 +196,7 @@ bool PlaceBanner::stepHeld(const Frame& f)
 bool PlaceBanner::update(NDS* nds, const Frame& f)
 {
     bool changed = false;
-    if (nds->NumFrames < nowFrame) { clock.invalidate(); seasonClock.invalidate(); toastClock.invalidate(); toastGap.invalidate(); cur.valid = false; seasonShown = false; held = Held(); }
+    if (nds->NumFrames < nowFrame) { clock.invalidate(); seasonClock.invalidate(); toastClock.invalidate(); toastGap.invalidate(); cur.valid = false; seasonShown = false; held = Held(); lastZone = -1; awaited = 0; }
     nowFrame = nds->NumFrames;
     nowNds = nds;
     rosa = f.rosa;

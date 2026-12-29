@@ -85,14 +85,13 @@ struct GivePlaces
     QRect scroll;                          // a phone's: the list and its sign (UiScroll), which is the screen's
 };
 bool Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger);   // whether all of it has room on the page, or scrolls
-bool PaperFits(const UiPage& page, const RomArt& art, const PartyView& v);   // ... of the view's own, where it is painted
 // A phone's paper with more on it than the page has room for, such as eight new affixes: one column that scrolls. view:
 // what shows, with the column of its sign (UiScroll, the screen's); all: how long it is; grid pixels. 0: it has room
 struct LongPaper { QRect view; int all = 0; };
 LongPaper LongPaperOf(const UiPage& page, const RomArt& art, const PartyView& v);
 
-// asking: the header's prompt, how to see the affixes or their numbers
-void Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking);
+// asking: the header's prompt, how to see the affixes or their numbers. Whether all of the view's paper has room, or scrolls
+bool Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking);
 }
 
 #endif
