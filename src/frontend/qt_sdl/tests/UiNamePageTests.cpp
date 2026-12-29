@@ -303,13 +303,13 @@ void padFull()
     check(on() != "OK", "it can still go elsewhere");
     down(A);
     check(t.text == "111" && on() == "OK" && !t.done, "A on a sign that doesn't fit: OK again, and it isn't given");
-    for (const melonDS::u32 space : {A, Y})
+    for (const melonDS::u32 last : {A, Y})
     {
         down(B);
         down(Up);
-        check(t.text == "11" && on() == "Space", "room again, the key above OK: " + on().toStdString());
-        down(space);
-        check(t.text == "11 " && on() == "OK", "a space was the last: on to OK, not " + on().toStdString());
+        check(t.text == "11" && on() == "⑭", "room again, the key above OK: " + on().toStdString());
+        down(last);
+        check(t.text == (last == Y ? "11 " : "11⑭") && on() == "OK", "the last that fits, a sign or Y's space: on to OK, not " + on().toStdString());
     }
     down(Start);
     check(t.done == 1, "Start is OK");
