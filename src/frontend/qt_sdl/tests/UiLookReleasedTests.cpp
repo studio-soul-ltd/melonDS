@@ -69,12 +69,10 @@ int main(int argc, char** argv)
     }
 
     const QStringList released = On("");
-    QStringList computer, phone, computerOnly;
+    QStringList computer, phone;
     for (const QString& name : released) (name.endsWith(":phone") ? phone : computer) << name;
-    for (const QString& name : computer)
-        if (!phone.contains(name + ":phone")) computerOnly << name;
     check(computer.size() == int(UiLook::Screen::Count), "a computer: every screen", computer);
-    check(computerOnly == QStringList{"places", "tierdeck", "beaten", "caught"}, "a phone: every screen but these four", computerOnly);
+    check(phone.size() == int(UiLook::Screen::Count), "a phone: every screen", phone);
 
     const auto ours = [&](const QStringList& list) { return Players ? released : list; };
     QStringList seen = On("none");

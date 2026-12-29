@@ -27,20 +27,14 @@ struct Chosen
     bool operator!=(const Chosen& o) const { return computer != o.computer || phone != o.phone; }
 };
 
-// These keep today's look with a phone's layout: nobody has approved a drawing of them for a phone
-constexpr Screen NotOnPhones[] = {Screen::Places, Screen::TierDeck, Screen::Beaten, Screen::Caught};
-
-constexpr Chosen AllBut(const Screen (&notOnPhones)[std::size(NotOnPhones)])
+// The screens players see in the new look: all of them, on a computer and on a phone
+constexpr Chosen Released = []
 {
     Chosen c;
     for (bool& on : c.computer) on = true;
     for (bool& on : c.phone) on = true;
-    for (const Screen s : notOnPhones) c.phone[int(s)] = false;
     return c;
-}
-
-// The screens players see in the new look
-constexpr Chosen Released = AllBut(NotOnPhones);
+}();
 
 // Changes `to` by "bag" (on), "bag:phone" (on with a phone's layout), "-bag" (today's look), "none" (today's look
 // everywhere): "" or what is wrong
