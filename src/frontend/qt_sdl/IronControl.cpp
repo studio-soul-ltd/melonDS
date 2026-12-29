@@ -1817,6 +1817,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 for (const AddedPolygons::TextureSlot& t : added->Textures) memcpy(b.data() + t.At, t.Texels, t.Used);
             QFile f(c["path"].toString());
             bool ok = f.open(QIODevice::WriteOnly) && f.write(b) == b.size();
+            f.close();   // (the file is whole before the answer)
             QJsonArray map, cnt;
             for (int i = 0; i < 4; i++) map.append(int(nds->GPU.VRAMMap_Texture[i]));
             for (int i = 0; i < 9; i++) cnt.append(int(nds->GPU.VRAMCNT[i]));
