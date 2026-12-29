@@ -85,6 +85,7 @@ ReportPage::ReportPage(const QString& folder, const QString& kind, const QString
     timer.start(33);
     fprintf(stderr, "Duotone report page: shown %s %s\n", kind.toUtf8().constData(), folder.toUtf8().constData());
     setState(State::Asking);
+    gamepad();   // (what is held as the page opens is no press; the first tick would take one made since for held too)
 }
 
 QVector<ReportPage::Button> ReportPage::buttons() const

@@ -152,8 +152,9 @@ public:
     bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
     bool versus() const { return state.vs; }   // a battle against the co-op partner
     // The new look's battle screen has its top left corner free: no Bag or party beside it, no HP box's details open,
-    // no "who comes in?" (the bug button stands there, BattleBugButton.h)
-    bool cornerFree() const { return lookShown && !driveHidden && !sideUp() && !gameScreenUp() && affixPopup < 0 && !state.replace; }
+    // no "who comes in?" (the bug button stands there, BattleBugButton.h). Not by lookShown: a paint of the window
+    // clears that first, and asks who is visible before the battle has painted
+    bool cornerFree() const { return looksNew() && !driveHidden && !sideUp() && !gameScreenUp() && affixPopup < 0 && !state.replace; }
     // ... and how far it goes: the foes' HP boxes' left edge, in the picture being painted (the new look)
     qreal foesLeft() const { return foesFrom; }
     // The one answer to "does an outside side panel show here" (BattleSide.h): true = this panel
@@ -166,6 +167,7 @@ public:
 
 private:
     bool keyBattle(int digit);               // numberKey(): a number key in battle
+    bool looksNew() const;                  // the battle is drawn in the new look in a window like the last one painted
     bool walksAffixes() const { return host.game().inBattle && (lookShown || !affixInfo.empty()) && !state.subMenu && !overlayVisible; }
     void padAffixWalk(melonDS::u32& mask);   // buttons(): L walks the affix pop-ups
     void padTapA(melonDS::u32& mask);        // buttons(): a tap's A press for the game

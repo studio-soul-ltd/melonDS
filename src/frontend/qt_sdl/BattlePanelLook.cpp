@@ -192,6 +192,8 @@ struct BattlePanel::LookPen
     QPainterPath bigShape() const { return Outline(Command::BigShape(page.toWindow(Command::BigPlace(desk), desk.place))); }
 };
 
+bool BattlePanel::looksNew() const { return !battleUpright && UiLook::For(UiLook::Screen::Battle, onPhone); }
+
 void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
 {
     const QRectF window = paintNow.isEmpty() ? QRectF(0, 0, d.W, d.H) : QRectF(-QPointF(battleOff), QSizeF(paintNow));

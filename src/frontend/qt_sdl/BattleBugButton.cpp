@@ -46,14 +46,14 @@ QPointF BattleBugButton::place(const UiPage& page, const AppView& v) const
 
 void BattleBugButton::setWords(bool on)
 {
-    wordsOn = on;
-    rowsNow();
+    if (std::exchange(wordsOn, on) != on) rowsNow();
 }
 
 void BattleBugButton::setBadges(std::optional<int> n)
 {
-    badges = n.value_or(-1);
-    rowsNow();
+    // (read again every second on the map: the same number paints nothing again)
+    const int now = n.value_or(-1);
+    if (std::exchange(badges, now) != now) rowsNow();
 }
 
 void BattleBugButton::rowsNow()

@@ -31,7 +31,9 @@ namespace
 {
 constexpr UiPlace Corner{UiPlace::Left, UiPlace::Top};
 constexpr QPoint InBattle(-4, 82);   // BattleBugButton::place: the "!" at 30, 116
-constexpr int Thumb = 40, NarrowThumb = 30;   // window units
+// Window units. The page is as wide as the clear area lets it: the "!" is 38.1 high on the 2340 x 1080 phone, 37.5 on the
+// small one (a finger needs 44 of 576 rows, UiTargets::Least: 27.5 on a phone 360 high)
+constexpr int Thumb = 37, NarrowThumb = 30;
 
 int g_checks = 0, g_failed = 0;
 
