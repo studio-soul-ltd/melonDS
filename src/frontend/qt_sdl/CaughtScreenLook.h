@@ -1,5 +1,5 @@
 /*
-    Duotone: the caught screen in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md and
+    Duotone: the caught screen in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_CARDS.md and
     docs/MENUS.md "The caught screen".
 
     CaughtScreen drives the game, keeps the Pokemon and the three steps, in both looks. This shows the steps and takes

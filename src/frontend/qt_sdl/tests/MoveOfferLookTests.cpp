@@ -1,5 +1,5 @@
 /*
-    Duotone: the move offer's card in the new look (MoveOfferLook.h; Duotone docs/UI_LOOK_BUILD.md), alone,
+    Duotone: the move offer's card in the new look (MoveOfferLook.h; Duotone docs/UI_LOOK_CARDS.md), alone,
     without a game behind it: every place to tap at every size, each state, the longest texts.
 
         cmake --build <build> --target duotone-offerlook-tests && [DUO_ROM=<ROM>] <build>/duotone-offerlook-tests

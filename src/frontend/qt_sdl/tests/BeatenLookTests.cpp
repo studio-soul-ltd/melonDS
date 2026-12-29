@@ -1,5 +1,5 @@
 /*
-    Duotone: the beaten page in the new look (BeatenLook.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a game.
+    Duotone: the beaten page in the new look (BeatenLook.h; Duotone docs/UI_LOOK_CARDS.md), alone, without a game.
 
         cmake --build <build> --target duotone-beatenlook-tests && [DUO_ROM=<ROM>] <build>/duotone-beatenlook-tests
         (Duotone: make emulator-look-test; DUO_LOOK_PICTURES=<folder>: its pictures)

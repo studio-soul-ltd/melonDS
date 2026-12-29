@@ -1,6 +1,6 @@
 /*
     Duotone: the move offer's card in the new look (GPL-3.0, same as melonDS). Duotone
-    docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups' groupB/ask08-newmove and ask17-phonecards.
+    docs/UI_LOOK_CARDS.md; the approved pictures: the mock-ups' groupB/ask08-newmove and ask17-phonecards.
 
     The new move on paper, the four known ones as the battle's buttons, what is forgotten, Learn and Skip.
     The paint alone: MoveOfferScreen.cpp keeps the choice and its input. The same card stands at the right of

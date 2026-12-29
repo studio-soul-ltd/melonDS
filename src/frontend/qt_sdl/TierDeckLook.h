@@ -1,6 +1,6 @@
 /*
     Duotone: Bianca's rare Pokemon cards in the new look (GPL-3.0, same as melonDS). Duotone
-    docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups' groupB/ask12-rare (the first page, Trained,
+    docs/UI_LOOK_CARDS.md; the approved pictures: the mock-ups' groupB/ask12-rare (the first page, Trained,
     Champion; Gifted, Legendary and the last page follow them).
 
     The paint alone: MenuTierDeck.cpp has the words and the input.

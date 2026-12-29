@@ -1,6 +1,6 @@
 /*
     Duotone: the starter choice and Bianca's support gift in the new look (GPL-3.0, same as melonDS). Duotone
-    docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups' groupB/starter-*, partner-* and ask26-*.
+    docs/UI_LOOK_CARDS.md; the approved pictures: the mock-ups' groupB/starter-*, partner-* and ask26-*.
 
     Three slanted panels, the picked Pokemon in its colours; a window at the bottom left with who it is, what it
     does and its moves. MORE makes the window higher: evolution, ability, base stats. The question (Yes, No)

@@ -1,6 +1,6 @@
 /*
     Duotone: place names, dungeon titles, the season cards and the partner's message in the new look (PlaceLook.h;
-    Duotone docs/UI_LOOK_BUILD.md), alone, without a map behind them.
+    Duotone docs/UI_LOOK_CARDS.md), alone, without a map behind them.
 
         cmake --build <build> --target duotone-placelook-tests && [DUO_ROM=<ROM>] <build>/duotone-placelook-tests
         (Duotone: make emulator-look-test; DUO_LOOK_PICTURES=<folder>: its pictures)

@@ -1,6 +1,6 @@
 /*
     Duotone: a place's name, a dungeon's title, the season card and the partner's message in the new look
-    (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups'
+    (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_CARDS.md; the approved pictures: the mock-ups'
     groupB/ask10-places and ask18-season.
 
     The paint alone: PlaceBanner.cpp says what there is to tell, how far it has faded in and what of it can be tapped.

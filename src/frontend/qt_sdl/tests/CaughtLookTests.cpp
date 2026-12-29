@@ -1,5 +1,5 @@
 /*
-    Duotone: the caught page in the new look (CaughtLook.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a game.
+    Duotone: the caught page in the new look (CaughtLook.h; Duotone docs/UI_LOOK_CARDS.md), alone, without a game.
 
         cmake --build <build> --target duotone-caughtlook-tests && [DUO_ROM=<ROM>] <build>/duotone-caughtlook-tests
         (Duotone: make emulator-look-test; DUO_LOOK_PICTURES=<folder>: its pictures)

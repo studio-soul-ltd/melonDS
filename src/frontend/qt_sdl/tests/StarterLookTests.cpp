@@ -1,5 +1,5 @@
 /*
-    Duotone: the starter choice and the partner gift in the new look (StarterLook.h; Duotone docs/UI_LOOK_BUILD.md),
+    Duotone: the starter choice and the partner gift in the new look (StarterLook.h; Duotone docs/UI_LOOK_CARDS.md),
     alone, without a game behind them: every place to tap at every size, each state, the way between them.
 
         cmake --build <build> --target duotone-starterlook-tests && [DUO_ROM=<ROM>] <build>/duotone-starterlook-tests

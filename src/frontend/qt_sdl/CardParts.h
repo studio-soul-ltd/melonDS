@@ -1,6 +1,6 @@
 /*
     Duotone: what the cards round a battle have in common in the new look (GPL-3.0, same as melonDS). Duotone
-    docs/UI_LOOK_BUILD.md. The level-up card, the move offer and the run card draw with these; every
+    docs/UI_LOOK_CARDS.md. The level-up card, the move offer and the run card draw with these; every
     rectangle is in grid pixels, `dot` of them to one of the game's.
 */
 #ifndef CARDPARTS_H

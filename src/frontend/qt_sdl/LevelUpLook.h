@@ -1,6 +1,6 @@
 /*
     Duotone: the level-up card in the new look (GPL-3.0, same as melonDS). Duotone
-    docs/UI_LOOK_BUILD.md; the approved picture: the mock-ups' groupB/ask07-levelup.
+    docs/UI_LOOK_CARDS.md; the approved picture: the mock-ups' groupB/ask07-levelup.
 
     A black bar with the Pokemon, its levels and what the page tells, over ruled paper with the six stats.
     The paint alone: LevelUpCard.cpp reads the levels and says where the card stands. Nothing on it is tapped.

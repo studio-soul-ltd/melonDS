@@ -1,5 +1,5 @@
 /*
-    Duotone: Bianca's rare Pokemon cards in the new look (TierDeckLook.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a game.
+    Duotone: Bianca's rare Pokemon cards in the new look (TierDeckLook.h; Duotone docs/UI_LOOK_CARDS.md), alone, without a game.
 
         cmake --build <build> --target duotone-tierdecklook-tests && [DUO_ROM=<ROM>] <build>/duotone-tierdecklook-tests
         (Duotone: make emulator-look-test; DUO_LOOK_PICTURES=<folder>: its pictures)

@@ -1,5 +1,5 @@
 /*
-    Duotone: a move's button in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md.
+    Duotone: a move's button in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_CARDS.md.
 
     The game's battle button, its slanted ends in the move's type's colours, made here pixel by pixel at any
     size: the game's own is one size and one picture a type. The move offer's; the battle's moves can use it too.

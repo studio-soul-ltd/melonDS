@@ -1,5 +1,5 @@
 /*
-    Duotone: the level-up card in the new look (LevelUpLook.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a
+    Duotone: the level-up card in the new look (LevelUpLook.h; Duotone docs/UI_LOOK_CARDS.md), alone, without a
     battle behind it: where it stands, both its pages, the longest name and the highest numbers.
 
         cmake --build <build> --target duotone-leveluplook-tests && [DUO_ROM=<ROM>] <build>/duotone-leveluplook-tests

@@ -1,5 +1,5 @@
 // Duotone: the run card and its badge in the new look: what there is to show now, and where it can be tapped
-// (RunLook.h paints it; Duotone docs/UI_LOOK_BUILD.md). GPL-3.0, same as melonDS.
+// (RunLook.h paints it; Duotone docs/UI_LOOK_CARDS.md). GPL-3.0, same as melonDS.
 #include "RunCard.h"
 
 #include "MenuScreens.h"

@@ -1,5 +1,5 @@
 // Duotone: the place banners in the new look: what there is to tell now, and how far it has faded in
-// (PlaceLook.h paints it; Duotone docs/UI_LOOK_BUILD.md). GPL-3.0, same as melonDS.
+// (PlaceLook.h paints it; Duotone docs/UI_LOOK_CARDS.md). GPL-3.0, same as melonDS.
 #include "PlaceBanner.h"
 
 #include <QElapsedTimer>

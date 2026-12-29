@@ -1,6 +1,6 @@
 /*
     Duotone: the run card and its badge in the new look (RunLook.h;
-    Duotone docs/UI_LOOK_BUILD.md), alone, without a run.
+    Duotone docs/UI_LOOK_CARDS.md), alone, without a run.
 
         cmake --build <build> --target duotone-runlook-tests && [DUO_ROM=<ROM>] <build>/duotone-runlook-tests
         (Duotone: make emulator-look-test; DUO_LOOK_PICTURES=<folder>: its pictures)

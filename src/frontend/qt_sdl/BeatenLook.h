@@ -1,5 +1,5 @@
 /*
-    Duotone: "You've beaten Duotone" in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md;
+    Duotone: "You've beaten Duotone" in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_CARDS.md;
     the approved picture: 13b-beaten-rays (the mock-ups' groupB/ask13-beaten), with 0.3.0's words and Iris in the
     badge's place.
 

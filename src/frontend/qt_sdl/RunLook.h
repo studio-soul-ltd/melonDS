@@ -1,6 +1,6 @@
 /*
     Duotone: the run card and its badge in the new look (GPL-3.0, same as melonDS). Duotone
-    docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups' groupB/ask11-run (the badge, one Roll, the
+    docs/UI_LOOK_CARDS.md; the approved pictures: the mock-ups' groupB/ask11-run (the badge, one Roll, the
     payout), ask27-runnames (several Rolls: only the effects' names, the picked one's text in a box under them)
     and ask14-runfull-wait (a payout of which something waits).
 

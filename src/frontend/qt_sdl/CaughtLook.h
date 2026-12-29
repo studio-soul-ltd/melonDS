@@ -1,5 +1,5 @@
 /*
-    Duotone: the caught page in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md; the approved
+    Duotone: the caught page in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_CARDS.md; the approved
     picture: 23-caught-dex (the mock-ups' groupB/ask23-caught-dex), after the game's own registration page.
 
     The paint alone: CaughtScreenLook.cpp has the words and the input.
