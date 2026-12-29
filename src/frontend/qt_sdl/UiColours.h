@@ -49,11 +49,15 @@ constexpr UiInk Item(UiState s) { return IsLocked(s) ? Dim : UiInk{0xFFFBFBFB, I
 constexpr UiInk OnDots(bool rosa) { return {0xFFFFFFFF, rosa ? 0xFF5A0010 : 0xFF00318B}; }
 constexpr UiInk InBox(bool rosa) { return {0xFFFBFBFB, rosa ? 0xFFE37992 : 0xFF7992AA}; }
 constexpr UiInk Plate = {0xFFFBFBFB, 0xFFA2A2AA};
-// a Pokemon's rarity, 0 (none) to 4 (Legendary), on a dark ground: its shape's and its word's
-constexpr UiInk Rarity(int rarity)
+// a Pokemon's rarity, 0 (none) to 4 (Legendary), its shape's and its word's: the same five hues on each ground they stand on
+enum class RarityOn { Dark, Paper, Band };   // Band: UiPainter::band's grey
+constexpr UiInk Rarity(int rarity, RarityOn ground = RarityOn::Dark)
 {
-    constexpr QRgb Letters[] = {0xFFB0AEC8, 0xFF40C060, 0xFF58A8FF, 0xFFFF7890, 0xFFF0A020};
-    return {Letters[std::clamp(rarity, 0, 4)], 0xFF101010};
+    constexpr UiInk Inks[][5] = {
+        /* Dark */  {{0xFFB0AEC8, 0xFF101010}, {0xFF40C060, 0xFF101010}, {0xFF58A8FF, 0xFF101010}, {0xFFFF7890, 0xFF101010}, {0xFFF0A020, 0xFF101010}},
+        /* Paper */ {{0xFF5C5884, 0xFFB8B6D0}, {0xFF0B702A, 0xFFA0D8A0}, {0xFF0A58C8, 0xFF9CC4F4}, {0xFFC0205A, 0xFFF4A8BC}, {0xFF8F4C00, 0xFFECC488}},
+        /* Band */  {{0xFFF0EEFF, 0xFF38364C}, {0xFFB8FFC4, 0xFF0C4018}, {0xFFC0E0FF, 0xFF0C3068}, {0xFFFFD0DA, 0xFF681830}, {0xFFFFE08C, 0xFF583000}}};
+    return Inks[int(ground)][std::clamp(rarity, 0, 4)];
 }
 constexpr UiInk Player(bool rosa) { return rosa ? UiInk{0xFFFF7890, 0xFF501020} : UiInk{0xFF58A8FF, 0xFF102850}; }
 }

@@ -30,6 +30,7 @@
 #include "MenuPictures.h"
 #include "SummaryLook.h"
 #include "SummarySteps.h"
+#include "UiRarityTests.h"
 #include "WordsWritten.h"
 
 namespace
@@ -176,7 +177,11 @@ std::map<std::string, SummaryView> all()
 {
     std::map<std::string, SummaryView> pages = {{"summary-info", info()}, {"summary-info-full", fullInfo()}, {"summary-moves", moves()}, {"summary-moves-pc", boxed()}, {"summary-affixes", affixes(2)}, {"summary-affixes-four", affixes(4, true)},
                                                 {"summary-affixes-eight", affixes(8, true)}, {"summary-plain", affixes(0)}};
+    // (each of the five somewhere, on the plate and in the table)
     pages["summary-plain"].plate.rarity = 0;
+    pages["summary-moves"].plate.rarity = 1;
+    pages["summary-affixes-four"].plate.rarity = 3;
+    pages["summary-affixes-eight"].plate.rarity = pages["summary-info-full"].plate.rarity = 4;
     return pages;
 }
 
@@ -425,6 +430,18 @@ void facts()
 
 QStringList written(const SummaryView& v) { return wordsWritten([&] { paint(v); }); }
 
+// On the plate's grey band on every tab, and in the affixes' table on paper
+void rarityIsRead()
+{
+    const auto with = [](int rarity) {
+        SummaryView v = affixes(2);
+        v.plate.rarity = rarity;
+        return paint(v).picture;
+    };
+    rarityInInk(check, "the plate", UiInks::RarityOn::Band, with);
+    rarityInInk(check, "the affixes' table", UiInks::RarityOn::Paper, with);
+}
+
 void still()
 {
     SummaryView v = info();
@@ -523,6 +540,7 @@ int main(int argc, char** argv)
     scrolling();
     kept();
     facts();
+    rarityIsRead();
     still();
     askedLast();
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones

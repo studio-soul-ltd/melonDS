@@ -37,6 +37,7 @@
 #include "UiPage.h"
 #include "UiScroll.h"
 #include "UiShape.h"
+#include "UiRarityTests.h"
 
 namespace
 {
@@ -325,29 +326,6 @@ void grounds()
     const QImage page = drawn(QSize(400, 200), [](UiPainter& ui) { ui.fill(QRect(40, 40, 360, 160), UiGround::Blueprint()); ui.fill(QRect(74, 50, 100, 100), UiGround::Over(0xFF3C4165)); });
     check(page.pixel(94, 45) == 0xFF303841 && page.pixel(95, 60) == 0xFF50557A && page.pixel(158, 60) == 0xFF50557A && page.pixel(110, 60) == 0xFF41466A && page.pixel(112, 60) == 0xFF3C4165,
           "a card shows the page's lines where they are");
-}
-
-void rarities()
-{
-    std::vector<QImage> seen;
-    for (int rarity = 0; rarity <= 4; rarity++)
-    {
-        int wide = 0;
-        QImage img = drawn(QSize(60, 24), [&](UiPainter& ui) { wide = ui.rarity(QRect(0, 0, 60, 24), rarity, QString()); });
-        const QRgb letter = UiInks::Rarity(rarity).letter;
-        int own = 0;
-        for (int y = 0; y < img.height(); y++)
-            for (int x = 0; x < img.width(); x++)
-            {
-                own += img.pixel(x, y) == letter;
-                img.setPixel(x, y, img.pixel(x, y) == letter ? 0xFFFFFFFF : 0);
-            }
-        check(wide == (rarity ? 36 : 24) && own > 60, "a rarity's shape and the gap to its word: " + std::to_string(rarity));
-        check(std::find(seen.begin(), seen.end(), img) == seen.end(), "it tells apart from the others without its colour: " + std::to_string(rarity));
-        seen.push_back(img);
-        const QImage right = drawn(QSize(60, 24), [&](UiPainter& ui) { ui.rarity(QRect(0, 0, 60, 24), rarity, QString(), UiPainter::Right); });
-        check(!right.pixel(60 - wide - 1, 12) && right.pixel(60 - wide + 6, 12) == letter, "against the right edge: " + std::to_string(rarity));
-    }
 }
 
 void barsAndScroll()
@@ -962,7 +940,7 @@ int main(int argc, char** argv)
     oddSizes();
     states();
     grounds();
-    rarities();
+    rarities(check);
     barsAndScroll();
     sides();
     places();
@@ -979,6 +957,7 @@ int main(int argc, char** argv)
     {
         const RomArt art(qEnvironmentVariable("DUO_ROM"));
         letters(art);
+        rarityWords(art, check);
         gallery(art);
         if (mockups) approved(qEnvironmentVariable("DUO_MOCKUPS"), art);
         else printf("(DUO_MOCKUPS isn't set: not compared with the approved pictures)\n");

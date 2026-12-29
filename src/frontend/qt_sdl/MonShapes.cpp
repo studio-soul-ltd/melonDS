@@ -105,7 +105,7 @@ void MonShapes::Plate(UiPainter& ui, const MonPlate& m)
     Fitting(ui, Units(50, 254, 246, 15), full);
     ui.text(Units(50, 274, 80, 15), QString("Lv. %1").arg(m.level), UiInks::Soft, UiType::Note);
     ui.band(Units(150, 271, 148, 20));
-    if (m.rarity >= 0) ui.rarity(Units(170, 275, 120, 13), m.rarity, RarityWord(m.rarity), UiPainter::Right);
+    if (m.rarity >= 0) ui.rarity(Units(170, 274, 120, 15), m.rarity, RarityWord(m.rarity), UiPainter::Right, UiInks::RarityOn::Band, UiType::Note);
 }
 
 int MonShapes::BlockUnder(UiPainter& ui, QPoint at, const Block& b, int step, int least)
