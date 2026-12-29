@@ -40,10 +40,8 @@ struct XMenuView
     AccountDoor account;                               // its button before the "!" corner, with that corner
     bool accountPicked = false;                        // (nothing of the list is, then)
     // the "!" corner and its menu
-    using CornerRow = BugCornerView::Row;
-    bool corner = true, cornerOpen = false;            // corner false: not in this picture (a video)
-    std::vector<CornerRow> cornerRows;
-    int cornerPicked = -1;
+    bool corner = true;                                // false: not in this picture (a video)
+    BugCornerView bug;
 };
 
 namespace XMenuLook

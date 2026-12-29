@@ -154,7 +154,7 @@ void DrawDoor(UiPainter& ui, const XMenuView& v, const UiPrompts& key)
     ui.fill(light.adjusted(2, 2, -2, -2), v.account.connected ? XMenuColours::LightOn : XMenuColours::LightOff);
     if (on) return;
     ui.text(DoorWord, "Discord", UiInks::White, UiType::Note, UiPainter::Centre);
-    if (!v.cornerOpen) key.draw(ui, DoorKey, UiPainter::Centre, true);   // (that menu takes every button)
+    if (!v.bug.open) key.draw(ui, DoorKey, UiPainter::Centre, true);   // (that menu takes every button)
 }
 
 void DrawDoorLabel(UiPainter& ui, const AccountDoor& door)
@@ -218,14 +218,10 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const Prompts& prompts, 
     const QPointF top(0, at.list.y() - Door.y()), up = top + QPointF(v.account.there ? AfterDoor : 0, 0);   // (its top is the list's)
     if (v.account.there)
     {
-        page.piece(DoorPiece, PictureKey("xmenu.account") << v.account.connected << v.accountPicked << v.cornerOpen << account.key(), [&](UiPainter& ui) { DrawDoor(ui, v, account); }, UiPage::Left, top - out);
+        page.piece(DoorPiece, PictureKey("xmenu.account") << v.account.connected << v.accountPicked << v.bug.open << account.key(), [&](UiPainter& ui) { DrawDoor(ui, v, account); }, UiPage::Left, top - out);
         page.touch("account.button", Door, UiPage::Left, top);
     }
-    BugCornerView bug;
-    bug.open = v.cornerOpen;
-    bug.rows = v.cornerRows;
-    bug.picked = v.cornerPicked;
-    BugCornerLook::Paint(page, bug, v.accountPicked ? UiPrompts({}, {}) : corner, UiPage::Left, up, up - out);   // (the account's label is where its key would be)
+    BugCornerLook::Paint(page, v.bug, v.accountPicked ? UiPrompts({}, {}) : corner, UiPage::Left, up, up - out);   // (the account's label is where its key would be)
     if (v.account.there && v.accountPicked)
     {
         page.piece(DoorLabel, PictureKey("xmenu.account.label") << v.account.says << v.account.name, [&](UiPainter& ui) { DrawDoorLabel(ui, v.account); }, UiPage::Left, top - out);

@@ -122,7 +122,7 @@ BattlePanel::Reached BattlePanel::reachedInTriple(const State& s, const std::str
     const int c = panelColumn(self);
     for (int i = 0; i < Targets6; i++)
     {
-        const bool foe = i == 0 || i == 1 || i == FoeCentre;
+        const bool foe = isFoe(i);
         const int d = std::abs(panelColumn(i) - c);
         const bool foeNear = foe && d <= 1, allyNear = !foe && d == 1;
         bool ok = s.targets[i].valid;

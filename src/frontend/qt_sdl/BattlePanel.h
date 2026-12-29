@@ -53,6 +53,7 @@
 #include "AffixStage.h"
 #include "BiancaLesson.h"
 #include "LevelUpCard.h"
+#include "BattleCaught.h"
 #include "BattleDraw.h"
 #include "BattleLayers.h"
 #include "BattlePanelBoxesLook.h"
@@ -313,6 +314,7 @@ public:
     };
     static constexpr int Targets6 = 6;      // panel target slots (see State::targets)
     static constexpr int FoeCentre = 4, AllyCentre = 5;
+    static constexpr bool isFoe(int slot) { return slot == 0 || slot == 1 || slot == FoeCentre; }
 
     // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
     void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
@@ -451,7 +453,7 @@ private:
     void applySynced(melonDS::NDS* nds, State& s);
     void applyOwn(melonDS::NDS* nds, State& s);
     static constexpr melonDS::u32 FieldExp = 8, FieldForm = 0x141;   // in a BattleMon: its EXP as the battle goes, its form
-    struct OwnRecord { melonDS::u16 species = 0; melonDS::u8 gender = 2, level = 0; bool shiny = false, caught = false; };
+    struct OwnRecord { melonDS::u16 species = 0; melonDS::u8 gender = 2, level = 0; bool shiny = false; CaughtBefore caught; };
     std::map<int, OwnRecord> ownRecords;   // by its ID in the battle
     static const QString SyncedWord;   // the mark's word (a BattleDraw::Chip)
     // Engine 9: a tap on an HP box with a rarity (or L, walking the Pokemon with one) opens its

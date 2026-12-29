@@ -515,7 +515,7 @@ public:
     }
     // the report service has a report of the player's under this number (ReportOffers; GUI thread)
     void accountReportSent(const QString& id) { std::lock_guard<ShellMutex> lock(mutex); accountPage.reportSent(id); }
-    // The report page is up (ReportOffers; GUI thread). A battle with another player runs on behind it: the game's
+    // The page of the player's own report comes up (ReportOffers; GUI thread). A battle with another player runs on behind it: the game's
     // buttons are the page's until reportPageGone()
     bool runsBehindReportPage();
     void reportPageGone();

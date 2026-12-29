@@ -16,6 +16,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -136,8 +137,8 @@ bool Ending(melonDS::NDS* nds);
 bool HasKeyStone(melonDS::NDS* nds);
 // The battle's bag (BtlSetup +0x78: 614 x (u16 item, u16 count), the save's), on the engine; else 0.
 unsigned BattleBag(melonDS::NDS* nds);
-// The battle on the engine is against wild Pokemon (BtlSetup +0 is 0), alone or beside the partner. false too without an engine
-bool WildBattle(melonDS::NDS* nds);
+// The battle on the engine is against wild Pokemon (WildSetup), alone or beside the partner. nullopt: not known (yet), and without an engine
+std::optional<bool> WildBattle(melonDS::NDS* nds);
 // ---- Engine 14: Pick four's team preview screen (docs/BATTLE_ENGINE.md "Engine 14") ----
 // A Leader battle on the engine waits at its first wait, before command 1, for the player's four
 // (IRON_NO_TEAM_PREVIEW=1 = off: the first four, no screen).

@@ -1441,8 +1441,8 @@ void AppShell::saveBattleLog()
 }
 
 // The Debug corner's Send a bug report: today's debug report, then the report page asking what went
-// wrong (CrashGuard::Show: queued to the GUI; the page pauses the game; nothing is left pending, as
-// the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
+// wrong (CrashGuard::Show: queued to the GUI; the page pauses the game, unless the battle is
+// shared with another player; nothing is left pending, as the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
 // says so and no report is made. The newest DeadRuns::KeptBugReports bug reports stay on the
 // device. Mutex held.
 

@@ -53,6 +53,7 @@
 #include <QVector>
 #include <QWidget>
 
+#include "ReportPause.h"
 #include "UiPage.h"
 
 class MainWindow;
@@ -147,8 +148,8 @@ private:
 
 // The one place report pages are shown: one at a time, the others wait their turn (a co-op pair's
 // two players in one app, a game crash then a freeze). While pages are up the game is paused (when
-// it was running); it goes on when the last one closes. But for a bug report the player sends from a
-// battle with another player: that battle runs on behind the page (ReportCover.h).
+// it was running); it goes on when the last one closes. But for the player's own report in a battle
+// with another player: that battle runs on behind it (ReportPause.h, ReportCover.h).
 class ReportOffers : public QObject
 {
     Q_OBJECT
@@ -176,7 +177,7 @@ private:
     QString dataDir, fontDir;
     QQueue<Entry> waiting;
     std::optional<Entry> current;   // the page on screen
-    bool paused = false;   // the game was running when the first page came: it runs again after the last
+    ReportPause pause;
 };
 
 #endif

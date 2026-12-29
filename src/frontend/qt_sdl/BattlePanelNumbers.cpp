@@ -131,22 +131,20 @@ void BattlePanel::applyOwn(NDS* nds, State& s)
 {
     if (!(s.inBattle || s.battleLoaded)) { ownRecords.clear(); return; }
     if (!UiLook::For(UiLook::Screen::Battle, TouchControls::PhoneLayout())) return;
-    for (Mon& m : s.targets)
+    for (int i = 0; i < Targets6; i++)
     {
+        Mon& m = s.targets[i];
         if (!m.valid || !m.ptr) continue;
         OwnRecord& own = ownRecords[m.id];
         if (own.species != m.species)
         {
             DuoMon d;
             if (!GameData::Record(nds, Rd32(nds, m.ptr), d)) continue;
-            // (asked once: catching its twin, or a Transform, doesn't change what the battle began with)
-            const bool foe = &m - s.targets < 2 || &m - s.targets == FoeCentre;
-            const bool caught = own.species ? own.caught : foe && caughtInDex && IronEngine::WildBattle(nds) && caughtInDex(nds, m.species);
-            own = {m.species, d.gender, own.level ? own.level : d.level, d.shiny != 0, caught};
+            own = {m.species, d.gender, own.level ? own.level : d.level, d.shiny != 0, own.caught};
         }
         m.gender = own.gender;
         m.shiny = own.shiny;
-        m.caught = own.caught;
+        m.caught = own.caught.ball(m.species, isFoe(i), [&] { return IronEngine::WildBattle(nds); }, [&](u16 species) { return caughtInDex && caughtInDex(nds, species); });
         m.form = Rd8(nds, m.ptr + FieldForm);
         m.real = m.synced && own.level != m.level ? own.level : 0;
         const u32 from = duo_data_level_exp(m.species, m.level), to = m.level < 100 ? duo_data_level_exp(m.species, u8(m.level + 1)) : from;
