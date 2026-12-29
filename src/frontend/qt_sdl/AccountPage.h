@@ -17,6 +17,7 @@
 #define ACCOUNTPAGE_H
 
 #include <atomic>
+#include <optional>
 #include <functional>
 #include <memory>
 
@@ -103,6 +104,7 @@ private:
     AccountFlow flow;
     UiTargets targets;
     AccountLook::Page shown = AccountLook::Page::Checking;
+    std::optional<AccountLook::Page> drawn;   // the page whose places `targets` has
     AccountLook::Pictures pictures;
     AccountMail mail;
     Gifts* gifts = nullptr;

@@ -340,8 +340,9 @@ void AccountPage::paint(QPainter& p, const AppView& v)
     const QString finger = targets.pressed();
     const QRectF area = TouchControls::PageArea(v.winW, v.winH);
     UiPage page(p, v.phone ? UiRoom::Phone(area, AccountLook::PhoneRows) : UiRoom(area), *art, host.game().rosa, targets, v.keeps());
-    AccountLook::Paint(page, flow.view(finger.startsWith("account.") ? finger.mid(8) : QString(), v.phone, trainer), pictures,
-                       UiPrompts([&](int a) { return host.controlHint(a); }, flow.prompts()));
+    const AccountLook::View now = flow.view(finger.startsWith("account.") ? finger.mid(8) : QString(), v.phone, trainer);
+    AccountLook::Paint(page, now, pictures, UiPrompts([&](int a) { return host.controlHint(a); }, flow.prompts()));
+    if (v.keeps()) drawn = now.page;
 }
 
 // ---- tests ------------------------------------------------------------------------------------------
@@ -352,7 +353,10 @@ QJsonObject AccountPage::state() const
     const AccountLook::View v = flow.view({}, TouchControls::PhoneLayout(), trainer);
     QJsonArray rows, buttons, locked;
     QJsonObject at;
-    const auto place = [&](const QString& name) { at[name] = MenuGadgets::RectJson(targets.rect("account." + name)); };
+    // (until this page is drawn, and a tap on it counts, the places are still those of the one before)
+    const bool there = drawn == v.page && shown == v.page;
+    const auto placeOf = [&](const QString& name) { return there ? targets.rect("account." + name) : QRectF(); };
+    const auto place = [&](const QString& name) { at[name] = MenuGadgets::RectJson(placeOf(name)); };
     for (const AccountLook::Row& r : v.rows)
     {
         rows.append(QJsonObject{{"name", r.name}, {"on", r.on}});
@@ -365,7 +369,7 @@ QJsonObject AccountPage::state() const
         place(b.name);
     }
     for (const char* other : {"place.0", "place.1", "up", "down", "privacy", "terms", "cross", "arrow"})
-        if (!targets.rect(QString("account.") + other).isEmpty()) place(other);
+        if (!placeOf(other).isEmpty()) place(other);
     return QJsonObject{{"open", true}, {"page", PageNames[int(v.page)]}, {"rows", rows}, {"buttons", buttons}, {"locked", locked}, {"lit", v.lit}, {"targets", at},
                        {"promises", v.promises.size()}, {"code", v.code}, {"trainer", v.trainer}, {"help", v.help}, {"said", v.lines.join(' ')}, {"eevee", !pictures.eevee.isNull()}, {"candies", v.candies}, {"changing", account->view().changing}, {"crowded", targets.crowded().join(' ')}};
 }

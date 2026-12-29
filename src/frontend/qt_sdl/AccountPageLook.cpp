@@ -161,10 +161,13 @@ void drawOffer(UiPainter& ui, const View& v)
     drawSign(ui, 11, 30, false);
     line(ui, 44, 29, "Connect your Discord account?", AccountColours::Asks, UiType::Large);
     line(ui, 44, 43, "It's up to you. If you do:", AccountColours::Words, UiType::Large);
+    // (three stand in the large letters; the gifts' line makes four, and the frame below leaves those no room)
+    const bool large = v.promises.size() <= 3;
+    const int step = large ? 14 : 12;
     for (int k = 0; k < int(v.promises.size()); k++)
     {
-        ui.fill(QRect(X(12), Y(65 + 14 * k), 4 * Dot, 4 * Dot), AccountColours::Point);
-        line(ui, 20, 58 + 14 * k, v.promises[k], AccountColours::Words, UiType::Large);
+        ui.fill(QRect(X(12), Y((large ? 65 : 62) + step * k), 4 * Dot, 4 * Dot), AccountColours::Point);
+        line(ui, 20, (large ? 58 : 57) + step * k, v.promises[k], AccountColours::Words, large ? UiType::Large : UiType::Body);
     }
     const QStringList kept = AccountWords::Offer(v.gifts), age = AccountWords::Age();
     const int ageTop = 179 - 12 * int(age.size()), top = ageTop - 12 * int(kept.size());   // (the last line stands just above the bar)

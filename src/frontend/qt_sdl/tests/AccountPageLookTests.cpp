@@ -465,6 +465,14 @@ int main(int argc, char** argv)
                 for (const QJsonValue& t : texts)
                     if (t["t"].toString().contains(QChar(0x2026))) { whole = false; cut += " " + t["t"].toString().toStdString(); }
                 check(whole, at + "every word fits its line" + cut);
+                if (s.view.page == Page::Offer)   // (what a player agrees to: no line may lie on another)
+                    for (int i = 0; i < texts.size(); i++)
+                        for (int k = 0; k < i; k++)
+                        {
+                            const auto rect = [&](int n) { const QJsonArray r = texts.at(n)["r"].toArray(); return QRectF(r[0].toDouble(), r[1].toDouble(), r[2].toDouble(), r[3].toDouble()); };
+                            const QRectF both = rect(i).intersected(rect(k));
+                            check(both.height() < 0.3 * std::min(rect(i).height(), rect(k).height()), at + "\"" + texts.at(i)["t"].toString().toStdString() + "\" lies on \"" + texts.at(k)["t"].toString().toStdString() + "\"");
+                        }
                 if (!s.view.gifts)
                     for (const QJsonValue& t : texts)
                         for (const char* word : {"gift", "candies", "candy"}) check(!t["t"].toString().contains(word, Qt::CaseInsensitive), at + "no gifts here, and not a word about them: " + t["t"].toString().toStdString());
