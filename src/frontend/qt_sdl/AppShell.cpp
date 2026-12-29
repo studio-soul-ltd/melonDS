@@ -158,6 +158,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         skipTitle = inst->getGlobalConfig().GetBool("Duotone.SkipTitle");   // (Settings page, Game)
         battle.setDirect(inst->getGlobalConfig().GetBool("Duotone.DirectBattle") && !getenv("IRON_NO_DIRECT"));   // (Settings page, Game)
         battle.setHpBoxSize(inst->getGlobalConfig().GetInt("Duotone.HpBoxSize"));   // (Settings page, Game)
+        battleBug.setWords(inst->getGlobalConfig().GetBool("Duotone.BattleReportWords"));   // (the checkbox in its own menu)
         outfitsShown = BattleOutfits::Choice(std::clamp(inst->getGlobalConfig().GetInt("Duotone.Outfits"), 0, int(BattleOutfits::Choice::Count) - 1));   // (Options, Game)
         SpriteCredits::HoldEnabled() = inst->getGlobalConfig().GetBool("Duotone.SpriteCredits");   // (Settings page, Game)
         SpriteCredits::Load(romDir);
@@ -260,12 +261,17 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!tests.wild)
         {
             tests.wild = [this](u16 packed, bool mine) { coop.requestTestWild(packed, 30, mine); };
-            tests.started = [this]() { roundMenu.close(); };
+            tests.started = [this]() { roundMenu.close(); battleBug.close(); };
         }
         if (!roundMenu.activate)
         {
             roundMenu.activate = [this](int item) { menuActivate(item); };
             roundMenu.openX = [this]() { openXMenu(); };
+            battleBug.keepWords = [this](bool on)
+            {
+                this->inst->getGlobalConfig().SetBool("Duotone.BattleReportWords", on);
+                QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+            };
         }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
         if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
@@ -391,6 +397,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
+    if (s.inBattle && !facts.inBattle) battleBug.close();   // (as it ends it closes by itself, with its guard)
     if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); accountPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
@@ -1209,6 +1216,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
     o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
+    o["battle_bug"] = battleBug.state();   // the red "!" in battles (BattleBugButton.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
@@ -1604,6 +1612,13 @@ void AppShell::fieldSteps(NDS* nds)
     // the toast slides in or out, appears or goes: redraw (only then: while it stood still it redrew
     // the whole window every frame for 5.5 s, also under a menu or the place banner; card fnv34toe)
     if (routeDex.toastMoving() || routeDex.toastVisible() != hadToast) stateVersion++;
+    // (kept for the next battle: a Gym's badge comes after its battle, on the map)
+    if (facts.field && !facts.inBattle && ++badgeFrames >= 60)
+        if (const std::optional<int> n = GameData::Badges(nds, routeDex.playerState(nds)))
+        {
+            badgeFrames = 0;
+            battleBug.setBadges(n);
+        }
     if (coverUp()) return;
     // the route Pokedex's page is one of our menu screens (MenuRouteDex.cpp, screen 40)
     if (routeDex.takeOpenRequest() && menus.openLocal(40)) stateVersion++;

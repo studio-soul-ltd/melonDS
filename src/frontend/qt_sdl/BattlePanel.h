@@ -150,6 +150,11 @@ public:
     // the game's own Bag / Pokemon screen (or the fainted one's) is up in battle, not driven by our
     // panel: nothing of ours is drawn over it (GameScene::BattleGameScreen and paint() both ask this)
     bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
+    // The new look's battle screen has its top left corner free: no Bag or party beside it, no HP box's details open,
+    // no "who comes in?" (the bug button stands there, BattleBugButton.h)
+    bool cornerFree() const { return lookShown && !driveHidden && !sideUp() && !gameScreenUp() && affixPopup < 0 && !state.replace; }
+    // ... and how far it goes: the foes' HP boxes' left edge, in the picture being painted (the new look)
+    qreal foesLeft() const { return foesFrom; }
     // The one answer to "does an outside side panel show here" (BattleSide.h): true = this panel
     // shows `side` in the wide battle (paint() draws the side panel exactly then: in battle,
     // sideways, the game's own screen not up); false = its owner shows it its own way (the Moves
@@ -551,6 +556,7 @@ private:
     { return ram.tagLayout ? ram.tagSelf : (state.triple && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1); }
     int slotOf(melonDS::u16 move) const; // its row in the move list, -1 none
     bool onPhone = false;                // this paint is a phone's (AppView::phone)
+    qreal foesFrom = 0;                  // (foesLeft)
     bool lookShown = false;              // the window shows the new look: every HP box opens its details, any tap closes them
     // one HP box (wide): name, level, tier word, status, HP bar (+ the chosen move's damage range
     // flashing on it), our HP in numbers, stat stage chips; `target` = a target screen's box

@@ -36,10 +36,9 @@ void AccountTeamWatch::step(NDS* nds, const PartyInPlay& party, const GameFacts&
     frames = 0;
     std::optional<AccountTeam> team = AccountTeam::From(records);
     if (!team) return;
-    const DuoGameMemory memory = GameData::Memory(nds);
-    const u32 save = duo_reader_save_from_player_state(&memory, party.playerState);
-    if (!save) return;   // (badges of nothing would look like a badge won, the next time)
-    team->badges = duo_reader_badges(&memory, save);
+    const std::optional<int> badges = GameData::Badges(nds, party.playerState);
+    if (!badges) return;   // (badges of nothing would look like a badge won, the next time)
+    team->badges = *badges;
     team->affixes = !(facts.gameSettings & NewGameSetup::NoAffixes);
     team->rosa = facts.rosa;
     ReadPlayer(nds, party.playerState, *team);

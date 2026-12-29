@@ -136,6 +136,7 @@ set(SOURCES_QT_SDL
     MenuDebugCorner.cpp
     BugCorner.cpp
     BugCornerLook.cpp
+    BattleBugButton.cpp
     MenuBag.cpp
     GameBag.cpp
     MenuShop.cpp

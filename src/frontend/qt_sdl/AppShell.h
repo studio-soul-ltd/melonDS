@@ -43,6 +43,7 @@
 #include "TeamPreview.h"
 #include "AffixScreens.h"
 #include "AffixBanner.h"
+#include "BattleBugButton.h"
 #include "BattlePicture.h"
 #include "DressingRoom.h"
 #include "CaughtScreen.h"
@@ -515,6 +516,8 @@ public:
     QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
+    // the "!" in battles (BattleBugButton.h): control port battle_bug {"open": ...}, {"pick": ...}
+    QString battleBugAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return battleBug.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
     void riftDay(std::optional<melonDS::u32> day) { std::lock_guard<ShellMutex> lock(mutex); rift.setTestDay(day); }
     // tests (control port follower_find, developer builds): the follower runs off now (FollowerLink::comeNow)
@@ -756,6 +759,8 @@ private:
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
     RunCard runCard{*this, runs, textUI.popups()};   // a dungeon run's card and badge (RunCard.h)
+    BattleBugButton battleBug{*this, battle, roundMenu, runCard};   // the red "!" in battles (BattleBugButton.h)
+    int badgeFrames = 0;                             // since the save's badges were last read (fieldSteps)
     MegaCutIn megaCutIn{*this};                     // the trainer's cut-in as a Pokemon Mega Evolves (MegaCutIn.h)
     FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
@@ -783,6 +788,7 @@ private:
         &affixBox,            // 5  the PC box's tier (draw only)
         &championBack,        // 6  Bianca's demo: the spotlight (draw only)
         &battle,              // 7  the battle panel (with its level-up card)
+        &battleBug,           // 7d the red "!" of a battle and its menu
         &affixBanner,         // 7c a legendary's affix acts: its banner (draw only)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
         &textBox,             // 8  the game's text windows
@@ -827,7 +833,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&affixBanner, &loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &textBox, &megaCutIn, &keys};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &battleBug, &follower, &textBox, &megaCutIn, &keys};
 };
 
 #endif
