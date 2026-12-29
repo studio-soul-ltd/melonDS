@@ -858,6 +858,7 @@ bool CoopSession::shareParty(NDS* nds, u32 playerState)
     u8 records[6 * PartyBytes];
     const int n = duo_party_read(&mem, playerState, stampOfParty(nds), records, &partyPrint);
     if (n < 0) return false;
+    able = duo_party_able(records, n);
     std::vector<u8> party(records, records + n * PartyBytes);
     if (partySent == party) return true;
     if (!coop_send_party(client, records, n)) return false;
@@ -1090,15 +1091,17 @@ int CoopSession::togetherRouteLocked(std::string* message)
 #endif
 }
 
-// A VS battle can't start on a game with nobody left to send out: said on ours, and to a partner who
-// has already agreed to one. True = nobody can fight here.
-bool CoopSession::refuseFainted(bool partnerWaits)
+// A VS battle is a double: it can't start on a game with fewer than two left to send out. Said on
+// ours, and to a partner who has already agreed to one. True = we can't.
+bool CoopSession::refuseTooFew(bool partnerWaits)
 {
 #ifdef IRON_COOP
-    if (lastSelf != Coop::SelfFainted) return false;
-    toast("None of your Pok\u00e9mon can fight.");
-    if (partnerWaits) coop_send_chat(client, (myName + " has no Pok\u00e9mon that can fight.").c_str());
-    IronDebug::Event(debugId, "start", "no VS battle: none of our Pokemon can fight");
+    const bool nobody = lastSelf == Coop::SelfFainted;
+    if (!nobody && (able < 0 || able >= 2)) return false;
+    toast(nobody ? "None of your Pok\u00e9mon can fight." : "You need two Pok\u00e9mon that can fight for a VS battle.");
+    if (partnerWaits)
+        coop_send_chat(client, (myName + (nobody ? " has no Pok\u00e9mon that can fight." : " needs two Pok\u00e9mon that can fight.")).c_str());
+    IronDebug::Event(debugId, "start", "no VS battle: %d of our Pokemon can fight", nobody ? 0 : able);
     return true;
 #else
     (void)partnerWaits;
@@ -1118,7 +1121,7 @@ void CoopSession::askVs(bool level50)
         toast(why.empty() ? std::string("VS battles need battles on the engine on both games") : why);
         return;
     }
-    if (refuseFainted(false)) return;
+    if (refuseTooFew(false)) return;
     // a number of its own (the out-battle numbers of battles together count from 1 on each game)
     const u32 number = 0x80000000u | (u32(coop_player_id(client) & 0xFF) << 16) | (++vsCount & 0xFFFF);
     vs.ask(number, level50);
@@ -1135,9 +1138,15 @@ void CoopSession::answerVs(bool accept)
 #ifdef IRON_COOP
     std::lock_guard<std::mutex> lock(mutex);
     if (!client) return;
+    // (an answer sent now is lost, and only our game would start the battle: the question stays)
+    if (accept && vs.waiting() && (coop_is_reconnecting(client) || coop_peer_count(client) == 0))
+    {
+        toast("No connection right now. Accept again when it's back.");
+        return;
+    }
     const auto question = vs.answer(accept);
     if (!question) return;
-    accept = accept && !refuseFainted(true);
+    accept = accept && !refuseTooFew(true);
     coop_send_vs_answer(client, question->number, accept ? 1 : 0);
     IronDebug::Event(debugId, "start", "VS challenge #%u %s", question->number, accept ? "accepted" : "declined");
     // the room's host runs every VS battle: when that's us, it starts on the next frame; else the
@@ -1221,7 +1230,7 @@ void CoopSession::enginePump(NDS* nds)
         {
             IronDebug::Event(debugId, "start", "our VS challenge #%u was %s", b, acc ? "accepted" : "declined");
             if (!acc) toast(partnerName() + " declined the VS battle.");
-            else if (coop_is_host(client) && !refuseFainted(true)) vsAgreed = VsAgreed{b, ours->level50};   // (fainted since we asked)
+            else if (coop_is_host(client) && !refuseTooFew(true)) vsAgreed = VsAgreed{b, ours->level50};   // (fainted since we asked)
         }
         // (peers first: the client moves a player from one to the other in one step)
         vs.frame(coop_peer_count(client) > 0 || coop_away(client, nullptr, 0) > 0 || coop_is_reconnecting(client) != 0);

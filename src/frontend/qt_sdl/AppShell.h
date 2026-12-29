@@ -604,6 +604,7 @@ private:
     QString coopTagName;                 // the partner's name over their head, at (dx, dz) tiles from us
     double coopTagDx = 0, coopTagDz = 0;
     bool coopTag = false;
+    bool coopTagFaded = false;           // the running field event has faded the screen: no tag until it ends
     QTransform topScreen;                // DS top-screen pixels -> window (setTopScreen)
     float topAspectShown = 0, bottomAspectShown = 0;   // setScreenAspects
     melonDS::u32 viewMailbox = 0; int viewScan = 0;     // the game's IRONVIEW mailbox (writeViewMailbox)

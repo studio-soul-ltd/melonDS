@@ -401,7 +401,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 
     // a shared battle's white opening (CoopWait.h): its phase first, so the battle's read knows
     // whether the wait card or the message box says the wait
-    const bool opening = coopWait.step(s.battleLoaded, s.inBattle, IronFx::TopFade(nds).white >= 16);
+    const IronFx::Fade topFade = IronFx::TopFade(nds);
+    const bool opening = coopWait.step(s.battleLoaded, s.inBattle, topFade.white >= 16);
     // a battle shared with the partner, the engine's numbers, effects, Bianca's demo, the sprites
     const QString waitLine = battle.readShared(nds, s, opening);
     if (nds->GetNDSSaveLength() > 0x19421) rosaSave = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the cards' colours)
@@ -634,7 +635,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // the partner's name tag: placed from both characters' world positions every frame, so it
         // moves with the sprite; only while the game shows the partner and it's near enough to be
         // on screen (redrawn whenever it moves by 1/32 of a tile)
-        bool tag = cs.tagValid && onMap && !textUI.isVisible() && std::fabs(cs.tagDx) <= 9 && cs.tagDz >= -6 && cs.tagDz <= 6;
+        // (not over a fade either, nor in what is left of its event: a battle or a warp comes)
+        coopTagFaded = facts.fieldEvent && (coopTagFaded || topFade.white > 0 || topFade.black > 0);
+        bool tag = cs.tagValid && onMap && !coopTagFaded && !textUI.isVisible() && std::fabs(cs.tagDx) <= 9 && cs.tagDz >= -6 && cs.tagDz <= 6;
         QString tname = QString::fromStdString(cs.tagName);
         auto q = [](double v) { return std::lround(v * 32); };
         if (tag != coopTag || tname != coopTagName || (tag && (q(cs.tagDx) != q(coopTagDx) || q(cs.tagDz) != q(coopTagDz))))
@@ -1256,6 +1259,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         CoopSession::VsAsk vs = coop.incomingVs();
         co["vs_incoming"] = vs.pending ? QString::fromStdString(vs.name) : QString();
         co["vs_asked"] = coop.vsAsked();
+        co["able"] = coop.ableToFight();
     }
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
@@ -1289,6 +1293,8 @@ QJsonObject AppShell::controlState(NDS* nds)
     QJsonArray toasts;
     for (const CoopSession::Toast& t : cs.toasts) toasts.append(QString::fromStdString(t.text));
     co["toasts"] = toasts;
+    const IronFx::Fade fade = IronFx::TopFade(nds);
+    co["tag"] = QJsonObject{{"shown", coopTag && !coopTagName.isEmpty()}, {"fade", std::max(fade.white, fade.black)}};
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
     o["coop_page"] = coopPage.state();   // (CoopPage.h; tools/debug/coop_gear_look.py)

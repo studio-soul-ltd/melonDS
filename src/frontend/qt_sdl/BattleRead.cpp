@@ -1246,7 +1246,10 @@ QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
             if (w == 1) say("You won the VS battle!");
             else if (w == 0) say(QString("%1 won the VS battle!").arg(who));
             else if (w == -1) say("The VS battle is a draw!");
+            else say("The battle was called off.");   // (a player left it)
         }
+        // (the game would say that we ran away, or blacked out)
+        else if (s.engineEnding && IronEngine::CalledOff(nds)) say("The battle was called off.");
     }
     applyEngine(nds, s);   // Engine 7: the engine's numbers for this choice (battles on the engine)
     applyAffixes(nds, s);  // Engine 9: tier words (HP boxes, send-out messages)

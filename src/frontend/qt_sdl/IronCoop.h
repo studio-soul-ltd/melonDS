@@ -125,6 +125,7 @@ public:
         return q ? VsAsk{true, q->name, q->level50, q->number, q->quiet} : VsAsk{};
     }
     void answerVs(bool accept);
+    int ableToFight() { std::lock_guard<std::mutex> lock(mutex); return able; }   // tests (duo_party_able)
     void endVsQuiet() { std::lock_guard<std::mutex> lock(mutex); vs.endQuiet(); }   // tests (CoopVs)
     bool vsAsked() { std::lock_guard<std::mutex> lock(mutex); return vs.asked(); }   // ours, unanswered
     // any thread, every frame: our own Pokemon's move offer in a battle together (the Moves
@@ -219,6 +220,7 @@ private:
     std::vector<Toast> toasts;
     bool lastA = false;
     std::optional<std::vector<melonDS::u8>> partySent;   // the party the others have from us (none: they have nothing yet)
+    int able = -1;             // how many of our party can fight (duo_party_able; -1 = not read yet)
     melonDS::u32 partyPrint = 0;   // which version of our party our game has now (duo_party_print; 0 = not read this frame)
     bool shareParty(melonDS::NDS* nds, melonDS::u32 playerState);
     melonDS::u32 stampOfParty(melonDS::NDS* nds) const;   // (partyStamp, under the lock)
@@ -299,7 +301,7 @@ private:
     void dungeonGate(melonDS::NDS* nds);
     void enginePump(melonDS::NDS* nds);
     void tellArrival();
-    bool refuseFainted(bool partnerWaits);
+    bool refuseTooFew(bool partnerWaits);
     // what we last told the others in our `engine` message (protocol 15 `on`, 22 our level cap
     // and "level cap off"; -1 = not said), and the cap the game last published (IRONCOOP v12
     // levelCap / capOff: kept while the mailbox is gone, in a battle)
