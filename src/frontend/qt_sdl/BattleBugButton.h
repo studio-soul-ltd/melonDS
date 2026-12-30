@@ -85,7 +85,7 @@ private:
     void rowsNow();                            // the checkbox, while there is something to turn off
     void did(const BugCorner::Did& what);
     // Where it stands: how far the X menu's place (BugCornerLook::Button) is moved
-    QPointF place(const UiPage& page, const AppView& v) const;
+    QPointF place(const UiPage& page, const AppView& v, qreal density) const;
 
     AppShellHost& host;
     const BattlePanel& battle;

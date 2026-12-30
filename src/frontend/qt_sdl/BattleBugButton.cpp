@@ -9,9 +9,10 @@
 
 #include "BattlePanel.h"
 #include "MenuScreens.h"
+#include "PanelStyle.h"
 #include "RoundMenu.h"
+#include "RoundMenuLook.h"
 #include "RunCard.h"
-#include "TouchControls.h"
 #include "UiLook.h"
 #include "UiPrompts.h"
 
@@ -20,8 +21,7 @@ using namespace melonDS;
 namespace
 {
 constexpr UiPlace Corner{UiPlace::Left, UiPlace::Top};
-constexpr QRect MenuButton(30, 30, 72, 72);    // the round menu button's in battle (RoundMenuLook.cpp)
-constexpr int Under = 14;                      // from what stands above it
+constexpr int UnderBadge = 14;                 // from the run's badge, when that is above it
 constexpr int Clear = 24;                      // the words' distance from the foes' HP boxes
 constexpr const char* WordsRow = "words";
 }
@@ -33,15 +33,15 @@ bool BattleBugButton::up() const
 
 bool BattleBugButton::ownsSelect() const { return up() && !run.visible(); }
 
-QPointF BattleBugButton::place(const UiPage& page, const AppView& v) const
+QPointF BattleBugButton::place(const UiPage& page, const AppView& v, qreal density) const
 {
-    int y = MenuButton.y() + MenuButton.height() + Under;
+    int y = RoundMenuLook::UnderInBattle;
     if (run.visible())   // the run's badge stands there: under that one
     {
         const qreal top = page.toWindow(QRect(0, 0, 1, 1), Corner).top();
-        y = std::max(y, int(std::ceil((run.badgeFoot(v) - top) / page.unit())) + Under);
+        y = std::max(y, int(std::ceil((run.badgeFoot(v, density) - top) / page.unit())) + UnderBadge);
     }
-    return QPoint(MenuButton.x(), y) - BugCornerLook::Button.topLeft();
+    return QPoint(RoundMenuLook::InBattle.x(), y) - BugCornerLook::Button.topLeft();
 }
 
 void BattleBugButton::setWords(bool on)
@@ -128,8 +128,8 @@ void BattleBugButton::paint(QPainter& p, const AppView& v)
         if (v.keeps()) targets = {};
         return;
     }
-    UiPage page(p, v.phone ? UiRoom::Phone(TouchControls::ContentArea(v.winW, v.winH, 0), UiPage::Low) : UiRoom(QRectF(0, 0, v.winW, v.winH)), *art, v.game.rosa, targets, v.keeps());
-    const QPointF at = place(page, v);
+    UiPage page(p, RoundMenu::room(QSizeF(v.winW, v.winH), v.phone), *art, v.game.rosa, targets, v.keeps());
+    const QPointF at = place(page, v, PanelStyle::DeviceScale(p));
     BugCornerView view = corner.view();
     const QRectF words = page.toWindow(BugCornerLook::Words.translated(at.toPoint()), Corner);
     view.words = fullAllowed() && wordsOn && words.right() + Clear * page.unit() < battle.foesLeft();

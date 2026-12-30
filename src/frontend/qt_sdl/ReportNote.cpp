@@ -36,7 +36,7 @@ void ReportNote::paint(QPainter& p, const AppView& v)
 {
     if (!until) return;
     p.setRenderHint(QPainter::Antialiasing);
-    const QRect button = round.button();
+    const QRect button = round.button(v, PanelStyle::DeviceScale(p));
     const int buttonD = round.buttonSize();
     QFont font = p.font();
     const int ph = std::max(12, int(buttonD * 0.36));

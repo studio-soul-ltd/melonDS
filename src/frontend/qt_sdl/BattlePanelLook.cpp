@@ -31,8 +31,9 @@
 #include "BattlePanelDraw.h"
 #include "BattlePanelTextLook.h"
 #include "GameData.h"
+#include "RoundMenu.h"
+#include "RoundMenuLook.h"
 #include "SpriteCredits.h"
-#include "TouchControls.h"
 #include "UiPage.h"
 #include "UiRoom.h"
 
@@ -46,14 +47,10 @@ namespace
 constexpr UiPlace TopLeft{UiPlace::Left, UiPlace::Top}, TopRight{UiPlace::Right, UiPlace::Top}, FootLeft{UiPlace::Left, UiPlace::Foot}, FootRight{UiPlace::Right, UiPlace::Foot};
 constexpr int Air = 14;   // between two parts of a phone's page
 
-// The menu button in the top left corner (RoundMenu::layout: as large as a finger on a phone), from the window's top left
-QRect MenuButton(const UiPage& page, const QRectF& window)
+// The menu button in the top left corner, from the window's: a phone draws it on larger pixels than this page's
+QRect MenuButton(const UiPage& page, const QRectF& window, qreal density)
 {
-    constexpr int Finger = 40, Least = 24;
-    const TouchControls::ScreenInsets ins = TouchControls::Insets();
-    const qreal corner = TouchControls::CornerMargin() * 0.5;
-    const int side = std::max(page.onPhone() ? Finger : Least, int(window.height() * 0.085 * 0.75)), edge = int(window.height() * 0.03);
-    const QRectF r(edge + std::max(corner, ins.left), edge + std::max(corner, ins.top), side, side);
+    const QRectF r = RoundMenu::grid(window.size(), page.onPhone(), density).toWindow(RoundMenuLook::InBattle);
     return QRectF(r.topLeft() / page.unit(), r.size() / page.unit()).toAlignedRect();
 }
 
@@ -61,7 +58,7 @@ QRect MenuButton(const UiPage& page, const QRectF& window)
 // keep out of its cutout and its round corners (`in`: so far from each edge)
 struct Places
 {
-    Places(const UiPage& page, const QRectF& window, const QMargins& in, bool triple);
+    Places(const UiPage& page, const QRectF& window, qreal density, const QMargins& in, bool triple);
 
     const QMargins in;
     const int foot, across, low, balls = 2, field = 2;   // low: a place from the foot is so much further from the top
@@ -84,7 +81,7 @@ struct Places
     Words::FoeWhere foeDetails(int foesLeft) const;
 };
 
-Places::Places(const UiPage& page, const QRectF& window, const QMargins& in, bool triple) : in(in), foot(1080 - in.bottom()), across(page.all().width()), low(page.high() - 1080), menu(MenuButton(page, window))
+Places::Places(const UiPage& page, const QRectF& window, qreal density, const QMargins& in, bool triple) : in(in), foot(1080 - in.bottom()), across(page.all().width()), low(page.high() - 1080), menu(MenuButton(page, window, density))
 {
     if (page.onPhone())
     {
@@ -200,7 +197,7 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
     const bool rosa = this->rosa();
     UiPage page(p, lookRoom(window, onPhone), art, rosa);
     const QMargins in = lookMargins(page, window, QSizeF(d.W, d.H));
-    const Places at(page, window, in, state.triple);
+    const Places at(page, window, PanelStyle::DeviceScale(p), in, state.triple);
     // (a finger needs no cursor: a phone shows it to a controller)
     const bool cursor = !onPhone || host.affixKey().hint.device == KeyBindings::Controller;
     LookPen pen{p, d, window, page, art, rosa, cursor, host.clock().nowMs(), at, {p, page, art, rosa, at.desk, FootRight}, {}};

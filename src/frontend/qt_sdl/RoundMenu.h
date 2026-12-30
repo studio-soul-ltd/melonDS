@@ -63,7 +63,12 @@ public:
     // closed without a reset (the shell's other screens taking over)
     void close() { open = false; }
 
-    QRect button() const { return buttonRect; }   // (empty when it isn't shown: buttonShown)
+    // Where this picture has it, before or after it is painted; density: PanelStyle::DeviceScale of the painter
+    QRect button(const AppView& v, qreal density) const;
+    // The new look's page the button is drawn on, and its grid: whoever keeps clear of the square one in a battle
+    // (RoundMenuLook::InBattle) asks where that is
+    static UiRoom room(QSizeF window, bool phone);
+    static PixelCanvas grid(QSizeF window, bool phone, qreal density);
     int buttonSize() const { return buttonD; }    // its diameter as last laid out ("Report saved"'s size)
 
     // --- the App screen interface (AppScreen.h) ---

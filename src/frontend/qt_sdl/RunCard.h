@@ -69,7 +69,9 @@ public:
 
     bool visible() const override { return cardUp() || badgeUp(); }
     bool takesEveryTap() const override { return cardUp(); }
-    static qreal badgeFoot(const AppView& v);   // the badge's lower edge in the window (the battle's bug button stands under it)
+    // the badge's lower edge in the window (the battle's bug button stands under it). density: the painter's
+    // (PanelStyle::DeviceScale)
+    qreal badgeFoot(const AppView& v, qreal density) const;
     melonDS::u32 version() const override { return ver; }
 
     void beginPaint(const AppView&) override { hits = {}; }
@@ -93,6 +95,7 @@ public:
     QString act(const QJsonObject& args) override;
 
 private:
+    qreal badgeTop(const AppView& v, qreal density) const;
     using Effect = RunLook::Effect;     // (column: its Roll's place among those that brought effects)
     using Section = RunLook::Section;
     bool cardUp() const { return open; }

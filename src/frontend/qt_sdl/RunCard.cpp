@@ -17,6 +17,8 @@
 #include "MenuScreens.h"
 #include "PanelStyle.h"
 #include "PropNames.h"
+#include "RoundMenu.h"
+#include "RoundMenuLook.h"
 #include "UiLook.h"
 
 using melonDS::u8;
@@ -45,8 +47,8 @@ constexpr qreal CardW = 560, Pad = 26;
 constexpr qreal ColumnW = 286, ColumnGap = 24;
 constexpr qreal TitlePx = 24, NotePx = 15, NamePx = 18, TextPx = 15, HeldPx = 15, OkPx = 18;
 // the badge: from the window's top-left corner (a phone: its safe area's, clear of the cutout),
-// below the place banner's band and, in battle, below the round menu button, its left edge on the
-// button's; our HP boxes are at the bottom left, the foes' at the top right
+// below the place banner's band and, in battle, below the menu button (badgeTop), its left edge near
+// the button's; our HP boxes are at the bottom left, the foes' at the top right
 constexpr qreal BadgeX = 16, BadgeY = 80, BadgeH = 34;
 }  // namespace
 
@@ -251,10 +253,17 @@ bool RunCard::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
     return false;
 }
 
-qreal RunCard::badgeFoot(const AppView& v)
+qreal RunCard::badgeTop(const AppView& v, qreal density) const
 {
     const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);
-    return (v.phone ? c.safe.top() : c.window.top()) + c.u(BadgeY + BadgeH);
+    const qreal top = (v.phone ? c.safe.top() : c.window.top()) + c.u(BadgeY);
+    if (host.game().scene != GameScene::Battle || v.upright || !UiLook::For(UiLook::Screen::RoundMenu, v.phone)) return top;
+    return std::max(top, RoundMenu::grid(QSizeF(v.winW, v.winH), v.phone, density).toWindow(QRect(0, RoundMenuLook::UnderInBattle, 1, 1)).top());
+}
+
+qreal RunCard::badgeFoot(const AppView& v, qreal density) const
+{
+    return badgeTop(v, density) + MenuStyle::MakeCanvas(v.winW, v.winH, v.phone).u(BadgeH);
 }
 
 void RunCard::paintBadge(QPainter& p, const AppView& v)
@@ -268,8 +277,8 @@ void RunCard::paintBadge(QPainter& p, const AppView& v)
     const qreal dotsW = effects.empty() ? 0 : effects.size() * dot + (effects.size() - 1) * gap + c.u(10);
     const qreal w = padX + dotsW + fm.horizontalAdvance(badgeWord) + padX;
     // (the desk's `safe` is the menus' centred frame: the badge goes by the window's corner)
-    const QPointF corner = v.phone ? c.safe.topLeft() : c.window.topLeft();
-    const QRectF r(corner.x() + c.u(BadgeX), corner.y() + c.u(BadgeY), w, c.u(BadgeH));
+    const qreal left = v.phone ? c.safe.left() : c.window.left();
+    const QRectF r(left + c.u(BadgeX), badgeTop(v, DeviceScale(p)), w, c.u(BadgeH));
     GameButton(p, r.toRect(), Duo::Violet, c.u(10));
     qreal x = r.left() + padX;
     for (const Effect& e : effects)

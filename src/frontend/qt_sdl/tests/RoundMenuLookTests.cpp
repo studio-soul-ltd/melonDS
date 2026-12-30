@@ -1,6 +1,6 @@
 /*
-    Duotone: the battle's round button and its menu in the new look (RoundMenuLook.h, DebugCardLook.h; Duotone
-    docs/UI_LOOK_BUILD.md), alone, without a game behind them:
+    Duotone: the menu button, square in battle and round on a phone's map, and its battle menu in the new look (RoundMenuLook.h,
+    DebugCardLook.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a game behind them:
       - the button and every row have their place to tap, inside the window at every size; on a phone none too
         near another; the longest menu fits;
       - what a paint keeps is within what a screen may; a move on a phone redraws the menu alone;
@@ -94,18 +94,21 @@ void taps()
                 }
                 if (phone) check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
                 const QRectF card = at.rect("round.card");
+                check(phone || card.top() > at.rect("round.button").bottom(), where + "the menu hangs under the button");
                 check(at.at(QPointF(card.right() + 60 * glass.window().height() / PixelCanvas::High, card.center().y())).isEmpty(), where + "beside the menu is nothing");
             }
     RoundMenuView shut;
     const UiTargets battle = paint(shut).targets;
-    check(battle.rect("round.button") == QRectF(30, 30, 72, 72) && battle.rect("round.card").isEmpty(), "in battle the button stands top left, alone");
-    shut.topLeft = false;
+    check(battle.rect("round.button") == QRectF(30, 30, 104, 104) && battle.rect("round.card").isEmpty(), "in battle the button stands top left, alone");
+    shut.stand = RoundMenuView::Stand::OverBox;
+    check(paint(shut).targets.rect("round.button") == QRectF(30, 30, 72, 72), "over a box along the foot the map's round one stands top left");
+    shut.stand = RoundMenuView::Stand::Map;
     check(paint(shut).targets.rect("round.button") == QRectF(1816, 976, 72, 72), "on a phone's map bottom right");
     check(paint(shut, WindowGlass({2340, 1080})).targets.rect("round.button").right() == 2340 - 32, "... in the corner of a wider one too");
     for (const Glass& glass : PhoneGlasses(UiPage::Low))
     {
         const RoundMenuView open = menu(true, false);
-        shut.topLeft = true;
+        shut.stand = RoundMenuView::Stand::Battle;
         check(paint(shut, glass).targets.rect("round.button") == paint(open, glass).targets.rect("round.button"), glass.name + ": the button stays as it is when its menu opens");
     }
 }

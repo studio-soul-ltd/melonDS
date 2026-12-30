@@ -1,6 +1,6 @@
 #include "RoundMenuLook.h"
 
-// What only the round button has
+// What only the menu button has
 namespace RoundColours
 {
 constexpr QRgb Ring = 0xFFCBCBD3, Groove = 0xFF101010, Upper = 0xFF303841, Lower = 0xFF202830, Lines = 0xFFF8F8F8;
@@ -10,10 +10,10 @@ constexpr QRgb PhoneShade = 0x80000000;   // darker than beside a computer's lis
 namespace
 {
 constexpr int Side = 72;
-constexpr QRect TopLeft(30, 30, Side, Side), OnMap(1816, PixelCanvas::High - RoundMenuLook::FootRows, Side, Side);
-constexpr QPoint BesideButton(34, 118);
+constexpr QRect OverBox(30, 30, Side, Side), OnMap(1816, PixelCanvas::High - RoundMenuLook::FootRows, Side, Side);
+constexpr QPoint UnderButton(34, RoundMenuLook::UnderInBattle + 2);
 
-// The button in the game's pixels: # its edge, o the ring, i a groove, u and l the face, w the three lines
+// The round button in the game's pixels: # its edge, o the ring, i a groove, u and l the face, w the three lines
 const std::vector<const char*> ButtonArt = {
     "...............######...............", "............###oooooo###............", "..........##oooooooooooo##..........",
     "........##oooooiiiiiiooooo##........", ".......#ooooiiiuuuuuuiiioooo#.......", "......#oooiiuuuuuuuuuuuuiiooo#......",
@@ -29,22 +29,36 @@ const std::vector<const char*> ButtonArt = {
     "..........##oooooooooooo##..........", "............###oooooo###............", "...............######..............."};
 const std::vector<const char*> CrossArt = {"w.....w", ".w...w.", "..w.w..", "...w...", "..w.w..", ".w...w.", "w.....w"};
 
-void DrawButton(UiPainter& ui, QPoint at, bool open, bool rosa)
+void DrawRound(UiPainter& ui, QPoint at)
 {
-    // open: its face in the player's colour, a cross for the lines
-    const QRgb hers = UiColours::CardOf(UiState::Picked, rosa).top;
-    ui.pixels(at, 2, ButtonArt, {{'#', UiColours::Black}, {'o', RoundColours::Ring}, {'i', RoundColours::Groove}, {'u', open ? hers : RoundColours::Upper},
-                                 {'l', open ? hers : RoundColours::Lower}, {'w', open ? hers : RoundColours::Lines}});
-    if (open) ui.pixels(at + QPoint(22, 22), 4, CrossArt, {{'w', UiColours::Box}});
+    ui.pixels(at, 2, ButtonArt, {{'#', UiColours::Black}, {'o', RoundColours::Ring}, {'i', RoundColours::Groove}, {'u', RoundColours::Upper},
+                                 {'l', RoundColours::Lower}, {'w', RoundColours::Lines}});
+}
+
+// A battle's, the "!"'s pair (BugCornerLook). Open: its face in the player's colour, a cross for the lines
+void DrawSquare(UiPainter& ui, const QRect& r, bool open, bool rosa)
+{
+    ui.window(r, open ? UiGround::Flat(UiColours::CardOf(UiState::Picked, rosa).top) : UiGround::Charcoal(), RoundColours::Ring);
+    if (open)
+    {
+        ui.pixels(r.topLeft() + QPoint(31, 31), 6, CrossArt, {{'w', UiColours::Box}});
+        return;
+    }
+    for (int y : {32, 48, 64}) ui.fill(QRect(r.x() + 28, r.y() + y, 48, 8), RoundColours::Lines);
 }
 }
 
 void RoundMenuLook::Paint(UiPage& page, const RoundMenuView& v, const UiPrompts& tips)
 {
-    const QRect button = v.topLeft ? TopLeft : OnMap;
-    const UiPlace corner = v.topLeft ? UiPlace{UiPlace::Left, UiPlace::Top} : UiPlace{UiPlace::Right, UiPlace::Foot};
+    using Stand = RoundMenuView::Stand;
+    const bool battle = v.stand == Stand::Battle;
+    const QRect button = battle ? InBattle : v.stand == Stand::OverBox ? OverBox : OnMap;
+    const UiPlace corner = v.stand == Stand::Map ? UiPlace{UiPlace::Right, UiPlace::Foot} : UiPlace{UiPlace::Left, UiPlace::Top};
     const auto drawButton = [&](bool open) {
-        page.piece(button, PictureKey("round.button") << open, [&](UiPainter& ui) { DrawButton(ui, button.topLeft(), open, v.rosa); }, corner);
+        page.piece(button, PictureKey("round.button") << battle << open, [&](UiPainter& ui) {
+            if (battle) DrawSquare(ui, button, open, v.rosa);
+            else DrawRound(ui, button.topLeft());
+        }, corner);
     };
     if (v.open && v.phone) drawButton(false);   // (it lies in the dark, under the menu)
     if (v.open) page.back(v.phone ? RoundColours::PhoneShade : UiColours::MapShade);
@@ -54,7 +68,7 @@ void RoundMenuLook::Paint(UiPage& page, const RoundMenuView& v, const UiPrompts&
 
     const int dot = v.phone ? 3 : 2, rows = int(v.card.rows.size());
     const QSize size = DebugCardLook::Size(rows, dot);
-    const QPoint at = v.phone ? QPoint((PixelCanvas::Wide - size.width()) / 2, (page.high() - size.height()) / 2) : BesideButton;
+    const QPoint at = v.phone ? QPoint((PixelCanvas::Wide - size.width()) / 2, (page.high() - size.height()) / 2) : UnderButton;
     const UiPlace place = v.phone ? UiPage::Middle : corner;
     PictureKey key("round.card");
     key << v.card;

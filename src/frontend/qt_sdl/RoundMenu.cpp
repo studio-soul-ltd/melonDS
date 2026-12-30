@@ -209,6 +209,23 @@ void RoundMenu::paint(QPainter& p, const AppView& v)
     paintOpen(p, v.winW, v.winH);
 }
 
+UiRoom RoundMenu::room(QSizeF window, bool phone)
+{
+    return phone ? UiRoom::Phone(TouchControls::ContentArea(int(window.width()), int(window.height()), 0), UiPage::Low) : UiRoom(QRectF(QPointF(), window));
+}
+
+PixelCanvas RoundMenu::grid(QSizeF window, bool phone, qreal density)
+{
+    const UiRoom at = room(window, phone);
+    return PixelCanvas(at.at, density, at.low);
+}
+
+QRect RoundMenu::button(const AppView& v, qreal density) const
+{
+    if (!host.game().inBattle || v.upright || !UiLook::For(UiLook::Screen::RoundMenu, v.phone)) return buttonRect;
+    return grid(QSizeF(v.winW, v.winH), v.phone, density).toWindow(RoundMenuLook::InBattle).toAlignedRect();
+}
+
 void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
 {
     if (!buttonShown())
@@ -218,7 +235,8 @@ void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
         return;
     }
     RoundMenuView view;
-    view.topLeft = topLeft();
+    using Stand = RoundMenuView::Stand;
+    view.stand = host.game().inBattle ? Stand::Battle : host.game().boxAtFoot ? Stand::OverBox : Stand::Map;
     view.open = open && host.game().inBattle;
     view.phone = v.phone;
     view.rosa = v.game.rosa;
@@ -239,7 +257,7 @@ void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
     view.card.picked = v.phone && cursor < rows ? cursor : -1;
     view.card.closePicked = v.phone && cursor >= rows;
     const UiPrompts tips([this](int action) { return host.controlHint(action); }, {{{KeyBindings::Buttons + HK_DuotoneMenu}, "CLOSE"}});
-    UiPage page(p, v.phone ? UiRoom::Phone(TouchControls::ContentArea(v.winW, v.winH, 0), UiPage::Low) : UiRoom(QRectF(0, 0, v.winW, v.winH)), art, view.rosa, targets, v.keeps());
+    UiPage page(p, room(QSizeF(v.winW, v.winH), v.phone), art, view.rosa, targets, v.keeps());
     RoundMenuLook::Paint(page, view, tips);
 }
 

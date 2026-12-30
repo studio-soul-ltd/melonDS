@@ -3,7 +3,7 @@
     bug button"), alone, without a game behind them:
       - the button, its words and every row have their place to tap, inside the clear area at every size; on a phone the
         button is large enough for a thumb and nothing is too near another;
-      - it stands under the round menu button and never touches it;
+      - it stands under the menu button, as large and in line with it, and never touches it;
       - the words, the open menu, the row that is picked and a ticked checkbox each show;
       - every word fits its row.
 
@@ -12,6 +12,7 @@
 
     Prints each failure and "N checks, M failed"; exit 1 when any failed. GPL-3.0, like melonDS.
 */
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -30,7 +31,7 @@ bool TouchControls::PhoneLayout() { return false; }
 namespace
 {
 constexpr UiPlace Corner{UiPlace::Left, UiPlace::Top};
-constexpr QPoint InBattle(-4, 82);   // BattleBugButton::place: the "!" at 30, 116
+const QPoint InBattle = QPoint(RoundMenuLook::InBattle.x(), RoundMenuLook::UnderInBattle) - BugCornerLook::Button.topLeft();   // BattleBugButton::place
 // Window units. The page is as wide as the clear area lets it: the "!" is 38.1 high on the 2340 x 1080 phone, 37.5 on the
 // small one (a finger needs 44 of 576 rows, UiTargets::Least: 27.5 on a phone 360 high)
 constexpr int Thumb = 37, NarrowThumb = 30;
@@ -100,6 +101,9 @@ void taps()
                 check(open == glass.room.at.contains(at.rect("corner.card")) && open != at.rect("corner.card").isEmpty(), where + "the whole menu, only while it is open");
                 const QRectF button = at.rect("corner.button"), menu = d.round.rect("round.button");
                 check(!menu.isEmpty() && button.top() > menu.bottom(), where + "under the menu button, apart from it");
+                // (its words are tapped too, so with them it is wider)
+                check(std::abs(button.left() - menu.left()) < 0.01 && (words || std::abs(button.width() - menu.width()) < 0.01) && std::abs(button.height() - menu.height()) < 0.01,
+                      where + "as large as the menu button, in line with it");
                 if (glass.room.phone)
                 {
                     // (a clear area narrower than 16:9 has the whole page smaller)

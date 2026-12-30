@@ -313,7 +313,7 @@ void clearOfRoundButton()
         UiPage page(p, glass.room, art(), false, targets, true);
         RoundMenuView v;
         v.phone = true;
-        v.topLeft = topLeft;
+        v.stand = topLeft ? RoundMenuView::Stand::OverBox : RoundMenuView::Stand::Map;
         RoundMenuLook::Paint(page, v, UiPrompts(hint, {}));
         return targets.rect("round.button");
     };
