@@ -838,6 +838,10 @@ if (NOT ANDROID)
     add_executable(duotone-pager-tests EXCLUDE_FROM_ALL tests/RowPagerTests.cpp)
     target_include_directories(duotone-pager-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-pager-tests PRIVATE ${QT_CORE_LIB})
+    # which of the game's text windows are open (tests/TextWindowTilesTests.cpp: TextWindowTiles.h alone;
+    # Duotone: make emulator-textwindow-test)
+    add_executable(duotone-textwindow-tests EXCLUDE_FROM_ALL tests/TextWindowTilesTests.cpp)
+    target_include_directories(duotone-textwindow-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # the keys and controller buttons (tests/KeyBindingsTests.cpp: KeyBindings.cpp and KeyboardInput.cpp, QtGui;
     # Duotone: make emulator-keybindings-test)
     add_executable(duotone-keybindings-tests EXCLUDE_FROM_ALL tests/KeyBindingsTests.cpp KeyBindings.cpp KeyboardInput.cpp)
