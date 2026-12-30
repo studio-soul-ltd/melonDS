@@ -98,12 +98,15 @@ struct Sample { std::string what; View view; };
 std::vector<Sample> samples()
 {
     static const FieldText none(art(), ""), some(art(), Said);
-    View typed = asking(some), sending = asking(none);
+    View typed = asking(some), sending = asking(none), unwritten = asking(none);
+    unwritten.question = "Please write a few words first: what went wrong?";
+    unwritten.needsNote = true;
+    unwritten.caret = 0;
     typed.caret = int(QString(Said).size());
     sending.kind = View::Kind::Sending;
     sending.lights = 6;
     sending.buttons.clear();
-    return {{"ask", asking(none)}, {"typed", typed}, {"sending", sending}, {"sent", told(true, "Sent. Thank you!", {"The developer will look at it."})},
+    return {{"ask", asking(none)}, {"needs-note", unwritten}, {"typed", typed}, {"sending", sending}, {"sent", told(true, "Sent. Thank you!", {"The developer will look at it."})},
             {"failed", told(false, "Couldn't send it: no connection to the service.", {"The report is saved on this computer.", "SHOW THE FILE opens its folder: send it to the", "developer another way (an email, a chat)."})},
             {"failed-long", told(false, "Couldn't send it: the report couldn't be made (" + QString("a reason that goes on ").repeated(6) + ").",
                                  {"It couldn't be opened. The report is at: /a/folder/" + QString("with-a-long-name-").repeated(16) + "/report.duoreport"})}};

@@ -82,9 +82,8 @@ void ReportPage::paintToday(QPainter& p)
     {
         SetGameFont(font, std::max(7, int(u * 1.2)));
         p.setFont(font);
-        p.setPen(Duo::Text);
-        p.drawText(QRect(inner.x(), y, inner.width(), u * 2), Qt::AlignLeft | Qt::AlignVCenter,
-                   QString::fromStdString(ReportKind::Question(kind.toStdString())));
+        p.setPen(needsNote() ? Duo::Amber : Duo::Text);
+        p.drawText(QRect(inner.x(), y, inner.width(), u * 2), Qt::AlignLeft | Qt::AlignVCenter, question());
         // (the text box: boxRect, from y + 2.2 u)
         y = boxRect.bottom() + u;
         SetGameFont(font, std::max(6, int(u * 0.95)));

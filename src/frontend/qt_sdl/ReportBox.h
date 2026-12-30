@@ -38,10 +38,15 @@ public:
     // now, and gives it to the field it had when it comes to the front)
     bool hasKeys() const { return window()->focusWidget() == this; }
 
+    // What the player wrote, without the spaces round it; the keyboard first finishes a word it is still putting together
+    QString note();
+    // Nothing but spaces so far, such a word counted
+    bool blank() const { return toPlainText().trimmed().isEmpty() && composing.trimmed().isEmpty(); }
+
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
 signals:
-    void looksOther();   // the page paints its field again
+    void looksOther();   // the page paints again what depends on the words, the caret or what is chosen
 
 protected:
     void paintEvent(QPaintEvent* e) override;

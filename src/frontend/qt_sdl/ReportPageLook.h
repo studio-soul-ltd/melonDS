@@ -47,6 +47,7 @@ struct View
     QString title, what;                          // the bar's; under it what happened, in a line
     // Asking
     QString question, example;
+    bool needsNote = false;                       // the question is why it wasn't sent
     const FieldText* field = nullptr;
     int first = 0;                                // the field's first line in sight
     int caret = -1, chosenFrom = 0, chosenTo = 0; // places; caret -1: the keys don't go there

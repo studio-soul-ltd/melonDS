@@ -183,7 +183,17 @@ void ReportPage::activate(Button b)
 // service is set up
 void ReportPage::send()
 {
-    DuoReport::About about{folder.toStdString(), kind.toStdString(), box->toPlainText().trimmed().toStdString(),
+    const QString note = box->note();
+    sentBlank = note.isEmpty();
+    if (needsNote())
+    {
+        fprintf(stderr, "Duotone report page: not sent, it needs a note\n");
+        box->setFocus();
+        keysUsed = false;
+        update();
+        return;
+    }
+    DuoReport::About about{folder.toStdString(), kind.toStdString(), note.toStdString(),
                            dataDir.toStdString()};
     std::string error;
     file = QString::fromStdString(DuoReport::Make(about, error));
@@ -208,6 +218,17 @@ void ReportPage::send()
     }
     setState(State::Sending);
     sender->send(url, file, QByteArray::fromStdString(DuoReport::SummaryJson(about)));
+}
+
+bool ReportPage::needsNote() const
+{
+    return sentBlank && box->blank() && !ReportKind::NoteNeeded(kind.toStdString()).empty();
+}
+
+QString ReportPage::question() const
+{
+    const std::string of = kind.toStdString();
+    return QString::fromStdString(needsNote() ? ReportKind::NoteNeeded(of) : ReportKind::Question(of));
 }
 
 void ReportPage::sent(bool ok, const QString& message, const QString& id)

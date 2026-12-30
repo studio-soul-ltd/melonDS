@@ -145,6 +145,10 @@ void testKinds()
     same(ReportKind::Title(ReportKind::AppCrash), "Something went wrong", "a crash's title");
     check(ReportKind::Question(ReportKind::Bug) != ReportKind::Question(ReportKind::AppCrash), "a bug report asks its own question");
     check(ReportKind::Example(ReportKind::Bug) != ReportKind::Example(ReportKind::AppCrash), "a bug report has its own example");
+    check(!ReportKind::NoteNeeded(ReportKind::Bug).empty(), "a bug report isn't sent without a note");
+    for (const char* kind : {ReportKind::AppCrash, ReportKind::AppFreeze, ReportKind::AppGone, ReportKind::AndroidCrash, ReportKind::AndroidAnr,
+                             ReportKind::AndroidMemory, ReportKind::GameCrash, ReportKind::GameFreeze})
+        same(ReportKind::NoteNeeded(kind), "", std::string("the note is optional: ") + kind);
     check(ReportKind::AskedFor(ReportKind::Bug) && ReportKind::AskedFor(ReportKind::Manual) && !ReportKind::AskedFor(ReportKind::GameCrash)
               && !ReportKind::AskedFor("screen"),
           "which reports the player asked for");

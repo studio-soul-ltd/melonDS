@@ -49,7 +49,7 @@ void drawField(UiPainter& ui, const View& v)
 
 void drawAsking(UiPainter& ui, const View& v)
 {
-    ui.text(lineAt(8, 47, UiType::Large), v.question, UiInks::Row(UiState::Plain), UiType::Large);
+    ui.text(lineAt(8, 47, UiType::Large), v.question, v.needsNote ? ReportColours::Bad : UiInks::Row(UiState::Plain), UiType::Large);
     drawField(ui, v);
     ui.at(Dot).well(Holds);
     int y = 123;
@@ -103,7 +103,7 @@ void drawTold(UiPainter& ui, const RomArt& art, const View& v)
 PictureKey middleKey(const View& v)
 {
     PictureKey key("report.middle");
-    key << v.kind << v.what << v.question << v.example << v.first << v.caret << v.chosenFrom << v.chosenTo << v.good << v.outcome << v.more.join('\n') << v.lights;
+    key << v.kind << v.what << v.question << v.needsNote << v.example << v.first << v.caret << v.chosenFrom << v.chosenTo << v.good << v.outcome << v.more.join('\n') << v.lights;
     if (v.field)
         for (const FieldText::Line& line : v.field->lines()) key << line.from << line.words;
     return key;

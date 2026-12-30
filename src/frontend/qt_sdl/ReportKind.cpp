@@ -20,6 +20,7 @@ struct Info
     const char* title = nullptr;
     const char* question = nullptr;
     const char* example = nullptr;
+    const char* noteNeeded = nullptr;   // said when Send is pressed without a note (null: the note is optional)
 };
 const char* const CrashTitle = "Something went wrong";
 const char* const CrashQuestion = "What were you doing? (you can leave this empty)";
@@ -38,7 +39,8 @@ const Info Kinds[] = {
     {GameCrash, "The game crashed.", Folders::Crash},
     {GameFreeze, "The game stopped (it froze).", Folders::Crash},
     {Bug, "Tell us what went wrong, and we'll look into it.", Folders::Bug, true, "Send a bug report",
-     "What went wrong? What were you doing?", "For example: in a battle, my Pokémon's HP bar didn't show."},
+     "What went wrong? What were you doing?", "For example: in a battle, my Pokémon's HP bar didn't show.",
+     "Please write a few words first: what went wrong?"},
     {Manual, "A debug report you saved.", Folders::None, true},
 };
 
@@ -83,6 +85,12 @@ std::string Example(const std::string& kind)
 {
     const Info* i = find(kind);
     return i && i->example ? i->example : CrashExample;
+}
+
+std::string NoteNeeded(const std::string& kind)
+{
+    const Info* i = find(kind);
+    return i && i->noteNeeded ? i->noteNeeded : "";
 }
 
 bool AskedFor(const std::string& kind)

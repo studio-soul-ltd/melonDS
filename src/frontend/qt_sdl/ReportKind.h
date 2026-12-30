@@ -42,6 +42,9 @@ std::string Describe(const std::string& kind);
 std::string Title(const std::string& kind);
 std::string Question(const std::string& kind);
 std::string Example(const std::string& kind);
+// What the page says when Send is pressed with nothing written, for a kind that isn't sent without a
+// note (a bug report: nobody can look into one that doesn't say what went wrong); "": the note is optional
+std::string NoteNeeded(const std::string& kind);
 // A report the player asked for (manual, bug): written every time, never skipped as a repeat
 bool AskedFor(const std::string& kind);
 // The folders `kind`'s are pruned with

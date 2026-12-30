@@ -12,7 +12,7 @@
 
 ReportBox::ReportBox(QWidget* parent) : QPlainTextEdit(parent)
 {
-    connect(this, &QPlainTextEdit::textChanged, this, [this] { laid(); });
+    connect(this, &QPlainTextEdit::textChanged, this, [this] { laid(); emit looksOther(); });
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this] { follow(); });
     connect(this, &QPlainTextEdit::selectionChanged, this, [this] { if (art) emit looksOther(); });
 }
@@ -33,6 +33,12 @@ void ReportBox::laid()
     if (!composing.isEmpty()) all.insert(textCursor().position(), composing);
     shown = ReportLook::FieldText(*art, all);
     follow();
+}
+
+QString ReportBox::note()
+{
+    if (!composing.isEmpty()) QGuiApplication::inputMethod()->commit();
+    return toPlainText().trimmed();
 }
 
 int ReportBox::caret() const { return hasKeys() ? textCursor().position() + composingCaret : -1; }
@@ -139,6 +145,7 @@ void ReportBox::inputMethodEvent(QInputMethodEvent* e)
         if (a.type == QInputMethodEvent::Cursor) composingCaret = std::clamp(a.start, 0, int(composing.size()));
     QPlainTextEdit::inputMethodEvent(e);
     laid();
+    emit looksOther();
 }
 
 void ReportBox::focusInEvent(QFocusEvent* e)

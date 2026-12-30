@@ -5,7 +5,8 @@
     runs and on the phone), in the Duotone look (Duo colours, a DuoCard, GameButtons, DuoHighlight
     on the focused button), landscape. It shows:
       - what happened, in one plain line (CrashGuard::Describe);
-      - "What were you doing?": a text box (optional);
+      - "What were you doing?": a text box (optional; a bug report isn't sent without a note: Send then says so
+        over the box, ReportKind::NoteNeeded);
       - what the report holds, and the line "Send uploads this report to the Duotone developer.";
       - Send and Don't send. Nothing uploads without Send.
     Send makes the .duoreport (DuoReport::Make) and uploads it (ReportSender); then "Sent. Thank
@@ -106,6 +107,8 @@ private:
     QString buttonPressed() const;     // the one the finger or the mouse is on now
     void lookNow();                    // which look is on, asked once a tick
     void send();
+    bool needsNote() const;            // Send was pressed with nothing written, there is still nothing, and this kind needs it
+    QString question() const;          // the line over the text box: the kind's question, or that it needs a note
     void sent(bool ok, const QString& message, const QString& id);
     void finish(const char* how);
     void setState(State s);
@@ -126,6 +129,7 @@ private:
     QString folder, kind, dataDir, file, failure;
     QString notice;                   // Share / Show the file couldn't open: where the file is
     State state = State::Asking;
+    bool sentBlank = false;           // Send was pressed with nothing written
     ReportBox* box = nullptr;
     const RomArt* art = nullptr;      // the new look's parts; null: today's look
     UiTargets targets;                // ... and what can be tapped in it

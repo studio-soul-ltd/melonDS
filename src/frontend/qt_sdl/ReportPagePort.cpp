@@ -51,7 +51,8 @@ void ReportPage::paintLook(QPainter& p, const RomArt& parts)
     v.what = QString::fromStdString(ReportKind::Describe(of));
     if (state == State::Asking)
     {
-        v.question = QString::fromStdString(ReportKind::Question(of));
+        v.question = question();
+        v.needsNote = needsNote();
         v.example = QString::fromStdString(ReportKind::Example(of));
         v.field = &box->words();
         v.first = box->firstLine();
@@ -101,7 +102,7 @@ QJsonObject ReportPage::test(const QJsonObject& asked)
 {
     lookNow();
     // (the page knows where its buttons are from its paint, and nobody paints a window that isn't shown: a headless test's)
-    const auto painted = [this] { if (art) grab(); };
+    const auto painted = [this] { grab(); };
     painted();
     // (as a hand does it: the press and the letting go, sent to what is there)
     const auto tapAt = [this](QPointF at) {
@@ -143,6 +144,7 @@ QJsonObject ReportPage::test(const QJsonObject& asked)
 
     const QVector<Button> bs = buttons();
     QJsonObject o{{"new_look", art != nullptr}, {"state", word(state)}, {"in_box", box->hasKeys()}, {"text", box->toPlainText()},
+                  {"asks", question()}, {"needs_note", needsNote()},
                   {"caret", box->textCursor().position()}, {"focus", bs.isEmpty() ? "" : word(bs[std::min<int>(focus, int(bs.size()) - 1)])}};
     if (art)
     {
