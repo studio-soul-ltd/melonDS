@@ -72,7 +72,9 @@ void Draw(UiPainter& ui, const BugCornerView& v, const UiPrompts& key, int gap)
 int BugCornerLook::GapOn(const BugCornerView& v, int high)
 {
     const int between = int(v.rows.size()) - 1, over = Card(v).y() + Card(v).height() - high;
-    return between < 1 || over <= 0 ? Gap : std::max(LeastGap, Gap - (over + between - 1) / between);
+    if (between < 1 || over <= 0) return Gap;
+    const int less = (over + between - 1) / between;
+    return std::max(LeastGap, Gap - (less + less % 2));   // (even: the look's pixels are 2 of the page's)
 }
 
 QRect BugCornerLook::RowAt(const BugCornerView& v, int i, int gap)
