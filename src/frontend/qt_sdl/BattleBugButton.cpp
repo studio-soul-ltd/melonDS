@@ -11,7 +11,6 @@
 #include "MenuScreens.h"
 #include "PanelStyle.h"
 #include "RoundMenu.h"
-#include "RoundMenuLook.h"
 #include "RunCard.h"
 #include "UiLook.h"
 #include "UiPrompts.h"
@@ -21,7 +20,7 @@ using namespace melonDS;
 namespace
 {
 constexpr UiPlace Corner{UiPlace::Left, UiPlace::Top};
-constexpr int UnderBadge = 14;                 // from the run's badge, when that is above it
+constexpr int Under = 14;                      // from what is above it: the menu button, in a dungeon run the badge
 constexpr int Clear = 24;                      // the words' distance from the foes' HP boxes
 constexpr const char* WordsRow = "words";
 }
@@ -35,13 +34,11 @@ bool BattleBugButton::ownsSelect() const { return up() && !run.visible(); }
 
 QPointF BattleBugButton::place(const UiPage& page, const AppView& v, qreal density) const
 {
-    int y = RoundMenuLook::UnderInBattle;
-    if (run.visible())   // the run's badge stands there: under that one
-    {
-        const qreal top = page.toWindow(QRect(0, 0, 1, 1), Corner).top();
-        y = std::max(y, int(std::ceil((run.badgeFoot(v, density) - top) / page.unit())) + UnderBadge);
-    }
-    return QPoint(RoundMenuLook::InBattle.x(), y) - BugCornerLook::Button.topLeft();
+    const QPointF page0 = page.toWindow(QRect(0, 0, 1, 1), Corner).topLeft();
+    const QRectF menu = RoundMenu::battleButton(QSizeF(v.winW, v.winH), v.phone, density);
+    const qreal over = run.visible() ? std::max(menu.bottom(), run.badgeFoot(v, density)) : menu.bottom();
+    // (in whole pixels of the page: the new look's are, but for the sums' last digits)
+    return QPoint(qRound((menu.left() - page0.x()) / page.unit()), int(std::ceil((over - page0.y()) / page.unit() - 0.01)) + Under) - BugCornerLook::Button.topLeft();
 }
 
 void BattleBugButton::setWords(bool on)

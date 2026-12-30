@@ -32,7 +32,6 @@
 #include "BattlePanelTextLook.h"
 #include "GameData.h"
 #include "RoundMenu.h"
-#include "RoundMenuLook.h"
 #include "SpriteCredits.h"
 #include "UiPage.h"
 #include "UiRoom.h"
@@ -47,10 +46,10 @@ namespace
 constexpr UiPlace TopLeft{UiPlace::Left, UiPlace::Top}, TopRight{UiPlace::Right, UiPlace::Top}, FootLeft{UiPlace::Left, UiPlace::Foot}, FootRight{UiPlace::Right, UiPlace::Foot};
 constexpr int Air = 14;   // between two parts of a phone's page
 
-// The menu button in the top left corner, from the window's: a phone draws it on larger pixels than this page's
+// The menu button in the top left corner, from the window's: a phone draws it on other pixels than this page's
 QRect MenuButton(const UiPage& page, const QRectF& window, qreal density)
 {
-    const QRectF r = RoundMenu::grid(window.size(), page.onPhone(), density).toWindow(RoundMenuLook::InBattle);
+    const QRectF r = RoundMenu::battleButton(window.size(), page.onPhone(), density);
     return QRectF(r.topLeft() / page.unit(), r.size() / page.unit()).toAlignedRect();
 }
 

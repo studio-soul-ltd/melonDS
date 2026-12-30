@@ -30,8 +30,10 @@ namespace BugCornerLook
 {
 constexpr QRect Button(34, 34, 104, 104);              // the "!"; the rest stands by it, the whole moved with a page's shift
 constexpr QRect Words(130, 46, 344, 80);               // the plate, from under the "!"
-QRect Card(const BugCornerView& v);                    // the open menu
-QRect RowAt(const BugCornerView& v, int i);
+constexpr int Gap = 14;                                // between the open menu's rows
+int GapOn(const BugCornerView& v, int high);           // ... smaller where the menu has only `high` rows of the page, from its shift on
+QRect Card(const BugCornerView& v, int gap = Gap);     // the open menu
+QRect RowAt(const BugCornerView& v, int i, int gap = Gap);
 // key: what opens it, under the closed button. shift: where it stands; drawn: where its picture is now (an X
 // menu's slides in, what can be tapped waits in its place)
 void Paint(UiPage& page, const BugCornerView& v, const UiPrompts& key, UiPlace place, QPointF shift, QPointF drawn);

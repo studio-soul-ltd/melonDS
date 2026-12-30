@@ -10,6 +10,7 @@
 #include <QPainterPath>
 #include <QTransform>
 
+#include "BattlePanel.h"
 #include "FieldPopups.h"
 #include "GameData.h"
 #include "IRONRUNS_reader.h"
@@ -18,7 +19,6 @@
 #include "PanelStyle.h"
 #include "PropNames.h"
 #include "RoundMenu.h"
-#include "RoundMenuLook.h"
 #include "UiLook.h"
 
 using melonDS::u8;
@@ -58,6 +58,11 @@ bool RunCard::badgeUp() const
     // on the map while the player stands free (not over the game's own field menus, the Bag, a
     // talk: run-roll review findings 2 and 16), and in battle with its menu
     return freeOnMap() || host.game().scene == GameScene::Battle;
+}
+
+bool RunCard::badgeShows() const
+{
+    return badgeUp() && !cardUp() && !(host.game().scene == GameScene::Battle && battle.cornerTaken());
 }
 
 bool RunCard::freeOnMap() const
@@ -213,9 +218,9 @@ void RunCard::frame(const AppFrame& f)
         const GameFacts& g = host.game();
         if (g.scene != openIn || (g.fieldEvent && !openInEvent)) show(false);
     }
-    // the badge comes and goes with the game's own field menus and scripts (badgeUp): paint again
+    // the badge comes and goes with the game's own field menus and scripts, and with what lies over a battle's corner (badgeShows): paint again
     // when it does (the window keeps the last picture, and its tap area, until a screen changes)
-    if (badgeUp() != badgeShown)
+    if (badgeShows() != badgeShown)
     {
         badgeShown = !badgeShown;
         ver++;
@@ -257,12 +262,15 @@ qreal RunCard::badgeTop(const AppView& v, qreal density) const
 {
     const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);
     const qreal top = (v.phone ? c.safe.top() : c.window.top()) + c.u(BadgeY);
-    if (host.game().scene != GameScene::Battle || v.upright || !UiLook::For(UiLook::Screen::RoundMenu, v.phone)) return top;
-    return std::max(top, RoundMenu::grid(QSizeF(v.winW, v.winH), v.phone, density).toWindow(QRect(0, RoundMenuLook::UnderInBattle, 1, 1)).top());
+    if (host.game().scene != GameScene::Battle || v.upright) return top;
+    return std::max(top, RoundMenu::battleButton(QSizeF(v.winW, v.winH), v.phone, density).bottom() + c.u(8));
 }
 
 qreal RunCard::badgeFoot(const AppView& v, qreal density) const
 {
+    // (the new look's is painted on the menu button's page: paintLook)
+    if (!v.upright && UiLook::For(UiLook::Screen::Run, v.phone))
+        return RoundMenu::grid(QSizeF(v.winW, v.winH), v.phone, density).toWindow(QRect(0, RunLook::BadgeTop, 1, RunLook::BadgeHigh)).bottom();
     return badgeTop(v, density) + MenuStyle::MakeCanvas(v.winW, v.winH, v.phone).u(BadgeH);
 }
 
@@ -424,7 +432,7 @@ void RunCard::paint(QPainter& p, const AppView& v)
     const RomArt* art = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps());
     if (v.keeps()) looks = art;
     if (art) { paintLook(p, v, *art); return; }
-    if (badgeUp() && !cardUp()) paintBadge(p, v);
+    if (badgeShows()) paintBadge(p, v);
     if (cardUp()) paintCard(p, v);
 }
 
@@ -495,7 +503,7 @@ QJsonObject RunCard::state() const
         if (const QRect r = targets.rect(RunLook::EffectTarget(i)).toRect(); !r.isEmpty()) rows.append(rect(r));
     const Section first = sections.empty() ? Section{} : sections.front();
     const char* mode = content == Content::Payout ? "payout" : content == Content::Preview ? "preview" : "run";
-    return QJsonObject{{"badge", badgeUp() && !cardUp()}, {"card", cardUp()}, {"preview", content == Content::Preview},
+    return QJsonObject{{"badge", badgeShows()}, {"card", cardUp()}, {"preview", content == Content::Preview},
                        {"mode", mode}, {"title", title}, {"note", note}, {"effects", list},
                        {"heads", QJsonArray::fromStringList(heads)}, {"more", more}, {"fit", fit},
                        {"held_title", first.head}, {"held", QJsonArray::fromStringList(first.lines)}, {"sections", secs},

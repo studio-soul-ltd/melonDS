@@ -37,7 +37,7 @@ void ReportNote::paint(QPainter& p, const AppView& v)
     if (!until) return;
     p.setRenderHint(QPainter::Antialiasing);
     const QRect button = round.button(v, PanelStyle::DeviceScale(p));
-    const int buttonD = round.buttonSize();
+    const int buttonD = round.buttonSize();   // (not the square one's height: the note stays as large in both looks)
     QFont font = p.font();
     const int ph = std::max(12, int(buttonD * 0.36));
     PanelStyle::SetGameFont(font, ph);

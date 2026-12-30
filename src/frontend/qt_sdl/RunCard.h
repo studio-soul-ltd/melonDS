@@ -56,12 +56,13 @@
 #include "UiLook.h"
 #include "UiPage.h"
 
+class BattlePanel;
 class FieldPopups;
 
 class RunCard : public AppScreen
 {
 public:
-    RunCard(AppShellHost& host, RunLink& link, FieldPopups& popups) : host(host), link(link), popups(popups) {}
+    RunCard(AppShellHost& host, RunLink& link, FieldPopups& popups, const BattlePanel& battle) : host(host), link(link), popups(popups), battle(battle) {}
     const char* name() const override { return "run_card"; }
 
     void frame(const AppFrame& f) override;
@@ -95,11 +96,12 @@ public:
     QString act(const QJsonObject& args) override;
 
 private:
-    qreal badgeTop(const AppView& v, qreal density) const;
+    qreal badgeTop(const AppView& v, qreal density) const;   // today's look's
     using Effect = RunLook::Effect;     // (column: its Roll's place among those that brought effects)
     using Section = RunLook::Section;
     bool cardUp() const { return open; }
-    bool badgeUp() const;
+    bool badgeUp() const;     // there is a badge now: Select opens the card
+    bool badgeShows() const;  // ... and it is drawn: not while something of the battle's lies where it stands
     bool freeOnMap() const;   // the player stands free on the map (a card may open by itself)
     void show(bool on);
     void words(melonDS::NDS* nds, const RunLink::Run& r);
@@ -117,6 +119,7 @@ private:
     AppShellHost& host;
     RunLink& link;
     FieldPopups& popups;
+    const BattlePanel& battle;
     bool open = false;
     GameScene openIn = GameScene::Other;   // the scene the card opened in (it closes when that changes)
     bool openInEvent = false;              // a field event ran when it opened (else one starting closes it)
@@ -152,7 +155,7 @@ private:
     UiTargets targets;
     int picked = 0;            // the effect whose text the new look shows
     MenuPadRepeat pad;
-    bool badgeShown = false;   // badgeUp() as last painted for (frame(): a change repaints)
+    bool badgeShown = false;   // badgeShows() as last painted for (frame(): a change repaints)
 };
 
 #endif

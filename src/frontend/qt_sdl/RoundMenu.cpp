@@ -30,6 +30,21 @@ constexpr Said Words[RoundMenu::Items] = {{"training", "", ""}, {"dex", "", ""},
                                            {"end", "END TEST BATTLE", "Back to where you were"}, {"save", "SAVE DEBUG REPORT", "Keeps it on this device"},
                                            {"log", "SAVE BATTLE LOG", "This battle, turn by turn"}, {"capture", "CAPTURE FRAMES", "The next 2 seconds"}};
 QString NameOf(int item) { return QString("round.") + Words[item].key; }
+
+// Today's round button: its diameter, and its place at the window's top left, clear of a phone's corner and cutout
+int Margin(int winH) { return int(winH * 0.03); }
+int Diameter(int winW, int winH, bool inBattle)
+{
+    int d = std::max(28, int(winH * 0.085));
+    if (inBattle) d = std::max(24, int(d * 0.75));   // smaller: only Debug report
+    return PhoneLayout() && winW > winH ? std::max(d, 40) : d;   // a phone: big enough for a finger (Start ends just left of it)
+}
+QRect AtTopLeft(int winH, int d)
+{
+    const TouchControls::ScreenInsets ins = TouchControls::Insets();
+    const qreal corner = TouchControls::CornerMargin() * 0.5;
+    return QRect(Margin(winH) + int(std::max(corner, ins.left)), Margin(winH) + int(std::max(corner, ins.top)), d, d);
+}
 }
 
 bool RoundMenu::testBattle() const
@@ -157,7 +172,8 @@ void RoundMenu::layout(const AppView& v)
 {
     const int winW = v.winW, winH = v.winH;
     const bool inBattle = host.game().inBattle;
-    int d = std::max(28, int(winH * 0.085)), m = int(winH * 0.03);
+    int d = Diameter(winW, winH, inBattle);
+    const int m = Margin(winH);
     // clear of a phone's rounded corner and cutout (TouchControls::Insets; nothing on a PC)
     const TouchControls::ScreenInsets ins = TouchControls::Insets();
     const int mx = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.right)), my = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.bottom));
@@ -168,18 +184,12 @@ void RoundMenu::layout(const AppView& v)
 #else
     atTop = inBattle;
 #endif
-    if (inBattle) d = std::max(24, int(d * 0.75));   // smaller: only Debug report
-    if (PhoneLayout() && winW > winH) d = std::max(d, 40);   // a phone: big enough for a finger (Start ends just left of it)
     buttonRect = QRect(winW - d - mx, atTop ? my : winH - d - my, d, d);
     if (topLeft() && winW >= winH)
-    {
         // the sideways battle screen (2026-12-01): the foes' HP boxes are top right and the
         // buttons bottom right, so the round button goes top left (clear of a phone's corner / cutout).
         // So too while the new look has a box along the bottom (a talk, a sign, an item, a choice)
-        const int lx = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.left));
-        const int ty = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.top));
-        buttonRect = QRect(lx, ty, d, d);
-    }
+        buttonRect = AtTopLeft(winH, d);
     if (winH > winW)
     {
         // upright: on the map right of fast forward (on the Touch screen button's line); in battle
@@ -222,8 +232,15 @@ PixelCanvas RoundMenu::grid(QSizeF window, bool phone, qreal density)
 
 QRect RoundMenu::button(const AppView& v, qreal density) const
 {
-    if (!host.game().inBattle || v.upright || !UiLook::For(UiLook::Screen::RoundMenu, v.phone)) return buttonRect;
-    return grid(QSizeF(v.winW, v.winH), v.phone, density).toWindow(RoundMenuLook::InBattle).toAlignedRect();
+    if (!host.game().inBattle || v.upright) return buttonRect;
+    return battleButton(QSizeF(v.winW, v.winH), v.phone, density).toAlignedRect();
+}
+
+QRectF RoundMenu::battleButton(QSizeF window, bool phone, qreal density)
+{
+    if (UiLook::For(UiLook::Screen::RoundMenu, phone)) return grid(window, phone, density).toWindow(RoundMenuLook::InBattle);
+    const int winW = int(window.width()), winH = int(window.height());
+    return AtTopLeft(winH, Diameter(winW, winH, true));
 }
 
 void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
@@ -236,7 +253,7 @@ void RoundMenu::paintLook(QPainter& p, const AppView& v, const RomArt& art)
     }
     RoundMenuView view;
     using Stand = RoundMenuView::Stand;
-    view.stand = host.game().inBattle ? Stand::Battle : host.game().boxAtFoot ? Stand::OverBox : Stand::Map;
+    view.stand = !topLeft() ? Stand::Map : host.game().inBattle ? Stand::Battle : Stand::OverBox;
     view.open = open && host.game().inBattle;
     view.phone = v.phone;
     view.rosa = v.game.rosa;

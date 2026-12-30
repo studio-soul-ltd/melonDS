@@ -43,6 +43,8 @@ struct View
 constexpr const char* BadgeTarget = "run.badge", *OkTarget = "run.ok";
 QString EffectTarget(int n);
 
+// The badge's rows on its page, from the top: in battle it stands between the menu button and the red "!" (both ask here)
+constexpr int BadgeTop = 150, BadgeHigh = 63;
 void PaintBadge(UiPage& page, const RomArt& art, const std::vector<Effect>& effects, const QString& word);
 // close: the button that closes it, shown on OK (a phone: nothing); gives back where the card is, window units
 QRectF Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& close, bool rosa);

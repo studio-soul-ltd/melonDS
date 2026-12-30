@@ -24,6 +24,7 @@
 #include "BugCornerLook.h"
 #include "PhoneGlasses.h"
 #include "RoundMenuLook.h"
+#include "RunLook.h"
 #include "TouchControls.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -31,7 +32,9 @@ bool TouchControls::PhoneLayout() { return false; }
 namespace
 {
 constexpr UiPlace Corner{UiPlace::Left, UiPlace::Top};
-const QPoint InBattle = QPoint(RoundMenuLook::InBattle.x(), RoundMenuLook::UnderInBattle) - BugCornerLook::Button.topLeft();   // BattleBugButton::place
+// BattleBugButton::place: under the menu button, in a dungeon run under the badge that stands there
+const QPoint InBattle = QPoint(RoundMenuLook::InBattle.x(), RoundMenuLook::UnderInBattle) - BugCornerLook::Button.topLeft();
+const QPoint InRun = InBattle + QPoint(0, RunLook::BadgeTop + RunLook::BadgeHigh + 14 - RoundMenuLook::UnderInBattle);
 // Window units. The page is as wide as the clear area lets it: the "!" is 38.1 high on the 2340 x 1080 phone, 37.5 on the
 // small one (a finger needs 44 of 576 rows, UiTargets::Least: 27.5 on a phone 360 high)
 constexpr int Thumb = 37, NarrowThumb = 30;
@@ -64,7 +67,7 @@ BugCornerView view(bool open, bool words, bool checkbox = true)
 
 struct Drawn { QImage picture; UiTargets round, corner; };
 
-Drawn paint(const BugCornerView& v, const Glass& on = WindowGlass({1920, 1080}))
+Drawn paint(const BugCornerView& v, const Glass& on = WindowGlass({1920, 1080}), QPoint at = InBattle)
 {
     Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}, {}};
     d.picture.setDevicePixelRatio(on.density);
@@ -75,7 +78,7 @@ Drawn paint(const BugCornerView& v, const Glass& on = WindowGlass({1920, 1080}))
         RoundMenuLook::Paint(page, {}, UiPrompts({}, {}));
     }
     UiPage page(p, on.room, art(), false, d.corner, true);
-    BugCornerLook::Paint(page, v, UiPrompts({}, {}), Corner, InBattle, InBattle);
+    BugCornerLook::Paint(page, v, UiPrompts({}, {}), Corner, at, at);
     return d;
 }
 
@@ -116,6 +119,23 @@ void taps()
     check(paint(view(true, false, false)).corner.rect("corner.words").isEmpty(), "no checkbox once there is nothing to turn off");
 }
 
+// The lowest place it has, with all its rows, on the page with the fewest: whole, and nothing too near another
+void run()
+{
+    for (const Glass& glass : AllGlasses(UiPage::Low))
+        for (bool checkbox : {false, true})
+        {
+            const BugCornerView v = view(true, false, checkbox);
+            const UiTargets at = paint(v, glass, InRun).corner;
+            const std::string where = glass.name + ", in a run, " + std::to_string(v.rows.size()) + " rows: ";
+            check(glass.room.at.contains(at.rect("corner.card")), where + "the whole menu");
+            for (const BugCornerView::Row& r : v.rows) check(at.rect("corner.card").contains(at.rect("corner." + QString::fromStdString(r.key))), where + r.key + " is in it");
+            if (glass.room.phone) check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+        }
+    const BugCornerView v = view(true, false);
+    check(BugCornerLook::GapOn(v, 1080) == BugCornerLook::Gap, "room enough: the rows stand as approved");
+}
+
 void shows()
 {
     const QImage shut = paint(view(false, false)).picture, open = paint(view(true, false)).picture;
@@ -153,6 +173,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    run();
     shows();
     words();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones

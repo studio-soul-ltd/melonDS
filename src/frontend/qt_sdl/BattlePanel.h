@@ -153,9 +153,11 @@ public:
     bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
     bool versus() const { return state.vs; }   // a battle against the co-op partner
     // The new look's battle screen has its top left corner free: no Bag or party beside it, no HP box's details open,
-    // no "who comes in?" (the bug button stands there, BattleBugButton.h). Not by lookShown: a paint of the window
-    // clears that first, and asks who is visible before the battle has painted
-    bool cornerFree() const { return looksNew() && !driveHidden && !sideUp() && !gameScreenUp() && affixPopup < 0 && !state.replace; }
+    // no "who comes in?", no thrown ball's text (the bug button and a run's badge stand there: BattleBugButton.h,
+    // RunCard.h). Not by lookShown: a paint of the window clears that first, and asks who is visible before the battle
+    // has painted
+    bool cornerFree() const { return looksNew() && !driveHidden && !sideUp() && !gameScreenUp() && affixPopup < 0 && !state.replace && !(msgTop > 0 && msgAlpha > 0); }
+    bool cornerTaken() const { return looksNew() && !cornerFree(); }   // ... or has something of its own there
     // ... and how far it goes: the foes' HP boxes' left edge, in the picture being painted (the new look)
     qreal foesLeft() const { return foesFrom; }
     // The one answer to "does an outside side panel show here" (BattleSide.h): true = this panel

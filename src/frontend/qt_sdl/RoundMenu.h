@@ -65,11 +65,13 @@ public:
 
     // Where this picture has it, before or after it is painted; density: PanelStyle::DeviceScale of the painter
     QRect button(const AppView& v, qreal density) const;
-    // The new look's page the button is drawn on, and its grid: whoever keeps clear of the square one in a battle
-    // (RoundMenuLook::InBattle) asks where that is
+    // The new look's page the button is drawn on, and its grid
     static UiRoom room(QSizeF window, bool phone);
     static PixelCanvas grid(QSizeF window, bool phone, qreal density);
-    int buttonSize() const { return buttonD; }    // its diameter as last laid out ("Report saved"'s size)
+    // A sideways battle's button, in window units, in whichever look is on: the square one (RoundMenuLook::InBattle) or
+    // today's round one. Whatever keeps clear of it asks here
+    static QRectF battleButton(QSizeF window, bool phone, qreal density);
+    int buttonSize() const { return buttonD; }    // today's round one's diameter as last laid out ("Report saved"'s size)
 
     // --- the App screen interface (AppScreen.h) ---
     // in a battle with its menu, and on the map but not under the season card or stat training
@@ -130,7 +132,7 @@ private:
     // the new look (RoundMenuLook.h), sideways only: an upright window keeps today's
     UiLook::Sideways sideways{UiLook::Screen::RoundMenu};
     void paintLook(QPainter& p, const AppView& v, const RomArt& art);
-    bool topLeft() const;                // a sideways window's button, in both looks: in battle, or a box is along the foot
+    bool topLeft() const;                // a sideways window's button, in both looks (layout, paintLook): in battle, or a box is along the foot
     bool newPainted() const { return !targets.rect("round.button").isEmpty(); }
     UiTargets targets;                   // as last painted; empty with today's look
     // today's look (RoundMenuPaint.cpp): the button itself (layout() placed it), the open menu

@@ -3,14 +3,19 @@
 #include "RunCard.h"
 
 #include "MenuScreens.h"
+#include "RoundMenu.h"
+#include "RoundMenuLook.h"
 #include "UiPage.h"
 #include "UiPrompts.h"
 
 void RunCard::paintLook(QPainter& p, const AppView& v, const RomArt& art)
 {
-    if (!cardUp() && !badgeUp()) return;
+    if (!cardUp() && !badgeShows()) return;
     const bool rosa = host.game().rosa;
-    UiPage page(p, MenuStyle::MakeCanvas(v.winW, v.winH, v.phone).room(UiPage::Low), art, rosa, targets, v.keeps());
+    // (in battle the badge stands in the menu button's column, so on its page: a phone's reaches nearer to the edges)
+    const bool inColumn = !cardUp() && host.game().scene == GameScene::Battle;
+    static_assert(RunLook::BadgeTop >= RoundMenuLook::UnderInBattle);
+    UiPage page(p, inColumn ? RoundMenu::room(QSizeF(v.winW, v.winH), v.phone) : MenuStyle::MakeCanvas(v.winW, v.winH, v.phone).room(UiPage::Low), art, rosa, targets, v.keeps());
     if (!cardUp())
     {
         RunLook::PaintBadge(page, art, effects, badgeWord);

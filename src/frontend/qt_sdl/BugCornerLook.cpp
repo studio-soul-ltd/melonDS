@@ -1,5 +1,9 @@
 #include "BugCornerLook.h"
 
+#include <algorithm>
+
+#include <QtMath>
+
 namespace BugCornerColours
 {
 constexpr QRgb Plate = 0xFF181818;
@@ -9,7 +13,7 @@ constexpr QRgb AlarmRim = 0xFFFF4D5E, AlarmDark = 0xFF8A1820, AlarmPale = 0xFFFB
 namespace
 {
 constexpr QRect Key(34, 138, 104, UiPrompts::High);
-constexpr int CardTop = 150, CardWide = 552, RowsTop = 64, RowHigh = 100, CheckHigh = 84, Gap = 14, Under = 20;
+constexpr int CardTop = 150, CardWide = 552, RowsTop = 64, RowHigh = 100, CheckHigh = 84, LeastGap = 4, Under = 20;
 
 // ---- the pictures, ours --------------------------------------------------------------------------
 const std::vector<const char*> BangArt = {".#####.", ".#ooo#.", ".#ooo#.", ".#ooo#.", ".#ooo#.", "..#o#..", "..###..", ".......", "..###..", "..#o#..", "..###.."};
@@ -40,7 +44,7 @@ void DrawRow(UiPainter& ui, const BugCornerView::Row& row, const QRect& r, bool 
     ui.text(QRect(r.x() + 114, r.y() + 62, r.width() - 114, 30), row.sub, picked ? UiInks::OnPick : UiInks::Dim, UiType::Note);
 }
 
-void Draw(UiPainter& ui, const BugCornerView& v, const UiPrompts& key)
+void Draw(UiPainter& ui, const BugCornerView& v, const UiPrompts& key, int gap)
 {
     using namespace BugCornerLook;
     if (v.words)
@@ -57,36 +61,44 @@ void Draw(UiPainter& ui, const BugCornerView& v, const UiPrompts& key)
         key.draw(ui, Key, UiPainter::Centre, true);
         return;
     }
-    const QRect card = Card(v), head(card.x() + 8, card.y() + 8, card.width() - 16, 44);
+    const QRect card = Card(v, gap), head(card.x() + 8, card.y() + 8, card.width() - 16, 44);
     ui.window(card, UiGround::Charcoal());
     ui.fill(head, BugCornerColours::Plate);
     ui.text(head.adjusted(18, 4, 0, 4), "DEBUG", UiInks::Alarm);
-    for (int i = 0; i < int(v.rows.size()); i++) DrawRow(ui, v.rows[i], RowAt(v, i), v.picked == i);
+    for (int i = 0; i < int(v.rows.size()); i++) DrawRow(ui, v.rows[i], RowAt(v, i, gap), v.picked == i);
 }
 }
 
-QRect BugCornerLook::RowAt(const BugCornerView& v, int i)
+int BugCornerLook::GapOn(const BugCornerView& v, int high)
+{
+    const int between = int(v.rows.size()) - 1, over = Card(v).y() + Card(v).height() - high;
+    return between < 1 || over <= 0 ? Gap : std::max(LeastGap, Gap - (over + between - 1) / between);
+}
+
+QRect BugCornerLook::RowAt(const BugCornerView& v, int i, int gap)
 {
     int y = CardTop + RowsTop;
-    for (int k = 0; k < i; k++) y += HighOf(v.rows[k]) + Gap;
+    for (int k = 0; k < i; k++) y += HighOf(v.rows[k]) + gap;
     return QRect(Button.x() + 24, y, CardWide - 48, HighOf(v.rows[i]));
 }
 
-QRect BugCornerLook::Card(const BugCornerView& v)
+QRect BugCornerLook::Card(const BugCornerView& v, int gap)
 {
-    const int last = int(v.rows.size()) - 1, foot = last < 0 ? CardTop + RowsTop : RowAt(v, last).y() + RowAt(v, last).height();
+    const int last = int(v.rows.size()) - 1, foot = last < 0 ? CardTop + RowsTop : RowAt(v, last, gap).y() + HighOf(v.rows[last]);
     return QRect(Button.x(), CardTop, CardWide, foot + Under - CardTop);
 }
 
 void BugCornerLook::Paint(UiPage& page, const BugCornerView& v, const UiPrompts& key, UiPlace place, QPointF shift, QPointF drawn)
 {
+    const int gap = GapOn(v, page.high() - qCeil(shift.y()));
+    const QRect card = Card(v, gap);
     PictureKey picture("bug.corner");
-    picture << v.open << v.words << v.picked << key.key();
+    picture << gap << v.open << v.words << v.picked << key.key();
     for (const BugCornerView::Row& row : v.rows) picture << row.label << row.sub << row.check << row.on;
     const QRect button = v.words ? Button | Words : Button;
-    page.piece(button | (v.open ? Card(v) : Key), picture, [&](UiPainter& ui) { Draw(ui, v, key); }, place, drawn);
+    page.piece(button | (v.open ? card : Key), picture, [&](UiPainter& ui) { Draw(ui, v, key, gap); }, place, drawn);
     page.touch("corner.button", button, place, shift);
     if (!v.open) return;
-    page.touch("corner.card", Card(v), place, shift);
-    for (int i = 0; i < int(v.rows.size()); i++) page.touch("corner." + QString::fromStdString(v.rows[i].key), RowAt(v, i), place, shift);
+    page.touch("corner.card", card, place, shift);
+    for (int i = 0; i < int(v.rows.size()); i++) page.touch("corner." + QString::fromStdString(v.rows[i].key), RowAt(v, i, gap), place, shift);
 }

@@ -271,7 +271,7 @@ void PaintBadge(UiPage& page, const RomArt& art, const std::vector<Effect>& effe
 {
     constexpr int Side = 7, Step = Square + 3;
     const int marks = effects.empty() ? 0 : int(effects.size()) * Step + 3, letters = Wide(art, word);
-    const QRect badge = Grid(QRect(10, 50, 2 * Side + marks + letters, 21));
+    const QRect badge = Grid(QRect(10, BadgeTop / Dot, 2 * Side + marks + letters, BadgeHigh / Dot));
     constexpr UiPlace Corner{UiPlace::Left, UiPlace::Top};
     PictureKey key(BadgeTarget);
     key << word;
