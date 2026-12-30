@@ -48,10 +48,11 @@ void ReportBox::finishWord()
     QInputMethod* keyboard = QGuiApplication::inputMethod();
     keyboard->commit();
     if (composing.isEmpty()) return;
-    // (commit() is only a request, and not every system's keyboard answers it: the word goes in from here, and the
-    // keyboard drops its own)
-    const QString word = composing;
+    // (commit() is only a request, and not every system's keyboard answers it. reset() ends the word: Windows puts it in
+    // the text then, others drop it, and what the text doesn't have goes in from here)
+    const QString word = composing, before = toPlainText();
     keyboard->reset();
+    if (toPlainText() != before) return;
     QInputMethodEvent e;
     e.setCommitString(word);
     QCoreApplication::sendEvent(this, &e);
