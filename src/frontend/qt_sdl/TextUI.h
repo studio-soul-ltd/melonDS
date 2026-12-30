@@ -210,9 +210,9 @@ private:
     struct Shop
     {
         bool valid = false;
-        Box moneyBox, descBox, qtyBox[2];
+        Box descBox, qtyBox[2];
         int money = 0;
-        bool showMoney = false, showDesc = false;
+        bool showDesc = false;
         // the game's "how many?" windows (quantity, price) are open: the list stops above them
         // (tile row `clipRow`) so they show, and the description isn't drawn over them
         bool qtyOpen = false;

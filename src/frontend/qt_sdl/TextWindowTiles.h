@@ -18,7 +18,10 @@ constexpr int TileBits = 0x3FF;   // a map entry's tile number; the rest is its 
 // A window's place in its layer's map, in tiles, and the first tile it owns.
 struct Place { int x = 0, y = 0, w = 0, h = 0, firstTile = 0; };
 
-// Any one of its own tiles is enough: a window over a part of it (a list over the Mart's) replaces those.
+// Any one of its own tiles is enough: a window over a part of it replaces those, sometimes whole rows of
+// them. So it can't ask for one in every row: the Mart's list, still open at "how many?", has the
+// quantity's windows over its last three. The cost of that: a later picture that has one of these tiles,
+// by chance, at the tile's own spot reopens a closed window.
 // `columns` = how many of its columns to look at, from the left. `entryAt(column, row)` = the map's entry.
 template <class EntryAt>
 bool ShowsOwnTiles(const Place& win, int columns, EntryAt entryAt)

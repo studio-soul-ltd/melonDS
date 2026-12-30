@@ -4,7 +4,9 @@
       - a window whose tiles are in its place is open; a cleared place, or no columns to look at, isn't;
       - a call's picture over a closed message's place (the bug: the map's last message counted as open
         and covered the call's lines) isn't the window's, nor are its own tiles at another place;
-      - a window partly under another is still open, also asked for only its uncovered columns;
+      - a window partly under another is still open, also asked for only its uncovered columns, and
+        with whole rows covered (why one tile in every row can't be asked for);
+      - the rule's limit: a picture with one of its tiles at that tile's own spot opens it again;
       - palettes and flips don't matter, and tile 0 is never a window's.
 
         cmake --build <build> --target duotone-textwindow-tests && <build>/duotone-textwindow-tests
@@ -95,6 +97,30 @@ void testPartlyCovered()
     check(lastRow.shows(message, 3), "fewer columns: a row's tiles still start a whole width on");
 }
 
+// The Mart at "how many?" as it was read there (2026-12-30): the list is open, and the quantity's windows
+// and frame lie over its last three rows from side to side.
+void testWholeRowsCovered()
+{
+    Layer layer;
+    const Place list{12, 1, 19, 16, 0x2AC};
+    layer.open(list);
+    layer.fill({list.x, list.y + 13, list.w, 3, 0}, 0x9001);
+    check(layer.shows(list), "its last three rows covered from side to side: open");
+    layer.fill({list.x, list.y, list.w, 13, 0}, 0);
+    check(!layer.shows(list), "the rest of it cleared: closed");
+}
+
+// Known and accepted (no picture of the game is known to do it): what one tile being enough costs.
+void testCoincidence()
+{
+    Layer layer;
+    layer.open({0, 0, 32, 24, 0x01});
+    layer.at(Message.x + 7, Message.y + 2) = Message.firstTile + 2 * Message.w + 8;
+    check(!layer.shows(Message), "a picture with one of its tiles, a column off: closed");
+    layer.at(Message.x + 7, Message.y + 2) = Message.firstTile + 2 * Message.w + 7;
+    check(layer.shows(Message), "a picture with one of its tiles at its own spot: counts as open (the rule's limit)");
+}
+
 void testEntries()
 {
     Layer layer;
@@ -111,6 +137,8 @@ int main()
     testOpenAndClosed();
     testAnotherPicture();
     testPartlyCovered();
+    testWholeRowsCovered();
+    testCoincidence();
     testEntries();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

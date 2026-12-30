@@ -423,9 +423,6 @@ bool TextUI::readMenu(NDS* nds, u32 ml, Menu& m, Shop& shop) const
             && readBox(nds, Rd32(nds, work + ShopMoneyWin), amount))
         {
             shop.money = Rd32(nds, money);
-            int x0 = std::min(label.x, amount.x), y0 = std::min(label.y, amount.y);
-            int x1 = std::max(label.x + label.w, amount.x + amount.w), y1 = std::max(label.y + label.h, amount.y + amount.h);
-            shop.moneyBox = {label.frm, x0, y0, x1 - x0, y1 - y0};
             shop.valid = true;
         }
         if (readBox(nds, Rd32(nds, work + ShopDescWin), shop.descBox)) shop.valid = true;
@@ -818,7 +815,6 @@ void TextUI::frame(NDS* nds, bool enabled)
         }
         if (s.shop.valid)
         {
-            s.shop.showMoney = s.shop.moneyBox.w && windowOpen(nds, s.shop.moneyBox);
             // "how many?" step: the item being bought is set (0 while browsing) and the
             // "In Bag" window's tiles left of the list are drawn (the list window itself covers
             // the quantity window's place, so its tiles say nothing)
@@ -1050,7 +1046,7 @@ QString TextUI::signature(const State& s)
         for (int i = 0; i < (int)s.shopList.items.size(); i++) sig += QString::number(s.shopList.itemIds[i]) + ',' + QString::number(s.shopList.prices[i]) + ',' + QString::number(s.shopList.owned[i]) + '|';
         sig += QString("m%1").arg(s.shop.msgOpen);
     }
-    if (s.shop.valid) sig += QString("$%1%2%3q%4").arg(s.shop.money).arg(s.shop.showMoney).arg(s.shop.showDesc).arg(s.shop.qtyOpen ? s.shop.clipRow : -1)
+    if (s.shop.valid) sig += QString("$%1%2q%3").arg(s.shop.money).arg(s.shop.showDesc).arg(s.shop.qtyOpen ? s.shop.clipRow : -1)
                                 + QString("i%1x%2b%3").arg(s.shop.qtyItem).arg(s.shop.qty).arg(s.shop.inBag);
     return sig;
 }
