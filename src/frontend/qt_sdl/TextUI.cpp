@@ -19,6 +19,7 @@
 #include "TextUI.h"
 #include "TextUIShared.h"
 #include "BattleLayers.h"
+#include "TextWindowTiles.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
 #include "UiLook.h"
@@ -46,6 +47,7 @@ const u8 PrinterWaits = 1, PrinterRuns = 0;
 // GFL BMPWIN: u16 magic, u8 frame (BG 0-3 main engine, 4-7 sub engine), x, y, w, h in tiles.
 // A freed window loses the magic.
 const u16 BmpWinMagic = 0x7FB2;
+const u32 BmpWinFirstTile = 0x0A;   // u16: the first of the w x h tiles it owns in its layer's tile set
 // STRBUF: u16 capacity, u16 length, u32 magic, then the text (u16 units).
 const u32 StrbufMagic = 0xB6F8D2EC;
 // BmpMenuList work (heap block named "bmp_menulist.c"; header 0x30 bytes before, name at
@@ -256,22 +258,21 @@ bool TextUI::readBox(NDS* nds, u32 win, Box& b) const
     if (!InRAM(win) || Rd16(nds, win) != BmpWinMagic) return false;
     b.frm = Rd8(nds, win + 2); b.x = Rd8(nds, win + 3); b.y = Rd8(nds, win + 4);
     b.w = Rd8(nds, win + 5); b.h = Rd8(nds, win + 6);
+    b.firstTile = Rd16(nds, win + BmpWinFirstTile);
     return b.frm < 8 && b.w > 0 && b.h > 0 && b.x + b.w <= 32 && b.y + b.h <= 24;
 }
 
-// The window is on the top screen, its BG layer is on, and its tiles are in the tile map
-// (the game clears them when it closes the window).
-bool TextUI::windowOpen(NDS* nds, const Box& b) const
+// The window is on the top screen, its BG layer is on, and its place in the layer's map shows its own
+// tiles (TextWindowTiles.h). `columns` = only its first ones, where another window is over the rest.
+bool TextUI::windowOpen(NDS* nds, const Box& b, int columns) const
 {
     const GPU2D::Unit& top = BattleLayers::Top(nds);
     if ((b.frm < 4) != (top.Num == 0)) return false;
     const int bg = b.frm & 3;
     if (!(top.DispCnt & (0x100 << bg))) return false;
     const BattleLayers::Map map(nds->GPU, top, bg);
-    for (int ty = b.y; ty < b.y + b.h; ty++)
-        for (int tx = b.x; tx < b.x + b.w; tx++)
-            if (BattleLayers::Map::Used(map.at(tx, ty))) return true;
-    return false;
+    return TextWindow::ShowsOwnTiles({b.x, b.y, b.w, b.h, b.firstTile}, std::min(columns, b.w),
+                                     [&](int column, int row) { return map.at(column, row); });
 }
 
 // false = not a live printer. true = printer with a window; m.lines is empty when its text
@@ -821,9 +822,8 @@ void TextUI::frame(NDS* nds, bool enabled)
             // "how many?" step: the item being bought is set (0 while browsing) and the
             // "In Bag" window's tiles left of the list are drawn (the list window itself covers
             // the quantity window's place, so its tiles say nothing)
-            Box inBag = s.shop.qtyBox[0];
-            inBag.w = std::min(inBag.w, s.shopList.box.x - 1 - inBag.x);
-            if (s.shop.qtyItem > 0 && inBag.w > 0 && windowOpen(nds, inBag))
+            const Box& inBag = s.shop.qtyBox[0];
+            if (s.shop.qtyItem > 0 && inBag.w > 0 && windowOpen(nds, inBag, s.shopList.box.x - 1 - inBag.x))
             {
                 s.shop.qtyOpen = true;
                 for (const Box& q : s.shop.qtyBox)
@@ -832,9 +832,8 @@ void TextUI::frame(NDS* nds, bool enabled)
             bool msgOpen = false;
             if (s.shop.hasMsg)
             {
-                Box probe = s.shop.msg.box;
-                if (s.shop.descBox.w) probe.w = std::min(probe.w, s.shop.descBox.x - 1 - probe.x);
-                msgOpen = probe.w > 0 && windowOpen(nds, probe);
+                const Box& box = s.shop.msg.box;
+                msgOpen = windowOpen(nds, box, s.shop.descBox.w ? s.shop.descBox.x - 1 - box.x : box.w);
                 bool dup = false;
                 for (const Message& m : s.messages) dup |= m.win == s.shop.msg.win;
                 s.shop.msgOpen = msgOpen;

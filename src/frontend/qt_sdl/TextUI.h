@@ -189,7 +189,7 @@ private:
     struct Run { QString text; int color = 0; };          // color 0 = normal, 1 = highlight
     using Line = std::vector<Run>;
     static std::vector<Line> WrapLines(const std::vector<Line>& in, const QFontMetricsF& fm, qreal maxW);
-    struct Box { int frm = 0, x = 0, y = 0, w = 0, h = 0; };   // GFL BMPWIN, in tiles
+    struct Box { int frm = 0, x = 0, y = 0, w = 0, h = 0, firstTile = 0; };   // GFL BMPWIN, in tiles
     enum Style { Speech, Sign };
     struct Message { melonDS::u32 win = 0; Box box; std::vector<Line> lines; bool more = false; int style = Speech;
                      bool panel = false;      // panel: drawn along the bottom of the shop / bag
@@ -269,7 +269,7 @@ private:
     struct Item { QString name, desc; int price = 0; };
 
     void scan(melonDS::NDS* nds);
-    bool windowOpen(melonDS::NDS* nds, const Box& b) const;
+    bool windowOpen(melonDS::NDS* nds, const Box& b, int columns = 32) const;
     bool readBox(melonDS::NDS* nds, melonDS::u32 win, Box& b) const;
     bool readMessage(melonDS::NDS* nds, melonDS::u32 printer, Message& m) const;
     bool readSign(melonDS::NDS* nds, melonDS::u32 msgbg, Message& m) const;
