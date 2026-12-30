@@ -129,16 +129,24 @@ QJsonObject ReportPage::test(const QJsonObject& asked)
         tapAt(boxRect.topLeft() + QPointF(boxRect.width() * part[0].toDouble(), boxRect.height() * part[1].toDouble()));
     }
     if (const QString text = asked["text"].toString(); !text.isEmpty()) box->insertPlainText(text);
+    // (a word the system's keyboard is still putting together)
+    if (const QString word = asked["composing"].toString(); !word.isEmpty())
+    {
+        QInputMethodEvent e(word, {});
+        QCoreApplication::sendEvent(box, &e);
+    }
     if (const QString name = asked["key"].toString(); !name.isEmpty())
     {
         const QKeySequence keys(name);
         if (keys.isEmpty() || keys[0].key() == Qt::Key_unknown) return {{"wrong", "no key is called " + name}};
-        QWidget* on = box->hasKeys() ? static_cast<QWidget*>(box) : this;
-        for (QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease})
-        {
-            QKeyEvent e(type, keys[0].key(), Qt::NoModifier);
-            QCoreApplication::sendEvent(on, &e);
-        }
+        // (each goes to where the keys go by then: a press may move them)
+        const auto send = [&](QEvent::Type type, bool repeat) {
+            QKeyEvent e(type, keys[0].key(), Qt::NoModifier, QString(), repeat);
+            QCoreApplication::sendEvent(box->hasKeys() ? static_cast<QWidget*>(box) : this, &e);
+        };
+        send(QEvent::KeyPress, false);
+        if (asked["held"].toBool()) send(QEvent::KeyPress, true);
+        send(QEvent::KeyRelease, false);
     }
     if (const QString path = asked["shot"].toString(); !path.isEmpty() && !grab().save(path)) return {{"wrong", "no picture could be written there"}};
 

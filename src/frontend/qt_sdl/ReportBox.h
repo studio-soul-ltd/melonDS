@@ -38,7 +38,7 @@ public:
     // now, and gives it to the field it had when it comes to the front)
     bool hasKeys() const { return window()->focusWidget() == this; }
 
-    // What the player wrote, without the spaces round it; the keyboard first finishes a word it is still putting together
+    // What the player wrote, without the spaces round it; a word the keyboard is still putting together goes in first
     QString note();
     // Nothing but spaces so far, such a word counted
     bool blank() const { return toPlainText().trimmed().isEmpty() && composing.trimmed().isEmpty(); }
@@ -60,6 +60,7 @@ protected:
     void focusOutEvent(QFocusEvent* e) override;
 
 private:
+    void finishWord();                       // a word the keyboard is still putting together goes into the text
     void laid();                             // the words are other ones: their lines anew
     void follow();                           // the caret's line comes in sight
     int placeAt(QPointF at) const;
@@ -70,6 +71,7 @@ private:
     ReportLook::FieldText shown;
     QString composing;                       // not in the text yet
     int composingCaret = 0, first = 0;
+    bool pressedHere = false;                // a key was pressed since the keys come here: before, a repeat is of the key that brought them
     QPointF origin;
     qreal perPixel = 1;
 };

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QInputMethod>
 #include <QInputMethodEvent>
@@ -37,8 +38,23 @@ void ReportBox::laid()
 
 QString ReportBox::note()
 {
-    if (!composing.isEmpty()) QGuiApplication::inputMethod()->commit();
+    finishWord();
     return toPlainText().trimmed();
+}
+
+void ReportBox::finishWord()
+{
+    if (composing.isEmpty()) return;
+    QInputMethod* keyboard = QGuiApplication::inputMethod();
+    keyboard->commit();
+    if (composing.isEmpty()) return;
+    // (commit() is only a request, and not every system's keyboard answers it: the word goes in from here, and the
+    // keyboard drops its own)
+    const QString word = composing;
+    keyboard->reset();
+    QInputMethodEvent e;
+    e.setCommitString(word);
+    QCoreApplication::sendEvent(this, &e);
 }
 
 int ReportBox::caret() const { return hasKeys() ? textCursor().position() + composingCaret : -1; }
@@ -88,7 +104,7 @@ void ReportBox::paintEvent(QPaintEvent* e)
 void ReportBox::mousePressEvent(QMouseEvent* e)
 {
     if (!art || e->button() != Qt::LeftButton) { QPlainTextEdit::mousePressEvent(e); return; }
-    if (!composing.isEmpty()) QGuiApplication::inputMethod()->commit();
+    finishWord();
     go(placeAt(e->position()), e->modifiers() & Qt::ShiftModifier);
 }
 
@@ -109,6 +125,8 @@ void ReportBox::mouseDoubleClickEvent(QMouseEvent* e)
 
 void ReportBox::keyPressEvent(QKeyEvent* e)
 {
+    if (!e->isAutoRepeat()) pressedHere = true;
+    else if (!pressedHere) return;
     const Qt::KeyboardModifiers held = e->modifiers() & ~(Qt::ShiftModifier | Qt::KeypadModifier);
     if (art && held == Qt::NoModifier)
     {
@@ -151,6 +169,7 @@ void ReportBox::inputMethodEvent(QInputMethodEvent* e)
 void ReportBox::focusInEvent(QFocusEvent* e)
 {
     QPlainTextEdit::focusInEvent(e);
+    pressedHere = false;
     if (art) emit looksOther();
 }
 

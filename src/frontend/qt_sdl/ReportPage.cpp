@@ -185,7 +185,7 @@ void ReportPage::send()
 {
     const QString note = box->note();
     sentBlank = note.isEmpty();
-    if (needsNote())
+    if (sentBlank && !ReportKind::NoteNeeded(kind.toStdString()).empty())
     {
         fprintf(stderr, "Duotone report page: not sent, it needs a note\n");
         box->setFocus();
