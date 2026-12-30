@@ -8,8 +8,8 @@
 
     Its place is one that nothing else uses, on the map, in the menus and in battle: the top edge a quarter of the
     way across. It is lower than the menus' margin, right of the L button and the battle's menu button, left of the
-    TOUCH SCREEN button and the foes' HP boxes. The co-op line goes under it (foot()). It takes no taps, and it is
-    the player's alone: a video doesn't show it.
+    TOUCH SCREEN button and the foes' HP boxes. The co-op line and the partner's VS question go under it (foot()).
+    It takes no taps, and it is the player's alone: a video doesn't show it.
 */
 #ifndef FPSCOUNTER_H
 #define FPSCOUNTER_H

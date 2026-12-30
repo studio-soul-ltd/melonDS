@@ -315,7 +315,8 @@ private:
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
     // D8 b; the co-op page hides it, its answer goes to the co-op session)
-    VsPrompt vsPrompt{*this, [this] { return coopPage.isOpen(); }, [this](bool accept) { coop.answerVs(accept); }};
+    VsPrompt vsPrompt{*this, [this] { return coopPage.isOpen(); }, [this](bool accept) { coop.answerVs(accept); },
+                      [this](const AppView& v, qreal density) { return fpsCounter.foot(v, density); }};
     // the Pocket Dimension's load card (PocketCard.h; an App screen in the list, just behind the
     // Menus): what the store said as the save loaded, before the player moves
     PocketCard pocketCard{*this};
