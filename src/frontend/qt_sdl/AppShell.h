@@ -58,6 +58,7 @@
 #include "PocketCard.h"
 #include "ReportCover.h"
 #include "CameraBar.h"
+#include "FpsCounter.h"
 #include "RunCard.h"
 #include "FollowerCard.h"
 #include "MegaCutIn.h"
@@ -574,6 +575,9 @@ public:
         r.free = playerFree;
         effectsStepDown.frame(now, r);
     }
+    // The speed the game really runs at (FpsCounter.h; the emulator thread): so many frames in so many seconds; paused: none
+    void framesRan(int frames, double seconds) { std::lock_guard<ShellMutex> lock(mutex); fpsCounter.measured(frames, seconds); }
+    void framesPaused() { std::lock_guard<ShellMutex> lock(mutex); fpsCounter.paused(); }
     void inFront(bool front, double refresh) { effectsStepDown.inFront(front, refresh); }     // (the GUI thread)
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
@@ -801,6 +805,7 @@ private:
     EditorBannerScreen editorBanner{*this};
     ReportCover reportCover;
     CameraBar cameraBar{{&titleScreen, &opening, &loadingScreen}};   // a phone's camera band (CameraBar.h)
+    FpsCounter fpsCounter;              // the frames a second at the top edge (FpsCounter.h)
     // Back to front (design section 4's order, its numbers): drawing walks it back to front, every
     // input front to back (AppScreen.h). The one exception is written: the touch screen's band
     // (10b) is tapped in front of the text box though its frame (2) is drawn at the back (D6).
@@ -848,6 +853,7 @@ private:
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
         &cameraBar,           // 29 the bar where a phone's camera is (draw only)
+        &fpsCounter,          // 29b the frames a second (draw only)
         &reportCover,         // 30 the report page over a game that runs on (draws nothing, takes everything)
     };
     // The floor (Q1 a, 2026-12-08; the written exception next to D6): these back places are drawn

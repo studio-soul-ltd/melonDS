@@ -65,6 +65,7 @@ set(SOURCES_QT_SDL
     RunLook.cpp
     CameraBar.cpp
     CameraBarLook.cpp
+    FpsCounter.cpp
     FollowerCard.cpp
     MegaCutIn.cpp
     MegaCutInPaint.cpp
