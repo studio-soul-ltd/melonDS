@@ -950,10 +950,17 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
     emuInstance->deleteWindow(windowID, false);
 
-    // emuInstance may be deleted
-    // prevent use after free from us
-    emuInstance = nullptr;
+    letGo();   // (the instance may be deleted by now)
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::letGo()
+{
+    emuInstance = nullptr;
+    emuThread = nullptr;
+    // (a key pressed just before may still trigger one: that call goes to the action, not through event())
+    for (QAction* action : findChildren<QAction*>()) action->disconnect(this);
+    if (panel) panel->letGo();
 }
 
 void MainWindow::keepGeometry()
@@ -1125,15 +1132,22 @@ bool IsTab(const QEvent* key)
     return k == Qt::Key_Tab || k == Qt::Key_Backtab;
 }
 
+bool ClosedWindowEvent(QObject* closed, QEvent* event)
+{
+    if (event->type() == QEvent::MetaCall) return true;   // (a call queued before it closed)
+    return closed->QObject::event(event);                 // (not the widget's, which calls its handlers)
+}
+
 // Duotone: a menu's shortcut takes its key before keyPressEvent: heard here, so the Ctrl of Ctrl+O isn't
 // a tap on Ctrl (KeyboardInput.h)
 bool MainWindow::event(QEvent* event)
 {
-    if (event->type() == QEvent::ShortcutOverride && emuInstance)
+    if (!emuInstance) return ClosedWindowEvent(this, event);
+    if (event->type() == QEvent::ShortcutOverride)
         if (auto* key = static_cast<QKeyEvent*>(event); !key->isAutoRepeat()) emuInstance->onKeyHeard(key);
     // (Tab is the player's, fast forward by default. Qt takes it to give the next widget the focus: with nothing
     // focused, as in a window that was never in front, the first one never came to keyPressEvent)
-    if (event->type() == QEvent::KeyPress && emuInstance && IsTab(event))
+    if (event->type() == QEvent::KeyPress && IsTab(event))
     {
         keyPressEvent(static_cast<QKeyEvent*>(event));
         return true;
@@ -1337,6 +1351,7 @@ void MainWindow::onDisplayChanged()
 
 void MainWindow::onAppStateChanged(Qt::ApplicationState state)
 {
+    if (!emuInstance) return;       // (closed: letGo. The app loses the focus as its last window is hidden)
     tellInFront(state == Qt::ApplicationActive);
     if (state == Qt::ApplicationInactive)
     {
@@ -2726,6 +2741,7 @@ void MainWindow::onUpdateVideoSettings(bool glchange)
         return parentwin->onUpdateVideoSettings(glchange);
 
     auto childwins = findChildren<MainWindow *>(nullptr);
+    childwins.removeIf([](MainWindow* child) { return !child->getEmuInstance(); });   // (closed: letGo)
 
 #ifdef __ANDROID__
     // Duotone Android build: the panel stays (it always draws through OpenGL ES); only the

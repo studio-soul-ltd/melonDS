@@ -103,6 +103,7 @@ public:
 };*/
 
 bool IsTab(const QEvent* key);   // Duotone: a key event is Tab's, or Tab's with Shift held
+bool ClosedWindowEvent(QObject* closed, QEvent* event);   // Duotone: all that a window, or its panel, still does with an event once it is closed (MainWindow::letGo)
 
 class MainWindow : public QMainWindow
 {
@@ -272,6 +273,10 @@ private:
     void keepGeometry();            // ... its size and place as a window, in the settings
     bool isFirst() const;           // the app's first window: the one whose full screen is kept (FullScreen.h)
     virtual void closeEvent(QCloseEvent* event) override;
+    // Duotone: the window is closed. Qt deletes it at the next turn of the event loop (WA_DeleteOnClose); until then
+    // the system, the other windows and calls queued before still reach it: from here on it hears nothing.
+    // Its instance may be gone, and the instance's thread with it.
+    void letGo();
     // Duotone: the one place for every way a save manager goes (another game, the cart out, windows that close).
     // Each of these windows' last save reaches its file first, or the player says it may go without
     static bool savesMayGo(const QList<MainWindow*>& windows, SaveQuestion::Doing doing);
@@ -301,7 +306,7 @@ private:
     bool hasOGL;
 
     bool pauseOnLostFocus;
-    bool pausedManually;
+    bool pausedManually = false;
 
     int windowID;
     bool enabledSaved;
@@ -313,7 +318,7 @@ private:
     std::optional<QSize> sizeAsWindow;   // before full screen, until it has a size as a window again
 #endif
 
-    EmuInstance* emuInstance;
+    EmuInstance* emuInstance;   // both null once the window is closed (letGo)
     EmuThread* emuThread;
 
     Config::Table& globalCfg;

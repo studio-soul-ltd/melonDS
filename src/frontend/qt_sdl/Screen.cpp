@@ -203,6 +203,12 @@ void ScreenPanel::setMouseHide(bool enable, int delay)
     mouseTimer->setInterval(mouseHideDelay);
 }
 
+void ScreenPanel::letGo()
+{
+    emuInstance = nullptr;
+    if (slideTimer) slideTimer->stop();
+}
+
 void ScreenPanel::startSlide(int dir)
 {
     if (!slideTimer)
@@ -245,6 +251,8 @@ bool ScreenPanel::closeOverlayAnimated()
 
 void ScreenPanel::setupScreenLayout()
 {
+    if (!emuInstance) return;   // (the window is closed: letGo)
+
     int w = width();
     int h = height();
 
@@ -734,6 +742,7 @@ void ScreenPanel::stickRelease()
 
 bool ScreenPanel::event(QEvent* event)
 {
+    if (!emuInstance) return ClosedWindowEvent(this, event);
 
     if (event->type() == QEvent::TouchBegin
         || event->type() == QEvent::TouchEnd
@@ -1150,6 +1159,7 @@ static QWidget* MakeIronGLView(ScreenPanelNative* owner) { return AndroidGL::Cre
 
 bool ScreenPanelNative::androidFrame(AndroidGL::Frame& f)
 {
+    if (!emuInstance) return false;   // (the window is closed: letGo)
     auto emuThread = emuInstance->getEmuThread();
     auto nds = emuInstance->getNDS();
     if (!emuThread->emuIsActive() || !nds) return false;
