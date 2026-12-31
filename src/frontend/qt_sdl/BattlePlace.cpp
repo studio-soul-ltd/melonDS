@@ -6,6 +6,7 @@
 #include "BattlePass.h"
 #include "BattleFighters.h"
 #include "CartLease.h"
+#include "DsRam.h"
 #include "DuoStrings.h"
 #include "GPU.h"
 #include "NDS.h"
@@ -139,20 +140,28 @@ private:
 
 QString BattlePlace::state() const { return painter ? painter->state() : QString(); }
 
-bool BattlePlace::frame(NDS* nds, BattlePass& pass, const std::string& shaderDir, CartLease* cart, const Moment& moment)
+void BattlePlace::lookRound(NDS* nds, u32 playerState)
 {
-    if (!wanted() || !cart || !gl.find)
+    if (!inBattle) here.reset();
+    float x, z, height;
+    if (!inBattle || here || !PlayerPlace(nds, playerState, x, z, height)) return;
+    here = QString::fromUtf8(DuoTake(duo_battle_place_at(Rd16(nds, playerState), int(x), int(z))));
+}
+
+bool BattlePlace::frame(NDS* nds, BattlePass& pass, const std::string& shaderDir, CartLease* cart, const std::optional<Moment>& moment)
+{
+    if (!wanted() || !moment || !cart || !gl.find)
     {
         painter.reset();
         return false;
     }
-    if (!painter || shown != name || then != moment)
+    if (!painter || shown != name() || then != *moment)
     {
-        shown = name;
-        then = moment;
-        const DuoBattlePlaceMoment when {moment.season, moment.hour, moment.weather, {moment.trainers[0], moment.trainers[1], moment.trainers[2]}};
+        shown = name();
+        then = *moment;
+        const DuoBattlePlaceMoment when {then.season, then.hour, then.weather, {then.trainers[0], then.trainers[1], then.trainers[2]}};
         DuoRomLease* rom = cart->share(nds);
-        painter = std::make_shared<Painter>(duo_battle_place_load(rom, name.toUtf8().constData(), &when, shaderDir.c_str()), gl);
+        painter = std::make_shared<Painter>(duo_battle_place_load(rom, shown.toUtf8().constData(), &when, shaderDir.c_str()), gl);
         duo_rom_lease_drop(rom);    // (the place keeps its own share while it reads)
     }
     if (!pass.open(nds, shaderDir, "battle_place.glsl")) return false;

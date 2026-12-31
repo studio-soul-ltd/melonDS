@@ -144,6 +144,7 @@ DefaultList<bool> DefaultBools =
     {"Duotone.SelectionClassic", false},
     {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
     {"Duotone.SkipTitle", true},
+    {"Duotone.BattlePlaces", false},   // Duotone: a battle in the 3D place it is fought on, where there is one (BattlePlace.h; Options, Battle)
     {"Duotone.LiveBoards", true},   // Duotone: new lines for the gates' electric boards from our service (BoardsFeed.h; Settings page, Game)
     {"Duotone.SpriteCredits", true},   // Duotone: hold a Pokemon's sprite to see who made it (Settings page, Game)
     {"Duotone.FieldPopups", true},   // Duotone: the map's Yes / No, lists, item card, heal note in our look (Settings page, Game)

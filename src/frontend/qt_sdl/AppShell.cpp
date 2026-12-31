@@ -168,6 +168,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         battle.setHpBoxSize(inst->getGlobalConfig().GetInt("Duotone.HpBoxSize"));   // (Settings page, Game)
         battleBug.setWords(inst->getGlobalConfig().GetBool("Duotone.BattleReportWords"));   // (the checkbox in its own menu)
         outfitsShown = BattleOutfits::Choice(std::clamp(inst->getGlobalConfig().GetInt("Duotone.Outfits"), 0, int(BattleOutfits::Choice::Count) - 1));   // (Options, Game)
+        world.battlePlace.switchOn(inst->getGlobalConfig().GetBool("Duotone.BattlePlaces"));   // (Options, Battle)
         SpriteCredits::HoldEnabled() = inst->getGlobalConfig().GetBool("Duotone.SpriteCredits");   // (Settings page, Game)
         SpriteCredits::Load(romDir);
         creditsRomDir = romDir;
@@ -991,6 +992,15 @@ void AppShell::applySetting(int tab, int row, int dir)
     if (tab == 2 && row == SettingsPage::GameLiveBoardsRow)   // new lines on the gates' boards (BoardsFeed.h, LiveBoards.h read it)
     {
         cfg.SetBool("Duotone.LiveBoards", !cfg.GetBool("Duotone.LiveBoards"));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
+    if (tab == 2 && row == SettingsPage::GameBattlePlacesRow)   // a battle in the place it is fought on (BattlePlace.h)
+    {
+        const bool on = !cfg.GetBool("Duotone.BattlePlaces");
+        cfg.SetBool("Duotone.BattlePlaces", on);
+        world.battlePlace.switchOn(on);
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;

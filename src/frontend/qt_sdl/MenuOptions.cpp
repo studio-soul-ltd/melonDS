@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "BattlePlace.h"
 #include "BoardsFeed.h"
 #include "Config.h"
 #include "EffectsStepDown.h"
@@ -227,6 +228,14 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
                  "Mega Evolution scene: plays when a Pokémon Mega Evolves; B skips it. Lighter: fewer light effects, for a slower device. Off: the Pokémon just changes.",
                  OldGame, SettingsPage::GameMegaSceneRow, {"Full", "Lighter", "Off"},
                  MegaSceneLevel::Full - MegaSceneLevel::OfSetting(cfg.GetInt("Duotone.MegaSceneLevel")));
+        if (BattlePlace::Offered)
+        {
+            const bool gl = cfg.GetInt("3D.Renderer") != 0;
+            onOff("battle_places", "3D battle backgrounds", "Duotone · battles in the real place, where there is one",
+                  "3D battle backgrounds: some battles are fought in the place you stand in, with its weather, its light and people watching. Off: the game's own background.",
+                  OldGame, SettingsPage::GameBattlePlacesRow, cfg.GetBool("Duotone.BattlePlaces"), gl);
+            if (!gl) out.back().tag = "OPENGL ONLY";
+        }
         if (!battleNew)   // (the new look's boxes have one size: the saved value is kept for today's)
             step("hp_boxes", "HP box size", "Duotone", "HP box size: the battle's HP boxes, bars and party balls (Auto: bigger on a phone).",
                  OldGame, SettingsPage::GameHpBoxRow, {"Auto", "Small", "Normal", "Large", "Extra large"}, cfg.GetInt("Duotone.HpBoxSize"));

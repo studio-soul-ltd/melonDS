@@ -363,7 +363,7 @@ std::array<int, 24> IronWorld::hoursNow(NDS* nds, Season season)
     return hours;
 }
 
-BattlePlace::Moment IronWorld::battleMoment(NDS* nds, u32 effectsMailbox, u32 playerState)
+std::optional<BattlePlace::Moment> IronWorld::battleMoment(NDS* nds, u32 effectsMailbox, u32 playerState)
 {
     using Moment = BattlePlace::Moment;
     const auto falls = [](Weather w) { return w == Rain ? Moment::Rain : w == Snow ? Moment::Snow : w == Sand ? Moment::Sand : w == Mist ? Moment::Mist : Moment::Fair; };
@@ -373,7 +373,8 @@ BattlePlace::Moment IronWorld::battleMoment(NDS* nds, u32 effectsMailbox, u32 pl
     if (!foughtBy)
     {
         foughtBy = IronEngine::BattleTrainers(nds);     // (the engine learns of the battle a little later)
-        if (foughtBy) fought->trainers = *foughtBy;
+        if (!foughtBy) return std::nullopt;
+        fought->trainers = *foughtBy;
     }
     Moment moment = *fought;
     if (askedSeason >= 0) moment.season = askedSeason;
@@ -387,9 +388,10 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
+    battlePlace.lookRound(nds, playerState);
     if (!battlePlace.wanted()) { fought.reset(); foughtBy.reset(); }
     if (mega.frame(nds, battlePass, shaderDir)
-        || battlePlace.frame(nds, battlePass, shaderDir, cart, battlePlace.wanted() ? battleMoment(nds, effectsMailbox, playerState) : BattlePlace::Moment()))
+        || battlePlace.frame(nds, battlePass, shaderDir, cart, battlePlace.wanted() ? battleMoment(nds, effectsMailbox, playerState) : std::nullopt))
     {
         renderer.SetWorldTimed(timed);
         nds->GPU.GPU3D.IronCameraAddr = 0;

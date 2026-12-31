@@ -97,8 +97,9 @@ private:
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
     // When a battle is fought: the game's season, hour and weather as the place was first shown, whatever
-    // the clock does meanwhile. What a test asked for wins.
-    BattlePlace::Moment battleMoment(melonDS::NDS* nds, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
+    // the clock does meanwhile. What a test asked for wins. Empty until the engine knows who fights: they are
+    // left out of the crowd.
+    std::optional<BattlePlace::Moment> battleMoment(melonDS::NDS* nds, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
     std::optional<BattlePlace::Moment> fought;      // (battleMoment's; empty outside a battle)
     std::optional<std::array<int, 3>> foughtBy;     // ... and by whom, once that is known
     long long dayNow(melonDS::NDS* nds) const;
