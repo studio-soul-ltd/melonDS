@@ -10,6 +10,7 @@
 #include <QFontMetrics>
 #include <QPainterPath>
 
+#include "CoopInfoLine.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
 
@@ -79,10 +80,7 @@ void CoopPage::paint(QPainter& p, const AppView& v)
     }
     else if (cs.phase != CoopSession::Off) info = QString::fromStdString(cs.message);
     else info = "Same Wi-Fi: one of you hosts, the other finds it under Games nearby";
-    PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.62)));
-    p.setFont(font);
-    QRect infoRect(card.x() + unit, card.y() + unit * 1.8, card.width() - 2 * unit, unit * 1.1);
-    PanelStyle::OutlinedText(p, infoRect, Qt::AlignCenter, info, QColor(200, 240, 220));
+    const auto [infoRect, infoMore] = CoopInfoLine::Paint(p, card, unit, info);
     if (!infoLine2.isEmpty())
     {
         PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.55)));
@@ -94,7 +92,7 @@ void CoopPage::paint(QPainter& p, const AppView& v)
         p.setFont(font);
     }
 
-    QRect body = card.adjusted(unit, unit * (infoLine2.isEmpty() ? 3.2 : infoLine3.isEmpty() ? 3.7 : 4.4), -unit, -unit * 1.8);
+    QRect body = card.adjusted(unit, infoMore + unit * (infoLine2.isEmpty() ? CoopInfoLine::ButtonsAt : infoLine3.isEmpty() ? 3.7 : 4.4), -unit, -unit * 1.8);
     if ((view == 1 || view == 3) && TouchControls::PhoneLayout())
     {
         // a phone: the keys get the right of the card at full height (they were ~30 units tall

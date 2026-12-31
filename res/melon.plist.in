@@ -32,6 +32,8 @@
     <string>We need microphone access so you can use the emulated DS microphone</string>
     <key>NSCameraUsageDescription</key>
     <string>Camera access is needed for emulation of the DSi's cameras</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Duotone uses your local network to play co-op with someone on the same Wi-Fi.</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

@@ -5,6 +5,7 @@
       - the D-pad's spots are the finger's, and this game's addresses are only tapped while they are shown;
       - what a paint keeps is within what a screen may;
       - the cursor's move draws what it left and where it went, and nothing else;
+      - today's look: a join's long failure wraps, whole, and the buttons start under it;
       - long names and a sign the font lacks don't break anything; our own words all fit.
 
         cmake --build <build> --target duotone-coopgear-tests && [DUO_ROM=<ROM>] <build>/duotone-coopgear-tests
@@ -22,6 +23,7 @@
 #include <QJsonObject>
 
 #include "CoopGearLook.h"
+#include "CoopInfoLine.h"
 #include "MenuPictures.h"
 #include "PhoneGlasses.h"
 #include "TouchControls.h"
@@ -215,6 +217,9 @@ View help(bool relay)
     return v;
 }
 
+// what a Mac says when it finds no way to the host (Duotone's coop/client/src/ffi.rs)
+const char* const MacFailure = "Couldn't join: can't reach that game. Check that Duotone is allowed in System Settings > Privacy & Security > Local Network.";
+
 void pages()
 {
     struct Case { std::string name; View v; };
@@ -233,6 +238,12 @@ void pages()
     failed.caption = "Couldn't join: no game or relay answers at 192.168.100.120:17777. Is the host's game still open, and are you both on the same Wi-Fi?";
     save("ways-failed", shown(failed));
     paint(shown(failed));
+    // ... and the Mac's own (Duotone's coop/client/src/ffi.rs), whole: another last word is another picture
+    failed.caption = MacFailure;
+    save("ways-failed-mac", shown(failed));
+    View otherEnd = failed;
+    otherEnd.caption.replace("Network.", "Netwurk.");
+    check(!changed(paint(shown(failed)).picture, paint(shown(otherEnd)).picture).isEmpty(), "ways-failed-mac: its last line is drawn");
 }
 
 void spots()
@@ -246,6 +257,44 @@ void spots()
     unpicked.joins = false;
     check(!at(games(2)).rect("coop.bar").isEmpty() && at(unpicked).rect("coop.bar").isEmpty(), "the bar joins the game picked, and nothing while none is");
     check(at(ways(false)).rect("coop.create").isEmpty(), "without a relay there is no room to create");
+}
+
+// today's look (CoopPagePaint.cpp): the line under the title
+void todaysLine()
+{
+    qputenv("IRON_PHONE_LAYOUT", "1");   // a phone's smallest text; a desk's is larger anyway
+    PanelStyle::LoadGameFont(qEnvironmentVariable("DUO_FONT_DIR"));
+    const QSize desk(1280, 720), phone(915, 412), small(640, 360);
+    struct Case { const char* name; QSize window; QRect card; bool wraps; };
+    for (const Case& c : {Case{"desk", desk, QRect(desk.width() * 0.18, desk.height() * 0.08, desk.width() * 0.64, desk.height() * 0.84), true},
+                          Case{"phone", phone, PanelStyle::PhoneCard(QRect(QPoint(0, 0), phone)), false},
+                          Case{"small-phone", small, PanelStyle::PhoneCard(QRect(QPoint(0, 0), small)), true}})
+    {
+        const std::string where = std::string("today's line, ") + c.name + ": ";
+        const int unit = c.window.height() / 22;
+        QImage empty(c.window, QImage::Format_ARGB32_Premultiplied);
+        empty.fill(0xFF14151E);
+        CoopInfoLine::Painted at{};
+        const auto drawn = [&](const QString& words) {
+            QImage on = empty;
+            QPainter p(&on);
+            at = CoopInfoLine::Paint(p, c.card, unit, words);
+            return on;
+        };
+        const QRect one = changed(empty, drawn("Tap a game to join it"));
+        check(at.more == 0 && !one.isEmpty(), where + "a short text is one line");
+        const QImage failed = drawn(MacFailure);
+        const QRect ink = changed(empty, failed);
+        const int buttons = c.card.y() + int(at.more + unit * CoopInfoLine::ButtonsAt);
+        check((ink.height() > one.height() * 3 / 2) == c.wraps, where + "the Mac's failure takes more lines only where one is too short");
+        check(ink.left() >= c.card.left() && ink.right() <= c.card.right(), where + "... inside the card");
+        check(ink.bottom() < buttons, where + "... and the buttons start under it");
+        const QRect last = changed(failed, drawn(QString(MacFailure).replace("Network.", "Netwurk.")));
+        check(!last.isEmpty() && (last.top() > ink.center().y()) == c.wraps, where + "... its last word is drawn, on the last line");
+        if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))
+            check(failed.save(QString("%1/todays-line-%2.png").arg(qEnvironmentVariable("DUO_LOOK_PICTURES"), c.name)), where + "the picture is saved");
+    }
+    qunsetenv("IRON_PHONE_LAYOUT");
 }
 
 void moves()
@@ -342,6 +391,7 @@ int main(int argc, char** argv)
     longNames();
     waits();
     figures();
+    todaysLine();
     if (art().whole())
         for (const QJsonValue& m : art().report()["mistakes"].toArray()) check(false, "asked for as it can't be: " + m.toString().toStdString());
     printf("%d checks, %d failed\n", g_checks, g_failed);
