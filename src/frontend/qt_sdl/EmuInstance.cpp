@@ -52,7 +52,6 @@
 #include "SaveFile.h"
 #include "UiLook.h"
 #ifdef __ANDROID__
-#include <QOpenGLContext>
 #include "OffscreenGl.h"
 #else
 #include "duckstation/gl/context.h"
@@ -426,8 +425,7 @@ void EmuInstance::makeCurrentGL()
 GlFunctions EmuInstance::glFunctions()
 {
 #ifdef __ANDROID__
-    QOpenGLContext* context = QOpenGLContext::currentContext();
-    return context ? GlFunctions {OffscreenGl::Loader, context} : GlFunctions();
+    return OffscreenGl::OfTheCurrent();
 #else
     GL::Context* context = mainWindow->getOGLContext();
     if (!context) return {};

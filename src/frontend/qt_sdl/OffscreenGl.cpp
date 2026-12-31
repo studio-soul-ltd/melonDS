@@ -108,3 +108,9 @@ const void* OffscreenGl::Loader(const char* name, void* user)
 {
     return reinterpret_cast<const void*>(static_cast<QOpenGLContext*>(user)->getProcAddress(name));
 }
+
+GlFunctions OffscreenGl::OfTheCurrent()
+{
+    QOpenGLContext* context = QOpenGLContext::currentContext();
+    return context ? GlFunctions {Loader, context} : GlFunctions();
+}

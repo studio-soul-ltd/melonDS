@@ -18,6 +18,8 @@
 #include <QSize>
 #include <QString>
 
+#include "GlFunctions.h"
+
 class QObject;
 class QOffscreenSurface;
 class QOpenGLContext;
@@ -52,6 +54,9 @@ public:
     // the library's GL loader's `user` (Loader below)
     QOpenGLContext* context() const { return ctx; }
     static const void* Loader(const char* name, void* user);
+    // ... and both for whichever of Qt's contexts is current on this thread (the emulator's own on Android), for a file
+    // that includes glad and so can't include Qt's OpenGL headers
+    static GlFunctions OfTheCurrent();
 
 private:
     QOpenGLContext* ctx = nullptr;
