@@ -523,7 +523,7 @@ QJsonObject RunLink::state() const
                        {"roll_state", now.rollStates[0]}, {"codes", rolls[0].toObject()["codes"]},
                        {"rolls", rolls}, {"roll_count", now.rollCount}, {"run_rolls", int(now.rolls)}, {"held", held}, {"money", int(now.money)},
                        {"fresh", int(fresh)}, {"reopened", int(reopened)}, {"answered", int(answered)}, {"answers", int(answers)},
-                       {"handed", handedDungeon == 0xFFFF ? -1 : int(handedDungeon)},
+                       {"handed", handedDungeon == 0xFFFF ? -1 : int(handedDungeon)}, {"handed_own", handedOwn},
                        {"finds_waiting", int(finds.size() + batch.lines.size())}, {"finds_handed", int(findsHanded)},
                        {"find_batches", int(batches)},
                        {"find_results", results}, {"store_answers", int(storeAnswers)}, {"payout", payout}};
