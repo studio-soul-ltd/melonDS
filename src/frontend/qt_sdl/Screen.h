@@ -99,7 +99,7 @@ protected:
     bool integerScaling;
     int screenAspectTop, screenAspectBot;
 
-    int autoScreenSizing;
+    int autoScreenSizing = 0;
 
     ScreenLayout layout;
     float screenMatrix[kMaxScreenTransforms][6];
