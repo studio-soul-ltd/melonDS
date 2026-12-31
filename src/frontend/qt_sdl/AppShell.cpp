@@ -178,6 +178,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         world.setStrengths(EffectsStepDown::AllNow(inst->getGlobalConfig()));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
+        fpsCounter.show(inst->getGlobalConfig().GetBool("Duotone.FpsCounter"));   // (Options, Video)
         placeBanner.setEnabled(inst->getGlobalConfig().GetBool("Duotone.PlaceBanners")   // (Settings page, Video)
                                && qEnvironmentVariable("IRON_PLACE_BANNERS") != "0");          // (tests: the game's own band)
         textUI.popups().setOn(inst->getGlobalConfig().GetBool("Duotone.FieldPopups") && !getenv("IRON_NO_FIELD_POPUPS"));   // (Settings page, Game)
@@ -1020,6 +1021,15 @@ void AppShell::applySetting(int tab, int row, int dir)
         QMetaObject::invokeMethod(win, [win, on = !fullScreen] { win->setFullScreen(on); }, Qt::QueuedConnection);
         return;
     }
+    if (row == SettingsPage::FpsCounterRow)   // the frames a second at the top edge (FpsCounter.h)
+    {
+        const bool on = !cfg.GetBool("Duotone.FpsCounter");
+        cfg.SetBool("Duotone.FpsCounter", on);
+        fpsCounter.show(on);
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
     if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong
     {
         if (cfg.GetInt("3D.Renderer") == 0) return;      // (OpenGL only; the old page calls for its greyed rows too)
@@ -1271,6 +1281,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
     o["report_cover"] = reportCover.state();   // the report page over a battle that runs on (ReportCover.h)
     o["battle_bug"] = battleBug.state();   // the red "!" in battles (BattleBugButton.h)
+    o["fps_counter"] = fpsCounter.state();   // the frames a second (FpsCounter.h)
     o["camera_bar"] = cameraBar.state();   // the bar where a phone's camera is (CameraBar.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
@@ -2135,7 +2146,7 @@ void AppShell::paintCoop(QPainter& p, const AppView& v)
     p.setFont(f);
     QFontMetricsF fm(f);
     const qreal pad = px * 0.5, w = std::min<qreal>(fm.horizontalAdvance(coopLine) + 2 * pad, winW * 0.9);
-    QRectF r(px * 0.6, px * 0.6, w, fm.height() + pad);
+    QRectF r(px * 0.6, fpsCounter.foot(v, PanelStyle::DeviceScale(p)) + px * 0.6, w, fm.height() + pad);   // (under the FPS counter)
     // chats and waves, newest last, under the status line
     qreal y = r.bottom() + px * 0.4;
     // the line (room, host, ping, each partner's place) is the player's alone (AppAudience, card

@@ -30,15 +30,24 @@ bool VsPrompt::set(bool show, const Ask& a, bool free)
     return changed || pointed != answers.pointed();
 }
 
+// u: today's card's unit, 1 in a window of 640 x 360
+static qreal UnitIn(const AppView& v) { return std::max<qreal>(1.0, std::min(v.winW / 640.0, v.winH / 360.0)); }
+
+qreal VsPrompt::lowerBy(qreal top, const QPainter& p, const AppView& v) const
+{
+    const qreal foot = taken(v, PanelStyle::DeviceScale(p));
+    return foot > 0 ? std::max<qreal>(0, foot + 4 * UnitIn(v) - top) : 0;
+}
+
 void VsPrompt::paint(QPainter& p, const AppView& v)
 {
     if (const RomArt* art = sideways.at(QSizeF(v.winW, v.winH), v.phone, v.keeps())) { paintLook(p, v, *art); return; }
     if (v.keeps()) targets = {};
-    const int winW = v.winW, winH = v.winH;
+    const int winW = v.winW;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
-    const qreal u = std::max<qreal>(1.0, std::min(winW / 640.0, winH / 360.0));
-    const QRectF card(winW / 2.0 - 190 * u, 14 * u, 380 * u, 92 * u);
+    const qreal u = UnitIn(v);
+    const QRectF card(winW / 2.0 - 190 * u, 14 * u + lowerBy(14 * u, p, v), 380 * u, 92 * u);
     PanelStyle::DuoCard(p, card, 10 * u);
     QFont f = p.font();
     PanelStyle::SetGameFont(f, int(16 * u));
@@ -51,7 +60,7 @@ void VsPrompt::paint(QPainter& p, const AppView& v)
     PanelStyle::GameButton(p, decline, PanelStyle::Duo::Pink, 8 * u);
     PanelStyle::OutlinedText(p, accept, Qt::AlignCenter, "Accept", PanelStyle::Duo::Text);
     PanelStyle::OutlinedText(p, decline, Qt::AlignCenter, "Decline", PanelStyle::Duo::Text);
-    if (v.keeps()) { hits.accept = accept; hits.decline = decline; }
+    if (v.keeps()) hits = {accept, decline, card};
     p.restore();
 }
 
@@ -61,9 +70,15 @@ void VsPrompt::paintLook(QPainter& p, const AppView& v, const RomArt& art)
     view.name = ask.name;
     view.level50 = ask.level50;
     view.picked = answers.pointed();
-    UiPage page(p, v.phone ? UiRoom::Phone(TouchControls::ContentArea(v.winW, v.winH, 0), UiPage::Low) : UiRoom(QRectF(0, 0, v.winW, v.winH)), art, v.game.rosa, targets, v.keeps());
+    UiRoom room = v.phone ? UiRoom::Phone(TouchControls::ContentArea(v.winW, v.winH, 0), UiPage::Low) : UiRoom(QRectF(0, 0, v.winW, v.winH));
+    // (there is much free room under the answers: all of it moves, at its own size)
+    const qreal top = UiPage(p, room, art, v.game.rosa).toWindow(VsPromptLook::Window, UiPage::Top).top();
+    room.at.translate(0, lowerBy(top, p, v));
+    UiPage page(p, room, art, v.game.rosa, targets, v.keeps());
     VsPromptLook::Paint(page, art, view);
-    if (v.keeps()) footAt = page.toWindow(VsPromptLook::Window, UiPage::Top).bottom() / v.winH;
+    if (!v.keeps()) return;
+    hits.at = page.toWindow(VsPromptLook::Window, UiPage::Top);
+    footAt = hits.at.bottom() / v.winH;
 }
 
 VsAnswers::Answer VsPrompt::answerAt(QPoint at) const
@@ -131,6 +146,7 @@ QJsonObject VsPrompt::state() const
     return QJsonObject{{"shown", isShown}, {"text", Text(ask)},
                        {"accept", rect(look ? targets.rect("vs.accept").toRect() : hits.accept)},
                        {"decline", rect(look ? targets.rect("vs.decline").toRect() : hits.decline)},
+                       {"at", QJsonArray{hits.at.x(), hits.at.y(), hits.at.width(), hits.at.height()}},
                        {"look", look}, {"picked", pointed < 0 ? "" : Names[pointed]}};
 }
 

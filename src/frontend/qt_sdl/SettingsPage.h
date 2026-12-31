@@ -80,6 +80,7 @@ public:
     // ... then its pieces with a setting of their own, the last rows (WorldLooks::Piece, in its order); DRAFT wording
     static constexpr int WorldLastRow = WorldRow + WorldLooks::Pieces - 1;
     static constexpr int FullScreenRow = WorldLastRow + 1;   // (the Options page's only, and its first: this page doesn't show it)
+    static constexpr int FpsCounterRow = FullScreenRow + 1;   // (the Options page's only too, and its last)
     static constexpr WorldLooks::Piece PieceOfRow(int row) { return WorldLooks::Piece(row - WorldRow); }
     static constexpr const char* PieceNames[] = {"World effects", "Window light", "People's shadows indoors", "Room darkness"};
     static constexpr int PieceChoices = 4;       // the same as World effects, then WorldNames

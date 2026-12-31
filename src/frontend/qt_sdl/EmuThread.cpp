@@ -574,6 +574,7 @@ void EmuThread::run()
                 lastMeasureTime = time;
 
                 u32 fps = round(nframes / dt);
+                emuInstance->appShell.framesRan(nframes, dt);   // (Duotone: FpsCounter.h)
                 nframes = 0;
 
                 float fpstarget = 1.0/frametimeStep;
@@ -597,6 +598,7 @@ void EmuThread::run()
         {
             // paused
             nframes = 0;
+            emuInstance->appShell.framesPaused();
             lastTime = SDL_GetPerformanceCounter() * perfCountsSec;
             lastMeasureTime = lastTime;
 

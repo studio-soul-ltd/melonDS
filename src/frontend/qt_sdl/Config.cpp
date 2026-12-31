@@ -136,6 +136,7 @@ DefaultList<bool> DefaultBools =
 #else
     {"Duotone.AnimatedSelection", true},   // Duotone: the selection's colours run round its edge (Settings page, Video)
 #endif
+    {"Duotone.FpsCounter", false},          // Duotone: the frames a second at the window's top edge (FpsCounter.h; Options, Video)
     {"Duotone.KeyDefaultsDone", false},     // Duotone: this file has seen the keys' defaults (Config.cpp KeyDefaults)
     {"Duotone.TouchKeyMoved", false},       // Duotone: ... and the touch screen's key went from Shift to Ctrl once (the same)
     {"Duotone.VideoDefaultsDone", false},   // Duotone: the 2026-12-19 video defaults were applied once (Config.cpp VideoDefaultsOnce)

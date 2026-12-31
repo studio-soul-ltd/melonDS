@@ -8,9 +8,10 @@
 
     An App screen (AppScreen.h; Refactor 6b step 6; in the shell's list, AppShell::screens, just
     in front of the Settings page and Test battles: drawn bright and answerable over them, D8 b),
-    owned by the App shell, which feeds it the challenge (set()) and hands it two small functions
-    when it is made: "is the co-op page open?" (then the card is hidden and takes no tap) and
-    "answer the challenge" (CoopSession::answerVs). Threads: set() on the emulator thread,
+    owned by the App shell, which feeds it the challenge (set()) and hands it three small functions
+    when it is made: "is the co-op page open?" (then the card is hidden and takes no tap),
+    "answer the challenge" (CoopSession::answerVs) and "how far down is the top edge taken?" (the FPS
+    counter's foot: both looks move down when they would touch it). Threads: set() on the emulator thread,
     paint() / press() / state() on the GUI thread, all with the shell's mutex held.
 
     The new look (VsPromptLook.h, UiLook "vs"; sideways only): the game's dark window with ACCEPT and DECLINE under it,
@@ -35,8 +36,10 @@ public:
     // For C++ beginners: std::function<bool()> holds "something you can
     // call that returns a bool" (here a small lambda the shell writes), so this file needs to know
     // nothing about the co-op page or the co-op session.
-    VsPrompt(AppShellHost& host, std::function<bool()> pageOpen, std::function<void(bool accept)> answer)
-        : host(host), pageOpen(std::move(pageOpen)), answer(std::move(answer)) {}
+    // taken: window units, 0 = nothing is there; density: the painter's (PanelStyle::DeviceScale)
+    using TopTaken = std::function<qreal(const AppView& v, qreal density)>;
+    VsPrompt(AppShellHost& host, std::function<bool()> pageOpen, std::function<void(bool accept)> answer, TopTaken taken)
+        : host(host), pageOpen(std::move(pageOpen)), answer(std::move(answer)), taken(std::move(taken)) {}
     const char* name() const override { return "vs_prompt"; }
 
     // The challenge: whose, everyone at Lv. 50 or as they are, and its number: another one is another question
@@ -68,7 +71,7 @@ public:
     melonDS::u32 eatsButtons() const override { return DsButton::A | DsButton::B; }   // (no talk by the A that answers)
     bool key(int qtKey, const QString& text) override;   // Enter and Escape, as A and B
     bool hidesControls(const AppView& v) const override { return v.phone && takesButtons(); }
-    // control port state.vs_prompt: shown, text, accept / decline rects; look (the new one), picked ("accept",
+    // control port state.vs_prompt: shown, text, accept / decline rects, at (the card, or the new look's window); look (the new one), picked ("accept",
     // "decline", "": the buttons aren't its own)
     QJsonObject state() const override;
     // {"act": "stand_for", "ms"}: as if it had stood so long at every press (UiFreshGuard; -1: real time)
@@ -76,11 +79,13 @@ public:
 
 private:
     AppShellHost& host;
-    // where Accept and Decline were painted: forgotten at every paint's start (the card is not
-    // drawn in battle), the window's kept across a test's picture
-    struct Hits { QRect accept, decline; } hits;
+    // where Accept and Decline were painted, and the card or window they belong to: forgotten at every
+    // paint's start (the card is not drawn in battle), the window's kept across a test's picture
+    struct Hits { QRect accept, decline; QRectF at; } hits;
     std::function<bool()> pageOpen;
     std::function<void(bool)> answer;
+    TopTaken taken;
+    qreal lowerBy(qreal top, const QPainter& p, const AppView& v) const;   // so far down what starts there moves
     bool isShown = false;
     Ask ask;
     VsAnswers::Answer answerAt(QPoint at) const;
