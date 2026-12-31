@@ -442,14 +442,16 @@ void ReportOffers::offer(const QString& folder, const QString& kind, std::functi
 
 void ReportOffers::showNext()
 {
-    EmuThread* emu = win->getEmuInstance()->getEmuThread();
+    EmuInstance* inst = win->getEmuInstance();
+    if (!inst) return;   // (the window is closed: the report stays in its folder, offered at the next start)
+    EmuThread* emu = inst->getEmuThread();
     const auto obey = [emu](ReportPause::Do what) {
         if (what == ReportPause::Do::Pause) emu->emuPause();
         if (what == ReportPause::Do::Unpause) emu->emuUnpause();
     };
     if (waiting.isEmpty()) return obey(pause.done());
     // (the player's own report in a battle with another player: that one doesn't wait for it)
-    const bool runsOn = waiting.head().kind == ReportKind::Bug && win->getEmuInstance()->appShell.runsBehindReportPage();
+    const bool runsOn = waiting.head().kind == ReportKind::Bug && inst->appShell.runsBehindReportPage();
     obey(pause.next(runsOn, emu->emuIsRunning()));
     current = waiting.dequeue();
     auto* page = new ReportPage(current->folder, current->kind, dataDir, fontDir, win);
@@ -457,7 +459,7 @@ void ReportOffers::showNext()
     connect(page, &ReportPage::closed, this, [this] {
         const std::function<void()> then = std::move(current->then);
         current.reset();
-        win->getEmuInstance()->appShell.reportPageGone();
+        if (EmuInstance* inst = win->getEmuInstance()) inst->appShell.reportPageGone();
         if (then) then();
         if (!current) showNext();   // (`then` may have offered a page itself: it is up already)
     });

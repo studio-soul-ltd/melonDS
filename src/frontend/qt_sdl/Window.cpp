@@ -950,10 +950,15 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
     emuInstance->deleteWindow(windowID, false);
 
-    // emuInstance may be deleted
-    // prevent use after free from us
-    emuInstance = nullptr;
+    letGo();   // (the instance may be deleted by now)
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::letGo()
+{
+    emuInstance = nullptr;
+    emuThread = nullptr;
+    if (panel) panel->letGo();
 }
 
 void MainWindow::keepGeometry()
@@ -1125,11 +1130,13 @@ bool IsTab(const QEvent* key)
 // a tap on Ctrl (KeyboardInput.h)
 bool MainWindow::event(QEvent* event)
 {
-    if (event->type() == QEvent::ShortcutOverride && emuInstance)
+    // (closed: letGo. Not the widget's event: that one calls the handlers below)
+    if (!emuInstance) return QObject::event(event);   // NOLINT(bugprone-parent-virtual-call)
+    if (event->type() == QEvent::ShortcutOverride)
         if (auto* key = static_cast<QKeyEvent*>(event); !key->isAutoRepeat()) emuInstance->onKeyHeard(key);
     // (Tab is the player's, fast forward by default. Qt takes it to give the next widget the focus: with nothing
     // focused, as in a window that was never in front, the first one never came to keyPressEvent)
-    if (event->type() == QEvent::KeyPress && emuInstance && IsTab(event))
+    if (event->type() == QEvent::KeyPress && IsTab(event))
     {
         keyPressEvent(static_cast<QKeyEvent*>(event));
         return true;
@@ -1333,6 +1340,7 @@ void MainWindow::onDisplayChanged()
 
 void MainWindow::onAppStateChanged(Qt::ApplicationState state)
 {
+    if (!emuInstance) return;       // (closed: letGo. The app loses the focus as its last window goes)
     tellInFront(state == Qt::ApplicationActive);
     if (state == Qt::ApplicationInactive)
     {
@@ -2722,6 +2730,7 @@ void MainWindow::onUpdateVideoSettings(bool glchange)
         return parentwin->onUpdateVideoSettings(glchange);
 
     auto childwins = findChildren<MainWindow *>(nullptr);
+    childwins.removeIf([](MainWindow* child) { return !child->getEmuInstance(); });   // (closed: letGo)
 
 #ifdef __ANDROID__
     // Duotone Android build: the panel stays (it always draws through OpenGL ES); only the

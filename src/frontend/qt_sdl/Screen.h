@@ -63,6 +63,9 @@ public:
     explicit ScreenPanel(QWidget* parent);
     virtual ~ScreenPanel();
 
+    // Duotone: the window is closed (MainWindow::letGo): the panel hears and draws nothing more
+    void letGo();
+
     void setFilter(bool filter);
 
     void setMouseHide(bool enable, int delay);
@@ -84,7 +87,7 @@ private slots:
 
 protected:
     MainWindow* mainWindow;
-    EmuInstance* emuInstance;
+    EmuInstance* emuInstance = nullptr;   // null once the window is closed (letGo)
 
     bool filter;
 

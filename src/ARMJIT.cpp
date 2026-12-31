@@ -234,6 +234,9 @@ ARMJIT::~ARMJIT() noexcept
 {
     JitEnableWrite();
     ResetBlockCache();
+    // Duotone: the thread goes on after us (closing a second window: the app's own), and a Mac's thread
+    // left in write mode can't run any other JIT code, such as Qt's regular expressions
+    JitEnableExecute();
 }
 
 void ARMJIT::Reset() noexcept

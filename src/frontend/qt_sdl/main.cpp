@@ -779,7 +779,7 @@ int main(int argc, char** argv)
         // freeze while it runs (IronDebug::Watch) comes over the game, the emulator paused until the
         // last page closes
         auto* offers = new ReportOffers(win, emuDirectory, fontDir);
-        QObject::connect(offers, &ReportOffers::reported, win, [win](const QString& id) { win->getEmuInstance()->appShell.accountReportSent(id); });
+        QObject::connect(offers, &ReportOffers::reported, win, [win](const QString& id) { if (EmuInstance* inst = win->getEmuInstance()) inst->appShell.accountReportSent(id); });
         CrashGuard::SetOfferHandler([offers](const std::string& folder, const std::string& kind) {
             // (its body catches everything; clang-tidy still flags the lambda Qt moves into the event)
             QMetaObject::invokeMethod(offers, [offers, folder, kind] {   // NOLINT(bugprone-exception-escape)

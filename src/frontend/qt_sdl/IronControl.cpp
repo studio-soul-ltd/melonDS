@@ -1335,6 +1335,28 @@ Port* portOf(int instance)
     return &g_ports[instance];
 }
 
+// Tests: what the system or the player can still say once `win` is closed (the object stays: MainWindow::letGo)
+void toldAfterClosing(MainWindow* win, const QString& what)
+{
+    if (what == "inactive") emit qApp->applicationStateChanged(Qt::ApplicationInactive);
+    else if (what == "active") emit qApp->applicationStateChanged(Qt::ApplicationActive);
+    else if (what == "mouse_leaves" && win->panel)
+    {
+        QEvent e(QEvent::Leave);
+        QCoreApplication::sendEvent(win->panel, &e);
+    }
+    else if (what == "key_up")
+    {
+        QKeyEvent e(QEvent::KeyRelease, Qt::Key_X, Qt::NoModifier);
+        QCoreApplication::sendEvent(win, &e);
+    }
+    else if (what == "video_settings")   // (changed in the window it was opened from)
+    {
+        if (auto* first = qobject_cast<MainWindow*>(win->parentWidget()))
+            QMetaObject::invokeMethod(first, "onUpdateVideoSettings", Qt::DirectConnection, Q_ARG(bool, true));
+    }
+}
+
 // Runs the commands: answers each, or adds it to the port's running ones (Frame counts those down)
 void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port* port, const std::deque<std::shared_ptr<Request>>& incoming)
 {
@@ -2349,10 +2371,20 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
             }, Qt::QueuedConnection);
         }
-        else if (cmd == "window_close")   // tests: the player closes the window (a question may come up first: "question")
+        else if (cmd == "window_close")   // tests: the player closes the window (a question may come up first: "question"). {then}: what the system says after it went (toldAfterClosing); {pause_lost_focus}: that setting first, in every window
         {
-            QMetaObject::invokeMethod(inst->getMainWindow(), [win = inst->getMainWindow()]() { win->close(); }, Qt::QueuedConnection);
-            req->reply.set_value(answer({}));
+            QMetaObject::invokeMethod(inst->getMainWindow(), [win = inst->getMainWindow(), then = c["then"].toArray(), pause = c["pause_lost_focus"]]() {
+                if (pause.isBool())
+                {
+                    Config::GetGlobalTable().SetBool("PauseLostFocus", pause.toBool());
+                    for (QWidget* w : QApplication::topLevelWidgets())
+                        if (auto* open = qobject_cast<MainWindow*>(w); open && open->getEmuInstance())
+                            QMetaObject::invokeMethod(open, "onUpdateInterfaceSettings", Qt::DirectConnection);
+                }
+                if (!win->close()) return;
+                for (const auto what : then) toldAfterClosing(win, what.toString());
+            }, Qt::QueuedConnection);
+            req->reply.set_value(answer({{"then", c["then"].toArray()}}));
         }
         else if (cmd == "menu_pick")   // tests: {entry}: the player picks the window's menu entry that begins so (a question may come up: "question")
         {

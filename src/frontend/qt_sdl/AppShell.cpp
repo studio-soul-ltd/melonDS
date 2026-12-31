@@ -287,7 +287,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
-                QMetaObject::invokeMethod(qApp, [this]() {
+                QMetaObject::invokeMethod(this->inst->getEmuThread(), [this]() {   // (its GUI-thread object: gone with the game, and the call too)
                     const QString text = QGuiApplication::clipboard()->text();
                     std::lock_guard<ShellMutex> lock(mutex);
                     coopPage.paste(text);
