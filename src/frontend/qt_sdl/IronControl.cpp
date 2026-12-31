@@ -1984,7 +1984,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             else req->reply.set_value(answer(inst->appShell.dressingTest(nds, c)));
         }
         // tests: a find handed to the game's run loot as a run battle's would be (RunLink::addTestFind):
-        // {"kind": "material" | "item", "id": N, "count": N} (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot")
+        // {"kind": "material" | "item", "id": N, "count": N, "kept": true (the player's at once)} (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot")
         else if (cmd == "run_find")
         {
             const QString kind = c["kind"].toString("item");
@@ -1993,7 +1993,8 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 req->reply.set_value(failure("run_find: kind item | material, id 1-65535, count 1-255"));
             else
             {
-                inst->appShell.runFind(kind == "material" ? IronMailbox::Runs::LootMaterial : IronMailbox::Runs::LootItem, u16(id), u16(count));
+                const u8 what = kind == "material" ? IronMailbox::Runs::LootMaterial : IronMailbox::Runs::LootItem;
+                inst->appShell.runFind(what | (c["kept"].toBool() ? IronMailbox::Runs::FindKept : 0), u16(id), u16(count));
                 req->reply.set_value(answer({}));
             }
         }

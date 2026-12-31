@@ -110,11 +110,13 @@ std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& i
     const bool anyMessage = !in.messages.isEmpty();
     std::vector<bool> hides(in.messages.size(), false);
 
-    // an item got: a count that rose (the biggest rise; a TM / key item rises by one)
+    // an item got: a count that rose and nothing else tells of (the biggest rise; a TM / key item rises by one)
     if (haveNow && enabled)
     {
         if (!fresh && shopCool > 60)
         {
+            for (const u16 item : told)
+                if (item < counts.size()) counts[item] = now_counts[item];
             int best = 0, bestRise = 0;
             for (size_t i = 1; i < counts.size(); i++)
                 if (now_counts[i] > counts[i] && now_counts[i] - counts[i] > bestRise) { best = int(i); bestRise = now_counts[i] - counts[i]; }
@@ -134,6 +136,7 @@ std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& i
         haveCounts = true;
     }
     else if (!haveNow) haveCounts = false;
+    told.clear();
 
     if (card.on)
     {

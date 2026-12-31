@@ -292,6 +292,26 @@ void PaintBadge(UiPage& page, const RomArt& art, const std::vector<Effect>& effe
     page.touch(BadgeTarget, badge, Corner);
 }
 
+QRectF PaintToast(UiPage& page, const RomArt& art, const QStringList& lines)
+{
+    constexpr int Side = 8, Edge = 5, Under = 4;
+    QStringList said;
+    int wide = 0;
+    for (const QString& l : lines) said << Money(l);
+    for (const QString& l : said) wide = std::max(wide, Wide(art, l));
+    const QRect toast = Grid(QRect(10, (BadgeTop + BadgeHigh) / Dot + Under, 2 * Side + wide, 2 * Edge + int(said.size()) * TextLine));
+    constexpr UiPlace Corner{UiPlace::Left, UiPlace::Top};
+    PictureKey key("run.toast");
+    key << said.join('\n');
+    page.piece(toast, key, [&](UiPainter& plain) {
+        UiPainter ui = plain.at(Dot);
+        CardParts::CutPlate(ui, toast, Dot, 4, RunColours::Plate);
+        for (int i = 0; i < int(said.size()); i++)
+            ui.text(QRect(toast.x() + Side * Dot, toast.y() + (Edge + i * TextLine) * Dot, wide * Dot, TextLine * Dot), said[i], RunColours::BadgeWord, Words);
+    }, Corner);
+    return page.toWindow(toast, Corner);
+}
+
 QRectF Paint(UiPage& page, const RomArt& art, const View& said, const UiPrompts& close, bool rosa)
 {
     page.back(RunColours::Dim);

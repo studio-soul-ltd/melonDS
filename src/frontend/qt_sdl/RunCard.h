@@ -26,13 +26,16 @@
     in changes (a battle starts, or a script starts on the map). OK closes it (a tap on OK; A, B, X or Start;
     Enter, Space or Escape); while it is up it takes every DS button and tap.
 
-    The run loot ("Built: run-loot", Q7, Q12): the finds the app handed and the game held, and
-    each prize held, are a note (FieldPopups::boxNote: the dungeon's name, "+1 Potion (held)"; what comes at once,
-    a battle's drops, is one note with a line for each thing).
-    When a run is won the card opens once more by itself, at the first free moment on the map, as
+    What the run brings ("Built: run-loot", "Built: run-share"; Q7, Q12) is a toast on the left, under the
+    badge (RunToast.h), once the player stands free on the map: a line for each find and prize, "+1 Potion"
+    for what is the player's at once, "+1 Potion (held)" for what waits for the boss. It takes no taps.
+    When a run is won the card opens once more by itself, at the first quiet moment on the map, as
     the payout card: what the clear paid, by where it went (the money, the Bag, the Materials, the
     Crates) and what of it waits for room (its items for the Bag's, its Materials for the
-    island's: RunLink::payout), and the outfit props in it; the same OK closes it, and it doesn't open again.
+    island's: RunLink::payout), and the outfit props in it; the same OK closes it, and it doesn't open again
+    (a script that closes it first, as the nurse's after a blackout, only puts it off).
+    A run that ends without its boss beaten and had something held opens it the same way as the lost card:
+    what went (RunLink::lost). Either card comes before the toast of the same moment.
     Every word comes from the data (the engine's duo_run_view: the effect lists and Duotone's
     src/dungeons.json "lines"); the colours are the Duotone look's (PanelStyle::Duo).
 
@@ -54,22 +57,22 @@
 #include "MenuPad.h"
 #include "RunLink.h"
 #include "RunLook.h"
+#include "RunToast.h"
 #include "UiLook.h"
 #include "UiPage.h"
 
 class BattlePanel;
-class FieldPopups;
 
 class RunCard : public AppScreen
 {
 public:
-    RunCard(AppShellHost& host, RunLink& link, FieldPopups& popups, const BattlePanel& battle) : host(host), link(link), popups(popups), battle(battle) {}
+    RunCard(AppShellHost& host, RunLink& link, const BattlePanel& battle) : host(host), link(link), battle(battle) {}
     const char* name() const override { return "run_card"; }
 
     void frame(const AppFrame& f) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
 
-    bool visible() const override { return cardUp() || badgeUp(); }
+    bool visible() const override { return cardUp() || badgeUp() || toastShows(); }
     bool takesEveryTap() const override { return cardUp(); }
     // the badge's lower edge in the window (the battle's bug button stands under it). density: the painter's
     // (PanelStyle::DeviceScale)
@@ -86,10 +89,10 @@ public:
     void release(QPoint at, bool lost) override;
     bool key(int qtKey, const QString& text) override;
 
-    // control port: state.run_card {badge, card, mode ("run" | "payout" | "preview"), preview, title, note, effects [{list,
+    // control port: state.run_card {badge, card, mode ("run" | "payout" | "lost" | "preview"), preview, title, note, effects [{list,
     // name, text, roll (its column), text_lines, name_lines}], heads [the columns' heads; none with one Roll],
     // more (more lie ahead: the line, or ""), fit (1, or how much smaller the card is drawn), held_title, held [lines] (the first section's),
-    // sections [{head, lines}], notes (the last few notes' lines), badge_rect, card_rect, ok,
+    // sections [{head, lines}], notes (the last lines the toast said), toast {up, lines, rect}, badge_rect, card_rect, ok,
     // look (drawn in the new look), picked (its picked effect), rows [the effects' rects, when they can be picked]}; act {"act": "open" | "close"}, and in a
     // developer build {"act": "preview", "dungeon": id, "codes": [...] (four a Roll), "rolls": how many in all, "new": the
     // new ones' bits} (the card for any Rolls: the width check of every effect)
@@ -103,30 +106,32 @@ private:
     bool cardUp() const { return open; }
     bool badgeUp() const;     // there is a badge now: Select opens the card
     bool badgeShows() const;  // ... and it is drawn: not while something of the battle's lies where it stands
+    bool toastShows() const { return toastAlpha > 0 && !cardUp(); }
     bool freeOnMap() const;   // the player stands free on the map (a card may open by itself)
     void show(bool on);
     void words(melonDS::NDS* nds, const RunLink::Run& r);
     void rollHeads(const std::vector<int>& rolls, bool fixed);
     void payoutWords(melonDS::NDS* nds, const RunLink::Payout& p);
+    void lostWords(melonDS::NDS* nds, const RunLink::Lost& l);
     void noteEvents(melonDS::NDS* nds, const std::vector<RunEvent>& events);
     QString lootName(melonDS::NDS* nds, melonDS::u16 id, melonDS::u8 kind) const;   // an item's name, a Material's, an outfit prop's ("#id" if unknown)
     QString lootLine(melonDS::NDS* nds, melonDS::u16 id, melonDS::u8 kind, melonDS::u32 count) const;   // "Potion ×2"
     QString word(const char* key) const { return lines[key].toString(); }
     QSizeF paintCard(QPainter& p, const AppView& v);
     void paintBadge(QPainter& p, const AppView& v);
+    void paintToast(QPainter& p, const AppView& v);
     void paintLook(QPainter& p, const AppView& v, const RomArt& art);   // RunCardLook.cpp
     void pick(int effect);
 
     AppShellHost& host;
     RunLink& link;
-    FieldPopups& popups;
     const BattlePanel& battle;
     bool open = false;
     GameScene openIn = GameScene::Other;   // the scene the card opened in (it closes when that changes)
     bool openInEvent = false;              // a field event ran when it opened (else one starting closes it)
     // what the card's words are of: the run on (made again whenever it changes), a run won's
-    // payout, or a developer's preview of any roll; closing the card goes back to the run's
-    enum class Content { Run, Payout, Preview };
+    // payout, what a run not won lost, or a developer's preview of any roll; closing the card goes back to the run's
+    enum class Content { Run, Payout, Lost, Preview };
     Content content = Content::Run;
     bool rebuild = false;               // the run's words are to be made again (another content closed)
     melonDS::u32 seen = 0;              // the RunLink version the words were made for
@@ -144,13 +149,17 @@ private:
     std::vector<Section> sections;
     QJsonObject lines;                  // the run's words (src/dungeons.json "lines"), the last run's
     QJsonObject materialNames;          // the Pocket's materials by id (the run view's)
-    QString lastTitle;                  // the last run's dungeon (the notes' and payout's title)
-    bool payoutDue = false;             // a payout arrived: shown at the first free moment on the map
+    bool payoutDue = false;             // a payout arrived: shown at the first quiet moment on the map (QuietFrames)
     melonDS::u32 payoutSeen = 0;        // the RunLink payoutVersion taken
-    QStringList notesShown;             // the notes' last lines (tests)
+    bool lostDue = false;               // ... and the same for a run's lost loot (lostVersion)
+    melonDS::u32 lostSeen = 0;
+    int quiet = 0;                      // frames in a row the player has stood free on the map
+    RunToast toast;
+    qreal toastAlpha = 0;               // how much of it is to be seen on the map now (frame(): a change repaints)
+    QStringList notesShown;             // the toast's last lines (tests)
     // what the last window paint laid out (tests: the card's real width)
     std::vector<int> textLines, nameLines;
-    struct Hits { QRect badge, card, ok; } hits, savedHits;
+    struct Hits { QRect badge, card, ok, toast; } hits, savedHits;
     UiLook::Sideways sideways{UiLook::Screen::Run};
     bool looks = false;        // the card was last drawn in the new look, and its targets
     UiTargets targets;

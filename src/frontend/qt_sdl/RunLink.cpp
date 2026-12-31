@@ -91,7 +91,7 @@ u8 RunLink::Run::drawn() const
 
 bool RunLink::boxLive(melonDS::NDS* nds, u32 a) const
 {
-    // (version 7 brings `reopened`, which this app takes; a later version only adds fields after it.
+    // (version 8 brings the finds kept at once and the lost report, which this app reads; a later version only adds fields after it.
     // A ROM before it has no mailbox here, so no roll either: a release pairs the ROM and the app)
     return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
            Rd32(nds, a + Mb::OffVersion) >= Mb::Version && Rd32(nds, a + Mb::OffSelf) == a;
@@ -214,8 +214,14 @@ void RunLink::share(melonDS::NDS* nds, u32 box, const Run& next, CoopSession& co
 
 // --- the run loot ("Built: run-loot"; run.cpp rules 12-14) ---------------------------------------
 
+// A loot line in the mailbox at `at`.
+RunLink::Loot RunLink::readLine(melonDS::NDS* nds, u32 at)
+{
+    return Loot{Rd16(nds, at + Line::OffId), Rd8(nds, at + Line::OffCount), Rd8(nds, at + Line::OffKind)};
+}
+
 // The finds inbox, a batch at a time (findSeq ... findDone). A batch the game has taken: each
-// find's result read (a held one is an event, the card's note, while `next`, the run as it is now,
+// find's result read (one in the Bag is an event whatever became of the run; a held one while `next`, the run as it is now,
 // is still the one that held it: a run that ended in the same game step gets no note, as loot
 // dropped with a lost run (the blackout's hook takes a batch, then resets) or won at once (the
 // payout card lists it)). Then the finds waiting go in: added
@@ -234,8 +240,15 @@ void RunLink::handFinds(melonDS::NDS* nds, u32 box, const Run& next)
         {
             const u8 result = Rd8(nds, box + Mb::OffFindResults + i);
             findResults.push_back(result);
-            if (result == Mb::FindHeld && next.on && next.number == batch.run)
-                events.add({RunEvent::Kind::Held, batch.lines[i].id, batch.lines[i].kind, batch.lines[i].count});
+            const Loot& l = batch.lines[i];
+            const u8 what = l.kind & Mb::LootWhat;
+            if (result == Mb::FindToBag)
+            {
+                events.add({RunEvent::Kind::Gained, l.id, what, l.count});
+                bagged.push_back(l.id);
+            }
+            else if (result == Mb::FindHeld && next.on && next.number == batch.run)
+                events.add({RunEvent::Kind::Held, l.id, what, l.count});
         }
         while (findResults.size() > 16) findResults.erase(findResults.begin());
         batch = Batch{};
@@ -341,7 +354,8 @@ void RunLink::answerStore(melonDS::NDS* nds, u32 box, PocketKeeper* pocket)
 void RunLink::readPayout(melonDS::NDS* nds, u32 box)
 {
     const u32 run = Rd32(nds, box + Mb::OffPayRun);
-    if (!run || run == paid.run) return;
+    if (!run || run == seenPay) return;
+    seenPay = run;
     Payout p = coming.run == run ? coming : Payout{};
     coming = Payout{};
     p.run = run;
@@ -349,9 +363,8 @@ void RunLink::readPayout(melonDS::NDS* nds, u32 box)
     const u32 n = std::min<u32>(Rd32(nds, box + Mb::OffPayCount), Mb::PayBagCount);
     for (u32 i = 0; i < n; i++)
     {
-        const u32 l = box + Mb::OffPayBag + Line::Size * i;
-        const u8 kind = Rd8(nds, l + Line::OffKind);
-        (kind == Mb::LootProp ? p.props : p.bag).push_back(Loot{Rd16(nds, l + Line::OffId), Rd8(nds, l + Line::OffCount), kind});
+        const Loot l = readLine(nds, box + Mb::OffPayBag + Line::Size * i);
+        (l.kind == Mb::LootProp ? p.props : p.bag).push_back(l);
     }
     const u32 rec = Rd32(nds, box + Mb::OffRecord);
     if (InMainRam(rec) && InMainRam(rec + Rec::Size - 1))
@@ -371,14 +384,39 @@ void RunLink::readPayout(melonDS::NDS* nds, u32 box)
     ver++;
 }
 
+// A run ended without its boss beaten and dropped what it held (lostRun new): the game's report.
+void RunLink::readLost(melonDS::NDS* nds, u32 box)
+{
+    const u32 run = Rd32(nds, box + Mb::OffLostRun);
+    if (!run || run == seenLost) return;
+    seenLost = run;
+    gone = Lost{};
+    gone.run = run;
+    gone.money = Rd32(nds, box + Mb::OffLostMoney);
+    const u32 n = std::min<u32>(Rd32(nds, box + Mb::OffLostCount), Mb::LostBagCount);
+    for (u32 i = 0; i < n; i++) gone.loot.push_back(readLine(nds, box + Mb::OffLostBag + Line::Size * i));
+    goneVer++;
+    ver++;
+}
+
+// Prize money put in the wallet at once since the last step: an event, whatever became of the run.
+void RunLink::noteMoneyPaid(melonDS::NDS* nds, u32 box)
+{
+    const u32 all = Rd32(nds, box + Mb::OffMoneyPaid);
+    if (all > moneyPaid) events.add({RunEvent::Kind::MoneyPaid, 0, 0, all - moneyPaid});
+    moneyPaid = all;
+}
+
 // Every handshake starts afresh with `box` as it is now (a new mailbox, or after forgetGame): no
 // batch of ours in it, no store ask answered (the game numbers its asks from 1 at each boot), its
-// report and its rolls already seen (they are of a game before this app looked).
+// reports, its money paid and its rolls already seen (they are of a game before this app looked).
 void RunLink::seeBox(melonDS::NDS* nds, u32 box)
 {
     seenBox = box;
     seenRolls = box ? Rd32(nds, box + Mb::OffRolls) : 0;
-    paid.run = box ? Rd32(nds, box + Mb::OffPayRun) : 0;
+    seenPay = box ? Rd32(nds, box + Mb::OffPayRun) : 0;
+    seenLost = box ? Rd32(nds, box + Mb::OffLostRun) : 0;
+    moneyPaid = box ? Rd32(nds, box + Mb::OffMoneyPaid) : 0;
     batch = Batch{};
     storeAnswered = 0;
     coming = Payout{};
@@ -388,6 +426,11 @@ void RunLink::forgetGame()
 {
     finds.clear();   // (another game's battles: a state loaded undid them, or the game rebooted)
     events.clear();
+    bagged.clear();
+    paid = Payout{};   // (nor a card put off: RunCard)
+    paidVer++;
+    gone = Lost{};
+    goneVer++;
     fresh = 0;
     seenBox = Unseen;   // (the next step sees the mailbox afresh: seeBox)
     ver++;
@@ -448,8 +491,8 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop, c
     // stale one, as every mailbox the game may ask through at any boot)
     watch.step(nds, Mb::MagicA, Mb::Size, [&](u32 a) { return boxLive(nds, a); }, asking);
     Run next;
-    for (const auto& [item, count] : IronEngine::TakeRunFinds(nds))
-        finds.push_back(Find{now.on ? now.number : 0, Loot{item, u8(std::min<unsigned short>(count, 255)), Mb::LootItem}});
+    for (const IronEngine::RunFind& f : IronEngine::TakeRunFinds(nds))
+        finds.push_back(Find{now.on ? now.number : 0, Loot{f.item, u8(std::min<unsigned short>(f.count, 255)), u8(Mb::LootItem | (f.kept ? Mb::FindKept : 0))}});
     if (watch.box)
     {
         readRun(nds, watch.box, next);
@@ -479,6 +522,8 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop, c
         handFinds(nds, watch.box, next);
         answerStore(nds, watch.box, pocket);
         readPayout(nds, watch.box);
+        readLost(nds, watch.box);
+        noteMoneyPaid(nds, watch.box);
     }
     noteMoney(next);
     noteProps(next);
@@ -515,6 +560,7 @@ QJsonObject RunLink::state() const
     for (int r : findResults) results.append(r);
     const QJsonObject payout{{"run", int(paid.run)}, {"money", int(paid.money)}, {"bag", lines(paid.bag)}, {"props", lines(paid.props)},
                              {"materials", lines(paid.materials)}, {"crates", lines(paid.crates)}, {"waiting", lines(paid.waiting)}};
+    const QJsonObject lost{{"run", int(gone.run)}, {"money", int(gone.money)}, {"loot", lines(gone.loot)}};
     const QJsonObject coop{{"join", shared.joinDungeon}, {"rolled", shared.rolled},
                            {"help", shared.helpDungeon}};
     return QJsonObject{{"found", watch.box != 0}, {"on", now.on}, {"dungeon", now.dungeon}, {"number", int(now.number)},
@@ -526,5 +572,6 @@ QJsonObject RunLink::state() const
                        {"handed", handedDungeon == 0xFFFF ? -1 : int(handedDungeon)}, {"handed_own", handedOwn},
                        {"finds_waiting", int(finds.size() + batch.lines.size())}, {"finds_handed", int(findsHanded)},
                        {"find_batches", int(batches)},
-                       {"find_results", results}, {"store_answers", int(storeAnswers)}, {"payout", payout}};
+                       {"find_results", results}, {"store_answers", int(storeAnswers)}, {"payout", payout},
+                       {"lost", lost}, {"money_paid", qint64(moneyPaid)}};
 }

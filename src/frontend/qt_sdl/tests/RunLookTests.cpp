@@ -91,6 +91,22 @@ RunLook::View payout(bool waits)
     return v;
 }
 
+RunLook::View lost()
+{
+    RunLook::View v;
+    v.title = "Your run ended";
+    v.note = "What was held for the boss is lost.";
+    v.ok = "OK";
+    v.sections = {{"You lost:", {QString::fromUtf8("Star Piece \u00d71"), QString::fromUtf8("Rare Candy \u00d72"), "$540 in prize money"}, false}};
+    return v;
+}
+// As many lines as a toast has (RunToast::MostLines), the longest there are among them
+QStringList said()
+{
+    return {"+1 Nugget", "+2 Hyper Potion (held)", "+$1260 prize money", "+$540 prize money (held)", "+1 Swampertite (held)",
+            QString::fromUtf8("Into your Materials: Thunder Stone \u00d712"), QString::fromUtf8("Into your Crates: Exp. Candy XL \u00d73"), "+1 Never-Melt Ice"};
+}
+
 QImage ground(const Glass& on)
 {
     QImage out(on.pixels, QImage::Format_ARGB32_Premultiplied);
@@ -124,6 +140,18 @@ Shown badge(const std::vector<RunLook::Effect>& effects, const Glass& glass)
     return s;
 }
 
+// ... with the badge above it, as on the map; the badge's target in `targets`, the toast's place in `card`
+Shown toast(const QStringList& lines, const Glass& glass)
+{
+    Shown s;
+    s.picture = ground(glass);
+    QPainter p(&s.picture);
+    UiPage page(p, glass.room, art(), false, s.targets, true);
+    RunLook::PaintBadge(page, art(), told().effects, "Effects");
+    s.card = RunLook::PaintToast(page, art(), lines);
+    return s;
+}
+
 const Glass Computer = WindowGlass({1920, 1080});
 
 // Three full Rolls and far more loot than there is room for
@@ -137,7 +165,7 @@ void stands()
 {
     for (const Glass& glass : AllGlasses(UiPage::Low))
         for (const auto& [name, v] : std::vector<std::pair<std::string, RunLook::View>>{{"one roll", told()}, {"two rolls", named(2)}, {"three rolls", named(3)}, {"a payout", payout(false)},
-                                                                                       {"a payout with what waits", payout(true)}, {"much loot", most(told())}, {"three rolls, much loot", most(named(3))}, {"a big payout", most(payout(true))}})
+                                                                                       {"a payout with what waits", payout(true)}, {"much loot", most(told())}, {"three rolls, much loot", most(named(3))}, {"a big payout", most(payout(true))}, {"a run lost", lost()}, {"much lost", most(lost())}})
         {
             const std::string at = glass.name + ", " + name + ": ";
             const Shown s = card(v, glass);
@@ -186,6 +214,18 @@ void tells()
     }
 }
 
+void toasts()
+{
+    for (const Glass& glass : AllGlasses(UiPage::Low))
+    {
+        const Shown one = toast({said().first()}, glass), all = toast(said(), glass);
+        check(glass.window().contains(all.card), glass.name + ": the longest toast is in the window");
+        check(all.card.top() >= all.targets.rect(RunLook::BadgeTarget).bottom(), glass.name + ": it is under the badge");
+        check(all.card.right() < glass.window().center().x(), glass.name + ": it stays on the left");
+        check(all.card.topLeft() == one.card.topLeft() && all.card.height() > one.card.height(), glass.name + ": it grows down with its lines");
+    }
+}
+
 void kept()
 {
     for (const Glass& glass : {Computer, PhoneGlasses(UiPage::Low).front()})
@@ -214,8 +254,10 @@ void pictures(const QString& dir)
     for (const auto& [name, glass] : {std::pair<QString, Glass>{"", Computer}, {"phone-", phone}})
     {
         all.push_back({name + "badge", badge(told().effects, glass).picture});
+        all.push_back({name + "toast", toast(said().mid(0, 4), glass).picture});
+        all.push_back({name + "toast-long", toast(said(), glass).picture});
         for (const auto& [what, v] : std::vector<std::pair<QString, RunLook::View>>{{"none", none}, {"one", told()}, {"two", named(2)}, {"three", named(3)}, {"three-picked", picked}, {"three-much", most(named(3))},
-                                                                                   {"payout", payout(false)}, {"payout-waits", payout(true)}, {"payout-much", most(payout(true))}, {"one-much", most(told())}})
+                                                                                   {"payout", payout(false)}, {"payout-waits", payout(true)}, {"payout-much", most(payout(true))}, {"one-much", most(told())}, {"lost", lost()}, {"lost-much", most(lost())}})
             all.push_back({name + what, card(v, glass).picture});
     }
     all.push_back({"three-rosa", card(picked, Computer, true).picture});
@@ -230,6 +272,7 @@ int main(int argc, char** argv)
     stands();
     picks();
     tells();
+    toasts();
     kept();
     pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));
     const QJsonArray mistakes = art().report()["mistakes"].toArray();

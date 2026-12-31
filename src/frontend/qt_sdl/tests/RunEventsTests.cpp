@@ -1,11 +1,14 @@
 /*
-    Duotone: the run loot's waiting events' unit tests (RunEvents.h; Duotone docs/DUNGEON_REVAMP.md
+    Duotone: the run loot's waiting events' and toast's unit tests (RunEvents.h, RunToast.h; Duotone docs/DUNGEON_REVAMP.md
     "Built: run-loot"):
       - the same thing again (an item in two turns, two prizes, a Material stored twice) is one event
         with the sum; another item, another kind of loot or another place is its own;
       - they come out in the order each first came, once;
-      - a run that ends takes what it held and its money with it, not what the store took;
-      - another game in memory (a save state loaded) leaves none.
+      - a run that ends takes what it held and its money with it, not what the store took
+        or what was the player's at once;
+      - another game in memory (a save state loaded) leaves none;
+      - the toast: lines that come while it is up join it and it stays longer; the oldest go when there are
+        too many; it fades in and out, and is gone after.
 
         cmake --build <build> --target duotone-runevents-tests && <build>/duotone-runevents-tests
         (Duotone: make emulator-runevents-test)
@@ -20,6 +23,7 @@
 #include <vector>
 
 #include "RunEvents.h"
+#include "RunToast.h"
 
 namespace
 {
@@ -41,6 +45,14 @@ void check(RunEvents& events, const std::vector<RunEvent>& wanted, const char* w
     for (const RunEvent& e : got) fprintf(stderr, "    got kind %d id %u loot %u x%u\n", int(e.kind), e.id, e.lootKind, e.amount);
 }
 
+void check(bool ok, const char* what)
+{
+    g_checks++;
+    if (ok) return;
+    g_failed++;
+    fprintf(stderr, "FAIL: %s\n", what);
+}
+
 void testSums()
 {
     RunEvents events;
@@ -60,6 +72,13 @@ void testSums()
     events.add({Kind::Held, 4, Material, 1});
     events.add({Kind::Held, 5, Item, 1});
     check(events, {{Kind::Held, 4, Item, 1}, {Kind::Held, 4, Material, 1}, {Kind::Held, 5, Item, 1}}, "an item and a Material of the same number are two things");
+
+    events.add({Kind::Gained, 17, Item, 1});
+    events.add({Kind::Held, 17, Item, 1});
+    events.add({Kind::MoneyPaid, 0, 0, 700});
+    events.add({Kind::Money, 0, 0, 300});
+    check(events, {{Kind::Gained, 17, Item, 1}, {Kind::Held, 17, Item, 1}, {Kind::MoneyPaid, 0, 0, 700}, {Kind::Money, 0, 0, 300}},
+          "the player's at once and held for the boss are never summed together");
 }
 
 void testRunOver()
@@ -69,8 +88,11 @@ void testRunOver()
     events.add({Kind::ToMaterials, 4, Material, 2});
     events.add({Kind::Money, 0, 0, 300});
     events.add({Kind::ToCrates, 9, Item, 1});
+    events.add({Kind::Gained, 17, Item, 1});
+    events.add({Kind::MoneyPaid, 0, 0, 700});
     events.runOver();
-    check(events, {{Kind::ToMaterials, 4, Material, 2}, {Kind::ToCrates, 9, Item, 1}}, "a run that ends takes its own along, not what is stored");
+    check(events, {{Kind::ToMaterials, 4, Material, 2}, {Kind::ToCrates, 9, Item, 1}, {Kind::Gained, 17, Item, 1}, {Kind::MoneyPaid, 0, 0, 700}},
+          "a run that ends takes what it held along, not what is stored or the player's already");
 }
 
 void testTogether()
@@ -89,6 +111,26 @@ void testClear()
     events.clear();
     check(events, {}, "another game: none left, stored ones neither");
 }
+
+void testToast()
+{
+    RunToast toast;
+    check(!toast.up(0) && toast.alpha(0) == 0, "no lines: no toast");
+    toast.add({}, 0);
+    check(!toast.up(1), "nothing said: no toast");
+    toast.add({"a"}, 1000);
+    const qint64 gone = 1000 + RunToast::StayMs + RunToast::LineMs + RunToast::FadeOutMs;
+    check(toast.alpha(1000) == 0 && toast.alpha(1000 + RunToast::FadeInMs) == 1, "it fades in");
+    check(toast.up(gone - 1) && toast.alpha(gone - 1) < 0.1 && !toast.up(gone), "it fades out and is gone");
+    toast.add({"b"}, 3000);
+    check(toast.lines() == QStringList({"a", "b"}) && toast.up(gone) && toast.alpha(3000) == 1, "a later line joins the one that is up, which stays longer");
+    toast.add({"c"}, 60000);
+    check(toast.lines() == QStringList({"c"}) && toast.alpha(60000) == 0, "after it has gone a line starts a new one");
+    QStringList many;
+    for (int i = 0; i < RunToast::MostLines + 2; i++) many << QString::number(i);
+    toast.add(many, 61000);
+    check(toast.lines().size() == RunToast::MostLines && toast.lines().last() == many.last(), "too many lines: the oldest go");
+}
 }  // namespace
 
 int main()
@@ -97,6 +139,7 @@ int main()
     testRunOver();
     testTogether();
     testClear();
+    testToast();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

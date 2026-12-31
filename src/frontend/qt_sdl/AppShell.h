@@ -787,7 +787,7 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
-    RunCard runCard{*this, runs, textUI.popups(), battle};   // a dungeon run's card and badge (RunCard.h)
+    RunCard runCard{*this, runs, battle};   // a dungeon run's card and badge (RunCard.h)
     BattleBugButton battleBug{*this, battle, roundMenu, runCard};   // the red "!" in battles (BattleBugButton.h)
     int badgeFrames = 0;                             // since the save's badges were last read (fieldSteps)
     MegaCutIn megaCutIn{*this};                     // the trainer's cut-in as a Pokemon Mega Evolves (MegaCutIn.h)

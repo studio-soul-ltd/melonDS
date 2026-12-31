@@ -76,6 +76,9 @@ public:
     // received X!": TextUI then draws no speech box for it, the card is all there is; Playwright's
     // request, 2026-12-05). The next line ("Nate put the X in the ... Case.", the giver's next words)
     // shows in its box again and the card goes.
+    // An item another screen tells of as it comes into the Bag (a run's toast): the next frame() makes no card of it.
+    // Emulator thread, before that frame()
+    void toldElsewhere(melonDS::u16 item) { told.push_back(item); }
     std::vector<bool> frame(melonDS::NDS* nds, melonDS::u32 playerState, const FrameIn& in);
     // Emulator thread, after frame(): the card is up and its message hasn't come yet (the bag's
     // count rises a few frames before the game opens its "You got X!" window). TextUI cuts the
@@ -151,6 +154,7 @@ private:
     // the bag's counts per item (emulator thread)
     std::array<melonDS::u16, 1024> counts{};
     bool haveCounts = false;
+    std::vector<melonDS::u16> told;     // items added to the Bag that another part tells of (toldElsewhere)
     melonDS::u32 lastFrame = 0;
     int shopCool = 0;                   // frames since a shop / the bag was up (no cards meanwhile)
 
