@@ -23,6 +23,12 @@
 // the player's current choice while the game's Fight / Bag / Pokemon / Run menu waits; these are
 // the Battle panel's screens for it.
 
+// A new question: the last one's side panel goes (an outside one stays: BattleSide.h).
+void BattlePanel::closeLastSide()
+{
+    if (sideUp() && sidePanel != Side::Outside && !driveHidden) { sidePanel = Side::None; sideUseItem = 0; }
+}
+
 // The game's question as the panel's battle state: while it waits for us, the panel shows its
 // own screens (directMode) whatever the game's touch screen shows (its root menu, untouched).
 void BattlePanel::directState(NDS* nds, State& s)
@@ -54,9 +60,10 @@ void BattlePanel::directState(NDS* nds, State& s)
     // replacement above follows
     if (Rd8(nds, mb + Dirc::OffNextWaiting))
     {
-        dirc.nextAsk = Rd32(nds, mb + Dirc::OffNextAsk);
+        const u32 ask = Rd32(nds, mb + Dirc::OffNextAsk);
+        if (ask != dirc.nextAsk) { dirc.nextAsk = ask; closeLastSide(); }
         s.direct = true;
-        if (dirc.nextSent == dirc.nextAsk) { s.mode = Hidden; return; }
+        if (Rd32(nds, mb + Dirc::OffNextAnswer) == dirc.nextAsk) { s.mode = Hidden; return; }
         s.mode = UseNext;
         const u32 fainted = ram.ourParty ? Rd32(nds, ram.ourParty) : 0;   // (the first member is the one on the field)
         if (fainted && ValidRecord(nds, fainted + RecStartFromSpecies, ram.engineMons))
@@ -72,7 +79,7 @@ void BattlePanel::directState(NDS* nds, State& s)
     if (ask != dirc.ask)
     {
         dirc.ask = ask; directMode = Actions; directSlot = -1; chosenMove = 0; directEtherItem = directEtherMember = -1; directBallItem = -1; directMegaArmed = false;
-        if (sideUp() && sidePanel != Side::Outside && !driveHidden) { sidePanel = Side::None; sideUseItem = 0; }   // (last question's panel; an outside one stays: BattleSide.h)
+        closeLastSide();
     }
     // refused (the game wouldn't take it): ask again
     if (dirc.sent == ask && Rd32(nds, mb + Dirc::OffDone) == ~ask) dirc.sent = 0;

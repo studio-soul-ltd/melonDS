@@ -81,14 +81,17 @@ bool BattlePanel::chooserOk(NDS* nds, u32 slot) const
 }
 
 // The battle's screen (the address of its handler's pointer), found by a menu's handler; 0 = no menu
-// has opened yet. Every 30 frames: it reads the whole RAM.
+// has opened yet. While the game waits for a replacement no menu comes first (a save state loaded
+// there), so the turn's handler counts too. Every 30 frames: it reads the whole RAM.
 u32 BattlePanel::findScreen(NDS* nds)
 {
     if (ram.scanCooldown-- > 0) return 0;
     ram.scanCooldown = 30;
+    const bool replacing = dirc.asksReplacement(nds);
     for (u32 a = 0x02000000; a < 0x02400000; a += 4)
     {
-        if (!KnownHandler(Rd32(nds, a)) || !chooserOk(nds, a)) continue;
+        const u32 handler = Rd32(nds, a);
+        if (!(KnownHandler(handler) || (replacing && handler == HandlerTurn)) || !chooserOk(nds, a)) continue;
         // the screen itself, not the battle code's own copy of the handler's address: a small
         // sub-state follows it, or (nobody says where the records are) the records lie before it
         if (ram.mbPokeCon ? !BattleCode(a) && Rd32(nds, a + 4) < 32 : FindRecords(nds, a - ChooserFromSlot) != 0) return a;

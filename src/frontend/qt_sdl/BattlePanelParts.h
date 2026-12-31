@@ -40,12 +40,13 @@ namespace
 const u32 HandlerMain  = 0x021B3629;   // Fight / Bag / Pokemon / Run, ready at 4
 const u32 HandlerMoves = 0x021B3C01;   // move list, ready at 3; 6 = choosing a target
 const u32 HandlerBag   = 0x021B4025;
+const u32 HandlerTurn  = 0x021B44F9;   // while a turn runs, and while the game asks for a replacement
 // The game's Bag (two handlers) and Pokemon screens, and the handlers that run a turn or show
 // the battle's own messages: from a Bag / Pokemon screen the panel stays hidden until one of the
 // latter (or the menus) comes up
 const u32 HandlerBag2 = 0x021B4169, HandlerPokemon = 0x021B3F2D;
 inline bool SubMenuHandler(u32 h) { return h == HandlerBag || h == HandlerBag2 || h == HandlerPokemon; }
-inline bool TurnHandler(u32 h) { return h == HandlerMain || h == HandlerMoves || h == 0x021B4429 || h == 0x021B44F9 || h == 0x021B3461 || h == 0x021B3941; }
+inline bool TurnHandler(u32 h) { return h == HandlerMain || h == HandlerMoves || h == 0x021B4429 || h == HandlerTurn || h == 0x021B3461 || h == 0x021B3941; }
 const u32 SubMainReady = 4, SubMovesReady = 3, SubTarget = 6;
 // First bytes of the main-menu handler: proves the battle code (overlay 167) is loaded,
 // so stale battle data left in RAM after a battle isn't shown in the overworld.

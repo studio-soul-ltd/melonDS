@@ -324,7 +324,7 @@ public:
     // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
     void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
     State read(melonDS::NDS* nds);                // emulator thread, NO lock: this frame's snapshot
-    void forgetGame() { ram = Ram(); }            // emulator thread: another game is in memory (AppShell::forgetGame)
+    void forgetGame() { ram = Ram(); dirc.forgetAnswers(); }   // emulator thread: another game is in memory (AppShell::forgetGame)
     // emulator thread, NO lock: shared battles, the engine, effects, sprites. opening = the battle's
     // white opening is on (CoopWait::step: its card says the wait then, not the message box).
     // Returns "Waiting for <partner>..." while our game waits for the other's in a shared battle
@@ -428,6 +428,7 @@ private:
     int cursorChooser = -1;              // the chooser the highlight was set up for (Back: the earlier one again)
     bool replOpened = false;             // this replacement's Pokemon panel was opened
     void directState(melonDS::NDS* nds, State& s);
+    void closeLastSide();
     void directHandle(int request);
     bool directSide(int id);             // a Bag / Pokemon panel part in direct mode (true = taken)
     void directSend(int kind, int slot, int target, int move = 0xFF);

@@ -16,6 +16,21 @@
 using namespace melonDS;
 namespace Dirc = IronMailbox::Dirc;
 
+void DirectMailbox::forgetAnswers()
+{
+    ask = sent = 0;
+    replAsk = replSent = 0;
+    replPending = false;
+    nextAsk = 0;
+    nextPick = -1;
+    pending.on = false;
+}
+
+bool DirectMailbox::asksReplacement(NDS* nds) const
+{
+    return mb && (Rd8(nds, mb + Dirc::OffNextWaiting) || Rd8(nds, mb + Dirc::OffReplWaiting));
+}
+
 void DirectMailbox::find(NDS* nds, bool battle, bool enabled)
 {
     const u32 Magic0 = Dirc::MagicA, Magic1 = Dirc::MagicB, Frames = Dirc::OffFrames;
@@ -27,10 +42,7 @@ void DirectMailbox::find(NDS* nds, bool battle, bool enabled)
         // read as already answered: the panel never opened, the game waited on "Tepig fainted!"
         // for ever (2026-12-02, the story pass's ranch_wild_item)
         mb = 0; cands.clear();
-        ask = sent = 0;
-        replAsk = replSent = 0;
-        nextAsk = nextSent = 0;
-        nextPick = -1;
+        forgetAnswers();
         return;
     }
     if (mb && (Rd32(nds, mb) != Magic0 || Rd32(nds, mb + 4) != Magic1)) mb = 0;
@@ -105,7 +117,6 @@ void DirectMailbox::write(NDS* nds, int instance)
         {
             nds->MainRAM[(mb + Dirc::OffNextPick) & nds->MainRAMMask] = u8(nextPick);
             Wr32(nds, mb + Dirc::OffNextAnswer, nextAsk);
-            nextSent = nextAsk;
             IronDebug::Event(instance, "panel", "direct: use next pokemon answered %d (ask %u)", nextPick, nextAsk);
         }
         nextPick = -1;
