@@ -1016,9 +1016,13 @@ void MainWindow::createScreenPanel()
     panel->osdSetEnabled(showOSD);
 
     connect(emuThread, SIGNAL(windowUpdate()), panel, SLOT(repaint()));
+    // (here, not in EmuThread::attachWindow: turning OpenGL on or off makes a new panel)
+    connect(emuThread, SIGNAL(autoScreenSizingChange(int)), panel, SLOT(onAutoScreenSizingChanged(int)));
+    connect(emuThread, SIGNAL(touchScreenBlank(bool)), panel, SLOT(onTouchScreenBlank(bool)));
 
     connect(this, SIGNAL(screenLayoutChange()), panel, SLOT(onScreenLayoutChanged()));
     emit screenLayoutChange();
+    panel->onTouchScreenBlank(emuThread->isTouchScreenBlank());
 }
 
 GL::Context* MainWindow::getOGLContext()

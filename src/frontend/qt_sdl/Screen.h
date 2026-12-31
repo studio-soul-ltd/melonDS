@@ -78,6 +78,9 @@ public:
     void osdSetEnabled(bool enabled);
     void osdAddMessage(unsigned int color, const char* msg);
 
+public slots:
+    void onTouchScreenBlank(bool blank);   // Duotone: the touch screen's picture is black all over (TouchBlank.h)
+
 private slots:
     void onScreenLayoutChanged();
     void onAutoScreenSizingChanged(int sizing);
@@ -96,7 +99,7 @@ protected:
     bool integerScaling;
     int screenAspectTop, screenAspectBot;
 
-    int autoScreenSizing;
+    int autoScreenSizing = 0;
 
     ScreenLayout layout;
     float screenMatrix[kMaxScreenTransforms][6];
@@ -115,6 +118,7 @@ protected:
     QElapsedTimer slideClock;
     QTimer* slideTimer = nullptr;
     bool lastOverlayOn = false, portraitOverlay = false;
+    bool touchBlank = false;          // onTouchScreenBlank
     void startSlide(int dir);
     void slideTick();
 #ifdef __ANDROID__

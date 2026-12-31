@@ -119,10 +119,12 @@ struct AppView
 // Where the window shows the two DS screens (Screen.cpp's layout, sent each time it is set up):
 // window pixels, empty = not shown. overlay = a touch screen overlay covers a real part of the top
 // screen (screens side by side or stacked may share a fraction of a pixel: not an overlay).
+// overlaySet = the player has it switched on, also while it is left out because its picture is
+// black (TouchBlank.h): what switches it on or off asks this one.
 struct AppDsLayout
 {
     QRectF top, touch;
-    bool overlay = false;
+    bool overlay = false, overlaySet = false;
     QSizeF window;   // the window's size (the rects are in it; set with them, never empty while one is shown)
     bool topAlone() const { return !top.isEmpty() && !overlay; }   // the top screen shows with nothing over it
     // the touch screen shows and the top screen doesn't (MainWindow::onOverlayRequest: Bianca's

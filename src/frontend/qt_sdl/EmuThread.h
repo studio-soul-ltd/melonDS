@@ -33,6 +33,7 @@
 
 #include "NDSCart.h"
 #include "GBACart.h"
+#include "TouchBlank.h"
 
 namespace melonDS
 {
@@ -49,6 +50,9 @@ class EmuThread : public QThread
     void run() override;
 
 public:
+    // Duotone, any thread: what touchScreenBlank last said, for a screen panel made since
+    bool isTouchScreenBlank() const { return touchBlankNow; }
+
     explicit EmuThread(EmuInstance* inst, QObject* parent = nullptr);
 
     void attachWindow(MainWindow* window);
@@ -161,6 +165,7 @@ signals:
     void menuButtonPressed();
     void videoSettingsRequest();   // Duotone: "Video settings" in the feature menu
     void touchScreenClose();       // Duotone: an event ended: hide the touch screen
+    void touchScreenBlank(bool blank);   // Duotone: its picture is black all over, or no longer (TouchBlank.h)
     void overlayRequest(int show);   // +1 bottom screen, +2 bottom screen at 16:9, -1 back
     void screenEmphasisToggle();
 
@@ -168,6 +173,7 @@ signals:
 
 private:
     void handleMessages();
+    void watchTouchScreen();
 
     void updateRenderer();
     void compileShaders();
@@ -203,6 +209,8 @@ private:
     EmuInstance* emuInstance;
 
     int autoScreenSizing;
+    TouchBlank touchBlank;   // Duotone
+    std::atomic<bool> touchBlankNow{false};   // the last touchScreenBlank
 
     int lastVideoRenderer = -1;
 

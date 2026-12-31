@@ -316,8 +316,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setTopAspect(topAspectShown);
         const bool knowsGifts = giftMailbox.step(nds);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;
-        if (const int w = menus.takeTouchWant(); w > 0 && !dsShown.overlay) touchToggleReq = true;   // the game's own screen for an entry
-        else if (w < 0 && dsShown.overlay) touchCloseReq = true;
+        if (const int w = menus.takeTouchWant(); w > 0 && !dsShown.overlaySet) touchToggleReq = true;   // the game's own screen for an entry
+        else if (w < 0 && dsShown.overlaySet) touchCloseReq = true;
         if (const int page = menus.takeDuotonePage(); page >= 0) menuActivate(page);   // a Duotone row, after the menu closed
         // this save's settings (the battle numbers are the panel's to leave out)
         const u16 gs = NewGameSetup::CurrentSettings(nds, routeDex.playerState(nds));
@@ -363,8 +363,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
         // (the summary is played with buttons: Up / Down, L / R, B), and comes back afterwards
         const bool sum = affixScreens.summaryFound();
-        if (sum && !affixSummaryWas && dsShown.overlay) { touchCloseReq = true; affixReopenTouch = true; }
-        if (!sum && affixSummaryWas && affixReopenTouch) { if (!dsShown.overlay) touchToggleReq = true; affixReopenTouch = false; }
+        if (sum && !affixSummaryWas && dsShown.overlaySet) { touchCloseReq = true; affixReopenTouch = true; }
+        if (!sum && affixSummaryWas && affixReopenTouch) { if (!dsShown.overlaySet) touchToggleReq = true; affixReopenTouch = false; }
         affixSummaryWas = sum;
     }
     // the battle (BattlePanel.h): its mailboxes, then the game's view mailbox (the shell's), then

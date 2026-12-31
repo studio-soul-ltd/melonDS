@@ -83,7 +83,6 @@ void EmuThread::attachWindow(MainWindow* window)
     connect(this, SIGNAL(windowEmuStop()), window, SLOT(onEmuStop()));
     connect(this, SIGNAL(windowEmuPause(bool)), window, SLOT(onEmuPause(bool)));
     connect(this, SIGNAL(windowEmuReset()), window, SLOT(onEmuReset()));
-    connect(this, SIGNAL(autoScreenSizingChange(int)), window->panel, SLOT(onAutoScreenSizingChanged(int)));
     connect(this, SIGNAL(windowFullscreenToggle()), window, SLOT(onFullscreenToggled()));
     connect(this, SIGNAL(screenEmphasisToggle()), window, SLOT(onScreenEmphasisToggled()));
 
@@ -105,9 +104,9 @@ void EmuThread::detachWindow(MainWindow* window)
     disconnect(this, SIGNAL(windowEmuStop()), window, SLOT(onEmuStop()));
     disconnect(this, SIGNAL(windowEmuPause(bool)), window, SLOT(onEmuPause(bool)));
     disconnect(this, SIGNAL(windowEmuReset()), window, SLOT(onEmuReset()));
-    disconnect(this, SIGNAL(autoScreenSizingChange(int)), window->panel, SLOT(onAutoScreenSizingChanged(int)));
     disconnect(this, SIGNAL(windowFullscreenToggle()), window, SLOT(onFullscreenToggled()));
     disconnect(this, SIGNAL(screenEmphasisToggle()), window, SLOT(onScreenEmphasisToggled()));
+    disconnect(this, nullptr, window->panel, nullptr);   // Duotone: createScreenPanel's
 
     if (window->winHasMenu())
     {
@@ -118,6 +117,16 @@ void EmuThread::detachWindow(MainWindow* window)
         disconnect(this, SIGNAL(videoSettingsRequest()), window, SLOT(onOpenVideoSettings()));
         disconnect(this, SIGNAL(touchScreenClose()), window, SLOT(onCloseTouchScreen()));
     }
+}
+
+// Duotone: tells the window when the touch screen's picture goes black, or is there again
+void EmuThread::watchTouchScreen()
+{
+    const auto& gpu = emuInstance->nds->GPU;
+    const u32* touch = gpu.Framebuffer[gpu.FrontBuffer][1].get();
+    if (!touch || !touchBlank.step(TouchBlank::Black(touch, gpu.GPU3D.IsRendererAccelerated()))) return;
+    touchBlankNow = touchBlank.blank();
+    emit touchScreenBlank(touchBlankNow);
 }
 
 void EmuThread::run()
@@ -235,6 +244,7 @@ void EmuThread::run()
             // "Touch screen" in the feature menu: same as the swap hotkey in "top only" mode
             if (emuInstance->appShell.takeTouchScreenToggle()) emit menuButtonPressed();
             if (emuInstance->appShell.takeTouchScreenClose()) emit touchScreenClose();
+            watchTouchScreen();
         }
         else if (emuActive)
         {

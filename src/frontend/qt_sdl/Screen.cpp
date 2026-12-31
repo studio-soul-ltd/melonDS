@@ -271,7 +271,9 @@ void ScreenPanel::setupScreenLayout()
 
     // Duotone portrait: the touch screen overlay slides up when it's turned on
     const bool portrait = h > w;
-    const bool overlayOn = sizing == screenSizing_TopOnly && screenSwap;
+    // (switched on but black all over: left out, TouchBlank.h)
+    const bool overlaySet = sizing == screenSizing_TopOnly && screenSwap;
+    const bool overlayOn = overlaySet && !touchBlank;
     if (overlayOn && !lastOverlayOn && portrait && slideDir == 0) { overlaySlide = 0.f; startSlide(+1); }
     lastOverlayOn = overlayOn;
     portraitOverlay = portrait && overlayOn;
@@ -284,7 +286,7 @@ void ScreenPanel::setupScreenLayout()
                 static_cast<ScreenSizing>(sizing),
                 screenGap,
                 integerScaling != 0,
-                screenSwap != 0,
+                overlaySet ? overlayOn : screenSwap != 0,
                 aspectTop,
                 aspectBot);
 
@@ -320,7 +322,7 @@ void ScreenPanel::setupScreenLayout()
             // "covered" and the summary was the game's own at those sizes: 2026-12-01)
             const QRectF common = topRect.intersected(botRect);
             const bool overlay = !topRect.isEmpty() && !botRect.isEmpty() && common.width() > 2 && common.height() > 2;
-            emuInstance->appShell.setDsLayout(AppDsLayout{topRect, botRect, overlay, QSizeF(w, h)});
+            emuInstance->appShell.setDsLayout(AppDsLayout{topRect, botRect, overlay, overlaySet, QSizeF(w, h)});
         }
         // the shape each screen is shown at (width / height in the window; 0 = not shown), so
         // the game's 3D cameras fill it (src/code/field/widescreen.cpp)
@@ -406,6 +408,13 @@ void ScreenPanel::onAutoScreenSizingChanged(int sizing)
     if (screenSizing != screenSizing_Auto) return;
 
     setupScreenLayout();
+}
+
+void ScreenPanel::onTouchScreenBlank(bool blank)
+{
+    touchBlank = blank;
+    setupScreenLayout();
+    update();
 }
 
 void ScreenPanel::resizeEvent(QResizeEvent* event)
