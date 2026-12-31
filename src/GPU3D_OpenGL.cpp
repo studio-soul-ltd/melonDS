@@ -479,7 +479,7 @@ void GLRenderer::TexRect(const Polygon* poly, u32 out[2])
     out[1] = (u16)poly->TexRect[2] | ((u32)(u16)poly->TexRect[3] << 16);
 }
 
-u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 alpha, u32 vtxattr, const u32 texRect[2], u32* vptr) const
+u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 alpha, u32 vtxattr, const u32 texRect[2], const GLWorldPass::Tint* tint, u32* vptr) const
 {
     u32 z = poly->FinalZ[vid];
     u32 w = poly->FinalW[vid];
@@ -524,10 +524,13 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
     *vptr++ = x | (y << 16);
     *vptr++ = z | (w << 16);
 
-    *vptr++ =  (vtx->FinalColor[0] >> 1) |
-              ((vtx->FinalColor[1] >> 1) << 8) |
-              ((vtx->FinalColor[2] >> 1) << 16) |
-              (alpha << 24);
+    u32 colour[3];
+    for (int c = 0; c < 3; c++)
+    {
+        colour[c] = vtx->FinalColor[c] >> 1;
+        if (tint) colour[c] = std::min(255u, u32(colour[c] * tint->At(float(vtx->FinalPosition[1]), c)));
+    }
+    *vptr++ = colour[0] | (colour[1] << 8) | (colour[2] << 16) | (alpha << 24);
 
     *vptr++ = (u16)vtx->TexCoords[0] | ((u16)vtx->TexCoords[1] << 16);
 
@@ -589,7 +592,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 lastx = vtx->FinalPosition[0];
                 lasty = vtx->FinalPosition[1];
 
-                vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, vptr);
+                vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, rp->Tint, vptr);
 
                 IndexBuffer[iidx++] = vidx;
                 rp->NumIndices++;
@@ -607,7 +610,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
             {
                 Vertex* vtx = poly->Vertices[j];
 
-                vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, vptr);
+                vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, rp->Tint, vptr);
                 vidx++;
             }
 
@@ -629,7 +632,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 {
                     Vertex* vtx = poly->Vertices[j];
 
-                    vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, vptr);
+                    vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, rp->Tint, vptr);
 
                     if (j >= 2)
                     {
@@ -725,7 +728,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 {
                     Vertex* vtx = poly->Vertices[j];
 
-                    vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, vptr);
+                    vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, rp->Tint, vptr);
 
                     if (j >= 1)
                     {
@@ -1478,6 +1481,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
         {
             RendererPolygon& rp = PolygonList[npolys];
             SetupPolygon(&rp, polygon, world ? World.Surface(*polygon) : 0);
+            rp.Tint = world ? World.TintOf(*polygon) : nullptr;
             if (firsttrans < 0 && rp.Translucent) firsttrans = npolys;
             npolys++;
             return rp;

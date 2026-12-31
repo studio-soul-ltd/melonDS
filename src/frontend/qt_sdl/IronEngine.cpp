@@ -30,6 +30,7 @@
 #include "Platform.h"
 extern QString emuDirectory;   // main.cpp: the data folder (Android/data/<package>/files on the phone)
 #include "BattleCaught.h"
+#include "DsRam.h"
 #include "GameData.h"
 #include "IRONENGN_reader.h"
 
@@ -528,14 +529,38 @@ unsigned BattleBag(melonDS::NDS* nds)
     return state(nds, true, s) ? s.bag : 0;
 }
 
-std::optional<bool> WildBattle(melonDS::NDS* nds)
+// The game's BtlSetup of the battle on the engine; 0: not known (yet)
+static melonDS::u32 BattleSetup(melonDS::NDS* nds)
 {
     DuoLinkState s;
-    if (!state(nds, false, s) || !s.on_engine || !s.mailbox) return std::nullopt;
-    const auto word = [&](melonDS::u32 at) { melonDS::u32 v; std::memcpy(&v, &nds->MainRAM[at & nds->MainRAMMask], 4); return v; };
-    const melonDS::u32 setup = word(s.mailbox + IronMailbox::Engn::OffSetup);
-    if (setup < 0x02000000 || setup >= 0x02400000) return std::nullopt;
-    return WildSetup(word(setup));
+    if (!state(nds, false, s) || !s.on_engine || !s.mailbox) return 0;
+    const melonDS::u32 setup = Rd32(nds, s.mailbox + IronMailbox::Engn::OffSetup);
+    return InMainRam(setup) ? setup : 0;
+}
+
+std::optional<bool> WildBattle(melonDS::NDS* nds)
+{
+    const melonDS::u32 setup = BattleSetup(nds);
+    if (!setup) return std::nullopt;
+    return WildSetup(Rd32(nds, setup));
+}
+
+std::optional<std::array<int, 3>> BattleTrainers(melonDS::NDS* nds)
+{
+    // (BtlSetup: a TrainerBattleSetup per client, ours first; in one: the trainer's class. The
+    // game's table of the classes: 4 bytes each, the first the picture)
+    const melonDS::u32 SetupTrainers = 0x48, TrainerClass = 4, Classes = 236, ClassTable = 0x02092394;
+    const melonDS::u32 setup = BattleSetup(nds);
+    if (!setup) return std::nullopt;
+    std::array<int, 3> pictures {-1, -1, -1};
+    for (int client = 1; client <= 3; client++)
+    {
+        const melonDS::u32 trainer = Rd32(nds, setup + SetupTrainers + 4 * client);
+        if (!InMainRam(trainer)) continue;
+        const melonDS::u32 cls = Rd32(nds, trainer + TrainerClass);
+        if (cls < Classes) pictures[client - 1] = Rd8(nds, ClassTable + 4 * cls);
+    }
+    return pictures;
 }
 
 bool TeamPreview(melonDS::NDS* nds, Preview& out)

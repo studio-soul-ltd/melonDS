@@ -102,6 +102,8 @@ if (ENABLE_OGLRENDERER)
         GPU3D_OpenGL_World_shaders.h
         GPU3D_OpenGL_WorldText.cpp
         GPU3D_OpenGL_WorldText.h
+        BattleFighters.cpp
+        BattleFighters.h
         PeopleShadows.cpp
         PeopleShadows.h
         ScenePlaces.h

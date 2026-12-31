@@ -269,18 +269,39 @@ void main()
 }
 )";
 
-// A place of the frontend's own (WorldLook::Painter), where nothing opaque stands before it.
+// A place of the frontend's own (WorldLook::Painter), where nothing opaque stands before it. On who fights there, the
+// light their edges catch: added to what is there (alpha 0), where the place covers it (alpha 1).
 const char* kWorldPasteFS = R"(#version 140
 uniform sampler2D DuoSceneTex;      // the place, the usual way up (the picture's first row is its top)
 uniform sampler2D DuoAttrTex;
+uniform vec2 duo_texels[8];         // each fighter's: a texel towards the sun, one up (BattleFighters)
+uniform vec3 duo_rim;
+
+const float EDGE = 0.52;
 
 smooth in vec2 fUv;
 out vec4 oColor;
 
+// What stands at a pixel: 0 the place, 1..8 a fighter, 15 something else.
+int surface_at(ivec2 at)
+{
+    return int(texelFetch(DuoAttrTex, clamp(at, ivec2(0), textureSize(DuoAttrTex, 0) - 1), 0).g * 255.0 + 0.5);
+}
+
 void main()
 {
-    int surface = int(texelFetch(DuoAttrTex, ivec2(gl_FragCoord.xy), 0).g * 255.0 + 0.5);
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    int surface = surface_at(at);
     if (surface == 15) discard;     // (SurfaceKinds::Standing)
+    if (surface > 0)
+    {
+        vec2 texel = duo_texels[surface - 1];
+        float edge = surface_at(at + ivec2(round(texel.x), 0)) != surface ? 1.0
+                   : surface_at(at + ivec2(0, round(texel.y))) != surface ? 0.75 : 0.0;
+        if (edge == 0.0) discard;
+        oColor = vec4(duo_rim.bgr * (edge * EDGE), 0.0);
+        return;
+    }
     oColor = vec4(texture(DuoSceneTex, vec2(fUv.x, 1.0 - fUv.y)).bgr, 1.0);
 }
 )";

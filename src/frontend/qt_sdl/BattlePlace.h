@@ -10,6 +10,7 @@
 #define BATTLEPLACE_H
 
 #include <QString>
+#include <array>
 #include <memory>
 #include <string>
 
@@ -27,7 +28,8 @@ public:
     {
         enum { Fair, Rain, Snow, Sand, Mist };
         int season = 0, hour = 12, weather = Fair;
-        bool operator!=(const Moment& o) const { return season != o.season || hour != o.hour || weather != o.weather; }
+        std::array<int, 3> trainers {-1, -1, -1};           // the pictures of those who fight, who don't watch
+        bool operator!=(const Moment& o) const { return season != o.season || hour != o.hour || weather != o.weather || trainers != o.trainers; }
     };
     // Whether a battle is loaded, and the renderer's OpenGL functions.
     void tell(bool battle, const GlFunctions& functions) { inBattle = battle; gl = functions; }

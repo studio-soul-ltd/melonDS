@@ -437,12 +437,24 @@ public:
     bool IronKeepSent = false;
     std::vector<SentPolygon> IronSent;
     std::vector<SentPolygon> IronSending;       // this frame's so far
+    // The same for those sent without perspective: laid flat on the picture, where a battle has its fighters.
+    std::vector<SentPolygon> IronSentFlat, IronSendingFlat;
     bool IronSendingWhole = false;              // ... kept from the frame's start: half a list is never IronSent
     void IronKeepPolygon() noexcept;            // (SubmitPolygon)
 
     u32 FlushRequest = 0;
     u32 FlushAttributes = 0;
     u32 ScrolledLine[256]; // not part of the hardware state, don't serialize
+};
+
+class BattleFighters;    // (BattleFighters.h)
+
+// What a place's light does to the pictures standing in it: times Tint, and their edges toward the sun catch Rim. Beams:
+// the sunlight over the whole picture (linear).
+struct SpriteLight
+{
+    float Tint[3], Rim[3], Beams[3];
+    float From[3];      // where the sun stands, from the ground
 };
 
 // Draws a place of the frontend's own with the graphics card, through the camera of the game's picture. The renderer calls
@@ -453,8 +465,10 @@ public:
     virtual ~PlacePainter() = default;
     // Whether there is a place to paint. While there isn't, the game's own stays. What the card needs for it is made here.
     virtual bool Ready() = 0;
-    // The place onto the bound framebuffer (colour alone), width x height, the usual way up.
-    virtual void Paint(const GPU3D::Scene& scene, int width, int height) = 0;
+    // The light on who fights in it (once it is Ready).
+    virtual SpriteLight Light() const = 0;
+    // The place onto the bound framebuffer (colour alone), width x height, the usual way up, with their shadows.
+    virtual void Paint(const GPU3D::Scene& scene, const BattleFighters& sprites, int width, int height) = 0;
     // The context goes, or its pictures need the place no longer: what Ready made is freed.
     virtual void Free() = 0;
 };
@@ -592,6 +606,7 @@ struct WorldStatus
     float GpuLastMs = -1, CpuLastMs = -1;     // the newest picture's alone, once it is known
     int Casters = 0;            // triangles standing in the sun (0: it isn't up)
     int People = 0;             // ... and who throws a shadow in a room (0: none are drawn)
+    int Fighters = 0;           // who throws one in the frontend's own place round a battle (WorldLook::Painter)
     int Discs = 0;              // the discs the game painted under them that are left out for it
     PersonShadow Player[6];     // the shadows of the one nearest to what the camera looks at
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them

@@ -1078,6 +1078,10 @@ if (NOT ANDROID)
     # SunCasters.cpp alone, no Qt; the same make target)
     add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp ../../SunFloors.cpp ../../SurfaceKinds.cpp)
     target_include_directories(duotone-suncasters-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    # who fights in a picture of a battle (tests/BattleFightersTests.cpp: the core's BattleFighters.cpp alone,
+    # no Qt; the same make target)
+    add_executable(duotone-battlefighters-tests EXCLUDE_FROM_ALL tests/BattleFightersTests.cpp ../../BattleFighters.cpp)
+    target_include_directories(duotone-battlefighters-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     # which way people's shadows fall in a room (tests/PeopleShadowsTests.cpp: the core's PeopleShadows.cpp
     # alone, no Qt; the same make target)
     add_executable(duotone-peopleshadows-tests EXCLUDE_FROM_ALL tests/PeopleShadowsTests.cpp ../../PeopleShadows.cpp)

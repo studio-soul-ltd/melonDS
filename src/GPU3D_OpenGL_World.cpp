@@ -152,6 +152,7 @@ WorldStatus GLWorldPass::Status() const
     s.CpuLastMs = Cpu.Last;
     s.Surfaces = Drawn ? SurfaceCount : 0;
     if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
+    if (Painting) s.Fighters = Sprites.Standing();
     if (RoomUp)
     {
         s.People = PeopleCount;
@@ -317,8 +318,38 @@ void GLWorldPass::Begin(const GPU& gpu)
     {
         PasteTried = true;
         Compile(Paste, "WorldPaste", WorldText::Vertex, WorldText::Paste);
+        PasteTexels = glGetUniformLocation(Paste.Id, "duo_texels");
+        PasteRim = glGetUniformLocation(Paste.Id, "duo_rim");
     }
     Painting = Painter && Paste.Id && Painter->Ready();
+    if (Painting) FindSprites(gpu.GPU3D);
+}
+
+void GLWorldPass::FindSprites(const GPU3D& gpu3d)
+{
+    PlaceLight = Painter->Light();
+    Sprites.Gather(Textures, gpu3d.IronScene, gpu3d.IronSentFlat, gpu3d.IronSent);
+    for (int n = 0; n < BattleFighters::Most; n++)
+    {
+        const auto row = [](float up) { return (1 - up) * 96; };
+        Tint& tint = Tints[n];
+        std::copy(std::begin(PlaceLight.Tint), std::end(PlaceLight.Tint), tint.Colour);
+        tint.Top = row(Sprites[n].Top);
+        tint.Bottom = row(Sprites[n].Bottom);
+    }
+}
+
+// A little more light on the head than on the feet.
+float GLWorldPass::Tint::At(float row, int channel) const
+{
+    const float down = Bottom > Top ? std::clamp((row - Top) / (Bottom - Top), 0.0f, 1.0f) : 0;
+    return Colour[channel] * (1.04f - 0.16f * down);
+}
+
+const GLWorldPass::Tint* GLWorldPass::TintOf(const Polygon& p) const
+{
+    const int n = Painting ? BattleFighters::Of(p.TexParam, p.TexPalette) : -1;
+    return n >= 0 && Sprites[n].There ? &Tints[n] : nullptr;
 }
 
 // The game's lamps light the place alone.
@@ -326,7 +357,7 @@ static bool OfThePlace(const Polygon& p) { return p.Attr & 0xF; }
 
 GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 {
-    if (Painting && p.Translucent && OfThePlace(p)) return {0, false};
+    if (Painting && p.Translucent && (OfThePlace(p) || BattleFighters::IsShadow(p.TexParam, p.TexPalette))) return {0, false};
     if (!SunUp && !RoomUp) return {};
     const CpuClock clock(Timing ? &Cpu : nullptr);
     if (RoomUp)
@@ -343,7 +374,12 @@ GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 
 u32 GLWorldPass::Surface(const Polygon& p)
 {
-    if (Painting) return p.Translucent || OfThePlace(p) ? 0 : SurfaceKinds::Standing;
+    if (Painting)
+    {
+        if (p.Translucent || OfThePlace(p)) return 0;
+        const int n = BattleFighters::Of(p.TexParam, p.TexPalette);
+        return n >= 0 ? 1 + n : SurfaceKinds::Standing;     // (as the paste's shader reads them)
+    }
     if (!Look.Surfaces && !Look.Standing) return 0;
     const CpuClock clock(Timing ? &Cpu : nullptr);
     const u32 kind = Look.Surfaces ? Kinds.Of(p.TexParam, p.TexPalette) : 0;
@@ -663,7 +699,7 @@ void GLWorldPass::PaintPlace(const GPU3D::Scene& scene, const Target& to)
     }
     glBindFramebuffer(GL_FRAMEBUFFER, PaintedFB);
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    Painter->Paint(scene, PaintedW, PaintedH);
+    Painter->Paint(scene, Sprites, PaintedW, PaintedH);
 
     BeginStages(to);
     OntoPicture(to);
@@ -671,7 +707,20 @@ void GLWorldPass::PaintPlace(const GPU3D::Scene& scene, const Target& to)
     Bind(UnitScene, PaintedTex);
     Bind(UnitAttr, to.Attributes);
     glUseProgram(Paste.Id);
+    // a texel to the side the sun is on, and one up, in pixels
+    const float side = Dot(ScenePlaces(scene).Right, {PlaceLight.From[0], PlaceLight.From[1], PlaceLight.From[2]}) < 0 ? -1.0f : 1.0f;
+    float texels[BattleFighters::Most][2];
+    for (int n = 0; n < BattleFighters::Most; n++)
+    {
+        texels[n][0] = side * std::max(1.0f, Sprites[n].TexelW * to.Width / 2);
+        texels[n][1] = -std::max(1.0f, Sprites[n].TexelH * to.Height / 2);     // (the first row is the top)
+    }
+    glUniform2fv(PasteTexels, BattleFighters::Most, &texels[0][0]);
+    glUniform3fv(PasteRim, 1, PlaceLight.Rim);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE);
     glDrawArrays(GL_TRIANGLES, 0, 6);
+    glDisable(GL_BLEND);
 }
 
 void GLWorldPass::DrawPlace(const GPU3D& gpu3d, const Target& to)

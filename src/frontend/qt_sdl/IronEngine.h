@@ -16,6 +16,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <array>
 #include <optional>
 #include <string>
 #include <utility>
@@ -139,6 +140,9 @@ bool HasKeyStone(melonDS::NDS* nds);
 unsigned BattleBag(melonDS::NDS* nds);
 // The battle on the engine is against wild Pokemon (WildSetup), alone or beside the partner. nullopt: not known (yet), and without an engine
 std::optional<bool> WildBattle(melonDS::NDS* nds);
+// The battle pictures (a/0/7/1) of the trainers in the battle on the engine beside the player: the foe, the
+// partner, the second foe; -1 nobody. nullopt: as WildBattle.
+std::optional<std::array<int, 3>> BattleTrainers(melonDS::NDS* nds);
 // ---- Engine 14: Pick four's team preview screen (docs/BATTLE_ENGINE.md "Engine 14") ----
 // A Leader battle on the engine waits at its first wait, before command 1, for the player's four
 // (IRON_NO_TEAM_PREVIEW=1 = off: the first four, no screen).

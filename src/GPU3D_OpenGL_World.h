@@ -34,7 +34,10 @@
     A look may also bring a place of its own (WorldLook::Painter), for the game's: painted beside the picture, then put
     on it at that same moment, before a. and b., except where something opaque stands that isn't the place's. What is the
     place's is what the game's lamps light (Pokemon, people and effects carry their own colours); its see-through parts
-    are left out, its solid ones stay for their depth, which shadows and effects are drawn against.
+    are left out, its solid ones stay for their depth, which shadows and effects are drawn against. Who fights there
+    (BattleFighters.h) is lit as the place is: tinted, darker towards the feet (TintOf, on the vertices), and bright along
+    the edges that look at the sun (where the place is put on the picture); the shadow the game lays under them makes room
+    for the place's own.
 
     The frontend's GLSL may use: struct DuoPixel, duo_scene_at, duo_depth_at, duo_world_at, duo_normal_at,
     duo_glow_at, duo_far_at, duo_air_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count,
@@ -46,6 +49,7 @@
 #ifdef OGLRENDERER_ENABLED
 #include <string>
 
+#include "BattleFighters.h"
 #include "GPU3D.h"
 #include "GPU3D_OpenGL_People.h"
 #include "GPU3D_OpenGL_Sun.h"
@@ -105,6 +109,14 @@ public:
     Share Shown(const Polygon& p);
     // What it is made of, or that a person is on it (SurfaceKinds.h): the shader has it as DuoPixel.surface.
     u32 Surface(const Polygon& p);
+    // The light on it, for its vertices' colours; null: as the game has it.
+    struct Tint
+    {
+        float Colour[3];
+        float Top, Bottom;              // where the picture on it begins and ends, the DS's rows
+        float At(float row, int channel) const;
+    };
+    const Tint* TintOf(const Polygon& p) const;
     // No picture went through this frame.
     void Skip() { Drawn = SunUp = RoomUp = CastersKnow = false; }
 
@@ -176,6 +188,7 @@ private:
     void DrawGlow(const GPU3D::Scene& scene, const Target& to);
     void HoldPainter();
     void PaintPlace(const GPU3D::Scene& scene, const Target& to);
+    void FindSprites(const GPU3D& gpu3d);
 
     WorldLook Look;
     bool Drawn = false;
@@ -196,7 +209,11 @@ private:
     std::shared_ptr<PlacePainter> Painter;      // the look's, who may have things on the card
     bool Painting = false;                      // this picture's place is theirs
     Program Paste;                              // puts it on the picture
+    GLint PasteTexels = -1, PasteRim = -1;
     bool PasteTried = false;
+    BattleFighters Sprites;                      // who fights in it
+    Tint Tints[BattleFighters::Most] {};
+    SpriteLight PlaceLight {};
     GLuint PaintedTex = 0, PaintedFB = 0;
     int PaintedW = 0, PaintedH = 0;
 

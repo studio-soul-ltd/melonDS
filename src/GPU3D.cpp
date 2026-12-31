@@ -208,9 +208,15 @@ void GPU3D::IronLatchScene() noexcept
     next.WBuffer = RenderNumPolygons && RenderPolygonRAM[0]->WBuffer;
     IronScene = next;
     IronFirstProjectionSeen = false;
-    if (!IronSendingWhole) IronSending.clear();
+    if (!IronSendingWhole)
+    {
+        IronSending.clear();
+        IronSendingFlat.clear();
+    }
     IronSent.swap(IronSending);
     IronSending.clear();
+    IronSentFlat.swap(IronSendingFlat);
+    IronSendingFlat.clear();
     IronSendingWhole = IronKeepSent;
 }
 
@@ -218,14 +224,16 @@ void GPU3D::IronKeepPolygon() noexcept
 {
     constexpr size_t Most = 16384;      // (a game that never swaps doesn't fill the memory)
     if (!IronKeepSent) { IronSendingWhole = false; return; }
-    if (ProjMatrix[11] == 0 || ProjMatrix[15] != 0 || IronSending.size() >= Most) return;
+    const bool deep = ProjMatrix[11] != 0 && ProjMatrix[15] == 0, flat = ProjMatrix[11] == 0 && ProjMatrix[15] != 0;
+    std::vector<SentPolygon>& sending = flat ? IronSendingFlat : IronSending;
+    if (!(deep || flat) || sending.size() >= Most) return;
     SentPolygon p {CurPolygonAttr, TexParam, TexPalette, PolygonMode & 1 ? 4u : 3u};
     for (u32 i = 0; i < p.NumVertices; i++)
     {
         memcpy(p.Position[i], TempVertexBuffer[i].Position, sizeof(p.Position[i]));
         memcpy(p.TexCoords[i], TempVertexBuffer[i].TexCoords, sizeof(p.TexCoords[i]));
     }
-    IronSending.push_back(p);
+    sending.push_back(p);
 }
 
 void GPU3D::IronResetStats() noexcept
@@ -244,6 +252,8 @@ void GPU3D::Reset() noexcept
     IronScene = {};      // (Duotone: the picture's camera, and its projection so far)
     IronSent.clear();
     IronSending.clear();
+    IronSentFlat.clear();
+    IronSendingFlat.clear();
     IronSendingWhole = false;
     IronFirstProjectionSeen = false;
     CmdFIFO.Clear();

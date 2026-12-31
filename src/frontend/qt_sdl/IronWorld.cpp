@@ -16,6 +16,7 @@
 #include "DsRam.h"
 #include "GPU.h"
 #include "IRONEFFX_reader.h"
+#include "IronEngine.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PlaceWorld.h"
@@ -369,6 +370,11 @@ BattlePlace::Moment IronWorld::battleMoment(NDS* nds, u32 effectsMailbox, u32 pl
     if (!fought)
         fought = {playerState ? Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3 : 0, minuteNow(nds) / 60,
                   falls(effectsMailbox ? OfField(Rd16(nds, effectsMailbox + Effx::OffWeather)) : Clear)};
+    if (!foughtBy)
+    {
+        foughtBy = IronEngine::BattleTrainers(nds);     // (the engine learns of the battle a little later)
+        if (foughtBy) fought->trainers = *foughtBy;
+    }
     Moment moment = *fought;
     if (askedSeason >= 0) moment.season = askedSeason;
     if (askedMinute >= 0) moment.hour = askedMinute / 60;
@@ -381,13 +387,13 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
-    if (!battlePlace.wanted()) fought.reset();
+    if (!battlePlace.wanted()) { fought.reset(); foughtBy.reset(); }
     if (mega.frame(nds, battlePass, shaderDir)
         || battlePlace.frame(nds, battlePass, shaderDir, cart, battlePlace.wanted() ? battleMoment(nds, effectsMailbox, playerState) : BattlePlace::Moment()))
     {
         renderer.SetWorldTimed(timed);
         nds->GPU.GPU3D.IronCameraAddr = 0;
-        nds->GPU.GPU3D.IronKeepSent = false;
+        nds->GPU.GPU3D.IronKeepSent = battlePlace.wanted();     // (who fights throws a shadow into it)
         toldRenderer = nullptr;     // (its shader is in the pass now: ours is handed over again after it)
         return;
     }
@@ -537,7 +543,8 @@ QJsonObject IronWorld::state() const
     if (battlePlace.wanted())
     {
         const BattlePlace::Moment& m = battlePlace.moment();
-        st["battle_moment"] = QJsonObject {{"season", m.season}, {"hour", m.hour}, {"weather", m.weather}};
+        st["battle_moment"] = QJsonObject {{"season", m.season}, {"hour", m.hour}, {"weather", m.weather}, {"trainers", QJsonArray {m.trainers[0], m.trainers[1], m.trainers[2]}}};
+        st["battle_shadows"] = now.did.Fighters;
     }
     if (!now.looked) return st;
     QJsonArray views;

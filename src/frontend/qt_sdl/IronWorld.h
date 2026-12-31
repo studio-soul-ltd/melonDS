@@ -100,6 +100,7 @@ private:
     // the clock does meanwhile. What a test asked for wins.
     BattlePlace::Moment battleMoment(melonDS::NDS* nds, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
     std::optional<BattlePlace::Moment> fought;      // (battleMoment's; empty outside a battle)
+    std::optional<std::array<int, 3>> foughtBy;     // ... and by whom, once that is known
     long long dayNow(melonDS::NDS* nds) const;
     static std::array<int, 24> hoursNow(melonDS::NDS* nds, WorldLooks::Season season);
 
