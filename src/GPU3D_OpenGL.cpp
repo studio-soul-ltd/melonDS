@@ -904,13 +904,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         glDepthMask(GL_TRUE);
     }*/
 
-    glEnable(GL_BLEND);
-    glBlendEquationSeparate(GL_FUNC_ADD, GL_MAX);
-
-    if (gpu3d.RenderDispCnt & (1<<3))
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE);
-    else
-        glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ONE, GL_ONE);
+    BlendTranslucent(gpu3d);
 
     glLineWidth(1.0);
 
@@ -919,7 +913,10 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         // pass 2: if needed, render translucent pixels that are against background pixels
         // when background alpha is zero, those need to be rendered with blending disabled
 
-        if ((gpu3d.RenderClearAttr1 & 0x001F0000) == 0)
+        // (Duotone: a place of the frontend's own covers the background: nothing is against it)
+
+        const bool covered = PlacePending && World.PaintsPlace();
+        if ((gpu3d.RenderClearAttr1 & 0x001F0000) == 0 && !covered)
         {
             glDisable(GL_BLEND);
 
@@ -1255,6 +1252,18 @@ GLWorldPass::Target GLRenderer::WorldTarget() const
     return {PictureFramebuffer, DepthCopyTex, AttrBufferTex, ClearVertexBufferID, ClearVertexArrayID, TexMemID, TexPalMemID, ScreenW, ScreenH};
 }
 
+// How translucent pixels go onto the picture.
+void GLRenderer::BlendTranslucent(const GPU3D& gpu3d) const
+{
+    glEnable(GL_BLEND);
+    glBlendEquationSeparate(GL_FUNC_ADD, GL_MAX);
+
+    if (gpu3d.RenderDispCnt & (1<<3))
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE);
+    else
+        glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ONE, GL_ONE);
+}
+
 // The world pass's light on the place, in the middle of the translucent pixels: these go on as if nothing had been there.
 void GLRenderer::LightPlace(const GPU3D& gpu3d)
 {
@@ -1271,6 +1280,7 @@ void GLRenderer::LightPlace(const GPU3D& gpu3d)
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, TexMemID);
     CurShaderID = -1;
+    BlendTranslucent(gpu3d);    // (the passes blend in their own way)
 }
 
 // `rows` rows of 1024 colours into the palettes' texture

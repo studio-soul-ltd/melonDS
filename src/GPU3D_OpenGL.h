@@ -229,6 +229,7 @@ private:
     bool DepthCopied = false;       // this picture's depth is copied (CopyDepth)
     GLWorldPass World;              // the effects on the game's map
     bool PlacePending = false;      // its look lights this picture's place, and hasn't yet
+    void BlendTranslucent(const GPU3D& gpu3d) const;
     void LightPlace(const GPU3D& gpu3d);
     GLWorldPass::Target WorldTarget() const;
     u32 Framebuffer[256*192] {};
