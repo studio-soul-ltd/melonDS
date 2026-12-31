@@ -312,6 +312,8 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
                  EffectsStepDown::Choice(cfg, piece) - WorldLooks::Same, matters);
             if (!matters) out.back().tag = gl ? QString("WORLD EFFECTS IS OFF") : needsGl;
         }
+        onOff("fps_counter", "FPS counter", "Duotone", "FPS counter: shows at the top how many frames a second the game really runs at.",
+              OldVideo, SettingsPage::FpsCounterRow, cfg.GetBool("Duotone.FpsCounter"));
     }
     else if (tab == TabControls)
     {
