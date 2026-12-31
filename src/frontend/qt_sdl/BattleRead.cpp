@@ -842,7 +842,7 @@ void BattlePanel::readStage(NDS* nds, const State& s)
     }
     if (s.showMessage && s.messageLen > 0)
         f.named = FlatText(QString::fromUtf16(reinterpret_cast<const char16_t*>(s.message), s.messageLen)).contains("appeared");
-    f.asked = s.mode != Hidden;
+    f.asked = s.mode != Hidden && s.mode != UseNext;   // (UseNext: the turn isn't over)
     for (const IronEngine::AffixAct& act : acts)
     {
         const auto stand = std::find_if(f.places.begin(), f.places.end(), [&](const auto& p) { return p.mon == act.pokemon; });
@@ -1295,6 +1295,7 @@ void BattlePanel::runToEnd(const State& s)
     if (s.mode == Actions && s.sub == 4) requests.push_back(s.canBack ? ReqBack : ReqAction + 3);   // Run (from the first Pokemon)
     else if (s.mode == Moves || s.mode == Targets) requests.push_back(ReqBack);
     else if (s.mode == GiveUp) requests.push_back(ReqAnswer);
+    else if (s.mode == UseNext) requests.push_back(ReqAnswer + 1);
     else if (s.mode == Hidden && s.showMessage && tapA == 0) { tapA = 4; tapAOnMessage = true; tapAMsg = MessageHash(s); }
 }
 
@@ -1309,7 +1310,8 @@ bool BattlePanel::hintExpired()
 // The lock held: this frame's snapshot becomes the GUI's
 void BattlePanel::store(const State& s)
 {
-    if (state.mode == Hidden && s.mode == Actions) host.messageTaps().cameUp();   // (a tap on the last message never picks Fight)
+    // (a tap on the last message never picks Fight, nor answers "Use the next Pokemon?")
+    if (state.mode == Hidden && (s.mode == Actions || s.mode == UseNext)) host.messageTaps().cameUp();
     state = s;
 }
 

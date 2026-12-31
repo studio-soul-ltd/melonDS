@@ -29,6 +29,8 @@ void DirectMailbox::find(NDS* nds, bool battle, bool enabled)
         mb = 0; cands.clear();
         ask = sent = 0;
         replAsk = replSent = 0;
+        nextAsk = nextSent = 0;
+        nextPick = -1;
         return;
     }
     if (mb && (Rd32(nds, mb) != Magic0 || Rd32(nds, mb + 4) != Magic1)) mb = 0;
@@ -81,7 +83,8 @@ int DirectMailbox::position(u8 id, u32 ptr) const
     return id < 24 ? 0x80 | id : 0xFF;
 }
 
-// The answers waiting: a replacement's picks (+0x8A.., then replAnswer = replAsk), or a choice
+// The answers waiting: a replacement's picks (+0x8A.., then replAnswer = replAsk), "Use the next
+// Pokemon?" (nextPick, then nextAnswer = nextAsk), or a choice
 // (kind / slot / target at +0x70, then answer = ask)
 void DirectMailbox::write(NDS* nds, int instance)
 {
@@ -95,6 +98,17 @@ void DirectMailbox::write(NDS* nds, int instance)
             replSent = replAsk;
             IronDebug::Event(instance, "panel", "direct: replacement %d picked (ask %u)", int(replPicks.size()), replAsk);
         }
+    }
+    if (nextPick >= 0)
+    {
+        if (mb && Rd8(nds, mb + Dirc::OffNextWaiting) && Rd32(nds, mb + Dirc::OffNextAsk) == nextAsk)
+        {
+            nds->MainRAM[(mb + Dirc::OffNextPick) & nds->MainRAMMask] = u8(nextPick);
+            Wr32(nds, mb + Dirc::OffNextAnswer, nextAsk);
+            nextSent = nextAsk;
+            IronDebug::Event(instance, "panel", "direct: use next pokemon answered %d (ask %u)", nextPick, nextAsk);
+        }
+        nextPick = -1;
     }
     if (pending.on)
     {

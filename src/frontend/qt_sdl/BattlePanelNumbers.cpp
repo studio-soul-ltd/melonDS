@@ -267,7 +267,7 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
     if (dirc.addr()) caughtPlaces = Rd8(nds, dirc.addr() + Dirc::OffCaughtFoes);
     for (int i = 0; i < n; i++)
         if (pos[i] >= 0 && (caughtPlaces >> pos[i] & 1) && s.targets[i].hp == 0) s.targets[i].valid = false;
-    if (s.mode == Hidden || s.subMenu) return;
+    if (s.mode == Hidden || s.mode == UseNext || s.subMenu) return;
     const std::string j = IronEngine::PanelJson(nds);
     if (j.empty()) return;   // (not hosted here, or still being worked out)
     if (j != engineJson)

@@ -417,17 +417,30 @@ std::vector<std::pair<QRectF, int>> BattlePanel::sideParts(const SideGeom& g) co
     return hits;
 }
 
-// The tap areas in window pixels: the window's battle area as paint() lays it out sideways
-// (FullArea less 0.4 of the corner margin, battleOff = its top left), at the panel's resting place.
+// An upright window's battle area holds the panel whole, in its middle: the canvas (sideGeom's) that puts it there.
+BattlePanel::Dock BattlePanel::dockUprightSide(const QSizeF& area)
+{
+    Dock d;
+    d.k = std::min(area.width() / 460, area.height() / 576);
+    d.W = area.width() / 2 + (1024 - 584 - 420 / 2) * d.k;
+    d.H = area.height();
+    return d;
+}
+
+// The tap areas in window pixels: the window's battle area as paint() lays it out (battleOff = its
+// top left; sideways FullArea less 0.4 of the corner margin), at the panel's resting place.
 std::vector<std::pair<QRectF, int>> BattlePanel::sideHits() const
 {
-    if (!sideUp() || paintWin.isEmpty() || paintWin.height() > paintWin.width()) return {};
+    if (!sideUp() || paintWin.isEmpty()) return {};
+    const bool upright = paintWin.height() > paintWin.width();
+    if (upright && sidePanel == Side::Outside) return {};   // (its owner shows it: showsSide)
     const qreal cm = TouchControls::CornerMargin() * 0.4;
-    const QRectF area = TouchControls::FullArea(paintWin.width(), paintWin.height()).adjusted(cm, cm, -cm, -cm);
+    const QRectF area = upright ? uprightArea(paintWin.width(), paintWin.height())
+                                : TouchControls::FullArea(paintWin.width(), paintWin.height()).adjusted(cm, cm, -cm, -cm);
     const QPoint off = area.topLeft().toPoint();
     const QSize clear(int(area.width()), int(area.height()));
-    const RomArt* look = sidePanel == Side::Outside ? nullptr : UiLook::For(UiLook::Screen::Battle, PhoneLayout());
-    auto hits = look ? lookSideHits(*look, QRectF(-off, QSizeF(paintWin)), clear) : sideParts(sideGeom(dockWide(clear.width(), clear.height()), 0));
+    const RomArt* look = upright || sidePanel == Side::Outside ? nullptr : UiLook::For(UiLook::Screen::Battle, PhoneLayout());
+    auto hits = look ? lookSideHits(*look, QRectF(-off, QSizeF(paintWin)), clear) : sideParts(sideGeom(upright ? dockUprightSide(clear) : dockWide(clear.width(), clear.height()), 0));
     for (auto& h : hits) h.first.translate(off);
     // On a phone a part's tap area is at least a fingertip (44 units) tall: the panels' bottom rows
     // (Close, Back, Switch in) are drawn 33-37 tall at 869 x 400. The area grows into the free

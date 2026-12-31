@@ -198,7 +198,9 @@ private:
 
 public:
     // --- the battle as read (read(): one frame's snapshot, AppShell::frame hands it on)
-    enum Mode { Hidden, Actions, Moves, Targets, GiveUp };   // GiveUp: "give up?" (Run in a facility battle), Yes and No
+    // Two answers and a question: GiveUp "give up?" (Run in a facility battle), Yes and No;
+    // UseNext "use the next Pokemon?" (ours fainted in a wild single), the next one or Run
+    enum Mode { Hidden, Actions, Moves, Targets, GiveUp, UseNext };
     static const char* ModeName(Mode m);   // the control port's state.panel, the flight recorder
     struct Move { melonDS::u16 id = 0; melonDS::u8 pp = 0, maxPP = 0; bool locked = false; };   // locked: can't be picked this turn (co-op picker)
     struct Mon { bool valid = false; melonDS::u16 species = 0, hp = 0, maxHP = 0; melonDS::u8 level = 0, status = 0; melonDS::u16 nick[11] = {};
@@ -391,13 +393,13 @@ private:
     static std::optional<MoveInfo> moveOf(int id);   // from the game data reader (GameData::Move); none = unknown id
 
     // requests from the GUI (handled on the emulator thread)
-    enum { ReqMove = 0, ReqTarget = 10, ReqAction = 20, ReqBack = 30, ReqShift = 40, ReqMega = 50, ReqAnswer = 60 };   // ReqAnswer: "give up?", + 0 yes, + 1 no
+    enum { ReqMove = 0, ReqTarget = 10, ReqAction = 20, ReqBack = 30, ReqShift = 40, ReqMega = 50, ReqAnswer = 60 };   // ReqAnswer: a question's two answers (GiveUp, UseNext), + 0 / + 1
     // The move list: the move whose details show (held, else the highlight once something put it
     // there: the D-pad, the mouse over it, a first tap); -1 none
     int describedMove() const;
     void describeMove(int slot, bool picked);   // the highlight goes there, its details show; picked: movePicked
     void pickMove(int slot);             // a press on a move: used, or first described where no target screen follows
-    int requestFor(int button) const;   // the screen's button i (Actions, Moves, Targets, GiveUp) as a request
+    int requestFor(int button) const;   // the screen's button i (Actions, Moves, Targets, a question's answers) as a request
 
     bool locate(melonDS::NDS* nds);
     bool chooserOk(melonDS::NDS* nds, melonDS::u32 slot) const;
@@ -413,7 +415,9 @@ private:
     int directSlot = -1;                 // the move picked, while its target is chosen
     int directEtherItem = -1, directEtherMember = -1;   // an Ether: dbag index and party member, while its move is chosen
     int directBallItem = -1;             // a Poke Ball: dbag index, while the foe it goes to is chosen (two foes)
-    QString giveUpQuestion;              // Mode GiveUp's words (askGiveUp)
+    static bool Asks(Mode m) { return m == GiveUp || m == UseNext; }   // a question with two answers (BattlePanelDraw.h AnswersTo)
+    QString question() const;            // its words
+    QString giveUpQuestion;              // GiveUp's (askGiveUp)
     void askGiveUp();                    // Run in a facility battle: the question, on our own screen
     // this turn's choices so far (the game's procPokeIdx, our position, Mega sent with it): Back
     // pops the last one and takes its Mega back from the engine (backAction)
@@ -532,6 +536,8 @@ private:
         QRectF rb(qreal x, qreal y, qreal w, qreal h) const { return QRectF(W - (1024 - x) * k, H - (576 - y) * k, w * k, h * k); }
     };
     Dock dockWide(int winW, int winH) const;
+    static QRectF uprightArea(int winW, int winH);      // an upright window's battle area: under the DS's view
+    static Dock dockUprightSide(const QSizeF& area);    // ... and the Bag / Pokemon panel in it
     void paintBattleWide(QPainter& p, int winW, int winH);
     // --- the same screen in Black 2's own look (UiLook; BattlePanelLook.cpp): it draws the parts of BattlePanel*Look.h
     // from the same state, and fills the same tap areas and drawn parts, so every input works as it does above
@@ -547,7 +553,7 @@ private:
     void lookHeldMove(LookPen& pen, int held);
     void lookCommand(LookPen& pen);      // FIGHT!, the strips, Run or Back
     void lookMoves(LookPen& pen);
-    void lookGiveUp(LookPen& pen);
+    void lookAnswers(LookPen& pen);      // a question's two answers
     void lookTargets(LookPen& pen);
     void lookBack(LookPen& pen);         // Back's sign, in Run's place
     void lookFast(LookPen& pen);         // fast forward, and why it can't be used

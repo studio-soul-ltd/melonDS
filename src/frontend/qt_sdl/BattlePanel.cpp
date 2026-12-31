@@ -97,7 +97,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
     o["ball_out"] = state.ballOut;   // a thrown Poke Ball on the field (its OBJs shown, the text box at the top)
     o["text_box_top"] = msgTop;
     o["panel"] = ModeName(state.mode);
-    if (state.mode == GiveUp) o["give_up_question"] = giveUpQuestion;
+    if (Asks(state.mode)) o["question"] = question();
     o["bag_or_party_screen"] = state.subMenu;
     o["engine_ending"] = state.engineEnding;   // the engine's closing: the game waits for A (tap anywhere = A)
     o["replacement"] = faintShown;   // one of our Pokemon fainted: the game's party screen asks for the next
@@ -132,7 +132,8 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
                                      {"ask", int(Rd32(nds, mb + Dirc::OffAsk))}, {"done", int(Rd32(nds, mb + Dirc::OffDone))},
                                      {"waiting", int(Rd8(nds, mb + Dirc::OffWaiting))}, {"repl_ask", int(Rd32(nds, mb + Dirc::OffReplAsk))},
                                      {"repl_waiting", int(Rd8(nds, mb + Dirc::OffReplWaiting))}, {"repl_calls", int(Rd32(nds, mb + Dirc::OffReplCalls))},
-                                     {"repl_cmd", int(Rd8(nds, mb + Dirc::OffReplCmd))}, {"ball_why", int(Rd8(nds, mb + Dirc::OffBallWhy))}};
+                                     {"repl_cmd", int(Rd8(nds, mb + Dirc::OffReplCmd))}, {"ball_why", int(Rd8(nds, mb + Dirc::OffBallWhy))},
+                                     {"next_ask", int(Rd32(nds, mb + Dirc::OffNextAsk))}, {"next_waiting", int(Rd8(nds, mb + Dirc::OffNextWaiting))}};
     const QString msg = GameData::Plain(state.message, std::min(state.messageLen, 256), '\n');   // (GameData::Plain)
     o["message"] = state.showMessage ? msg : QString();
     o["message_raw"] = msg;   // the battle's message buffer, shown or not (debugging)

@@ -41,11 +41,14 @@ public:
     melonDS::u32 addr() const { return mb; }
 
     // the question answered so far: ask = the game's question number we're on, sent = the one
-    // answered (a refusal sets it back to 0); replAsk / replSent the same for a replacement
+    // answered (a refusal sets it back to 0); replAsk / replSent the same for a replacement, nextAsk /
+    // nextSent for "Use the next Pokemon?"
     melonDS::u32 ask = 0, sent = 0;
     melonDS::u32 replAsk = 0, replSent = 0;
     std::vector<int> replPicks;          // members picked for this replacement so far
     bool replPending = false;            // all picked: written by write()
+    melonDS::u32 nextAsk = 0, nextSent = 0;
+    int nextPick = -1;                   // the answer waiting for write(): 0 the next Pokemon, 1 run (-1 none)
 
     // The field list (who stands where): read for the question; returns our Pokemon (its battle
     // record) at battle position `pos`, 0 if none

@@ -47,7 +47,23 @@ void BattlePanel::directState(NDS* nds, State& s)
             s.partyFlags[i] = Rd8(nds, mb + Dirc::OffReplOk + i) ? 1 : 0;
             if (std::find(dirc.replPicks.begin(), dirc.replPicks.end(), i) != dirc.replPicks.end()) s.partyFlags[i] = 4;
         }
-        if (!replOpened && !battleUpright) { replOpened = true; sideCameUp(Side::Mon); }
+        if (!replOpened) { replOpened = true; sideCameUp(Side::Mon); }
+        return;
+    }
+    // "Use the next Pokemon?" (a wild single, ours fainted): on the battle's own buttons; the
+    // replacement above follows
+    if (Rd8(nds, mb + Dirc::OffNextWaiting))
+    {
+        dirc.nextAsk = Rd32(nds, mb + Dirc::OffNextAsk);
+        s.direct = true;
+        if (dirc.nextSent == dirc.nextAsk) { s.mode = Hidden; return; }
+        s.mode = UseNext;
+        const u32 fainted = ram.ourParty ? Rd32(nds, ram.ourParty) : 0;   // (the first member is the one on the field)
+        if (fainted && ValidRecord(nds, fainted + RecStartFromSpecies, ram.engineMons))
+        {
+            s.species = Rd16(nds, fainted + RecStartFromSpecies);
+            readNickname(nds, fainted, s.nick);
+        }
         return;
     }
     if (s.screen != HandlerMain) return;
@@ -230,6 +246,11 @@ void BattlePanel::showGameScreen()
     pressWatch.reset();
 }
 
+QString BattlePanel::question() const
+{
+    return state.mode == UseNext ? QString::fromUtf8("Use the next Pokémon?") : giveUpQuestion;
+}
+
 // The game asks on its touch screen, with the words on the top screen, which our panel covers: so
 // the panel asks itself, in the game's words (its battle text's line 77, as its Run screen 0x21B4281
 // asks), and answers with KindGiveUp.
@@ -258,6 +279,7 @@ void BattlePanel::directHandle(int r)
     if (state.replace || state.mode == Hidden) return;
     if (r >= ReqAnswer)
     {
+        if (state.mode == UseNext) { dirc.nextPick = r - ReqAnswer; host.redraw(); return; }
         if (state.mode != GiveUp) return;
         if (r == ReqAnswer) directSend(Dirc::KindGiveUp, 0, 0);
         else { directMode = Actions; host.redraw(); }
