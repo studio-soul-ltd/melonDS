@@ -607,6 +607,7 @@ struct WorldStatus
     int Casters = 0;            // triangles standing in the sun (0: it isn't up)
     int People = 0;             // ... and who throws a shadow in a room (0: none are drawn)
     int Fighters = 0;           // who throws one in the frontend's own place round a battle (WorldLook::Painter)
+    float PlaceKept = 1;        // ... and how much of it a move's fade leaves (PlaceFade.h)
     int Discs = 0;              // the discs the game painted under them that are left out for it
     PersonShadow Player[6];     // the shadows of the one nearest to what the camera looks at
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them

@@ -545,6 +545,7 @@ QJsonObject IronWorld::state() const
         const BattlePlace::Moment& m = battlePlace.moment();
         st["battle_moment"] = QJsonObject {{"season", m.season}, {"hour", m.hour}, {"weather", m.weather}, {"trainers", QJsonArray {m.trainers[0], m.trainers[1], m.trainers[2]}}};
         st["battle_shadows"] = now.did.Fighters;
+        st["battle_place_kept"] = now.did.PlaceKept;
     }
     if (!now.looked) return st;
     QJsonArray views;

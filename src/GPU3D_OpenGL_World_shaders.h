@@ -66,6 +66,7 @@ uniform vec3 duo_camera_target;     // the point it looks at: about the player's
 uniform float duo_sun;              // how far the sun's shadows are up, 0..1 (0: there is no map)
 uniform vec3 duo_sun_sheet;         // the shadow map's north-west corner and side
 uniform vec2 duo_sun_fall;          // where a shadow falls: east and south, a unit of height
+uniform float duo_place_kept;       // how much of a painted place the game's fades leave, 0..1 (PlaceFade)
 )" kFogGLSL R"(
 struct DuoPixel
 {
@@ -276,6 +277,7 @@ uniform sampler2D DuoSceneTex;      // the place, the usual way up (the picture'
 uniform sampler2D DuoAttrTex;
 uniform vec2 duo_texels[8];         // each fighter's: a texel towards the sun, one up (BattleFighters)
 uniform vec3 duo_rim;
+uniform vec4 duo_fade;              // the game's fade of its surroundings (PlaceFade): what is added; how much is kept
 
 const float EDGE = 0.52;
 
@@ -299,10 +301,11 @@ void main()
         float edge = surface_at(at + ivec2(round(texel.x), 0)) != surface ? 1.0
                    : surface_at(at + ivec2(0, round(texel.y))) != surface ? 0.75 : 0.0;
         if (edge == 0.0) discard;
-        oColor = vec4(duo_rim.bgr * (edge * EDGE), 0.0);
+        oColor = vec4(duo_rim.bgr * (edge * EDGE * duo_fade.a), 0.0);
         return;
     }
-    oColor = vec4(texture(DuoSceneTex, vec2(fUv.x, 1.0 - fUv.y)).bgr, 1.0);
+    vec3 place = texture(DuoSceneTex, vec2(fUv.x, 1.0 - fUv.y)).rgb;
+    oColor = vec4((place * duo_fade.a + duo_fade.rgb).bgr, 1.0);
 }
 )";
 

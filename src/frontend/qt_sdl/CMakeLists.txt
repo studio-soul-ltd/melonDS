@@ -1082,6 +1082,10 @@ if (NOT ANDROID)
     # no Qt; the same make target)
     add_executable(duotone-battlefighters-tests EXCLUDE_FROM_ALL tests/BattleFightersTests.cpp ../../BattleFighters.cpp)
     target_include_directories(duotone-battlefighters-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    # how far the game has faded a battle's surroundings (tests/PlaceFadeTests.cpp: the core's PlaceFade.cpp alone,
+    # no Qt; the same make target)
+    add_executable(duotone-placefade-tests EXCLUDE_FROM_ALL tests/PlaceFadeTests.cpp ../../PlaceFade.cpp)
+    target_include_directories(duotone-placefade-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     # which way people's shadows fall in a room (tests/PeopleShadowsTests.cpp: the core's PeopleShadows.cpp
     # alone, no Qt; the same make target)
     add_executable(duotone-peopleshadows-tests EXCLUDE_FROM_ALL tests/PeopleShadowsTests.cpp ../../PeopleShadows.cpp)

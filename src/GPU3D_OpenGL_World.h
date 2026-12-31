@@ -37,10 +37,10 @@
     are left out, its solid ones stay for their depth, which shadows and effects are drawn against. Who fights there
     (BattleFighters.h) is lit as the place is: tinted, darker towards the feet (TintOf, on the vertices), and bright along
     the edges that look at the sun (where the place is put on the picture); the shadow the game lays under them makes room
-    for the place's own.
+    for the place's own. When a move fades the game's surroundings, the place fades as they do (PlaceFade.h).
 
     The frontend's GLSL may use: struct DuoPixel, duo_scene_at, duo_depth_at, duo_world_at, duo_normal_at,
-    duo_glow_at, duo_far_at, duo_air_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count,
+    duo_glow_at, duo_far_at, duo_air_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_place_kept, duo_values, duo_lights, duo_light_count,
     duo_lamps, duo_lamp_count, duo_view_outside, duo_pieces, duo_piece_count, duo_lines, duo_line_count, duo_resolution,
     duo_aspect, duo_camera, duo_camera_pos, duo_camera_target, duo_project (GPU3D_OpenGL_World_shaders.h).
 */
@@ -55,6 +55,7 @@
 #include "GPU3D_OpenGL_Sun.h"
 #include "OpenGLSupport.h"
 #include "PeopleShadows.h"
+#include "PlaceFade.h"
 #include "ScenePlaces.h"
 #include "SunCasters.h"
 #include "SurfaceKinds.h"
@@ -147,7 +148,7 @@ private:
         GLuint Id = 0;
         GLint Values = -1, Resolution = -1, Aspect = -1, WBuffer = -1;
         GLint Unproject = -1, Pan = -1, DepthScale = -1, Camera = -1, CameraPos = -1, CameraTarget = -1;
-        GLint Sun = -1, SunSheet = -1, SunFall = -1;
+        GLint Sun = -1, SunSheet = -1, SunFall = -1, PlaceKept = -1;
         GLint Lights = -1, LightCount = -1, Lamps = -1, LampCount = -1, PeopleMap = -1;
         GLint Views = -1, PieceCount = -1, LineCount = -1, SpeckFocus = -1;
         GLint Step = -1;                // (the blur's)
@@ -209,11 +210,12 @@ private:
     std::shared_ptr<PlacePainter> Painter;      // the look's, who may have things on the card
     bool Painting = false;                      // this picture's place is theirs
     Program Paste;                              // puts it on the picture
-    GLint PasteTexels = -1, PasteRim = -1;
+    GLint PasteTexels = -1, PasteRim = -1, PasteFade = -1;
     bool PasteTried = false;
     BattleFighters Sprites;                      // who fights in it
     Tint Tints[BattleFighters::Most] {};
     SpriteLight PlaceLight {};
+    PlaceFade Fade;                             // ... and what the game's moves do to its light
     GLuint PaintedTex = 0, PaintedFB = 0;
     int PaintedW = 0, PaintedH = 0;
 

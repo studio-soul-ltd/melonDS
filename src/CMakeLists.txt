@@ -106,6 +106,8 @@ if (ENABLE_OGLRENDERER)
         BattleFighters.h
         PeopleShadows.cpp
         PeopleShadows.h
+        PlaceFade.cpp
+        PlaceFade.h
         ScenePlaces.h
         SunCasters.cpp
         SunCasters.h

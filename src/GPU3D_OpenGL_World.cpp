@@ -153,6 +153,7 @@ WorldStatus GLWorldPass::Status() const
     s.Surfaces = Drawn ? SurfaceCount : 0;
     if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
     if (Painting) s.Fighters = Sprites.Standing();
+    s.PlaceKept = Fade.Keep;
     if (RoomUp)
     {
         s.People = PeopleCount;
@@ -201,6 +202,7 @@ bool GLWorldPass::Compile(Program& p, const char* name, const std::string& verte
     p.Sun = glGetUniformLocation(id, "duo_sun");
     p.SunSheet = glGetUniformLocation(id, "duo_sun_sheet");
     p.SunFall = glGetUniformLocation(id, "duo_sun_fall");
+    p.PlaceKept = glGetUniformLocation(id, "duo_place_kept");
     p.Values = glGetUniformLocation(id, "duo_values");
     p.Lights = glGetUniformLocation(id, "duo_lights");
     p.LightCount = glGetUniformLocation(id, "duo_light_count");
@@ -320,9 +322,13 @@ void GLWorldPass::Begin(const GPU& gpu)
         Compile(Paste, "WorldPaste", WorldText::Vertex, WorldText::Paste);
         PasteTexels = glGetUniformLocation(Paste.Id, "duo_texels");
         PasteRim = glGetUniformLocation(Paste.Id, "duo_rim");
+        PasteFade = glGetUniformLocation(Paste.Id, "duo_fade");
     }
     Painting = Painter && Paste.Id && Painter->Ready();
-    if (Painting) FindSprites(gpu.GPU3D);
+    if (!Painting) Fade = PlaceFade();
+    if (!Painting) return;
+    FindSprites(gpu.GPU3D);
+    Fade.Gather(Textures, gpu.GPU3D.IronSent);
 }
 
 void GLWorldPass::FindSprites(const GPU3D& gpu3d)
@@ -352,12 +358,9 @@ const GLWorldPass::Tint* GLWorldPass::TintOf(const Polygon& p) const
     return n >= 0 && Sprites[n].There ? &Tints[n] : nullptr;
 }
 
-// The game's lamps light the place alone.
-static bool OfThePlace(const Polygon& p) { return p.Attr & 0xF; }
-
 GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 {
-    if (Painting && p.Translucent && (OfThePlace(p) || BattleFighters::IsShadow(p.TexParam, p.TexPalette))) return {0, false};
+    if (Painting && p.Translucent && (PlaceFade::OfThePlace(p.Attr) || BattleFighters::IsShadow(p.TexParam, p.TexPalette))) return {0, false};
     if (!SunUp && !RoomUp) return {};
     const CpuClock clock(Timing ? &Cpu : nullptr);
     if (RoomUp)
@@ -376,7 +379,7 @@ u32 GLWorldPass::Surface(const Polygon& p)
 {
     if (Painting)
     {
-        if (p.Translucent || OfThePlace(p)) return 0;
+        if (p.Translucent || PlaceFade::OfThePlace(p.Attr)) return 0;
         const int n = BattleFighters::Of(p.TexParam, p.TexPalette);
         return n >= 0 ? 1 + n : SurfaceKinds::Standing;     // (as the paste's shader reads them)
     }
@@ -526,6 +529,7 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     glUniformMatrix3fv(p.Camera, 1, GL_FALSE, axes);
     glUniform3f(p.CameraPos, view.Eye.x, view.Eye.y, view.Eye.z);
     glUniform3f(p.CameraTarget, view.Target.x, view.Target.y, view.Target.z);
+    glUniform1f(p.PlaceKept, Fade.Keep);
     glUniform1f(p.Sun, SunUp ? Look.Sun : 0.0f);
     glUniform3f(p.SunSheet, SunMap.Where().X, SunMap.Where().Z, SunMap.Where().Size);
     glUniform2f(p.SunFall, Look.SunFall[0], Look.SunFall[1]);
@@ -717,6 +721,7 @@ void GLWorldPass::PaintPlace(const GPU3D::Scene& scene, const Target& to)
     }
     glUniform2fv(PasteTexels, BattleFighters::Most, &texels[0][0]);
     glUniform3fv(PasteRim, 1, PlaceLight.Rim);
+    glUniform4f(PasteFade, Fade.Add[0], Fade.Add[1], Fade.Add[2], Fade.Keep);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE);
     glDrawArrays(GL_TRIANGLES, 0, 6);
