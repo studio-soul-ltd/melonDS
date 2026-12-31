@@ -958,6 +958,8 @@ void MainWindow::letGo()
 {
     emuInstance = nullptr;
     emuThread = nullptr;
+    // (a key pressed just before may still trigger one: that call goes to the action, not through event())
+    for (QAction* action : findChildren<QAction*>()) action->disconnect(this);
     if (panel) panel->letGo();
 }
 
@@ -1126,12 +1128,17 @@ bool IsTab(const QEvent* key)
     return k == Qt::Key_Tab || k == Qt::Key_Backtab;
 }
 
+bool ClosedWindowEvent(QObject* closed, QEvent* event)
+{
+    if (event->type() == QEvent::MetaCall) return true;   // (a call queued before it closed)
+    return closed->QObject::event(event);                 // (not the widget's, which calls its handlers)
+}
+
 // Duotone: a menu's shortcut takes its key before keyPressEvent: heard here, so the Ctrl of Ctrl+O isn't
 // a tap on Ctrl (KeyboardInput.h)
 bool MainWindow::event(QEvent* event)
 {
-    // (closed: letGo. Not the widget's event: that one calls the handlers below)
-    if (!emuInstance) return QObject::event(event);   // NOLINT(bugprone-parent-virtual-call)
+    if (!emuInstance) return ClosedWindowEvent(this, event);
     if (event->type() == QEvent::ShortcutOverride)
         if (auto* key = static_cast<QKeyEvent*>(event); !key->isAutoRepeat()) emuInstance->onKeyHeard(key);
     // (Tab is the player's, fast forward by default. Qt takes it to give the next widget the focus: with nothing
@@ -1340,7 +1347,7 @@ void MainWindow::onDisplayChanged()
 
 void MainWindow::onAppStateChanged(Qt::ApplicationState state)
 {
-    if (!emuInstance) return;       // (closed: letGo. The app loses the focus as its last window goes)
+    if (!emuInstance) return;       // (closed: letGo. The app loses the focus as its last window is hidden)
     tellInFront(state == Qt::ApplicationActive);
     if (state == Qt::ApplicationInactive)
     {

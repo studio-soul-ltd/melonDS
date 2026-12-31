@@ -522,7 +522,8 @@ void serve(int instance, int port)
                         std::lock_guard<std::mutex> l2(p.mutex);
                         p.queue.push_back(req);
                     }
-                    out = f.get();   // the emulator thread answers (it may take frames)
+                    try { out = f.get(); }   // the emulator thread answers (it may take frames)
+                    catch (const std::future_error&) { out = failure("the window closed before it answered"); }
                 }
                 out += "\n";
                 send(c, out.data(), (int)out.size(), 0);
@@ -1335,7 +1336,16 @@ Port* portOf(int instance)
     return &g_ports[instance];
 }
 
-// Tests: what the system or the player can still say once `win` is closed (the object stays: MainWindow::letGo)
+// Tests: what the player did just before `win` closes, in the same turn of the event loop. Each call waits in Qt's queue
+// as the emulator thread's does (EmuThread::attachWindow), so it arrives when the window is already closed
+void askedBeforeClosing(MainWindow* win, const QString& what)
+{
+    if (what == "touch_button") QMetaObject::invokeMethod(win, "onMenuButtonPressed", Qt::QueuedConnection);
+    else if (what == "swap_key") QMetaObject::invokeMethod(win->actScreenSwap, "trigger", Qt::QueuedConnection);
+    else if (what == "limit_key") QMetaObject::invokeMethod(win->actLimitFramerate, "trigger", Qt::QueuedConnection);
+}
+
+// ... and what the system or the player can still say once it is closed: at once, before Qt deletes it (MainWindow::letGo)
 void toldAfterClosing(MainWindow* win, const QString& what)
 {
     if (what == "inactive") emit qApp->applicationStateChanged(Qt::ApplicationInactive);
@@ -2371,9 +2381,9 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
             }, Qt::QueuedConnection);
         }
-        else if (cmd == "window_close")   // tests: the player closes the window (a question may come up first: "question"). {then}: what the system says after it went (toldAfterClosing); {pause_lost_focus}: that setting first, in every window
+        else if (cmd == "window_close")   // tests: the player closes the window (a question may come up first: "question"). {before}: what the player does just before (askedBeforeClosing); {then}: what the system says right after (toldAfterClosing); {pause_lost_focus}: that setting first, in every window
         {
-            QMetaObject::invokeMethod(inst->getMainWindow(), [win = inst->getMainWindow(), then = c["then"].toArray(), pause = c["pause_lost_focus"]]() {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [win = inst->getMainWindow(), before = c["before"].toArray(), then = c["then"].toArray(), pause = c["pause_lost_focus"]]() {
                 if (pause.isBool())
                 {
                     Config::GetGlobalTable().SetBool("PauseLostFocus", pause.toBool());
@@ -2381,10 +2391,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                         if (auto* open = qobject_cast<MainWindow*>(w); open && open->getEmuInstance())
                             QMetaObject::invokeMethod(open, "onUpdateInterfaceSettings", Qt::DirectConnection);
                 }
+                for (const auto what : before) askedBeforeClosing(win, what.toString());
                 if (!win->close()) return;
                 for (const auto what : then) toldAfterClosing(win, what.toString());
             }, Qt::QueuedConnection);
-            req->reply.set_value(answer({{"then", c["then"].toArray()}}));
+            req->reply.set_value(answer({{"before", c["before"].toArray()}, {"then", c["then"].toArray()}}));
         }
         else if (cmd == "menu_pick")   // tests: {entry}: the player picks the window's menu entry that begins so (a question may come up: "question")
         {

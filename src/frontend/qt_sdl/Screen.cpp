@@ -251,6 +251,8 @@ bool ScreenPanel::closeOverlayAnimated()
 
 void ScreenPanel::setupScreenLayout()
 {
+    if (!emuInstance) return;   // (the window is closed: letGo)
+
     int w = width();
     int h = height();
 
@@ -731,8 +733,7 @@ void ScreenPanel::stickRelease()
 
 bool ScreenPanel::event(QEvent* event)
 {
-    // (the window is closed: letGo. Not the widget's event: that one calls the panel's handlers)
-    if (!emuInstance) return QObject::event(event);   // NOLINT(bugprone-parent-virtual-call)
+    if (!emuInstance) return ClosedWindowEvent(this, event);
 
     if (event->type() == QEvent::TouchBegin
         || event->type() == QEvent::TouchEnd
