@@ -111,7 +111,7 @@ void RunCard::words(melonDS::NDS* nds, const RunLink::Run& r)
     badgeWord = w["badge"].toString();
     okWord = w["card_ok"].toString();
     Section held{w["card_held"].toString(), {}, false};
-    for (const RunLink::Loot& l : r.held) held.lines << lootLine(nds, l);
+    for (const RunLink::Loot& l : r.held) held.lines << lootLine(nds, l.id, l.kind, l.count);
     if (r.money) held.lines << QString(w["card_money"].toString()).replace("{money}", QString::number(r.money));
     if (held.lines.isEmpty()) held.lines << w["card_nothing_held"].toString();
     sections = {held};
@@ -132,16 +132,16 @@ void RunCard::rollHeads(const std::vector<int>& rolls, bool fixed)
     }
 }
 
-QString RunCard::lootName(melonDS::NDS* nds, const RunLink::Loot& l) const
+QString RunCard::lootName(melonDS::NDS* nds, melonDS::u16 id, melonDS::u8 kind) const
 {
-    const QString name = l.kind == IronMailbox::Runs::LootMaterial ? materialNames[QString::number(l.id)].toString()
-                                                                   : PropNames::OfFind(nds, l.id);
-    return name.isEmpty() ? QString("#%1").arg(l.id) : name;
+    const QString name = kind == IronMailbox::Runs::LootMaterial ? materialNames[QString::number(id)].toString()
+                                                                 : PropNames::OfFind(nds, id);
+    return name.isEmpty() ? QString("#%1").arg(id) : name;
 }
 
-QString RunCard::lootLine(melonDS::NDS* nds, const RunLink::Loot& l) const
+QString RunCard::lootLine(melonDS::NDS* nds, melonDS::u16 id, melonDS::u8 kind, melonDS::u32 count) const
 {
-    return QString("%1 \u00d7%2").arg(lootName(nds, l)).arg(l.count);
+    return QString("%1 \u00d7%2").arg(lootName(nds, id, kind)).arg(count);
 }
 
 // The payout card's words (a run won: RunLink::Payout), by where things went.
@@ -156,7 +156,7 @@ void RunCard::payoutWords(melonDS::NDS* nds, const RunLink::Payout& p)
     auto add = [&](const char* head, const std::vector<RunLink::Loot>& ls, bool waits = false) {
         if (ls.empty()) return;
         Section s{head ? word(head) : QString(), {}, waits};
-        for (const RunLink::Loot& l : ls) s.lines << lootLine(nds, l);
+        for (const RunLink::Loot& l : ls) s.lines << lootLine(nds, l.id, l.kind, l.count);
         sections.push_back(s);
     };
     add("pay_bag", p.bag);
@@ -173,30 +173,20 @@ void RunCard::payoutWords(melonDS::NDS* nds, const RunLink::Payout& p)
 }
 
 // The run loot's events since the last note as one note under the dungeon's name (a later note takes an
-// earlier one's place, so one each would leave only the last to read): a line for each thing (Q12:
-// "+1 Potion (held)"), an item held twice (two turns' drops) on one.
-void RunCard::noteEvents(melonDS::NDS* nds, const std::vector<RunLink::Event>& events)
+// earlier one's place, so one each would leave only the last to read): a line for each, in the order they
+// came (Q12: "+1 Potion (held)").
+void RunCard::noteEvents(melonDS::NDS* nds, const std::vector<RunEvent>& events)
 {
+    using Kind = RunEvent::Kind;
     if (events.empty()) return;
-    struct Held { RunLink::Loot loot; int count; };
-    std::vector<Held> held;
-    QStringList others;
-    for (const RunLink::Event& e : events)
-    {
-        if (e.kind == RunLink::Event::Money)
-            others << word("note_money").replace("{money}", QString::number(e.money));
-        else if (e.kind == RunLink::Event::Stored)
-            others << word(e.crates ? "pay_crates" : "pay_materials") + " " + lootLine(nds, e.loot);
-        else
-        {
-            const auto same = std::find_if(held.begin(), held.end(), [&](const Held& h) { return h.loot.id == e.loot.id && h.loot.kind == e.loot.kind; });
-            if (same == held.end()) held.push_back({e.loot, e.loot.count});
-            else same->count += e.loot.count;
-        }
-    }
     QStringList said;
-    for (const Held& h : held) said << word("note_held").replace("{count}", QString::number(h.count)).replace("{item}", lootName(nds, h.loot));
-    said << others;
+    for (const RunEvent& e : events)
+    {
+        const QString amount = QString::number(e.amount);
+        if (e.kind == Kind::Money) said << word("note_money").replace("{money}", amount);
+        else if (e.kind == Kind::Held) said << word("note_held").replace("{count}", amount).replace("{item}", lootName(nds, e.id, e.lootKind));
+        else said << word(e.kind == Kind::ToCrates ? "pay_crates" : "pay_materials") + " " + lootLine(nds, e.id, e.lootKind, e.amount);
+    }
     popups.boxNote(lastTitle, said.join('\n'));
     notesShown << said;
     while (notesShown.size() > NotesKept) notesShown.removeFirst();

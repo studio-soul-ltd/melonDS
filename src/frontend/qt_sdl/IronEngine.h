@@ -207,9 +207,10 @@ void SendTeamPreview(melonDS::NDS* nds, const std::vector<unsigned char>& picks)
 // ---- Dungeon runs (Duotone docs/DUNGEON_REVAMP.md "Built: run-roll"; RunLink.h carries them) ----
 // The run that is on in this game (record 4: its dungeon id, 0 = none, and its Rolls' `count` codes,
 // four a Roll, list << 12 | id), for every battle from the next one on: a battle in the dungeon's rooms plays
-// with them all (the engine's host decides: never a VS battle). Hand it in whenever it changes.
+// with them all (the engine's host decides: never a VS battle). `own` false: the co-op partner's run, which
+// the player is beside without one of their own; its battles hold no loot. Hand it in whenever it changes.
 // (returns the link it went to: LinkGeneration's number)
-unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short* codes, int count);
+unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short* codes, int count, bool own);
 // Which engine link this game has: a number new for each link made (one is made again after
 // Forget, e.g. on a console-type change), 0 = none yet. RunLink hands the run to a new one.
 unsigned LinkGeneration(melonDS::NDS* nds);

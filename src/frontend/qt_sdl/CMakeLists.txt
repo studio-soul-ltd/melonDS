@@ -838,6 +838,10 @@ if (NOT ANDROID)
     add_executable(duotone-pager-tests EXCLUDE_FROM_ALL tests/RowPagerTests.cpp)
     target_include_directories(duotone-pager-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-pager-tests PRIVATE ${QT_CORE_LIB})
+    # the run loot's waiting events (tests/RunEventsTests.cpp: RunEvents.h alone; Duotone: make
+    # emulator-runevents-test)
+    add_executable(duotone-runevents-tests EXCLUDE_FROM_ALL tests/RunEventsTests.cpp)
+    target_include_directories(duotone-runevents-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     # which of the game's text windows are open (tests/TextWindowTilesTests.cpp: TextWindowTiles.h alone;
     # Duotone: make emulator-textwindow-test)
     add_executable(duotone-textwindow-tests EXCLUDE_FROM_ALL tests/TextWindowTilesTests.cpp)

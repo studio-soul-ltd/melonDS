@@ -660,11 +660,11 @@ std::vector<AffixAct> TakeAffixActs(melonDS::NDS* nds)
 }
 
 // --- dungeon runs (RunLink.h) --------------------------------------------------------------------
-unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short* codes, int count)
+unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short* codes, int count, bool own)
 {
     std::shared_ptr<Game> g = game(nds, true);
     std::lock_guard<std::mutex> lock(g->lock);
-    duo_link_set_run(g->link, uint16_t(dungeon), codes, size_t(count));
+    duo_link_set_run(g->link, uint16_t(dungeon), codes, size_t(count), own);
     printLog(g);   // ("[engine] the run: ...": tests read it)
     return g->generation;
 }

@@ -108,9 +108,9 @@ private:
     void words(melonDS::NDS* nds, const RunLink::Run& r);
     void rollHeads(const std::vector<int>& rolls, bool fixed);
     void payoutWords(melonDS::NDS* nds, const RunLink::Payout& p);
-    void noteEvents(melonDS::NDS* nds, const std::vector<RunLink::Event>& events);
-    QString lootName(melonDS::NDS* nds, const RunLink::Loot& l) const;   // an item's name, a Material's, an outfit prop's ("#id" if unknown)
-    QString lootLine(melonDS::NDS* nds, const RunLink::Loot& l) const;   // "Potion ×2"
+    void noteEvents(melonDS::NDS* nds, const std::vector<RunEvent>& events);
+    QString lootName(melonDS::NDS* nds, melonDS::u16 id, melonDS::u8 kind) const;   // an item's name, a Material's, an outfit prop's ("#id" if unknown)
+    QString lootLine(melonDS::NDS* nds, melonDS::u16 id, melonDS::u8 kind, melonDS::u32 count) const;   // "Potion ×2"
     QString word(const char* key) const { return lines[key].toString(); }
     QSizeF paintCard(QPainter& p, const AppView& v);
     void paintBadge(QPainter& p, const AppView& v);
