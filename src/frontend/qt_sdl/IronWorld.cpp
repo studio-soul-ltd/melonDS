@@ -362,12 +362,18 @@ std::array<int, 24> IronWorld::hoursNow(NDS* nds, Season season)
     return hours;
 }
 
-BattlePlace::Moment IronWorld::battleMoment(NDS* nds, u32 effectsMailbox, u32 playerState) const
+BattlePlace::Moment IronWorld::battleMoment(NDS* nds, u32 effectsMailbox, u32 playerState)
 {
     using Moment = BattlePlace::Moment;
-    const Weather weather = askedWeather >= 0 ? Weather(askedWeather) : effectsMailbox ? OfField(Rd16(nds, effectsMailbox + Effx::OffWeather)) : Clear;
-    const int season = askedSeason >= 0 ? askedSeason : playerState ? Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3 : 0;
-    return {season, minuteNow(nds) / 60, weather == Rain ? Moment::Rain : weather == Snow ? Moment::Snow : Moment::Fair};
+    const auto falls = [](Weather w) { return w == Rain ? Moment::Rain : w == Snow ? Moment::Snow : w == Sand ? Moment::Sand : w == Mist ? Moment::Mist : Moment::Fair; };
+    if (!fought)
+        fought = {playerState ? Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3 : 0, minuteNow(nds) / 60,
+                  falls(effectsMailbox ? OfField(Rd16(nds, effectsMailbox + Effx::OffWeather)) : Clear)};
+    Moment moment = *fought;
+    if (askedSeason >= 0) moment.season = askedSeason;
+    if (askedMinute >= 0) moment.hour = askedMinute / 60;
+    if (askedWeather >= 0) moment.weather = falls(Weather(askedWeather));
+    return moment;
 }
 
 void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox, u32 playerState)
@@ -375,6 +381,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
+    if (!battlePlace.wanted()) fought.reset();
     if (mega.frame(nds, battlePass, shaderDir)
         || battlePlace.frame(nds, battlePass, shaderDir, cart, battlePlace.wanted() ? battleMoment(nds, effectsMailbox, playerState) : BattlePlace::Moment()))
     {
@@ -527,6 +534,11 @@ QJsonObject IronWorld::state() const
     QJsonObject st {{"strength", int(s[Whole])}, {"window_light", int(s[WindowLight])}, {"people_shadows", int(s[PeopleShadows])}, {"room_mood", int(s[RoomMood])}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
                     {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs}, {"mega_look", mega.look()}, {"battle_place", battlePlace.state()}, {"compiled_late", now.did.Late},
                     {"cpu_ms", now.did.CpuMs}, {"cpu_most_ms", now.did.CpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
+    if (battlePlace.wanted())
+    {
+        const BattlePlace::Moment& m = battlePlace.moment();
+        st["battle_moment"] = QJsonObject {{"season", m.season}, {"hour", m.hour}, {"weather", m.weather}};
+    }
     if (!now.looked) return st;
     QJsonArray views;
     for (const int zone : now.views) if (zone != 0) views.append(zone);

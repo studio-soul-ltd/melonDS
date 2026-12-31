@@ -118,8 +118,8 @@ public:
         int Width, Height;
     };
     void Draw(const GPU3D& gpu3d, const Target& to);
-    // The place alone, on the picture as far as it is drawn, for a look with WorldLook::Place or a Painter. The caller puts its
-    // OpenGL state back.
+    // The place alone, on the picture as far as it is drawn, for a look with WorldLook::Place or a
+    // Painter. The caller puts its OpenGL state back.
     bool LightsPlace() const { return Look.Place || Painting; }
     // ... before anything see-through at all: the shadows the game paints fall on it.
     bool PaintsPlace() const { return Painting; }

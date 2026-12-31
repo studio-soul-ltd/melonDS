@@ -24,6 +24,7 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -95,8 +96,10 @@ private:
     void blowIn(float seconds, melonDS::WorldLook& look);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
-    // When a battle is fought: the game's season, hour and weather, or what a test asked for.
-    BattlePlace::Moment battleMoment(melonDS::NDS* nds, melonDS::u32 effectsMailbox, melonDS::u32 playerState) const;
+    // When a battle is fought: the game's season, hour and weather as the place was first shown, whatever
+    // the clock does meanwhile. What a test asked for wins.
+    BattlePlace::Moment battleMoment(melonDS::NDS* nds, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
+    std::optional<BattlePlace::Moment> fought;      // (battleMoment's; empty outside a battle)
     long long dayNow(melonDS::NDS* nds) const;
     static std::array<int, 24> hoursNow(melonDS::NDS* nds, WorldLooks::Season season);
 

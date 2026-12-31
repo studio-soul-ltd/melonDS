@@ -25,7 +25,7 @@ public:
     // As the engine numbers them (duo_engine.h DuoBattlePlaceMoment).
     struct Moment
     {
-        enum { Fair, Rain, Snow };
+        enum { Fair, Rain, Snow, Sand, Mist };
         int season = 0, hour = 12, weather = Fair;
         bool operator!=(const Moment& o) const { return season != o.season || hour != o.hour || weather != o.weather; }
     };
@@ -37,6 +37,7 @@ public:
     bool frame(melonDS::NDS* nds, BattlePass& pass, const std::string& shaderDir, CartLease* cart, const Moment& moment);
     // "" the game's own, "loading", "ready", or what went wrong.
     QString state() const;
+    const Moment& moment() const { return then; }           // the shown place's
 
 private:
     class Painter;
