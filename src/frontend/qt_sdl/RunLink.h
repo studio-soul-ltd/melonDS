@@ -137,7 +137,8 @@ public:
     // already in a loaded save), bit i = Roll i, until the card says they were shown; 0 = none.
     melonDS::u8 freshRolls() const { return fresh; }
     void rollShown() { if (fresh) { fresh = 0; ver++; } }
-    // The run loot's events since the last call (emulator thread).
+    // The run loot's events since the last call (emulator thread): what was held for a run that has
+    // ended since is no longer among them.
     std::vector<Event> takeEvents() { std::vector<Event> e; e.swap(events); return e; }
     // A find the game itself put into the run loot (the follower's: FollowerLink.h): an event too. (An outfit
     // prop is one already: noteProps.)

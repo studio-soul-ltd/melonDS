@@ -8,13 +8,14 @@
 #include <algorithm>
 #include <chrono>
 
-#include <QtGlobal>
+#include <QString>
 
 namespace FieldPopupsShared
 {
 inline const int FadeInMs = 180, FadeOutMs = 220;
 inline const int NoteMs = 5000, AppNoteMs = 9000;   // the Pocket Dimension's note, the app's own: this long once drawn, then it fades
-inline int NoteTime(bool app) { return app ? AppNoteMs : NoteMs; }
+inline const int NoteLineMs = 700;                   // ... and this much longer for each line it has more than one (a battle's finds)
+inline int NoteTime(bool app, const QString& words) { return (app ? AppNoteMs : NoteMs) + NoteLineMs * int(words.count('\n')); }
 
 // real time, for the tests' menu_ms only (the popups' animations run on the overlay clock: clock.nowMs())
 inline qint64 RealMs()

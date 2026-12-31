@@ -165,6 +165,8 @@ Item found()
 }
 
 const Note Told{"WORLD EFFECTS", "Turned down a little, to keep the game smooth."};
+// a rich battle's finds in a dungeon run, a line each (RunCard::noteEvents)
+const Note Finds{"FLOCCESY WOODS", QString("+4 Mini Candy (held)\n").repeated(8) + "+1 Top Hat (held)"};
 const QString Longest = "Somebody who has very much to say and leaves out nothing at all of what happened on the way here, not even the weather or the lunch.";
 
 // Every state a player can meet, by its picture's name
@@ -189,7 +191,7 @@ std::vector<std::pair<std::string, Scene>> scenes()
             {"list-long", {talk(), list(20, 6, 8, 13)}}, {"list-long-top", {talk(true), list(20, 0, 8, 0)}}, {"list-wide", {talk(), wide}},
             {"lesson", {talk(false, {}), {}, lesson()}}, {"lesson-top", {talk(true, {}), {}, lesson(1)}}, {"item", {{}, {}, {}, found()}},
             {"item-talk", {talk(), {}, {}, found()}}, {"item-key", {{}, {}, {}, key}}, {"item-long", {{}, {}, {}, wordy}},
-            {"note", {{}, {}, {}, {}, Told}}, {"note-top", {talk(true), {}, {}, {}, Told}}, {"note-long", {{}, {}, {}, {}, Note{"", Longest + ' ' + Longest}}}};
+            {"note", {{}, {}, {}, {}, Told}}, {"note-top", {talk(true), {}, {}, {}, Told}}, {"note-finds", {{}, {}, {}, {}, Finds}}, {"note-long", {{}, {}, {}, {}, Note{"", Longest + ' ' + Longest}}}};
 }
 
 void talks()

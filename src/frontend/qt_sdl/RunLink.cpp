@@ -385,6 +385,7 @@ void RunLink::seeBox(melonDS::NDS* nds, u32 box)
 void RunLink::forgetGame()
 {
     finds.clear();   // (another game's battles: a state loaded undid them, or the game rebooted)
+    events.clear();
     fresh = 0;
     seenBox = Unseen;   // (the next step sees the mailbox afresh: seeBox)
     ver++;
@@ -468,6 +469,9 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop, c
                 fresh |= u8(1 << i);
         ver++;
     }
+    // what a run held that is over before it was said: gone with it, or on the payout card
+    if (next.number != now.number || !next.on)
+        events.erase(std::remove_if(events.begin(), events.end(), [](const Event& e) { return e.kind != Event::Stored; }), events.end());
     if (!next.on && fresh) { fresh = 0; ver++; }   // (the run ended before the card showed)
     if (watch.box)
     {

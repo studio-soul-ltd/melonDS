@@ -292,7 +292,7 @@ FieldPopups::Up FieldPopups::cardsUp(qint64 now)
     up.cardUp = enabled && c.item && (c.on ? c.messageSeen : (c.endMs > c.startMs && now - c.endMs < FadeOutMs));
     up.noteUp = n.on && n.startMs;
     if (up.cardUp) up.cardAlpha = FadeAlpha(now, c.startMs, c.on ? 0 : c.endMs);
-    if (up.noteUp) up.noteAlpha = std::min(FadeAlpha(now, n.startMs, 0), std::clamp<qreal>(1 - qreal(now - n.startMs - NoteTime(n.app)) / FadeOutMs, 0, 1));
+    if (up.noteUp) up.noteAlpha = std::min(FadeAlpha(now, n.startMs, 0), std::clamp<qreal>(1 - qreal(now - n.startMs - NoteTime(n.app, n.line)) / FadeOutMs, 0, 1));
     return up;
 }
 

@@ -224,7 +224,7 @@ bool FieldPopups::showsCards() const
 bool FieldPopups::noteUp(qint64 now) const
 {
     if (!note.on || !(enabled || note.app)) return false;
-    return noteAge(now) < (note.startMs ? NoteTime(note.app) + FadeOutMs : NotePendingMs);
+    return noteAge(now) < (note.startMs ? NoteTime(note.app, note.line) + FadeOutMs : NotePendingMs);
 }
 
 void FieldPopups::boxNote(const QString& title, const QString& line)
@@ -300,7 +300,7 @@ bool FieldPopups::animating() const
     const bool cardFading = !card.on && card.endMs > card.startMs && now - card.endMs < FadeOutMs;
     // (the Pocket Dimension's note: its first paint, its fade in, its fade out)
     const bool noteShows = noteUp(now) && !noteHidden();
-    const bool noteMoving = noteShows && (!note.startMs || !paintedVisible || noteAge(now) < FadeInMs || noteAge(now) >= NoteTime(note.app));
+    const bool noteMoving = noteShows && (!note.startMs || !paintedVisible || noteAge(now) < FadeInMs || noteAge(now) >= NoteTime(note.app, note.line));
     const bool visible = cardShown || cardFading || noteShows;
     if (laterNote && !noteUp(now)) return true;     // (the paint that puts it up)
     const bool cardMoves = cardShown && !(paintedStill && paintedKey == cardsKey(now));

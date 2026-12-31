@@ -26,8 +26,9 @@
     in changes (a battle starts, or a script starts on the map). OK closes it (a tap on OK; A, B, X or Start;
     Enter, Space or Escape); while it is up it takes every DS button and tap.
 
-    The run loot ("Built: run-loot", Q7, Q12): each find the app handed and the game held, and
-    each prize held, is a note (FieldPopups::boxNote: the dungeon's name, "+1 Potion (held)").
+    The run loot ("Built: run-loot", Q7, Q12): the finds the app handed and the game held, and
+    each prize held, are a note (FieldPopups::boxNote: the dungeon's name, "+1 Potion (held)"; what comes at once,
+    a battle's drops, is one note with a line for each thing).
     When a run is won the card opens once more by itself, at the first free moment on the map, as
     the payout card: what the clear paid, by where it went (the money, the Bag, the Materials, the
     Crates) and what of it waits for room (its items for the Bag's, its Materials for the
@@ -107,7 +108,7 @@ private:
     void words(melonDS::NDS* nds, const RunLink::Run& r);
     void rollHeads(const std::vector<int>& rolls, bool fixed);
     void payoutWords(melonDS::NDS* nds, const RunLink::Payout& p);
-    void noteEvent(melonDS::NDS* nds, const RunLink::Event& e);
+    void noteEvents(melonDS::NDS* nds, const std::vector<RunLink::Event>& events);
     QString lootName(melonDS::NDS* nds, const RunLink::Loot& l) const;   // an item's name, a Material's, an outfit prop's ("#id" if unknown)
     QString lootLine(melonDS::NDS* nds, const RunLink::Loot& l) const;   // "Potion ×2"
     QString word(const char* key) const { return lines[key].toString(); }
@@ -146,7 +147,7 @@ private:
     QString lastTitle;                  // the last run's dungeon (the notes' and payout's title)
     bool payoutDue = false;             // a payout arrived: shown at the first free moment on the map
     melonDS::u32 payoutSeen = 0;        // the RunLink payoutVersion taken
-    QStringList notesShown;             // the last few notes (tests)
+    QStringList notesShown;             // the notes' last lines (tests)
     // what the last window paint laid out (tests: the card's real width)
     std::vector<int> textLines, nameLines;
     struct Hits { QRect badge, card, ok; } hits, savedHits;
