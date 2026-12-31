@@ -156,16 +156,18 @@ void RunLink::answer(melonDS::NDS* nds, u32 box, const Run& next)
 
 // The engine gets the run whenever it changed, or its link is a new one (dungeon 0 = none; a run
 // before its first Roll point: its dungeon with no effects, which no battle plays with). Without a run
-// of our own, the partner's we are beside: a battle together plays with its Rolls whoever hosts it.
+// of our own, the partner's we are beside: a battle together plays with its Rolls whoever hosts it, and its finds are
+// the player's own (the Bag: there is no run of ours to hold them).
 void RunLink::hand(melonDS::NDS* nds)
 {
     const u16 dungeon = now.on ? now.dungeon : shared.helpDungeon;
     const u16* codes = now.on ? now.codes : shared.helpCodes;
-    if (dungeon == handedDungeon && std::memcmp(codes, handedCodes, sizeof(handedCodes)) == 0 &&
+    if (dungeon == handedDungeon && now.on == handedOwn && std::memcmp(codes, handedCodes, sizeof(handedCodes)) == 0 &&
         IronEngine::LinkGeneration(nds) == handedLink)
         return;
-    handedLink = IronEngine::SetRun(nds, dungeon, codes, MaxCodes);
+    handedLink = IronEngine::SetRun(nds, dungeon, codes, MaxCodes, now.on);
     handedDungeon = dungeon;
+    handedOwn = now.on;
     std::memcpy(handedCodes, codes, sizeof(handedCodes));
 }
 
@@ -233,7 +235,7 @@ void RunLink::handFinds(melonDS::NDS* nds, u32 box, const Run& next)
             const u8 result = Rd8(nds, box + Mb::OffFindResults + i);
             findResults.push_back(result);
             if (result == Mb::FindHeld && next.on && next.number == batch.run)
-                events.push_back(Event{Event::Held, batch.lines[i], 0, false});
+                events.add({RunEvent::Kind::Held, batch.lines[i].id, batch.lines[i].kind, batch.lines[i].count});
         }
         while (findResults.size() > 16) findResults.erase(findResults.begin());
         batch = Batch{};
@@ -275,7 +277,7 @@ void RunLink::addTestFind(u8 kind, u16 id, u16 count)
 
 void RunLink::heldByTheGame(u16 item, u8 count)
 {
-    if (now.on && item < IronMailbox::Save::PropItem) events.push_back(Event{Event::Held, Loot{item, count, Mb::LootItem}, 0, false});
+    if (now.on && item < IronMailbox::Save::PropItem) events.add({RunEvent::Kind::Held, item, Mb::LootItem, count});
 }
 
 // The game offers owed loot to the store (storeAsk, storeLines): each offered line given to the
@@ -320,12 +322,12 @@ void RunLink::answerStore(melonDS::NDS* nds, u32 box, PocketKeeper* pocket)
         if (toMaterials)
         {
             if (clear) addLine(coming.materials, Loot{id, u8(toMaterials), what});
-            else events.push_back(Event{Event::Stored, Loot{id, u8(toMaterials), what}, 0, false});
+            else events.add({RunEvent::Kind::ToMaterials, id, what, toMaterials});
         }
         if (toCrates)
         {
             if (clear) addLine(coming.crates, Loot{id, u8(toCrates), what});
-            else events.push_back(Event{Event::Stored, Loot{id, u8(toCrates), what}, 0, true});
+            else events.add({RunEvent::Kind::ToCrates, id, what, toCrates});
         }
     }
     Wr32(nds, box + Mb::OffStoreAnswer, ask);   // (last)
@@ -385,6 +387,7 @@ void RunLink::seeBox(melonDS::NDS* nds, u32 box)
 void RunLink::forgetGame()
 {
     finds.clear();   // (another game's battles: a state loaded undid them, or the game rebooted)
+    events.clear();
     fresh = 0;
     seenBox = Unseen;   // (the next step sees the mailbox afresh: seeBox)
     ver++;
@@ -394,7 +397,7 @@ void RunLink::forgetGame()
 void RunLink::noteMoney(const Run& next)
 {
     if (next.on && now.on && next.number == now.number && next.money > now.money)
-        events.push_back(Event{Event::Money, Loot{}, next.money - now.money, false});
+        events.add({RunEvent::Kind::Money, 0, 0, next.money - now.money});
 }
 
 // --- outfit props (run.cpp rule 18) --------------------------------------------------------------
@@ -434,7 +437,7 @@ void RunLink::noteProps(const Run& next)
         if (l.kind != Mb::LootProp) continue;
         const auto before = std::find_if(now.held.begin(), now.held.end(), [&](const Loot& h) { return h.kind == l.kind && h.id == l.id; });
         const u8 had = before == now.held.end() ? 0 : before->count;
-        if (l.count > had) events.push_back(Event{Event::Held, Loot{l.id, u8(l.count - had), l.kind}, 0, false});
+        if (l.count > had) events.add({RunEvent::Kind::Held, l.id, l.kind, u32(l.count - had)});
     }
 }
 
@@ -468,6 +471,8 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop, c
                 fresh |= u8(1 << i);
         ver++;
     }
+    // what a run held that is over before it was said: gone with it, or on the payout card
+    if (next.number != now.number || !next.on) events.runOver();
     if (!next.on && fresh) { fresh = 0; ver++; }   // (the run ended before the card showed)
     if (watch.box)
     {
@@ -518,7 +523,7 @@ QJsonObject RunLink::state() const
                        {"roll_state", now.rollStates[0]}, {"codes", rolls[0].toObject()["codes"]},
                        {"rolls", rolls}, {"roll_count", now.rollCount}, {"run_rolls", int(now.rolls)}, {"held", held}, {"money", int(now.money)},
                        {"fresh", int(fresh)}, {"reopened", int(reopened)}, {"answered", int(answered)}, {"answers", int(answers)},
-                       {"handed", handedDungeon == 0xFFFF ? -1 : int(handedDungeon)},
+                       {"handed", handedDungeon == 0xFFFF ? -1 : int(handedDungeon)}, {"handed_own", handedOwn},
                        {"finds_waiting", int(finds.size() + batch.lines.size())}, {"finds_handed", int(findsHanded)},
                        {"find_batches", int(batches)},
                        {"find_results", results}, {"store_answers", int(storeAnswers)}, {"payout", payout}};

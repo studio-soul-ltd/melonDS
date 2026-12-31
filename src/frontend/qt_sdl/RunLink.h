@@ -22,7 +22,7 @@
         now, or none, to the co-op client (CoopSession::runFrame), and its orders into the mailbox
         (joinDungeon ... sharedRolls, joinRolls: the partner's run, which ours joins when it starts
         in there, and its Rolls once drawn), all 0 when alone. Beside a partner's run without one of our own
-        (the dungeon is cleared here) the engine plays our battles with the partner's Rolls (help);
+        (the dungeon is cleared here) the engine plays our battles with the partner's Rolls (help), and holds no loot of ours;
       - keeps what the run card and badge show (RunCard.h): the run, its Rolls, the loot held, and
         the Rolls that arrived while this app watched (the card shows each once);
       - carries the run loot ("Built: run-loot"): a run battle's drops the engine held
@@ -62,6 +62,7 @@
 
 #include "DsRam.h"
 #include "IRONRUNS_reader.h"
+#include "RunEvents.h"
 #include "types.h"
 
 class CoopSession;
@@ -100,14 +101,6 @@ public:
         bool operator==(const Run& o) const;
     };
 
-    // What happened to the run loot that the player should hear (RunCard's notes, Q12).
-    struct Event
-    {
-        enum Kind { Held, Money, Stored } kind = Held;
-        Loot loot;                  // Held: the find held; Stored: owed loot the store took later
-        melonDS::u32 money = 0;     // Money: the prize money just held
-        bool crates = false;        // Stored: into the Crates (else the Materials)
-    };
     // A run won: what its clear paid and where (the payout card; run.cpp rule 14).
     struct Payout
     {
@@ -137,8 +130,9 @@ public:
     // already in a loaded save), bit i = Roll i, until the card says they were shown; 0 = none.
     melonDS::u8 freshRolls() const { return fresh; }
     void rollShown() { if (fresh) { fresh = 0; ver++; } }
-    // The run loot's events since the last call (emulator thread).
-    std::vector<Event> takeEvents() { std::vector<Event> e; e.swap(events); return e; }
+    // What happened to the run loot since the last call that the player should hear (emulator thread;
+    // RunCard's notes, Q12): what was held for a run that has ended since is no longer among them.
+    std::vector<RunEvent> takeEvents() { return events.take(); }
     // A find the game itself put into the run loot (the follower's: FollowerLink.h): an event too. (An outfit
     // prop is one already: noteProps.)
     void heldByTheGame(melonDS::u16 item, melonDS::u8 count);
@@ -207,10 +201,11 @@ private:
     melonDS::u32 seenRolls = 0;          // its rolls taken when last looked (more = a fresh roll)
     melonDS::u32 answered = 0;           // the last ask this app answered (a run number)
     melonDS::u32 answers = 0;            // answers written since start (tests)
-    // what the engine was last handed (dungeon 0 = no run) and to which of its links
+    // what the engine was last handed (dungeon 0 = no run; whether it is our own) and to which of its links
     // (IronEngine::LinkGeneration: a link made anew, after IronEngine::Forget, is handed the run
     // again), so it is handed only on a change
     melonDS::u16 handedDungeon = 0xFFFF;
+    bool handedOwn = false;
     unsigned handedLink = 0;
     melonDS::u16 handedCodes[MaxCodes] = {};
     // the run loot (see the top)
@@ -227,7 +222,7 @@ private:
     static constexpr int FreeFrames = 30;   // (half a second)
     int freeFor = 0;                     // frames the player has been free with a notice due
     melonDS::u32 reopened = 0;           // the mailbox's, as last seen (tests)
-    std::vector<Event> events;
+    RunEvents events;
 };
 
 #endif

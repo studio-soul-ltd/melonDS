@@ -46,6 +46,8 @@ constexpr qreal CardW = 560, Pad = 26;
 // ... and with a column a Roll (two or three)
 constexpr qreal ColumnW = 286, ColumnGap = 24;
 constexpr qreal TitlePx = 24, NotePx = 15, NamePx = 18, TextPx = 15, HeldPx = 15, OkPx = 18;
+// how many of the notes' lines the tests can read back (more than one battle's)
+constexpr int NotesKept = 12;
 // the badge: from the window's top-left corner (a phone: its safe area's, clear of the cutout),
 // below the place banner's band and, in battle, below the menu button (badgeTop), its left edge near
 // the button's; our HP boxes are at the bottom left, the foes' at the top right
@@ -109,7 +111,7 @@ void RunCard::words(melonDS::NDS* nds, const RunLink::Run& r)
     badgeWord = w["badge"].toString();
     okWord = w["card_ok"].toString();
     Section held{w["card_held"].toString(), {}, false};
-    for (const RunLink::Loot& l : r.held) held.lines << lootLine(nds, l);
+    for (const RunLink::Loot& l : r.held) held.lines << lootLine(nds, l.id, l.kind, l.count);
     if (r.money) held.lines << QString(w["card_money"].toString()).replace("{money}", QString::number(r.money));
     if (held.lines.isEmpty()) held.lines << w["card_nothing_held"].toString();
     sections = {held};
@@ -130,16 +132,16 @@ void RunCard::rollHeads(const std::vector<int>& rolls, bool fixed)
     }
 }
 
-QString RunCard::lootName(melonDS::NDS* nds, const RunLink::Loot& l) const
+QString RunCard::lootName(melonDS::NDS* nds, melonDS::u16 id, melonDS::u8 kind) const
 {
-    const QString name = l.kind == IronMailbox::Runs::LootMaterial ? materialNames[QString::number(l.id)].toString()
-                                                                   : PropNames::OfFind(nds, l.id);
-    return name.isEmpty() ? QString("#%1").arg(l.id) : name;
+    const QString name = kind == IronMailbox::Runs::LootMaterial ? materialNames[QString::number(id)].toString()
+                                                                 : PropNames::OfFind(nds, id);
+    return name.isEmpty() ? QString("#%1").arg(id) : name;
 }
 
-QString RunCard::lootLine(melonDS::NDS* nds, const RunLink::Loot& l) const
+QString RunCard::lootLine(melonDS::NDS* nds, melonDS::u16 id, melonDS::u8 kind, melonDS::u32 count) const
 {
-    return QString("%1 \u00d7%2").arg(lootName(nds, l)).arg(l.count);
+    return QString("%1 \u00d7%2").arg(lootName(nds, id, kind)).arg(count);
 }
 
 // The payout card's words (a run won: RunLink::Payout), by where things went.
@@ -154,7 +156,7 @@ void RunCard::payoutWords(melonDS::NDS* nds, const RunLink::Payout& p)
     auto add = [&](const char* head, const std::vector<RunLink::Loot>& ls, bool waits = false) {
         if (ls.empty()) return;
         Section s{head ? word(head) : QString(), {}, waits};
-        for (const RunLink::Loot& l : ls) s.lines << lootLine(nds, l);
+        for (const RunLink::Loot& l : ls) s.lines << lootLine(nds, l.id, l.kind, l.count);
         sections.push_back(s);
     };
     add("pay_bag", p.bag);
@@ -170,19 +172,24 @@ void RunCard::payoutWords(melonDS::NDS* nds, const RunLink::Payout& p)
     ver++;
 }
 
-// A run loot event as a note (Q12: "+1 Potion (held)"), under the dungeon's name.
-void RunCard::noteEvent(melonDS::NDS* nds, const RunLink::Event& e)
+// The run loot's events since the last note as one note under the dungeon's name (a later note takes an
+// earlier one's place, so one each would leave only the last to read): a line for each, in the order they
+// came (Q12: "+1 Potion (held)").
+void RunCard::noteEvents(melonDS::NDS* nds, const std::vector<RunEvent>& events)
 {
-    QString line;
-    if (e.kind == RunLink::Event::Money)
-        line = word("note_money").replace("{money}", QString::number(e.money));
-    else if (e.kind == RunLink::Event::Held)
-        line = word("note_held").replace("{count}", QString::number(e.loot.count)).replace("{item}", lootName(nds, e.loot));
-    else
-        line = word(e.crates ? "pay_crates" : "pay_materials") + " " + lootLine(nds, e.loot);
-    popups.boxNote(lastTitle, line);
-    notesShown << line;
-    while (notesShown.size() > 6) notesShown.removeFirst();
+    using Kind = RunEvent::Kind;
+    if (events.empty()) return;
+    QStringList said;
+    for (const RunEvent& e : events)
+    {
+        const QString amount = QString::number(e.amount);
+        if (e.kind == Kind::Money) said << word("note_money").replace("{money}", amount);
+        else if (e.kind == Kind::Held) said << word("note_held").replace("{count}", amount).replace("{item}", lootName(nds, e.id, e.lootKind));
+        else said << word(e.kind == Kind::ToCrates ? "pay_crates" : "pay_materials") + " " + lootLine(nds, e.id, e.lootKind, e.amount);
+    }
+    popups.boxNote(lastTitle, said.join('\n'));
+    notesShown << said;
+    while (notesShown.size() > NotesKept) notesShown.removeFirst();
 }
 
 void RunCard::frame(const AppFrame& f)
@@ -196,8 +203,9 @@ void RunCard::frame(const AppFrame& f)
         if (!r.on) show(false);
         host.redraw();
     }
-    // the run loot: notes, and a run won's payout once the player stands free on the map
-    for (const RunLink::Event& e : link.takeEvents()) noteEvent(f.nds, e);
+    // the run loot, once the player stands free on the map: what came meanwhile (a battle's drops, its
+    // money, an outfit prop: not all in one frame) in one note, and a run won's payout
+    if (freeOnMap()) noteEvents(f.nds, link.takeEvents());
     if (link.payoutVersion() != payoutSeen)
     {
         payoutSeen = link.payoutVersion();
