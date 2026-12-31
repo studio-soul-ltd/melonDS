@@ -362,12 +362,21 @@ std::array<int, 24> IronWorld::hoursNow(NDS* nds, Season season)
     return hours;
 }
 
+BattlePlace::Moment IronWorld::battleMoment(NDS* nds, u32 effectsMailbox, u32 playerState) const
+{
+    using Moment = BattlePlace::Moment;
+    const Weather weather = askedWeather >= 0 ? Weather(askedWeather) : effectsMailbox ? OfField(Rd16(nds, effectsMailbox + Effx::OffWeather)) : Clear;
+    const int season = askedSeason >= 0 ? askedSeason : playerState ? Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3 : 0;
+    return {season, minuteNow(nds) / 60, weather == Rain ? Moment::Rain : weather == Snow ? Moment::Snow : Moment::Fair};
+}
+
 void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox, u32 playerState)
 {
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
-    if (mega.frame(nds, shaderDir))
+    if (mega.frame(nds, battlePass, shaderDir)
+        || battlePlace.frame(nds, battlePass, shaderDir, cart, battlePlace.wanted() ? battleMoment(nds, effectsMailbox, playerState) : BattlePlace::Moment()))
     {
         renderer.SetWorldTimed(timed);
         nds->GPU.GPU3D.IronCameraAddr = 0;
@@ -375,6 +384,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         toldRenderer = nullptr;     // (its shader is in the pass now: ours is handed over again after it)
         return;
     }
+    battlePass.close(nds);
     const Strengths strong = strengthsNow();
     // Off, or a renderer without the pass: nothing is read, asked or copied; all of it is
     // there again a frame after it's on
@@ -515,7 +525,7 @@ QJsonObject IronWorld::state() const
 {
     const Strengths s = strengthsNow();
     QJsonObject st {{"strength", int(s[Whole])}, {"window_light", int(s[WindowLight])}, {"people_shadows", int(s[PeopleShadows])}, {"room_mood", int(s[RoomMood])}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
-                    {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs}, {"mega_look", mega.look()}, {"compiled_late", now.did.Late},
+                    {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs}, {"mega_look", mega.look()}, {"battle_place", battlePlace.state()}, {"compiled_late", now.did.Late},
                     {"cpu_ms", now.did.CpuMs}, {"cpu_most_ms", now.did.CpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
     QJsonArray views;
@@ -584,6 +594,7 @@ std::string IronWorld::set(const QJsonObject& how)
     }
     if (how.contains("minute")) askedMinute = std::min(how["minute"].toInt(-1), 24 * 60 - 1);
     if (how.contains("mega_look")) mega.asked = how["mega_look"].toInt(-1);
+    if (how.contains("battle_place")) battlePlace.ask(how["battle_place"].toString());
     if (how.contains("grid")) grid = how["grid"].toBool();
     if (how.contains("marks")) marks = how["marks"].toBool();
     if (how.contains("noise")) noise = how["noise"].toBool();

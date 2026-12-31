@@ -273,6 +273,8 @@ set(SOURCES_QT_SDL
     IronObjects.cpp
     IronWorld.cpp
     MegaWorld.cpp
+    BattlePass.cpp
+    BattlePlace.cpp
     EffectsStepDown.cpp
     WorldLooks.cpp
     RoomLights.cpp

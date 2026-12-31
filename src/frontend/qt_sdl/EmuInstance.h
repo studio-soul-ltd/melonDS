@@ -41,6 +41,7 @@
 #include "PocketKeeper.h"
 #include "CartLease.h"
 #include "FastForward.h"
+#include "GlFunctions.h"
 #include "PresentPacer.h"
 
 const int kMaxWindows = 4;
@@ -130,6 +131,7 @@ public:
     void deinitOpenGL(int win);
     void setVSyncGL(bool vsync);
     void makeCurrentGL();
+    GlFunctions glFunctions();      // of the renderer's context, which is current (Duotone: BattlePlace.h)
     void releaseGL();
     void frameDoneGL();
     void drawScreenGL();

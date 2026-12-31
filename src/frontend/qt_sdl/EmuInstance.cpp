@@ -51,6 +51,12 @@
 #include "SaveAge.h"
 #include "SaveFile.h"
 #include "UiLook.h"
+#ifdef __ANDROID__
+#include <QOpenGLContext>
+#include "OffscreenGl.h"
+#else
+#include "duckstation/gl/context.h"
+#endif
 #include "IronEngine.h"   // Duotone: Forget (a deleted NDS's Battle link)
 
 using std::make_unique;
@@ -415,6 +421,18 @@ void EmuInstance::setVSyncGL(bool vsync)
 void EmuInstance::makeCurrentGL()
 {
     mainWindow->makeCurrentGL();
+}
+
+GlFunctions EmuInstance::glFunctions()
+{
+#ifdef __ANDROID__
+    QOpenGLContext* context = QOpenGLContext::currentContext();
+    return context ? GlFunctions {OffscreenGl::Loader, context} : GlFunctions();
+#else
+    GL::Context* context = mainWindow->getOGLContext();
+    if (!context) return {};
+    return {[](const char* name, void* user) -> const void* { return static_cast<GL::Context*>(user)->GetProcAddress(name); }, context};
+#endif
 }
 
 void EmuInstance::releaseGL()

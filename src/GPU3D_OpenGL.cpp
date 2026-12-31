@@ -1052,7 +1052,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
             }
             else if (rp->Translucent)
             {
-                if (PlacePending && Before(*rp->PolyData)) LightPlace(gpu3d);
+                if (PlacePending && (World.PaintsPlace() || Before(*rp->PolyData))) LightPlace(gpu3d);
                 const bool single = (rp->PolyData->Attr & 0x001F0000) == 0x001F0000;
                 const bool needopaque = single && rp->Parts != RendererPolygon::SeeThroughOnly;
 

@@ -92,7 +92,11 @@ void GLWorldPass::CpuTime::EndPicture()
 
 GLWorldPass::~GLWorldPass()
 {
+    if (Painter) Painter->Free();
     for (Shader& s : Shaders) s.Delete();
+    if (Paste.Id) glDeleteProgram(Paste.Id);
+    glDeleteTextures(1, &PaintedTex);
+    glDeleteFramebuffers(1, &PaintedFB);
     glDeleteTextures(1, &SceneTex);
     glDeleteTextures(1, &ViewsTex);
     glDeleteFramebuffers(1, &SceneFB);
@@ -257,8 +261,17 @@ bool GLWorldPass::Shader::BuildAhead()
     return true;
 }
 
+// Takes the look's painter; the one before has to let go of the card first, which only works in here.
+void GLWorldPass::HoldPainter()
+{
+    if (Painter == Look.Painter) return;
+    if (Painter) Painter->Free();
+    Painter = Look.Painter;
+}
+
 bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
 {
+    HoldPainter();
     if (!Shaders[Up].BuildAhead()) Shaders[!Up].BuildAhead();
     if (!Look.On || !scene.Ours) return false;
     Shader& shader = Shaders[Up];
@@ -300,10 +313,20 @@ void GLWorldPass::Begin(const GPU& gpu)
     Sent = &gpu.GPU3D;
     Kinds.Begin(Textures);
     SurfaceCount = 0;
+    if (Painter && !PasteTried)
+    {
+        PasteTried = true;
+        Compile(Paste, "WorldPaste", WorldText::Vertex, WorldText::Paste);
+    }
+    Painting = Painter && Paste.Id && Painter->Ready();
 }
+
+// The game's lamps light the place alone.
+static bool OfThePlace(const Polygon& p) { return p.Attr & 0xF; }
 
 GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 {
+    if (Painting && p.Translucent && OfThePlace(p)) return {0, false};
     if (!SunUp && !RoomUp) return {};
     const CpuClock clock(Timing ? &Cpu : nullptr);
     if (RoomUp)
@@ -320,6 +343,7 @@ GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 
 u32 GLWorldPass::Surface(const Polygon& p)
 {
+    if (Painting) return p.Translucent || OfThePlace(p) ? 0 : SurfaceKinds::Standing;
     if (!Look.Surfaces && !Look.Standing) return 0;
     const CpuClock clock(Timing ? &Cpu : nullptr);
     const u32 kind = Look.Surfaces ? Kinds.Of(p.TexParam, p.TexPalette) : 0;
@@ -564,7 +588,7 @@ void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
     }
 }
 
-// The picture, copied for the stages to read, and the state they are drawn in.
+// The picture, copied for the stages to read.
 void GLWorldPass::CopyPicture(const Target& to)
 {
     Resize(to.Width, to.Height);
@@ -574,7 +598,14 @@ void GLWorldPass::CopyPicture(const Target& to)
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glBlitFramebuffer(0, 0, to.Width, to.Height, 0, 0, to.Width, to.Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    BeginStages(to);
+}
 
+// The state the stages are drawn in.
+void GLWorldPass::BeginStages(const Target& to)
+{
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
@@ -621,10 +652,40 @@ void GLWorldPass::ReturnState()
     glEnable(GL_BLEND);
 }
 
+void GLWorldPass::PaintPlace(const GPU3D::Scene& scene, const Target& to)
+{
+    if (to.Width != PaintedW || to.Height != PaintedH)
+    {
+        PaintedW = to.Width;
+        PaintedH = to.Height;
+        ScreenTexture(PaintedTex, PaintedW, PaintedH, GL_LINEAR);
+        ColourTarget(PaintedFB, PaintedTex);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, PaintedFB);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    Painter->Paint(scene, PaintedW, PaintedH);
+
+    BeginStages(to);
+    OntoPicture(to);
+    glViewport(0, 0, to.Width, to.Height);
+    Bind(UnitScene, PaintedTex);
+    Bind(UnitAttr, to.Attributes);
+    glUseProgram(Paste.Id);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+}
+
 void GLWorldPass::DrawPlace(const GPU3D& gpu3d, const Target& to)
 {
     StartTimer(PlacePart);
     const GPU3D::Scene& scene = gpu3d.IronScene;
+    if (Painting) PaintPlace(scene, to);
+    if (Look.Place) DrawPlaceStages(scene, to);
+    ReturnState();
+    StopTimer(PlacePart);
+}
+
+void GLWorldPass::DrawPlaceStages(const GPU3D::Scene& scene, const Target& to)
+{
     CopyPicture(to);
     if (Look.Lens)
     {
@@ -637,8 +698,6 @@ void GLWorldPass::DrawPlace(const GPU3D& gpu3d, const Target& to)
     }
     OntoPicture(to);
     DrawStage(Place, to.Framebuffer, to.Width, to.Height, scene, to);
-    ReturnState();
-    StopTimer(PlacePart);
 }
 
 void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)

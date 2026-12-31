@@ -31,6 +31,11 @@
          pixel is, at 512 x 384; then a disc of blur, `float duo_lens(vec2 uv)` of the picture's height wide to each side
       b. `vec3 duo_place(DuoPixel p)`, onto the picture, where `bool duo_is_place(float depth)`; it reads a. with duo_far_at
 
+    A look may also bring a place of its own (WorldLook::Painter), for the game's: painted beside the picture, then put
+    on it at that same moment, before a. and b., except where something opaque stands that isn't the place's. What is the
+    place's is what the game's lamps light (Pokemon, people and effects carry their own colours); its see-through parts
+    are left out, its solid ones stay for their depth, which shadows and effects are drawn against.
+
     The frontend's GLSL may use: struct DuoPixel, duo_scene_at, duo_depth_at, duo_world_at, duo_normal_at,
     duo_glow_at, duo_far_at, duo_air_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count,
     duo_lamps, duo_lamp_count, duo_view_outside, duo_pieces, duo_piece_count, duo_lines, duo_line_count, duo_resolution,
@@ -113,9 +118,11 @@ public:
         int Width, Height;
     };
     void Draw(const GPU3D& gpu3d, const Target& to);
-    // The place alone, on the picture as far as it is drawn, for a look with WorldLook::Place. The caller puts its
+    // The place alone, on the picture as far as it is drawn, for a look with WorldLook::Place or a Painter. The caller puts its
     // OpenGL state back.
-    bool LightsPlace() const { return Look.Place; }
+    bool LightsPlace() const { return Look.Place || Painting; }
+    // ... before anything see-through at all: the shadows the game paints fall on it.
+    bool PaintsPlace() const { return Painting; }
     void DrawPlace(const GPU3D& gpu3d, const Target& to);
 
 private:
@@ -157,6 +164,8 @@ private:
     void MakeGlowTargets();
     void MakeSoftTarget(GLuint& fb, GLuint& tex);
     void CopyPicture(const Target& to);
+    static void BeginStages(const Target& to);
+    void DrawPlaceStages(const GPU3D::Scene& scene, const Target& to);
     void DrawStage(Stage stage, GLuint fb, int width, int height, const GPU3D::Scene& scene, const Target& to, int times = 1) const;
     void DrawAir(const GPU3D::Scene& scene, const Target& to);
     void OntoPicture(const Target& to) const;
@@ -165,6 +174,8 @@ private:
     void Use(const Program& p, const GPU3D::Scene& scene, int width, int height) const;
     void UsePieces(const Program& p, const ScenePlaces& view) const;
     void DrawGlow(const GPU3D::Scene& scene, const Target& to);
+    void HoldPainter();
+    void PaintPlace(const GPU3D::Scene& scene, const Target& to);
 
     WorldLook Look;
     bool Drawn = false;
@@ -181,6 +192,13 @@ private:
     PersonShadows PlayerShadows;
     SurfaceKinds Kinds;
     int SurfaceCount = 0;
+
+    std::shared_ptr<PlacePainter> Painter;      // the look's, who may have things on the card
+    bool Painting = false;                      // this picture's place is theirs
+    Program Paste;                              // puts it on the picture
+    bool PasteTried = false;
+    GLuint PaintedTex = 0, PaintedFB = 0;
+    int PaintedW = 0, PaintedH = 0;
 
     GLuint SceneTex = 0, SceneFB = 0;
     int SceneW = 0, SceneH = 0;

@@ -10,10 +10,10 @@
 #include <string>
 
 #include "MegaSceneLevel.h"
-#include "WatchedFiles.h"
 #include "types.h"
 
 namespace melonDS { class NDS; class Renderer3D; struct WorldLook; }
+class BattlePass;
 
 // The game's numbers that the light goes by, in seconds: Duotone's src/code/mega/stone.h has them in frames, and Duotone's
 // tests/test_mega_scene.py keeps the two the same.
@@ -33,7 +33,7 @@ public:
     struct Moment { int part = 0, frame = 0; float clock = MegaScene::Stopped; MegaSceneLevel::Level level = MegaSceneLevel::Off; melonDS::u32 box = 0; };
     void tell(const Moment& m) { at = m; }
     // One emulated frame. True: the pass is the scene's.
-    bool frame(melonDS::NDS* nds, const std::string& shaderDir);
+    bool frame(melonDS::NDS* nds, BattlePass& pass, const std::string& shaderDir);
 
     // mega_world.glsl's look
     enum Look { None, DarkRims, Lit, Lens };
@@ -43,21 +43,16 @@ public:
 private:
     int wantedLook() const;
     int chosenLook() const;
-    void prepare(melonDS::Renderer3D& renderer, const std::string& shaderDir);
-    void readShader(const std::string& shaderDir);
+    void prepare(melonDS::Renderer3D& renderer, BattlePass& pass, const std::string& shaderDir);
     void moveCamera(melonDS::NDS* nds, melonDS::u32 camera, bool moves);
     void addDust(melonDS::WorldLook& light, const float* stands, float lamp) const;
 
     Moment at;
-    WatchedFiles files;
-    std::string source;
-    melonDS::Renderer3D* told = nullptr;
     melonDS::Renderer3D* prepared = nullptr;    // it has the shader for this battle's scene ...
     int preparedLook = None;                    // ... in this look
     bool on = false;
     int shown = None;
     float clock = 0;        // the scene's own: the light stays while the camera goes back
-    int frames = 0;         // since the scene's place came up
     melonDS::s32 stood[6] {}, wrote[6] {};      // the camera as the game set it, and as we left it: eye, target
 };
 

@@ -269,6 +269,22 @@ void main()
 }
 )";
 
+// A place of the frontend's own (WorldLook::Painter), where nothing opaque stands before it.
+const char* kWorldPasteFS = R"(#version 140
+uniform sampler2D DuoSceneTex;      // the place, the usual way up (the picture's first row is its top)
+uniform sampler2D DuoAttrTex;
+
+smooth in vec2 fUv;
+out vec4 oColor;
+
+void main()
+{
+    int surface = int(texelFetch(DuoAttrTex, ivec2(gl_FragCoord.xy), 0).g * 255.0 + 0.5);
+    if (surface == 15) discard;     // (SurfaceKinds::Standing)
+    oColor = vec4(texture(DuoSceneTex, vec2(fUv.x, 1.0 - fUv.y)).bgr, 1.0);
+}
+)";
+
 // The place, before anything see-through is drawn on it.
 const char* kWorldPlaceFS = R"(
 #line 1 102

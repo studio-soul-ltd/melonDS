@@ -16,6 +16,7 @@ namespace melonDS::WorldText
 
 const char* const Vertex = kWorldVS;
 const char* const Blur = kWorldBlurFS;
+const char* const Paste = kWorldPasteFS;
 const char* const Picture = kWorldFS;
 const char* const Glow = kWorldGlowFS;
 const char* const Place = kWorldPlaceFS;

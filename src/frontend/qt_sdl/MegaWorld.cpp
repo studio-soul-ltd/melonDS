@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "BattlePass.h"
 #include "DsRam.h"
 #include "GPU.h"
 #include "IRONMEGA_reader.h"
@@ -17,7 +18,7 @@ namespace Mega = IronMailbox::Mega;
 
 namespace
 {
-constexpr u32 BattleView = 0x021F4240, ViewCamera = 0x19C, CameraPlaces = 0x18;     // Duotone's src/code/mega/scene.cpp
+constexpr const char* ShaderFile = "mega_world.glsl";
 constexpr float Fx = 4096;
 float Smooth(float from, float to, float x)
 {
@@ -49,59 +50,35 @@ static WorldLook StagesFor(int look)
     return light;
 }
 
-void MegaWorld::readShader(const std::string& shaderDir)
-{
-    if (!files.changed({shaderDir + "/include/duo.glsl", shaderDir + "/mega_world.glsl"})) return;
-    std::string helpers, shader;
-    if (WatchedFiles::Read(shaderDir + "/include/duo.glsl", helpers) && WatchedFiles::Read(shaderDir + "/mega_world.glsl", shader))
-        source = helpers + "\n#line 1 1\n" + shader + "\n";
-    else files.refused();
-    told = nullptr;
-}
-
 // A battle that can have the scene: its shader is compiled as the battle begins, as a phone would stand still for it
 // (up to 0.3 s) where the cut-in opens on the place. Again when the player chooses another look.
-void MegaWorld::prepare(Renderer3D& renderer, const std::string& shaderDir)
+void MegaWorld::prepare(Renderer3D& renderer, BattlePass& pass, const std::string& shaderDir)
 {
     if (!at.box) { prepared = nullptr; return; }
     const int look = chosenLook();
     if ((prepared == &renderer && preparedLook == look) || at.level == MegaSceneLevel::Off || !renderer.HasWorldPass() || shaderDir.empty()) return;
     prepared = &renderer;
     preparedLook = look;
-    readShader(shaderDir);
-    renderer.PrepareWorldShader(source, StagesFor(look));
+    pass.prepare(renderer, shaderDir, ShaderFile, StagesFor(look));
 }
 
-bool MegaWorld::frame(NDS* nds, const std::string& shaderDir)
+bool MegaWorld::frame(NDS* nds, BattlePass& pass, const std::string& shaderDir)
 {
-    GPU3D& gpu3d = nds->GPU.GPU3D;
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     shown = wantedLook();
     if (shown == Lens && renderer.GetWorldStatus().Refused) shown = Lit;     // (its stages are the lighter one's and more)
-    const bool wanted = shown != None && renderer.HasWorldPass() && !shaderDir.empty();
-    const u32 view = wanted ? Rd32(nds, BattleView) : 0, camera = InMainRam(view) ? Rd32(nds, view + ViewCamera) : 0;
-    if (!InMainRam(camera))
+    const u32 places = shown != None ? pass.open(nds, shaderDir, ShaderFile) : 0;
+    on = places != 0;
+    if (!on)
     {
-        if (on) gpu3d.IronBattleCameraAddr = 0;
-        on = false;
-        told = nullptr;
-        frames = 0;
-        if (shown == None) prepare(renderer, shaderDir);
+        if (shown == None) prepare(renderer, pass, shaderDir);
         return false;
     }
-    on = true;
-    if (frames++ % 30 == 0) readShader(shaderDir);
-    if (&renderer != told)
-    {
-        renderer.SetWorldShader(source);
-        told = &renderer;
-    }
     if (at.clock > MegaScene::Stopped) clock = at.clock;
-    moveCamera(nds, camera + CameraPlaces, shown >= Lit);
-    gpu3d.IronBattleCameraAddr = camera + CameraPlaces;
+    moveCamera(nds, places, shown >= Lit);
 
     WorldLook light = StagesFor(shown);
-    light.On = !source.empty();
+    light.On = pass.readable();
     const float back = at.part == Mega::MegaReturn ? 1 - Smooth(4, 32, float(at.frame)) : 1;
     float stands[3];
     for (int i = 0; i < 3; i++) stands[i] = s32(Rd32(nds, at.box + Mega::OffStands + 4 * i)) / Fx;

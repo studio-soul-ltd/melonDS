@@ -14,6 +14,8 @@ namespace melonDS::WorldText
 extern const char* const Vertex;
 // The whole second stage of the blur, one direction at a time (`duo_step`)
 extern const char* const Blur;
+// ... and of a painted place put on the picture (WorldLook::Painter)
+extern const char* const Paste;
 // A second stage is Prelude() + the frontend's part (duo_world, duo_glow_source) + one of these, its `main`:
 // the DS's picture, and the bright parts that glow
 extern const char* const Picture;

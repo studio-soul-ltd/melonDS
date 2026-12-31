@@ -445,6 +445,20 @@ public:
     u32 ScrolledLine[256]; // not part of the hardware state, don't serialize
 };
 
+// Draws a place of the frontend's own with the graphics card, through the camera of the game's picture. The renderer calls
+// it, on its thread and with its OpenGL context current; it may leave that context's state as it likes.
+class PlacePainter
+{
+public:
+    virtual ~PlacePainter() = default;
+    // Whether there is a place to paint. While there isn't, the game's own stays. What the card needs for it is made here.
+    virtual bool Ready() = 0;
+    // The place onto the bound framebuffer (colour alone), width x height, the usual way up.
+    virtual void Paint(const GPU3D::Scene& scene, int width, int height) = 0;
+    // The context goes, or its pictures need the place no longer: what Ready made is freed.
+    virtual void Free() = 0;
+};
+
 // Duotone: how the world pass draws the game's map (GPU3D_OpenGL_World.h): what the frontend hands the
 // renderer each frame. `Values` are the shader's own numbers, in vec4s, named by the frontend's part
 // of the shader (the renderer only passes them on); the rest switches the pass's stages.
@@ -555,6 +569,9 @@ struct WorldLook
     static constexpr int MaxLines = 12;
     int NumLines = 0;
     WindLine Lines[MaxLines];
+    // A place of the frontend's own, in place of the game's (a battle's surroundings). Place's stages, if it has them
+    // too, see it as if the game had drawn it.
+    std::shared_ptr<PlacePainter> Painter;
 };
 
 // One of the shadows a person throws in a room (PeopleShadows.h).

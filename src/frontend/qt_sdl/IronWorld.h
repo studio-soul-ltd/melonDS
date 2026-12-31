@@ -28,6 +28,8 @@
 #include <vector>
 
 #include "GPU3D.h"
+#include "BattlePass.h"
+#include "BattlePlace.h"
 #include "Drift.h"
 #include "Outlook.h"
 #include "MegaWorld.h"
@@ -54,6 +56,7 @@ public:
     void setCart(CartLease* c) { cart = c; }    // where a room's ways out are looked up (Outlook.h)
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
     MegaWorld mega;                             // Mega Evolution's scene lights its place with the same pass
+    BattlePlace battlePlace;                    // ... and a battle in a real place is drawn with it
     void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
 
@@ -92,6 +95,8 @@ private:
     void blowIn(float seconds, melonDS::WorldLook& look);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
+    // When a battle is fought: the game's season, hour and weather, or what a test asked for.
+    BattlePlace::Moment battleMoment(melonDS::NDS* nds, melonDS::u32 effectsMailbox, melonDS::u32 playerState) const;
     long long dayNow(melonDS::NDS* nds) const;
     static std::array<int, 24> hoursNow(melonDS::NDS* nds, WorldLooks::Season season);
 
@@ -117,6 +122,7 @@ private:
     std::array<Way, melonDS::WorldLook::MaxViews> ways {};
     Drift drift;                                // what the wind carries in there
     CartLease* cart = nullptr;
+    BattlePass battlePass;      // the one that draws in a battle has it: mega, else battlePlace
     Surfaces surfaces;                          // which of the game's textures are water
     melonDS::SurfaceKinds surfaceKinds;         // ... and how they look in this ROM
     std::string source;                         // the pass's GLSL ("" none)
