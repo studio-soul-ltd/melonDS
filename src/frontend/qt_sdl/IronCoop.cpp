@@ -165,6 +165,8 @@ void CoopSession::join(const std::string& address, const std::string& name, cons
     connector = std::thread([this, address, name, room]() {
         char error[160] = "";
         CoopClient* c = coop_connect(address.c_str(), name.c_str(), room.c_str(), error, sizeof error);
+        char system[160] = "";   // what the player's text leaves out, for the log
+        if (!c) coop_connect_system_error(system, sizeof system);
         std::lock_guard<std::mutex> lock(mutex);
         if (phase != Connecting) { coop_disconnect(c); return; }   // left meanwhile
         if (c)
@@ -175,7 +177,7 @@ void CoopSession::join(const std::string& address, const std::string& name, cons
             if (coop_is_host(c)) { std::lock_guard<std::mutex> l(g_lastRoomMutex); g_lastRoom = code; }
             IronDebug::Event(debugId, "room", "in room %s as %s (player %d)", code, coop_is_host(c) ? "host" : "partner", coop_player_id(c));
         }
-        else { phase = Failed; message = std::string("Couldn't join: ") + error; IronDebug::Event(debugId, "room", "couldn't join: %s", error); }
+        else { phase = Failed; message = std::string("Couldn't join: ") + error; IronDebug::Event(debugId, "room", "couldn't join: %s%s%s%s", error, system[0] ? " [" : "", system, system[0] ? "]" : ""); }
         lastX = lastZ = lastZone = lastFacing = lastModel = lastGait = -1;
         partySent.reset(); lastPeerCount = 0;
     });
