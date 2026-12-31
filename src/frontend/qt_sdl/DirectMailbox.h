@@ -37,9 +37,9 @@ public:
     // Finds the mailbox by its magic (a scan every 20 frames; a candidate is taken once its frame
     // counter moves) and drops it when the magic goes or the counter stands for a minute.
     void find(melonDS::NDS* nds, bool battle, bool enabled);
-    // What we answered so far goes: a new battle, or a save state loaded (its questions may be ones we
-    // answered after it was made).
-    void forgetAnswers();
+    // The mailbox, the marks and what we answered so far go: a new battle, or a save state loaded (its
+    // questions may be ones we answered after it was made).
+    void forget();
     // the game waits for "Use the next Pokemon?" or for who comes in
     bool asksReplacement(melonDS::NDS* nds) const;
     // the mailbox's address (0: none found yet)

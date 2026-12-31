@@ -16,8 +16,10 @@
 using namespace melonDS;
 namespace Dirc = IronMailbox::Dirc;
 
-void DirectMailbox::forgetAnswers()
+void DirectMailbox::forget()
 {
+    mb = 0;
+    cands.clear();
     ask = sent = 0;
     replAsk = replSent = 0;
     replPending = false;
@@ -41,8 +43,7 @@ void DirectMailbox::find(NDS* nds, bool battle, bool enabled)
         // Hugh's battle left replSent = 1, and the next battle's first replacement (replAsk 1)
         // read as already answered: the panel never opened, the game waited on "Tepig fainted!"
         // for ever (2026-12-02, the story pass's ranch_wild_item)
-        mb = 0; cands.clear();
-        forgetAnswers();
+        forget();
         return;
     }
     if (mb && (Rd32(nds, mb) != Magic0 || Rd32(nds, mb + 4) != Magic1)) mb = 0;

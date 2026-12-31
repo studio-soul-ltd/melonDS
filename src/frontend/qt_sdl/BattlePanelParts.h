@@ -52,6 +52,7 @@ const u32 SubMainReady = 4, SubMovesReady = 3, SubTarget = 6;
 // so stale battle data left in RAM after a battle isn't shown in the overworld.
 const u32 HandlerMainCode = 0x1c0db5f8;
 
+const u32 PokeConFromSlot = 0xD4;       // the client's PokeCon* at slot - 0xD4 (client +4; the slot is client +0xD8)
 const u32 ChooserFromSlot = 0x7C;       // u8 at slot - 0x7C: 0 = left, 1 = right
 // The battle Pokemon records (ours first, then the foe's, RecordStride apart) lie before the
 // chooser byte, but not at a fixed distance: 0x4190 in a double battle, 0x3D00 in a wild
