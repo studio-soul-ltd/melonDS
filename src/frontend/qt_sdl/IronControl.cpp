@@ -1388,6 +1388,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             {   // tests: the touch screen shown over the top screen ("top only" + swap: the DS X / TOUCH SCREEN toggle)
                 Config::Table wc = inst->getLocalConfig().GetTable("Window0");
                 o["touch_overlay"] = wc.GetInt("ScreenSizing") == 4 && wc.GetBool("ScreenSwap");
+                o["touch_shown"] = inst->appShell.dsLayout().overlay;   // (... and not left out for being black: TouchBlank.h)
                 o["screen_sizing"] = wc.GetInt("ScreenSizing");
             }
             {   // the new game's introduction (the event editor skips it: tools/events/debug.py)

@@ -582,7 +582,7 @@ public:
     void openSettings(int tab) { std::lock_guard<ShellMutex> lock(mutex); settingsPage.open(std::max(tab, 0)); stateVersion++; }   // control port settings
     // the touch screen asked for on the map while the game's C-Gear is what it shows: our C-Gear
     // page instead (MenuCGear.cpp). true = ours opened (the touch screen stays down)
-    bool cgearInstead() { std::lock_guard<ShellMutex> lock(mutex); return !dsShown.overlay && facts.field && !facts.fieldEvent && menus.openCGear(); }
+    bool cgearInstead() { std::lock_guard<ShellMutex> lock(mutex); return !dsShown.overlaySet && facts.field && !facts.fieldEvent && menus.openCGear(); }
     StatTraining& trainingForTests() { return training; }   // control port stat_training
     void requestTouchToggle() { std::lock_guard<ShellMutex> lock(mutex); touchToggleReq = true; }   // control port touch_screen
     void endTestBattleNow() { std::lock_guard<ShellMutex> lock(mutex); endTestBattle(); }   // control port end_test

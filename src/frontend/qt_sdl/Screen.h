@@ -81,6 +81,7 @@ public:
 private slots:
     void onScreenLayoutChanged();
     void onAutoScreenSizingChanged(int sizing);
+    void onTouchScreenBlank(bool blank);   // Duotone: the touch screen's picture is black all over (TouchBlank.h)
 
 protected:
     MainWindow* mainWindow;
@@ -115,6 +116,7 @@ protected:
     QElapsedTimer slideClock;
     QTimer* slideTimer = nullptr;
     bool lastOverlayOn = false, portraitOverlay = false;
+    bool touchBlank = false;          // onTouchScreenBlank
     void startSlide(int dir);
     void slideTick();
 #ifdef __ANDROID__

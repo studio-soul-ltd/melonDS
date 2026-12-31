@@ -33,6 +33,7 @@
 
 #include "NDSCart.h"
 #include "GBACart.h"
+#include "TouchBlank.h"
 
 namespace melonDS
 {
@@ -161,6 +162,7 @@ signals:
     void menuButtonPressed();
     void videoSettingsRequest();   // Duotone: "Video settings" in the feature menu
     void touchScreenClose();       // Duotone: an event ended: hide the touch screen
+    void touchScreenBlank(bool blank);   // Duotone: its picture is black all over, or no longer (TouchBlank.h)
     void overlayRequest(int show);   // +1 bottom screen, +2 bottom screen at 16:9, -1 back
     void screenEmphasisToggle();
 
@@ -203,6 +205,7 @@ private:
     EmuInstance* emuInstance;
 
     int autoScreenSizing;
+    TouchBlank touchBlank;   // Duotone
 
     int lastVideoRenderer = -1;
 
