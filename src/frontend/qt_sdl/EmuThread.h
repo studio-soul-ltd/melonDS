@@ -50,6 +50,9 @@ class EmuThread : public QThread
     void run() override;
 
 public:
+    // Duotone, any thread: what touchScreenBlank last said, for a screen panel made since
+    bool isTouchScreenBlank() const { return touchBlankNow; }
+
     explicit EmuThread(EmuInstance* inst, QObject* parent = nullptr);
 
     void attachWindow(MainWindow* window);
@@ -170,6 +173,7 @@ signals:
 
 private:
     void handleMessages();
+    void watchTouchScreen();
 
     void updateRenderer();
     void compileShaders();
@@ -206,6 +210,7 @@ private:
 
     int autoScreenSizing;
     TouchBlank touchBlank;   // Duotone
+    std::atomic<bool> touchBlankNow{false};   // the last touchScreenBlank
 
     int lastVideoRenderer = -1;
 

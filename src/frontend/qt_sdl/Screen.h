@@ -78,10 +78,12 @@ public:
     void osdSetEnabled(bool enabled);
     void osdAddMessage(unsigned int color, const char* msg);
 
+public slots:
+    void onTouchScreenBlank(bool blank);   // Duotone: the touch screen's picture is black all over (TouchBlank.h)
+
 private slots:
     void onScreenLayoutChanged();
     void onAutoScreenSizingChanged(int sizing);
-    void onTouchScreenBlank(bool blank);   // Duotone: the touch screen's picture is black all over (TouchBlank.h)
 
 protected:
     MainWindow* mainWindow;

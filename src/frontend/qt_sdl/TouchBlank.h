@@ -26,18 +26,20 @@ public:
     }
     bool blank() const { return frames >= Patience; }
 
-    // A DS screen's picture (GPU::Framebuffer) is black all over. accelerated: a line is what the
-    // graphics card puts together (GPU2D_Soft DrawScanline), three planes of 256 and a word with
-    // the screen's fade, not 256 finished pixels.
+    // The words in a line of a DS screen's picture (GPU::Framebuffer). accelerated: a line is what
+    // the graphics card puts together (GPU2D_Soft DrawScanline), three planes of 256 and a word
+    // with the screen's fade, not 256 finished pixels.
+    static constexpr int LineWords(bool accelerated) { return accelerated ? 256 * 3 + 1 : 256; }
+
+    // Such a picture is black all over
     static bool Black(const melonDS::u32* picture, bool accelerated)
     {
-        for (int y = 0; y < 192; y++)
-            if (!(accelerated ? LayersBlack(picture + y * LayersStride) : PixelsBlack(picture + y * 256))) return false;
+        for (int y = 0; y < 192; y++, picture += LineWords(accelerated))
+            if (!(accelerated ? LayersBlack(picture) : PixelsBlack(picture))) return false;
         return true;
     }
 
 private:
-    static constexpr int LayersStride = 256 * 3 + 1;
     int frames = 0;
 
     static bool PixelsBlack(const melonDS::u32* line)

@@ -38,6 +38,7 @@
 #include "GameData.h"
 #include "EmuInstance.h"
 #include "Window.h"
+#include "TouchBlank.h"
 #include "NDS.h"
 #include "IRONBATL_reader.h"
 #include "IRONDIRC_reader.h"
@@ -949,11 +950,11 @@ void BattlePanel::BottomWatch::sample(NDS* nds)
     const u32* fb = nds->GPU.Framebuffer[nds->GPU.FrontBuffer][1].get();
     if (!fb) { ok = false; return; }
     // every 2nd pixel of every 2nd line. With the OpenGL renderer (3D accelerated) a framebuffer
-    // line is 256 * 3 + 1 words (GPU2D_Soft DrawScanline: the 2D layers for the GPU's compositor),
+    // line is TouchBlank::LineWords long (GPU2D_Soft DrawScanline: the 2D layers for the GPU's compositor),
     // not 256 pixels: reading it as 256-wide lines (before 2026-12-01) saw only the top third of
     // the touch screen, mixed up, so a new page on the game's Bag / party screen often counted as
     // "no change" there and the panels' drive tapped again (the user's "Switch in never takes")
-    const int stride = nds->GPU.GPU3D.IsRendererAccelerated() ? 256 * 3 + 1 : 256;
+    const int stride = TouchBlank::LineWords(nds->GPU.GPU3D.IsRendererAccelerated());
     int changedLast = 0, changedSnap = 0;
     for (int i = 0; i < Samples; i++)
     {
