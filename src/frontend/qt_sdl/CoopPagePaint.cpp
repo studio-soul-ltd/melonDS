@@ -82,7 +82,12 @@ void CoopPage::paint(QPainter& p, const AppView& v)
     PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.62)));
     p.setFont(font);
     QRect infoRect(card.x() + unit, card.y() + unit * 1.8, card.width() - 2 * unit, unit * 1.1);
-    PanelStyle::OutlinedText(p, infoRect, Qt::AlignCenter, info, QColor(200, 240, 220));
+    // words too long for one line (why a join failed) take as many as they need, and what is under them moves down
+    const int infoFlags = Qt::AlignCenter | Qt::TextWordWrap;
+    const bool infoFits = p.fontMetrics().horizontalAdvance(info) <= infoRect.width();
+    const int infoMore = infoFits ? 0 : std::max(0, p.fontMetrics().boundingRect(infoRect, infoFlags, info).height() - infoRect.height());
+    infoRect.setHeight(infoRect.height() + infoMore);
+    PanelStyle::OutlinedText(p, infoRect, infoFlags, info, QColor(200, 240, 220));
     if (!infoLine2.isEmpty())
     {
         PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.55)));
@@ -94,7 +99,7 @@ void CoopPage::paint(QPainter& p, const AppView& v)
         p.setFont(font);
     }
 
-    QRect body = card.adjusted(unit, unit * (infoLine2.isEmpty() ? 3.2 : infoLine3.isEmpty() ? 3.7 : 4.4), -unit, -unit * 1.8);
+    QRect body = card.adjusted(unit, infoMore + unit * (infoLine2.isEmpty() ? 3.2 : infoLine3.isEmpty() ? 3.7 : 4.4), -unit, -unit * 1.8);
     if ((view == 1 || view == 3) && TouchControls::PhoneLayout())
     {
         // a phone: the keys get the right of the card at full height (they were ~30 units tall

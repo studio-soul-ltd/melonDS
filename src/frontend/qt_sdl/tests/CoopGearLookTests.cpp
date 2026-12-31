@@ -233,6 +233,12 @@ void pages()
     failed.caption = "Couldn't join: no game or relay answers at 192.168.100.120:17777. Is the host's game still open, and are you both on the same Wi-Fi?";
     save("ways-failed", shown(failed));
     paint(shown(failed));
+    // ... and the Mac's own (Duotone's coop/client/src/ffi.rs), whole: another last word is another picture
+    failed.caption = "Couldn't join: can't reach that game. Check that Duotone is allowed in System Settings > Privacy & Security > Local Network.";
+    save("ways-failed-mac", shown(failed));
+    View otherEnd = failed;
+    otherEnd.caption.replace("Network.", "Netwurk.");
+    check(!changed(paint(shown(failed)).picture, paint(shown(otherEnd)).picture).isEmpty(), "ways-failed-mac: its last line is drawn");
 }
 
 void spots()
