@@ -248,7 +248,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!MenuOptionsBridge::change)
         {
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
-            MenuOptionsBridge::fastForwardFps = [this] { return this->inst->fastForward.fps(); };
+            MenuOptionsBridge::fastForward = [this] { return &this->inst->fastForward; };
             MenuOptionsBridge::fullScreen = [this] { return fullScreen; };
             MenuOptionsBridge::fullScreenKey = [this] { return controlHint(KeyBindings::Buttons + HK_FullscreenToggle).name; };
         }
@@ -263,7 +263,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
                 return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr,
-                                           this->inst ? this->inst->fastForward.fps() : 0, isDevRoomZone(routeDex.zone()),
+                                           this->inst ? &this->inst->fastForward : nullptr, isDevRoomZone(routeDex.zone()),
                                            battle.hpScaleWanted(), UiLook::For(UiLook::Screen::Battle, TouchControls::PhoneLayout()) != nullptr,
                                            rosaSave, creditsRomDir,
                                            bool(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)};
@@ -286,6 +286,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
         if (!battle.caughtInDex) battle.caughtInDex = [this](NDS* game, int species) { return routeDex.hasCaught(game, species); };
         if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
+        if (!coopPage.fastForward) coopPage.fastForward = [this] { return &this->inst->fastForward; };
+        if (!coopPage.pickSpeed) coopPage.pickSpeed = [this](int step) { pickFastForward(step); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
                 QMetaObject::invokeMethod(qApp, [this]() {
@@ -602,8 +604,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
         // the partner in a tutorial (coop protocol 21): their picks wait for it
         battle.setPartnerLesson(cs.peers.empty() ? QString() : QString(CoopSession::LessonTopic(cs.peers[0].lesson)));
-        // a room whose fast forward isn't ours to switch (an older game hosts it): >> is greyed
-        const bool lockFF = cs.phase == CoopSession::Connected && !cs.fastForwardOurs && !cs.room.empty();
+        // a room's fast forward is its host's (CoopSession::fastForward): a guest's >> is greyed
+        const bool lockFF = cs.phase == CoopSession::Connected && !cs.host && !cs.room.empty();
         if (battle.setFastForwardLocked(lockFF)) stateVersion++;
         // the partner's VS challenge: a card on the field until it's answered (or a minute passes)
         {
@@ -854,6 +856,15 @@ void AppShell::openXMenu()
 
 // --- the settings' effects (the Settings page: SettingsPage.h; Options: MenuOptions.cpp) -------
 
+void AppShell::pickFastForward(int step)
+{
+    const double fps = FastForward::Steps[step];
+    inst->getGlobalConfig().SetDouble("FastForwardFPS", fps);
+    inst->fastForward.pick(fps);
+    QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+    stateVersion++;
+}
+
 // A Settings row changed (tab, row as the page shows them; dir -1 / +1, toggles flip either way):
 // the global config written and saved, and the parts that read it told
 void AppShell::applySetting(int tab, int row, int dir)
@@ -1080,12 +1091,8 @@ void AppShell::applySetting(int tab, int row, int dir)
     case 2: if (gl) cfg.SetBool("3D.GL.BetterPolygons", !cfg.GetBool("3D.GL.BetterPolygons")); break;
     case 3:   // fast-forward speed: 2x, 3x, 4x, as fast as possible
     {
-        // (from the speed shown: in co-op the room's)
-        const double fps = FastForward::Steps[std::clamp(FastForward::StepOf(inst->fastForward.fps()) + dir, 0, FastForward::StepCount - 1)];
-        cfg.SetDouble("FastForwardFPS", fps);
-        inst->fastForward.pick(fps);
-        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
-        stateVersion++;
+        if (inst->fastForward.hostPicks()) return;   // (a co-op guest: the config keeps their own)
+        pickFastForward(std::clamp(FastForward::StepOf(inst->fastForward.fps()) + dir, 0, FastForward::StepCount - 1));
         return;
     }
     case 4: cfg.SetBool("Screen.VSync", !cfg.GetBool("Screen.VSync")); break;

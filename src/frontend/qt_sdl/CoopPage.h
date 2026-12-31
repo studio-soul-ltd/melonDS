@@ -37,6 +37,7 @@
 #include "IronCoop.h"
 #include "AppScreen.h"
 #include "CoopGearLook.h"
+#include "FastForward.h"
 #include "types.h"
 
 class CoopPage : public AppScreen
@@ -49,6 +50,9 @@ public:
     // Paste from a controller (the emulator thread): the shell reads the clipboard on the GUI
     // thread later and calls paste() with its lock held
     std::function<void()> pasteLater;
+    // the window's fast forward, and a new speed for it (one of FastForward::Steps), kept in the settings
+    std::function<const FastForward*()> fastForward;
+    std::function<void(int step)> pickSpeed;
     // a place's name by its number (the route Pokedex's; empty: none it knows)
     std::function<QString(int zone)> placeName;
 
@@ -112,6 +116,7 @@ private:
     struct CoopItem { CoopAction action; QString label, value; bool enabled = true; QChar key; int index = -1; };
     std::vector<CoopItem> itemList() const;
     void activate(int index, int dir);
+    int speedStep() const { return FastForward::StepOf(fastForward ? fastForward()->fps() : FastForward::Speed().fps); }
     void joinGame(const CoopSession::LanGame& g);
 
     bool typeKey(const QString& text, int qtKey);

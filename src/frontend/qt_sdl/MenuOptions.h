@@ -11,6 +11,8 @@
 
 #include <QString>
 
+class FastForward;
+
 namespace MenuOptionsBridge
 {
 // One of the old Settings page's rows changed as that page does (tab 0 Audio, 1 Video, 2 Game,
@@ -23,8 +25,8 @@ extern bool followers;
 extern bool outfits;
 // This game was built with Mega Evolution's scene (MegaCutIn::inGame): the same way.
 extern bool megaScene;
-// The speed fast forward has: in co-op the room's, not the config's (FastForward::fps)
-extern std::function<double()> fastForwardFps;
+// That game's fast forward: a co-op guest's speed is the host's, not the config's. Set by AppShell with `change`.
+extern std::function<const FastForward*()> fastForward;
 // The window of the game whose settings `change` changes fills the screen; the name of the key or button
 // that switches it ("" when it has none). Set by AppShell with `change`.
 extern std::function<bool()> fullScreen;

@@ -200,7 +200,7 @@ public:
     // ...and keys newly pressed there (bits set = pressed): held for a few frames even if the
     // finger is already up, because touch events can arrive bunched together
     std::atomic<melonDS::u32> touchPressLatch {0};
-    // Duotone: fast forward, ours and a co-op room's (FastForward.h): every key, button and option asks it
+    // Duotone: fast forward, ours or a co-op room's host's (FastForward.h): every key, button and option asks it
     FastForward fastForward;
     // Duotone: the emulator runs fast now, a test's turbo included (lights the on-screen button)
     std::atomic<bool> ironFastForward {false};

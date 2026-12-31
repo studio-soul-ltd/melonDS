@@ -453,10 +453,10 @@ void EmuThread::run()
             
             if (emuInstance->hotkeyPressed(HK_SlowMoToggle)) emuInstance->slowmoToggled = !emuInstance->slowmoToggled;
 
-            // Duotone: the keys, the buttons and the options, or in co-op the room's (FastForward.h)
+            // Duotone: the keys, the buttons and the options, or for a co-op guest the host's (FastForward.h)
             const FastForward::Speed fast = emuInstance->fastForward.frame(
                 emuInstance->hotkeyPressed(HK_FastForwardToggle), emuInstance->hotkeyDown(HK_FastForward),
-                [this](const FastForward::Speed& own, const FastForward::Ask& ask) { return emuInstance->appShell.coopFastForward(own, ask); });
+                [this](const FastForward::Speed& own) { return emuInstance->appShell.coopFastForward(own); });
             bool enablefastforward = fast.on;
             // Duotone: a test battle starting or being ended runs flat out, silent (AppShell::turbo)
             emuInstance->ironTurbo = emuInstance->appShell.turbo();

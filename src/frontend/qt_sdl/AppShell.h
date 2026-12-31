@@ -351,6 +351,7 @@ private:
     KeyBindingsPage keyBindings{*this};   // Settings, Controls, "Keys and buttons" (KeyBindingsPage.h)
     UiKeySheet keys{*this};              // the new look's keyboard that slides up (UiKeySheet.h)
     EmuInstance* inst = nullptr;
+    void pickFastForward(int step);   // our fast forward speed (one of FastForward::Steps), kept in the settings
     void applySetting(int tab, int row, int dir);   // a Settings / Options row changed: dir -1 / +1 (toggles flip either way)
     // the dev rooms (src/events/dev_room.py ROOMS, src/code/coop/devroom.cpp DevZones): in one of
     // them the menu says "Leave dev room"
@@ -490,7 +491,7 @@ private:
     CoopSession coop;
 public:
     // emulator thread (CoopSession locks itself)
-    std::optional<FastForward::Speed> coopFastForward(const FastForward::Speed& own, const FastForward::Ask& ask) { return coop.fastForward(own, ask); }
+    std::optional<FastForward::Speed> coopFastForward(const FastForward::Speed& own) { return coop.fastForward(own); }
     // the remote control for tests (IronControl.h): our state as JSON, and room actions (an error
     // message, or empty)
     QJsonObject controlState(melonDS::NDS* nds);

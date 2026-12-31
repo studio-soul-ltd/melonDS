@@ -110,9 +110,9 @@ EmuInstance::EmuInstance(int inst) : deleting(false),
     if (val == 0.0)
     {
         Platform::Log(Platform::LogLevel::Error, "Fast-Forward FPS in config invalid\n");
-        fastForward.start(60.0);
+        fastForward.pick(60.0);
     }
-    else fastForward.start(val);
+    else fastForward.pick(val);
 
     val = globalCfg.GetDouble("SlowmoFPS");
     if (val == 0.0)

@@ -52,7 +52,7 @@ std::function<void(int, int, int)> MenuOptionsBridge::change;
 bool MenuOptionsBridge::followers = false;
 bool MenuOptionsBridge::outfits = false;
 bool MenuOptionsBridge::megaScene = false;
-std::function<double()> MenuOptionsBridge::fastForwardFps;
+std::function<const FastForward*()> MenuOptionsBridge::fastForward;
 std::function<bool()> MenuOptionsBridge::fullScreen;
 std::function<QString()> MenuOptionsBridge::fullScreenKey;
 
@@ -273,8 +273,14 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
         onOff("better_polygons", "Improved polygon splitting", gl ? "Duotone" : "Duotone · OpenGL only",
               "Improved polygon splitting: fewer seams in the 3D (OpenGL).", OldVideo, 2, cfg.GetBool("3D.GL.BetterPolygons"), gl);
         out.back().tag = needsGl;
-        step("fast_forward", "Fast forward speed", "Duotone", "Fast forward speed: how fast fast forward runs.", OldVideo, 3,
-             {"2x", "3x", "4x", "Max"}, FastForward::StepOf(MenuOptionsBridge::fastForwardFps ? MenuOptionsBridge::fastForwardFps() : cfg.GetDouble("FastForwardFPS")));
+        {
+            const FastForward* const ff = MenuOptionsBridge::fastForward ? MenuOptionsBridge::fastForward() : nullptr;
+            const bool hosts = ff && ff->hostPicks();
+            step("fast_forward", "Fast forward speed", hosts ? "Duotone · the host's, for both of you" : "Duotone",
+                 hosts ? "Fast forward speed: one for both of you. Only the host can change it." : "Fast forward speed: how fast fast forward runs.",
+                 OldVideo, 3, QStringList(std::begin(FastForward::StepNames), std::end(FastForward::StepNames)), FastForward::StepOf(ff ? ff->fps() : cfg.GetDouble("FastForwardFPS")), !hosts);
+            if (hosts) out.back().tag = "THE HOST'S";
+        }
 #ifndef __ANDROID__
         onOff("vsync", "VSync", "Duotone", "VSync: waits for the screen's refresh.", OldVideo, 4, cfg.GetBool("Screen.VSync"));
 #endif

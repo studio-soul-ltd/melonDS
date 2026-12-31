@@ -61,6 +61,7 @@
 #include "types.h"
 
 namespace Config { class Table; }
+class FastForward;
 
 class SettingsPage : public AppScreen
 {
@@ -117,7 +118,7 @@ public:
     struct Facts
     {
         Config::Table* cfg = nullptr;   // the global config (every row's value)
-        double fastForwardFps = 0;      // the speed fast forward has: in co-op the room's, not the config's
+        const FastForward* fastForward = nullptr;   // a co-op guest's speed is the host's, not the config's
         bool devRoom = false;           // in a dev room (More: "Leave dev room")
         qreal hpScale = 1;              // the HP boxes' Auto size (Game: "Auto (Large)")
         bool newBattleLook = false;     // the battle has its new look (Game: no "HP box size")

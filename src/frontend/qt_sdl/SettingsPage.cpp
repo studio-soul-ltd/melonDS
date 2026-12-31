@@ -13,6 +13,7 @@
 
 #include "Config.h"
 #include "EffectsStepDown.h"
+#include "FastForward.h"
 #include "MenuGadgets.h"
 #include "IronEngine.h"
 #include "IronStick.h"
@@ -233,12 +234,11 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
     {
         bool gl = cfg.GetInt("3D.Renderer") != 0;
         int scale = cfg.GetInt("3D.GL.ScaleFactor");
-        const double ff = facts.fastForwardFps;
-        QString ffText = ff > 300 ? QString("Max") : QString("%1x").arg(int(ff / 60 + 0.5));
+        const double ff = facts.fastForward ? facts.fastForward->fps() : cfg.GetDouble("FastForwardFPS");
         rows.push_back({"3D renderer", gl ? "OpenGL" : "Software", true, -1});
         rows.push_back({"Internal resolution", QString("%1x  (%2x%3)").arg(scale).arg(256 * scale).arg(192 * scale), gl, -1});
         rows.push_back({"Improved polygon splitting", cfg.GetBool("3D.GL.BetterPolygons") ? "On" : "Off", gl, -1});
-        rows.push_back({"Fast forward speed", ffText, true, -1});
+        rows.push_back({"Fast forward speed", FastForward::StepNames[FastForward::StepOf(ff)], !(facts.fastForward && facts.fastForward->hostPicks()), -1});
 #ifndef __ANDROID__
         rows.push_back({"VSync", cfg.GetBool("Screen.VSync") ? "On" : "Off", true, -1});
 #endif

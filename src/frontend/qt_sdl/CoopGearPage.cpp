@@ -192,8 +192,10 @@ Bar CoopPage::roomBar(const CoopSession::Status& cs, const QString& about, bool 
         for (int i = 0; i < 3; i++) who.push_back({Rollers[i], i == std::clamp(cs.settings.roller, 0, 2) ? Tint::Set : Tint::Off});
         say(plain("Who starts wild battles"), plain(cs.settings.wildTogether ? "Whose steps in the grass count." : "Wild battles together are off.", Tint::Soft), who);
     }
-    else if (about == "coop.speed" && cs.fastForwardOurs) say(plain("Fast forward"), plain("One speed for both of you.", Tint::Soft), plain("Either of you can set it.", Tint::Soft));
-    else if (about == "coop.speed") say(plain("Fast forward"), plain("The host’s speed counts", Tint::Soft), plain("for both of you.", Tint::Soft));
+    else if (about == "coop.speed" && cs.oneSpeed)
+        say(plain("Fast forward"), plain("One speed for both of you.", Tint::Soft), plain(!cs.host ? "Only the host can change it." : phone ? "Tap to change it." : "Choose it to change it.", Tint::Cue));
+    else if (about == "coop.speed")   // (an older game hosts: it doesn't say how fast)
+        say(plain("Fast forward"), plain("The host turns it on and off.", Tint::Soft), plain("You each have your own speed.", Tint::Soft));
     else if (about == "coop.vs" && !friendName.isEmpty())
     {
         say(plain("VS battle with " + friendName, Tint::Plain, true));
@@ -316,7 +318,7 @@ View CoopPage::gearView() const
     v.settings = {{"coop.wild", "WILD", "Together", st.wildTogether ? "ON" : "OFF", onOff(st.wildTogether), !cs.host},
                   {"coop.roller", "STARTS", "Wild ones", Rollers[roller], Plate::Amber, !cs.host || !st.wildTogether},
                   {"coop.trainers", "TRAINERS", "Together", st.trainersTogether ? "ON" : "OFF", onOff(st.trainersTogether), !cs.host},
-                  {"coop.speed", "SPEED", cs.fastForwardOurs ? "Shared" : "The host’s", QString(), Plate::Grey, true}};
+                  {"coop.speed", "SPEED", cs.oneSpeed ? "Shared" : "Your own", FastForward::StepNames[speedStep()], Plate::Amber, !cs.host}};
     const bool asked = coop.vsAsked(), can = coop.engineTogether();
     if (!peer) v.settings.push_back({QString(), "VS", "Lv. 50", QString(), Plate::Grey, true});
     else v.settings.push_back({"coop.vs", "VS", "Lv. 50", asked ? "ASKED" : can ? "ASK" : coop.togetherRoute() == 2 ? "WAITING" : "UPDATE", asked ? Plate::Amber : Plate::Pink, !can});

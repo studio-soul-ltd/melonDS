@@ -162,7 +162,7 @@ View room()
     v.other = {Who::Rosa, "ROSA", "Floccesy Ranch"};
     v.bar = {{"ROOM NDSB"}, {{{"Wild battles together"}}, soft("Wild Pokémon battle you both."), {{"Choose it to turn it off.", Tint::Cue}}}};
     v.settings = {{"coop.wild", "WILD", "Together", "ON", Plate::Green}, {"coop.roller", "STARTS", "Wild ones", "PARTNER", Plate::Amber},
-                  {"coop.trainers", "TRAINERS", "Together", "ON", Plate::Green}, {"coop.speed", "SPEED", "Shared", QString(), Plate::Grey, true},
+                  {"coop.trainers", "TRAINERS", "Together", "ON", Plate::Green}, {"coop.speed", "SPEED", "Shared", "2x", Plate::Amber},
                   {"coop.vs", "VS", "Lv. 50", "WAITING", Plate::Pink}};
     v.copies = {{"coop.copy.wifi", "Wi-Fi", "192.168.100.120:17777"}, {"coop.copy.tail", "Tailscale", "198.51.100.103:17777"}};   // (made up: one of the addresses kept for examples)
     v.lit = "coop.wild";

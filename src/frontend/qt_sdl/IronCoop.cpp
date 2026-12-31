@@ -812,21 +812,20 @@ void CoopSession::battlePrizes(NDS* nds, bool onMap)
 #endif
 }
 
-std::optional<FastForward::Speed> CoopSession::fastForward(const FastForward::Speed& own, const FastForward::Ask& ask)
+std::optional<FastForward::Speed> CoopSession::fastForward(const FastForward::Speed& own)
 {
 #ifdef IRON_COOP
     std::lock_guard<std::mutex> lock(mutex);
-    if (!client || phase != Connected) { fastForwardOurs = true; return std::nullopt; }
-    const auto whole = [](double fps) { return uint16_t(std::clamp(std::lround(fps), 1L, 1000L)); };
-    const CoopSpeedAsk said = {whole(own.fps), ask.fps ? whole(*ask.fps) : uint16_t(0), uint8_t(own.on), uint8_t(ask.on ? 1 + *ask.on : 0)};
-    CoopSpeed rooms = {};
-    if (!coop_speed_frame(client, &said, &rooms)) return std::nullopt;
-    fastForwardOurs = rooms.ours_to_switch != 0;
-    return FastForward::Speed{rooms.on != 0, double(rooms.fps)};
+    if (!client || phase != Connected) return std::nullopt;
+    const CoopSpeed ours = {uint16_t(std::clamp(std::lround(own.fps), 1L, 1000L)), uint8_t(own.on)};
+    CoopSpeed hosts = {};
+    const bool guest = coop_speed_frame(client, &ours, &hosts);
+    oneSpeed = !guest || hosts.fps != 0;
+    if (guest) return FastForward::Speed{hosts.on != 0, double(hosts.fps)};
 #else
-    (void)own; (void)ask;
-    return std::nullopt;
+    (void)own;
 #endif
+    return std::nullopt;
 }
 
 void CoopSession::setSettings(const Settings& st)
@@ -1384,7 +1383,7 @@ CoopSession::Status CoopSession::status()
         coop_room_code(client, code, sizeof code);
         s.room = code;
         s.host = coop_is_host(client) != 0;
-        s.fastForwardOurs = fastForwardOurs;
+        s.oneSpeed = oneSpeed;
         s.rttMs = coop_rtt_ms(client);
         s.reconnecting = coop_is_reconnecting(client) != 0;
         char awayName[64] = "";

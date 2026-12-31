@@ -61,7 +61,7 @@ public:
                     // others whose connection dropped and who may come back
                     bool reconnecting = false; std::vector<std::string> away;
                     std::string room; bool host = false; Settings settings;
-                    bool fastForwardOurs = true;   // our player may switch the room's fast forward
+                    bool oneSpeed = true;   // both games fast-forward at the host's speed (an older host's shares only on / off)
                     // our tile and facing
                     int myZone = -1, myX = 0, myZ = 0;
                     // where the partner's character is drawn relative to ours, in tiles, from both
@@ -179,9 +179,10 @@ public:
     void join(const std::string& address, const std::string& name, const std::string& room = "");
     // host only: change the room's settings (both games follow them)
     void setSettings(const Settings& s);
-    // the emulator thread, every frame (FastForward::frame): the room's fast forward, from what this window has and
-    // what its player asks for (coop_speed_frame: both games run at one speed). Nothing when not in a room.
-    std::optional<FastForward::Speed> fastForward(const FastForward::Speed& own, const FastForward::Ask& ask);
+    // the emulator thread, every frame (FastForward::frame): in a room both games run as the host's (coop_speed_frame).
+    // The guest gets it (fps 0: an older host doesn't say how fast). Nothing for the host, whose `own` the guest is
+    // told, and when not in a room.
+    std::optional<FastForward::Speed> fastForward(const FastForward::Speed& own);
     // the code of the room this process created last ("" none): two players in one melonDS
     // (make coop-play) use it so the second joins the first's room
     static std::string lastCreatedRoom();
@@ -213,7 +214,7 @@ private:
     std::string message;
     int frameCount = 0;
     int playTick = 0;
-    bool fastForwardOurs = true;    // Status::fastForwardOurs, as the last frame had it
+    bool oneSpeed = true;           // Status::oneSpeed, as the last frame had it
     bool wasReconnecting = false; int lastAway = 0;   // for the debug recorder's events   // the partner's next step comes out of its queue every 2nd frame (the field's 30 a second)
     // our last state sent (to send changes at once and the rest once a second)
     int lastX = -1, lastZ = -1, lastZone = -1, lastFacing = -1, lastModel = -1, lastGait = -1, sinceSend = 0;
