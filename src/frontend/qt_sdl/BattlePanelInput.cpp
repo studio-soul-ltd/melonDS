@@ -576,8 +576,8 @@ bool BattlePanel::pressBattle(int x, int y)
 {
     if (!sideUp() && !driveHidden && onFast(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
     {
-        if (ffLocked) ffHintUntil = host.clock().nowMs() + 2200;   // a co-op guest: the room's host decides
-        else if (inst) inst->ironFFToggleReq = true;
+        if (ffLocked) ffHintUntil = host.clock().nowMs() + 2200;   // an older game hosts the room: it decides
+        else if (inst) inst->fastForward.toggle();
         host.redraw();
         return true;
     }

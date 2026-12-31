@@ -338,7 +338,7 @@ public:
     void keepFromGame(melonDS::u32& mask, bool& touching) { levelUp.keepFromGame(mask, touching); }   // lock held: a page nobody has seen yet
     void runGame(EmuInstance* inst, melonDS::NDS* nds, const State& s);   // lock held: the game's screens, requests, taps
     // the emulator's fast forward as the battle screen's >> shows it (on, x the normal speed with 0
-    // = Max; locked: a co-op guest's, the room's host decides). true = changed (redraw)
+    // = Max; locked: a co-op room whose host has an older game: that one decides). true = changed (redraw)
     bool setFastForward(bool on, int speed) { const bool c = on != ffOn || speed != ffSpeed; ffOn = on; ffSpeed = speed; return c; }
     bool setFastForwardLocked(bool locked) { const bool c = locked != ffLocked; ffLocked = locked; return c; }
     // whether this game's Pokedex has a species as caught (RouteDex, set by the shell). Emulator thread, no lock
@@ -668,10 +668,11 @@ private:
     bool directMegaArmed = false;        // direct controls: Mega was on when the move was picked (sent from the target screen)
     // --- fast forward on the battle screen (2026-12-02, the lead: the phone hides its on-screen
     // >> in battle, so battles had no fast-forward control). A small round toggle above Run
-    // (sideways) / beside the round button (upright); a tap = EmuInstance::ironFFToggleReq, the
+    // (sideways) / beside the round button (upright); a tap = EmuInstance::fastForward, the
     // same toggle as the on-screen >>, Tab / Space and the controller's R2. Lit in the player's
     // colour when on (the emulator thread's ironFastForward: the room's / a test's turbo too),
-    // with the speed under the arrows. A co-op guest can't: the room's host decides (a hint shows).
+    // with the speed under the arrows. In a co-op room it is both players'; a guest of an
+    // older game can't: the room's host decides (a hint shows).
     QRectF ffRect;                       // the disc as drawn (window pixels; empty = not shown)
     bool ffOn = false, ffLocked = false; // (frame(): emulator thread)
     int ffSpeed = 0;                     // x the normal speed (0 = Max)

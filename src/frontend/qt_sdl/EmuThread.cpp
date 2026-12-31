@@ -164,7 +164,6 @@ void EmuThread::run()
 
     bool fastforward = false;
     bool slowmo = false;
-    emuInstance->fastForwardToggled = false;
     emuInstance->slowmoToggled = false;
 
     // Duotone: watch for the DS X button (menu) to toggle the bottom-screen overlay
@@ -452,16 +451,15 @@ void EmuThread::run()
                 winUpdateCount = 0;
             }
             
-            if (emuInstance->hotkeyPressed(HK_FastForwardToggle)) emuInstance->fastForwardToggled = !emuInstance->fastForwardToggled;
-            // Duotone: the on-screen fast-forward button
-            if (emuInstance->ironFFToggleReq.exchange(false)) emuInstance->fastForwardToggled = !emuInstance->fastForwardToggled;
             if (emuInstance->hotkeyPressed(HK_SlowMoToggle)) emuInstance->slowmoToggled = !emuInstance->slowmoToggled;
 
-            bool enablefastforward = emuInstance->hotkeyDown(HK_FastForward) | emuInstance->fastForwardToggled;
+            // Duotone: the keys, the buttons and the options, or in co-op the room's (FastForward.h)
+            const FastForward::Speed fast = emuInstance->fastForward.frame(
+                emuInstance->hotkeyPressed(HK_FastForwardToggle), emuInstance->hotkeyDown(HK_FastForward),
+                [this](const FastForward::Speed& own, const FastForward::Ask& ask) { return emuInstance->appShell.coopFastForward(own, ask); });
+            bool enablefastforward = fast.on;
             // Duotone: a test battle starting or being ended runs flat out, silent (AppShell::turbo)
             emuInstance->ironTurbo = emuInstance->appShell.turbo();
-            // Duotone co-op: in a room the host's fast forward counts for both games
-            enablefastforward = emuInstance->appShell.coopFastForward(enablefastforward);
             enablefastforward |= emuInstance->ironTurbo.load();   // (after the room's: a test battle's turbo wins)
             bool enableslowmo = emuInstance->hotkeyDown(HK_SlowMo) | emuInstance->slowmoToggled;
             // Duotone: a test window started by tools/debug/testapp.py (IRON_TEST_FAST=1) runs as
@@ -489,7 +487,7 @@ void EmuThread::run()
             emuInstance->ironFastForward = fastforward;   // Duotone: lights the Android fast-forward button
 
             if (slowmo) emuInstance->curFPS = emuInstance->slowmoFPS;
-            else if (fastforward) emuInstance->curFPS = emuInstance->ironTurbo ? 1000.0 : (IronStick::WantsGameSpeed(emuInstance->instanceID) ? emuInstance->targetFPS : emuInstance->fastForwardFPS);
+            else if (fastforward) emuInstance->curFPS = emuInstance->ironTurbo ? 1000.0 : (IronStick::WantsGameSpeed(emuInstance->instanceID) ? emuInstance->targetFPS : fast.fps);
             else if (ironTestFastNow) emuInstance->curFPS = 1000.0;   // Duotone: a fast test window (above)
             else if (!emuInstance->doLimitFPS && !emuInstance->doAudioSync) emuInstance->curFPS = 1000.0;
             else emuInstance->curFPS = emuInstance->targetFPS;

@@ -688,7 +688,7 @@ void ScreenPanel::fingers(const std::vector<Finger>& pts, bool ended, bool isUpd
     IronStick::TouchSet(TouchControls::Stick());
     if (u32 fresh = held & ~touchHeld)
     {
-        if (fresh & TouchControls::KeyFastForward) emuInstance->ironFFToggleReq = true;
+        if (fresh & TouchControls::KeyFastForward) emuInstance->fastForward.toggle();
         if ((fresh & TouchControls::KeyTouchScreen)   // same as the DS X / swap toggle in top-only mode
             && !emuInstance->appShell.cgearInstead())   // (Duotone's C-Gear page on the map)
             QMetaObject::invokeMethod(mainWindow, "onMenuButtonPressed", Qt::QueuedConnection);

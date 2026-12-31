@@ -666,7 +666,7 @@ void EmuInstance::inputProcess()
                         | (pad.lt > 0.6f ? IronStick::PadL2 : 0) | (pad.rt > 0.6f ? IronStick::PadR2 : 0);
         const u32 fresh = hot & ~lastHot[instanceID & 7];
         lastHot[instanceID & 7] = hot;
-        if (fresh & IronStick::PadR2) ironFFToggleReq = true;
+        if (fresh & IronStick::PadR2) fastForward.toggle();
         if ((fresh & IronStick::PadL2) && mainWindow)
             QMetaObject::invokeMethod(mainWindow, "onMenuButtonPressed", Qt::QueuedConnection);
         if (fresh & (IronStick::PadThumbR | IronStick::PadMode))

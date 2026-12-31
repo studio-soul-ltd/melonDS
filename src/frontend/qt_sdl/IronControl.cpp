@@ -2262,7 +2262,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         else if (cmd == "turbo") { inst->appShell.setTurbo(c["on"].toBool()); req->reply.set_value(answer({})); }   // full speed, no sound
         else if (cmd == "fastforward")
         {
-            if (c["on"].toBool() != inst->fastForwardToggled) inst->ironFFToggleReq = true;
+            inst->fastForward.switchTo(c["on"].toBool());
             req->reply.set_value(answer({}));
         }
         else if (cmd == "stick")
@@ -2424,6 +2424,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             o["scroll"] = QJsonObject{{"y", inst->ironScroll}, {"taken", inst->ironScrollTaken}};   // the stick that doesn't walk
             o["fps"] = inst->curFPS;
             o["fast_forward"] = inst->ironFastForward.load();
+            o["fast_forward_fps"] = inst->fastForward.fps();   // the speed it has, on or off (`fps`: what runs now)
             o["ds_held"] = int(~inst->ironInputMask() & 0xFFF);   // the DS buttons held, bit 0 = A (GBATEK's order), as the game gets them: none while a menu has them
             QJsonArray hotkeys;
             for (int i = 0; i < HK_MAX; i++)
@@ -2464,7 +2465,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         }
         else if (cmd == "ff_speed")   // tests: the fast-forward speed (fps; 120 = 2x .. 1000 = Max) for this run
         {
-            inst->fastForwardFPS = c["fps"].toDouble(240);
+            inst->fastForward.pick(c["fps"].toDouble(240));
             req->reply.set_value(answer({}));
         }
         else if (cmd == "crash_now")

@@ -59,7 +59,7 @@ void WSelected(QPainter& p, const QPainterPath& path, qreal k)
 
 // The >> toggle: a small disc like Run's in the screen's neutral grey, lit in the player's colour
 // (deep fill, light rim, a soft glow) when the game runs fast, with the speed under the arrows.
-// Greyed with a dashed rim for a co-op guest (the room's host decides).
+// Greyed with a dashed rim for a co-op guest of an older game (the room's host decides).
 void BattlePanel::paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha)
 {
     const PanelStyle::PlayerTheme& t = theme();

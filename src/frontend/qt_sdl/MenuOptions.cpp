@@ -35,6 +35,7 @@
 #include "BoardsFeed.h"
 #include "Config.h"
 #include "EffectsStepDown.h"
+#include "FastForward.h"
 #include "IronEngine.h"
 #include "IronStickGame.h"
 #include "KeyBindingsPage.h"
@@ -51,6 +52,7 @@ std::function<void(int, int, int)> MenuOptionsBridge::change;
 bool MenuOptionsBridge::followers = false;
 bool MenuOptionsBridge::outfits = false;
 bool MenuOptionsBridge::megaScene = false;
+std::function<double()> MenuOptionsBridge::fastForwardFps;
 std::function<bool()> MenuOptionsBridge::fullScreen;
 std::function<QString()> MenuOptionsBridge::fullScreenKey;
 
@@ -271,14 +273,8 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
         onOff("better_polygons", "Improved polygon splitting", gl ? "Duotone" : "Duotone · OpenGL only",
               "Improved polygon splitting: fewer seams in the 3D (OpenGL).", OldVideo, 2, cfg.GetBool("3D.GL.BetterPolygons"), gl);
         out.back().tag = needsGl;
-        {
-            static const double speeds[4] = {120, 180, 240, 1000};
-            const double ff = cfg.GetDouble("FastForwardFPS");
-            int i = 3;
-            for (int k = 0; k < 4; k++) if (ff <= speeds[k] + 1) { i = k; break; }
-            step("fast_forward", "Fast forward speed", "Duotone", "Fast forward speed: how fast fast forward runs.", OldVideo, 3,
-                 {"2x", "3x", "4x", "Max"}, i);
-        }
+        step("fast_forward", "Fast forward speed", "Duotone", "Fast forward speed: how fast fast forward runs.", OldVideo, 3,
+             {"2x", "3x", "4x", "Max"}, FastForward::StepOf(MenuOptionsBridge::fastForwardFps ? MenuOptionsBridge::fastForwardFps() : cfg.GetDouble("FastForwardFPS")));
 #ifndef __ANDROID__
         onOff("vsync", "VSync", "Duotone", "VSync: waits for the screen's refresh.", OldVideo, 4, cfg.GetBool("Screen.VSync"));
 #endif

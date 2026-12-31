@@ -23,6 +23,8 @@ extern bool followers;
 extern bool outfits;
 // This game was built with Mega Evolution's scene (MegaCutIn::inGame): the same way.
 extern bool megaScene;
+// The speed fast forward has: in co-op the room's, not the config's (FastForward::fps)
+extern std::function<double()> fastForwardFps;
 // The window of the game whose settings `change` changes fills the screen; the name of the key or button
 // that switches it ("" when it has none). Set by AppShell with `change`.
 extern std::function<bool()> fullScreen;

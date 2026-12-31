@@ -489,7 +489,8 @@ private:
     // status line shown over the map (built on the emulator thread)
     CoopSession coop;
 public:
-    bool coopFastForward(bool mine) { return coop.fastForward(mine); }   // emulator thread (CoopSession locks itself)
+    // emulator thread (CoopSession locks itself)
+    std::optional<FastForward::Speed> coopFastForward(const FastForward::Speed& own, const FastForward::Ask& ask) { return coop.fastForward(own, ask); }
     // the remote control for tests (IronControl.h): our state as JSON, and room actions (an error
     // message, or empty)
     QJsonObject controlState(melonDS::NDS* nds);

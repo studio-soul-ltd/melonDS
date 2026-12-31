@@ -812,18 +812,20 @@ void CoopSession::battlePrizes(NDS* nds, bool onMap)
 #endif
 }
 
-bool CoopSession::fastForward(bool mine)
+std::optional<FastForward::Speed> CoopSession::fastForward(const FastForward::Speed& own, const FastForward::Ask& ask)
 {
 #ifdef IRON_COOP
     std::lock_guard<std::mutex> lock(mutex);
-    if (!client || phase != Connected) return mine;
-    CoopSettings cs = {1, 0, 1, 0};
-    coop_settings(client, &cs);
-    if (!coop_is_host(client)) return cs.fast_forward != 0;
-    if ((cs.fast_forward != 0) != mine) { cs.fast_forward = mine ? 1 : 0; coop_send_settings(client, &cs); }
-    return mine;
+    if (!client || phase != Connected) { fastForwardOurs = true; return std::nullopt; }
+    const auto whole = [](double fps) { return uint16_t(std::clamp(std::lround(fps), 1L, 1000L)); };
+    const CoopSpeedAsk said = {whole(own.fps), ask.fps ? whole(*ask.fps) : uint16_t(0), uint8_t(own.on), uint8_t(ask.on ? 1 + *ask.on : 0)};
+    CoopSpeed rooms = {};
+    if (!coop_speed_frame(client, &said, &rooms)) return std::nullopt;
+    fastForwardOurs = rooms.ours_to_switch != 0;
+    return FastForward::Speed{rooms.on != 0, double(rooms.fps)};
 #else
-    return mine;
+    (void)own; (void)ask;
+    return std::nullopt;
 #endif
 }
 
@@ -1382,6 +1384,7 @@ CoopSession::Status CoopSession::status()
         coop_room_code(client, code, sizeof code);
         s.room = code;
         s.host = coop_is_host(client) != 0;
+        s.fastForwardOurs = fastForwardOurs;
         s.rttMs = coop_rtt_ms(client);
         s.reconnecting = coop_is_reconnecting(client) != 0;
         char awayName[64] = "";

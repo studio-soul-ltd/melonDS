@@ -271,7 +271,7 @@ std::vector<CoopPage::CoopItem> CoopPage::itemList() const
         items.push_back({CoopWild, "Wild battles together", st.wildTogether ? "On" : "Off", cs.host});
         items.push_back({CoopRoller, "Who starts wild battles", rollers[std::clamp(st.roller, 0, 2)], cs.host && st.wildTogether});
         items.push_back({CoopTrainers, "Trainer battles together", st.trainersTogether ? "On" : "Off", cs.host});
-        items.push_back({CoopFF, "Fast forward", "The host's", false});
+        items.push_back({CoopFF, "Fast forward", cs.fastForwardOurs ? "Shared" : "The host's", false});
         // Engine 5: VS battles (both games need battles on the engine; the room's host runs them)
         CoopSession::VsAsk vs = coop.incomingVs();
         if (vs.pending)

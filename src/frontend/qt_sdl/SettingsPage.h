@@ -117,6 +117,7 @@ public:
     struct Facts
     {
         Config::Table* cfg = nullptr;   // the global config (every row's value)
+        double fastForwardFps = 0;      // the speed fast forward has: in co-op the room's, not the config's
         bool devRoom = false;           // in a dev room (More: "Leave dev room")
         qreal hpScale = 1;              // the HP boxes' Auto size (Game: "Auto (Large)")
         bool newBattleLook = false;     // the battle has its new look (Game: no "HP box size")

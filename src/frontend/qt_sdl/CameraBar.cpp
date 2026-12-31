@@ -26,8 +26,8 @@ std::optional<CameraBarLook::Place> PlaceIn(QSizeF window)
 QString SpeedOf(const EmuInstance& inst)
 {
     if (!inst.ironFastForward) return QString();
-    if (inst.ironTurbo || inst.fastForwardFPS >= 999) return "MAX";
-    return QString("%1x").arg(int(inst.fastForwardFPS / 60.0 + 0.5));
+    const int times = inst.ironTurbo ? 0 : inst.fastForward.times();
+    return times ? QString("%1x").arg(times) : QString("MAX");
 }
 }
 

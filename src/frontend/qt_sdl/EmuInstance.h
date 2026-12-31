@@ -40,6 +40,7 @@
 #include "SaveManager.h"
 #include "PocketKeeper.h"
 #include "CartLease.h"
+#include "FastForward.h"
 #include "PresentPacer.h"
 
 const int kMaxWindows = 4;
@@ -199,10 +200,10 @@ public:
     // ...and keys newly pressed there (bits set = pressed): held for a few frames even if the
     // finger is already up, because touch events can arrive bunched together
     std::atomic<melonDS::u32> touchPressLatch {0};
-    // Duotone: fast forward is on (lights the on-screen button), and the on-screen
-    // fast-forward button asked to toggle it
+    // Duotone: fast forward, ours and a co-op room's (FastForward.h): every key, button and option asks it
+    FastForward fastForward;
+    // Duotone: the emulator runs fast now, a test's turbo included (lights the on-screen button)
     std::atomic<bool> ironFastForward {false};
-    std::atomic<bool> ironFFToggleReq {false};
     std::atomic<bool> ironTurbo {false};   // a test battle starting / ending: full speed, no sound
     // Duotone: when the emulator thread draws the window: at most once per display refresh (PresentPacer.h)
     PresentPacer presentPacer;
@@ -413,9 +414,7 @@ public:
     double curFPS;
     double targetFPS;
     std::atomic<int> vsyncInterval {0};     // Duotone: refreshes a picture waits for now, 0 vsync off (EffectsStepDown.h)
-    double fastForwardFPS;
     double slowmoFPS;
-    bool fastForwardToggled;
     bool slowmoToggled;
     bool doAudioSync;
 private:

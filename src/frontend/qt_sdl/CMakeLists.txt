@@ -970,6 +970,10 @@ if (NOT ANDROID)
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
     target_include_directories(duotone-pacer-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # fast forward's keys and picks, alone and in a room (tests/FastForwardTests.cpp: FastForward.h alone; Duotone:
+    # make emulator-fastforward-test)
+    add_executable(duotone-fastforward-tests EXCLUDE_FROM_ALL tests/FastForwardTests.cpp)
+    target_include_directories(duotone-fastforward-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # when a game says it is free for a battle together (tests/CoopFreeTests.cpp: CoopFree.h alone;
     # Duotone: make emulator-coopfree-test)
     add_executable(duotone-coopfree-tests EXCLUDE_FROM_ALL tests/CoopFreeTests.cpp)

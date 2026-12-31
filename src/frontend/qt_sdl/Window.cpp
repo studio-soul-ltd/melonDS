@@ -2352,7 +2352,7 @@ void MainWindow::onUpdateInterfaceSettings()
 {
     pauseOnLostFocus = globalCfg.GetBool("PauseLostFocus");
     emuInstance->targetFPS = globalCfg.GetDouble("TargetFPS");
-    emuInstance->fastForwardFPS = globalCfg.GetDouble("FastForwardFPS");
+    emuInstance->fastForward.fromConfig(globalCfg.GetDouble("FastForwardFPS"));
     emuInstance->slowmoFPS = globalCfg.GetDouble("SlowmoFPS");
     panel->setMouseHide(globalCfg.GetBool("Mouse.Hide"),
                         globalCfg.GetInt("Mouse.HideSeconds")*1000);

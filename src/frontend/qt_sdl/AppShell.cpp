@@ -248,6 +248,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!MenuOptionsBridge::change)
         {
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+            MenuOptionsBridge::fastForwardFps = [this] { return this->inst->fastForward.fps(); };
             MenuOptionsBridge::fullScreen = [this] { return fullScreen; };
             MenuOptionsBridge::fullScreenKey = [this] { return controlHint(KeyBindings::Buttons + HK_FullscreenToggle).name; };
         }
@@ -261,7 +262,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
-                return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
+                return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr,
+                                           this->inst ? this->inst->fastForward.fps() : 0, isDevRoomZone(routeDex.zone()),
                                            battle.hpScaleWanted(), UiLook::For(UiLook::Screen::Battle, TouchControls::PhoneLayout()) != nullptr,
                                            rosaSave, creditsRomDir,
                                            bool(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)};
@@ -552,8 +554,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (inst)   // the battle screen's >> : lit while the emulator runs fast (ours, the room's, a test's turbo)
     {
         const bool on = inst->ironFastForward.load();
-        const int sp = inst->fastForwardFPS >= 999 ? 0 : int(inst->fastForwardFPS / 60.0 + 0.5);
-        if (battle.setFastForward(on, sp)) stateVersion++;
+        if (battle.setFastForward(on, inst->fastForward.times())) stateVersion++;
     }
     // co-op: join / leave from the menu; send our position while on a map; the status line
     // make coop-play starts both players already in co-op
@@ -601,8 +602,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
         // the partner in a tutorial (coop protocol 21): their picks wait for it
         battle.setPartnerLesson(cs.peers.empty() ? QString() : QString(CoopSession::LessonTopic(cs.peers[0].lesson)));
-        // a room's fast forward is its host's (CoopSession::fastForward): a guest's >> is greyed
-        const bool lockFF = cs.phase == CoopSession::Connected && !cs.host && !cs.room.empty();
+        // a room whose fast forward isn't ours to switch (an older game hosts it): >> is greyed
+        const bool lockFF = cs.phase == CoopSession::Connected && !cs.fastForwardOurs && !cs.room.empty();
         if (battle.setFastForwardLocked(lockFF)) stateVersion++;
         // the partner's VS challenge: a card on the field until it's answered (or a minute passes)
         {
@@ -1079,13 +1080,10 @@ void AppShell::applySetting(int tab, int row, int dir)
     case 2: if (gl) cfg.SetBool("3D.GL.BetterPolygons", !cfg.GetBool("3D.GL.BetterPolygons")); break;
     case 3:   // fast-forward speed: 2x, 3x, 4x, as fast as possible
     {
-        static const double speeds[4] = {120, 180, 240, 1000};
-        double cur = cfg.GetDouble("FastForwardFPS");
-        int i = 3;
-        for (int k = 0; k < 4; k++) if (cur <= speeds[k] + 1) { i = k; break; }
-        i = std::clamp(i + dir, 0, 3);
-        cfg.SetDouble("FastForwardFPS", speeds[i]);
-        inst->fastForwardFPS = speeds[i];   // read by the emulator thread every frame
+        // (from the speed shown: in co-op the room's)
+        const double fps = FastForward::Steps[std::clamp(FastForward::StepOf(inst->fastForward.fps()) + dir, 0, FastForward::StepCount - 1)];
+        cfg.SetDouble("FastForwardFPS", fps);
+        inst->fastForward.pick(fps);
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;

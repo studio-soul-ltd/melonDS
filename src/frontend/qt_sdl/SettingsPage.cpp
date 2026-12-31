@@ -233,7 +233,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
     {
         bool gl = cfg.GetInt("3D.Renderer") != 0;
         int scale = cfg.GetInt("3D.GL.ScaleFactor");
-        double ff = cfg.GetDouble("FastForwardFPS");
+        const double ff = facts.fastForwardFps;
         QString ffText = ff > 300 ? QString("Max") : QString("%1x").arg(int(ff / 60 + 0.5));
         rows.push_back({"3D renderer", gl ? "OpenGL" : "Software", true, -1});
         rows.push_back({"Internal resolution", QString("%1x  (%2x%3)").arg(scale).arg(256 * scale).arg(192 * scale), gl, -1});
