@@ -20,9 +20,17 @@
 
 namespace
 {
-// Mode GiveUp's two buttons (requestFor: + 0 yes, + 1 no)
-const char* const GiveUpLabel[2] = {"Yes", "No"};
-const QColor GiveUpColour[2] = {PanelStyle::Duo::Pink, PanelStyle::Duo::Blue};
+// The two buttons of a question (BattlePanel::Asks; requestFor: + 0, + 1): the words, the colour, and
+// the type whose colour the new look gives them
+struct Answer { QString words; QColor colour; int type; };
+struct Answers { Answer is[2]; };
+Answers AnswersTo(BattlePanel::Mode question)
+{
+    constexpr int Water = 10, Grass = 11, Psychic = 13;
+    if (question == BattlePanel::UseNext)
+        return {{{QString::fromUtf8("Use next Pokémon"), PanelStyle::Duo::Green, Grass}, {"Run", PanelStyle::Duo::Blue, Water}}};
+    return {{{"Yes", PanelStyle::Duo::Pink, Psychic}, {"No", PanelStyle::Duo::Blue, Water}}};
+}
 }
 
 using namespace PanelStyle;

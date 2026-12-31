@@ -23,6 +23,12 @@
 // the player's current choice while the game's Fight / Bag / Pokemon / Run menu waits; these are
 // the Battle panel's screens for it.
 
+// A new question: the last one's side panel goes (an outside one stays: BattleSide.h).
+void BattlePanel::closeLastSide()
+{
+    if (sideUp() && sidePanel != Side::Outside && !driveHidden) { sidePanel = Side::None; sideUseItem = 0; }
+}
+
 // The game's question as the panel's battle state: while it waits for us, the panel shows its
 // own screens (directMode) whatever the game's touch screen shows (its root menu, untouched).
 void BattlePanel::directState(NDS* nds, State& s)
@@ -47,7 +53,24 @@ void BattlePanel::directState(NDS* nds, State& s)
             s.partyFlags[i] = Rd8(nds, mb + Dirc::OffReplOk + i) ? 1 : 0;
             if (std::find(dirc.replPicks.begin(), dirc.replPicks.end(), i) != dirc.replPicks.end()) s.partyFlags[i] = 4;
         }
-        if (!replOpened && !battleUpright) { replOpened = true; sideCameUp(Side::Mon); }
+        if (!replOpened) { replOpened = true; sideCameUp(Side::Mon); }
+        return;
+    }
+    // "Use the next Pokemon?" (a wild single, ours fainted): on the battle's own buttons; the
+    // replacement above follows
+    if (Rd8(nds, mb + Dirc::OffNextWaiting))
+    {
+        const u32 ask = Rd32(nds, mb + Dirc::OffNextAsk);
+        if (ask != dirc.nextAsk) { dirc.nextAsk = ask; closeLastSide(); }
+        s.direct = true;
+        if (Rd32(nds, mb + Dirc::OffNextAnswer) == dirc.nextAsk) { s.mode = Hidden; return; }
+        s.mode = UseNext;
+        const u32 fainted = ram.ourParty ? Rd32(nds, ram.ourParty) : 0;   // (the first member is the one on the field)
+        if (fainted && ValidRecord(nds, fainted + RecStartFromSpecies, ram.engineMons))
+        {
+            s.species = Rd16(nds, fainted + RecStartFromSpecies);
+            readNickname(nds, fainted, s.nick);
+        }
         return;
     }
     if (s.screen != HandlerMain) return;
@@ -56,7 +79,7 @@ void BattlePanel::directState(NDS* nds, State& s)
     if (ask != dirc.ask)
     {
         dirc.ask = ask; directMode = Actions; directSlot = -1; chosenMove = 0; directEtherItem = directEtherMember = -1; directBallItem = -1; directMegaArmed = false;
-        if (sideUp() && sidePanel != Side::Outside && !driveHidden) { sidePanel = Side::None; sideUseItem = 0; }   // (last question's panel; an outside one stays: BattleSide.h)
+        closeLastSide();
     }
     // refused (the game wouldn't take it): ask again
     if (dirc.sent == ask && Rd32(nds, mb + Dirc::OffDone) == ~ask) dirc.sent = 0;
@@ -230,6 +253,11 @@ void BattlePanel::showGameScreen()
     pressWatch.reset();
 }
 
+QString BattlePanel::question() const
+{
+    return state.mode == UseNext ? QString::fromUtf8("Use the next Pokémon?") : giveUpQuestion;
+}
+
 // The game asks on its touch screen, with the words on the top screen, which our panel covers: so
 // the panel asks itself, in the game's words (its battle text's line 77, as its Run screen 0x21B4281
 // asks), and answers with KindGiveUp.
@@ -258,6 +286,7 @@ void BattlePanel::directHandle(int r)
     if (state.replace || state.mode == Hidden) return;
     if (r >= ReqAnswer)
     {
+        if (state.mode == UseNext) { dirc.nextPick = r - ReqAnswer; host.redraw(); return; }
         if (state.mode != GiveUp) return;
         if (r == ReqAnswer) directSend(Dirc::KindGiveUp, 0, 0);
         else { directMode = Actions; host.redraw(); }

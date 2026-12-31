@@ -219,7 +219,7 @@ void BattlePanel::paintLook(QPainter& p, const RomArt& art, const Dock& d)
     }
     lookSide(pen, true);
     if (state.mode == Moves) lookMoves(pen);
-    else if (state.mode == GiveUp) lookGiveUp(pen);
+    else if (Asks(state.mode)) lookAnswers(pen);
     else if (state.mode == Targets) lookTargets(pen);
     else lookCommand(pen);
     if (!affixPopupOurs || !lookDetails(pen)) lookWords(pen);   // (they stand in the words' place)
@@ -356,7 +356,7 @@ void BattlePanel::lookWords(LookPen& pen)
         show(name, Words::PaintWords(pen.page, pen.art, pen.at.words, question, int(question.size()), false, 1));
     };
 
-    if (state.mode == GiveUp) ask("text_box", giveUpQuestion);
+    if (Asks(state.mode)) ask("text_box", question());
     else if (state.mode == Moves)
     {
         if (const int held = describedMove(); held >= 0) lookHeldMove(pen, held);
@@ -495,19 +495,24 @@ void BattlePanel::lookMoves(LookPen& pen)
     }
 }
 
-void BattlePanel::lookGiveUp(LookPen& pen)
+void BattlePanel::lookAnswers(LookPen& pen)
 {
     using namespace Command;
     Big big;
     big.kind = Big::GiveUp;
+    if (state.mode == UseNext)   // the one that fainted
+    {
+        big.kind = Big::Who;
+        big.name = state.species ? displayName(state.species, state.nick) : QString();
+        big.picture = GameData::MonIcon(state.species);
+    }
     PaintBig(pen.desk, big, Use::Ready);
     drawnPart("circle", pen.bigShape().boundingRect());
-    constexpr int Psychic = 13, Water = 10;
-    static constexpr int Types[2] = {Psychic, Water};   // Yes, No: pink, blue
+    const Answers answers = AnswersTo(state.mode);
     for (int i = 0; i < 2; i++)
     {
         const Row row{pen.at.moves + QPoint(0, (i + 1) * pen.at.movesStep), pen.at.movesWide, pen.at.movesDot, FootRight};
-        const QRectF r = pen.page.toWindow(PaintChoice(pen.desk, row, {GiveUpLabel[i], Types[i], 0, 0, {}}, pen.use(true, state.cursor == i)), FootRight);
+        const QRectF r = pen.page.toWindow(PaintChoice(pen.desk, row, {answers.is[i].words, answers.is[i].type, 0, 0, {}}, pen.use(true, state.cursor == i)), FootRight);
         drawnPart("answer", r);
         Feel(buttonShapes[i], buttonRects[i], Outline(r));
     }
@@ -587,7 +592,7 @@ void BattlePanel::lookFast(LookPen& pen)
 void BattlePanel::followWords()
 {
     const int described = describedMove();
-    const bool move = described >= 0 && described != wordsMove, page = state.mode != wordsMode && (state.mode == Targets || state.mode == GiveUp || state.mode == Hidden);
+    const bool move = described >= 0 && described != wordsMove, page = state.mode != wordsMode && (state.mode == Targets || Asks(state.mode) || state.mode == Hidden);
     wordsMove = described;
     wordsMode = state.mode;
     if (move || page) wordsNewer = true;

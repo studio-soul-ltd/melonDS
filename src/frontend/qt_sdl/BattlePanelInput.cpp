@@ -165,7 +165,8 @@ bool BattlePanel::cursorUsable(int i) const
     case Actions: return !actionOff(i);   // (a VS battle: no Bag; direct controls: the game's verdict)
     case Moves:   return s.canUse(i);
     case Targets: return s.allowed[i];
-    case GiveUp:  return i < 2;
+    case GiveUp:
+    case UseNext: return i < 2;
     default:      return false;
     }
 }
@@ -176,7 +177,8 @@ int BattlePanel::requestFor(int button) const
     {
     case Actions: return ReqAction + button;
     case Targets: return ReqTarget + button;
-    case GiveUp:  return ReqAnswer + button;
+    case GiveUp:
+    case UseNext: return ReqAnswer + button;
     default:      return ReqMove + button;
     }
 }
@@ -231,7 +233,7 @@ void BattlePanel::aimAtBox(int target)
 
 const char* BattlePanel::ModeName(Mode m)
 {
-    static const char* names[] = {"hidden", "actions", "moves", "targets", "give_up"};
+    static const char* names[] = {"hidden", "actions", "moves", "targets", "give_up", "use_next"};
     return names[int(m)];
 }
 
@@ -246,7 +248,7 @@ void BattlePanel::moveCursor(int dx, int dy)
     int c = cursor;
     describeCursor = true;
     movePicked = state.mode == Moves;
-    if (state.mode == GiveUp) { cursor = dx + dy > 0 ? 1 : 0; return; }   // (Yes, then No: beside or under it)
+    if (Asks(state.mode)) { cursor = dx + dy > 0 ? 1 : 0; return; }   // (the second answer: beside or under the first)
     if (!battleUpright && state.mode == Actions)
     {
         // sideways: Fight (0) the big circle in the corner, Run (3) above it, Pokemon (2) and
@@ -397,7 +399,7 @@ int BattlePanel::nearBattleButton(int x, int y) const
         if (dist < bestD || (dist == bestD && c < bestC)) { best = id; bestD = dist; bestC = c; }
     };
     const Mode m = state.mode;
-    if (m == GiveUp)
+    if (Asks(m))
         for (int i = 0; i < 2; i++) consider(i, buttonShapes[i], buttonRects[i]);
     const bool boxesOnly = onBoxes() && !battleUpright;   // (no other buttons for the targets)
     if (m == Actions || m == Moves || (m == Targets && !boxesOnly))
@@ -593,6 +595,8 @@ bool BattlePanel::pressBattle(int x, int y)
     // the player taps through messages: a tap now was meant for the message, not for Fight under
     // the finger; it does nothing (a first tap on a menu that has just come up still acts)
     if (state.mode == Actions && host.messageTaps().meantForMessageOnMenu()) return true;
+    // "Use the next Pokemon?" came up in the place of "... fainted!": the same
+    if (state.mode == UseNext && host.messageTaps().meantForMessage()) return true;
     const int b = nearBattleButton(x, y);
     if (b >= BoxButton || (state.mode == Moves && b >= 0 && b < 4))   // acts when lifted (release()); held, it shows its details
     {
@@ -749,6 +753,12 @@ bool BattlePanel::keyBattle(int digit)
     if ((digit == 0 || digit == 5) && (state.mode == BattlePanel::Moves || state.mode == BattlePanel::Targets || (state.mode == BattlePanel::Actions && state.canBack)))
     {
         requests.push_back(ReqBack);
+        return true;
+    }
+    if (state.mode == UseNext)   // 1 the next Pokemon, 2 run (no Back: it must be answered)
+    {
+        if (digit != 1 && digit != 2) return false;
+        requests.push_back(ReqAnswer + digit - 1);
         return true;
     }
     if (state.mode == BattlePanel::GiveUp)   // 1 yes, 2 no; Back = no

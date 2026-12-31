@@ -49,6 +49,13 @@ bool BattlePanel::foeFainted(int species) const
     return false;
 }
 
+QRectF BattlePanel::uprightArea(int winW, int winH)
+{
+    const QRectF full = TouchControls::FullArea(winW, winH);
+    const qreal top = TouchControls::BattleTop(winW, winH);
+    return QRectF(full.x(), top, full.width(), full.bottom() - top);
+}
+
 // The battle intro's message (sideways the wide battle screen with nothing to tap yet; upright
 // the message in the battle's area under the DS's view), or the battle itself: upright a panel
 // across the lower part with >> and the level-up card above it, sideways the user's battle screen
@@ -73,9 +80,7 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
             return;
         }
         // upright: the message in the battle's area under the DS's view, as in battle
-        const QRectF full = TouchControls::FullArea(winW, winH);
-        const qreal top = TouchControls::BattleTop(winW, winH);
-        const QRectF area(full.x(), top, full.width(), full.bottom() - top);
+        const QRectF area = uprightArea(winW, winH);
         paintBattleBackdrop(p, area);
         p.save();
         p.translate(area.topLeft());
@@ -90,15 +95,17 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
         // upright (portrait): no on-screen controls in battle (hidesControls); the lower part of
         // the screen, under the DS's view, is the battle's: a C-Gear-style panel with big HP boxes,
         // the message and the buttons; the rest, above, shows the battle
-        const QRectF full = TouchControls::FullArea(winW, winH);
-        const qreal top = TouchControls::BattleTop(winW, winH);
-        const QRectF region(full.x(), top, full.width(), full.bottom() - top);
+        const QRectF region = uprightArea(winW, winH);
         paintBattleBackdrop(p, region);
+        const QSize battleArea(int(region.width()), int(region.height()));
         battleOff = region.topLeft().toPoint();
         p.save();
         p.translate(battleOff);
-        paintBattle(p, (int)region.width(), (int)region.height());
+        if (sideUp() && sidePanel != Side::Outside)   // who comes in (or a panel opened before the phone was turned)
+            paintSidePanel(p, dockUprightSide(battleArea));
+        else
         {
+            paintBattle(p, battleArea.width(), battleArea.height());
             // upright: >> beside the round button (just above the battle panel's left end, the
             // same size), the level-up card above that row, over the bottom of the game's view
             const qreal bd = std::max(28.0, winW * 0.1), gapX = winW * 0.03;

@@ -159,7 +159,7 @@ BattlePanel::Dock BattlePanel::dockWide(int winW, int winH) const
     const qreal rowW = n * bw + (n - 1) * bg, canvasW = winW / d.k;
     qreal hs = std::min(hpScaleWanted(), (canvasW - 440 - 30 - 20) / rowW);
     const bool held = describedMove() >= 0;
-    if (state.mode == Hidden || state.mode == GiveUp || msgAlpha > 0.01 || held) hs = std::min(hs, (552 - 456 - 6) / qreal(HpRowTall));
+    if (state.mode == Hidden || Asks(state.mode) || msgAlpha > 0.01 || held) hs = std::min(hs, (552 - 456 - 6) / qreal(HpRowTall));
     if (state.mode == Targets && !(targetsByCircle && !tri)) hs = std::min(hs, (552 - 446 - 6) / qreal(HpRowTall));
     d.hs = std::clamp<qreal>(hs, 0.7, 1.6);
     d.foeHp = d.rt(1004 - rowW * d.hs, 20, rowW * d.hs, HpBoxTall * d.hs);
@@ -650,27 +650,31 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
             WText(p, QRectF(in.x(), ly + lh + 4 * k, in.width(), in.bottom() - ly - lh - 4 * k), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, desc, 14 * k, Duo::Dim);
         }
     }
-    else if (mode == GiveUp)
+    else if (Asks(mode))
     {
-        // the question in the message box's place, Yes and No in the move pills', Run in the circle
-        const QRectF r = msgBoxRect(giveUpQuestion);
+        // the question in the message box's place, its answers in the move pills'; in the circle Run,
+        // or the Pokemon that fainted
+        const Answers answers = AnswersTo(mode);
+        const QRectF r = msgBoxRect(question());
         textBox(r, Duo::Line);
         drawnPart("text_box", r);
-        WText(p, r.adjusted(28 * k, 10 * k, -28 * k, -10 * k), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, giveUpQuestion, 23 * k, Duo::Text);
+        WText(p, r.adjusted(28 * k, 10 * k, -28 * k, -10 * k), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, question(), 23 * k, Duo::Text);
         const QPainterPath big = Disc(bigC, bigR);
         drawnPart("circle", big.boundingRect());
         WShape(p, big, DiscFill(bigC, bigR, Duo::Card2, Duo::Panel), Duo::Line, 4 * k, 4 * k);
-        WText(p, big.boundingRect(), Qt::AlignCenter, "Run", 26 * k, Duo::Dim);
+        if (mode == GiveUp) WText(p, big.boundingRect(), Qt::AlignCenter, "Run", 26 * k, Duo::Dim);
+        else WText(p, big.boundingRect(), Qt::AlignCenter, displayName(state.species, state.nick), 18 * k, Duo::Dim);
         for (int i = 0; i < 2; i++)
         {
+            const auto& [words, colour, type] = answers.is[i];
             const QRectF b = pillRow(i + 1);
             const QPainterPath pill = Pill(b);
             drawnPart("answer", b);
             QLinearGradient g(b.topLeft(), b.topRight());
-            g.setColorAt(0, Mix(Duo::Edge, GiveUpColour[i], 0.28));
-            g.setColorAt(1, Mix(Duo::Edge, GiveUpColour[i], 0.6));
-            WShape(p, pill, g, GiveUpColour[i], 3 * k, 3 * k);
-            WText(p, b, Qt::AlignCenter, GiveUpLabel[i], 20 * k, Duo::Text);
+            g.setColorAt(0, Mix(Duo::Edge, colour, 0.28));
+            g.setColorAt(1, Mix(Duo::Edge, colour, 0.6));
+            WShape(p, pill, g, colour, 3 * k, 3 * k);
+            WText(p, b, Qt::AlignCenter, words, 20 * k, Duo::Text);
             buttonShapes[i] = pill;
             buttonRects[i] = b.toRect();
             if (state.cursor == i) WSelected(p, pill, k);

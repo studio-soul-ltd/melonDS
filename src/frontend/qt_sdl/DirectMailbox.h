@@ -37,6 +37,11 @@ public:
     // Finds the mailbox by its magic (a scan every 20 frames; a candidate is taken once its frame
     // counter moves) and drops it when the magic goes or the counter stands for a minute.
     void find(melonDS::NDS* nds, bool battle, bool enabled);
+    // The mailbox, the marks and what we answered so far go: a new battle, or a save state loaded (its
+    // questions may be ones we answered after it was made).
+    void forget();
+    // the game waits for "Use the next Pokemon?" or for who comes in
+    bool asksReplacement(melonDS::NDS* nds) const;
     // the mailbox's address (0: none found yet)
     melonDS::u32 addr() const { return mb; }
 
@@ -46,6 +51,10 @@ public:
     melonDS::u32 replAsk = 0, replSent = 0;
     std::vector<int> replPicks;          // members picked for this replacement so far
     bool replPending = false;            // all picked: written by write()
+    // "Use the next Pokemon?": the question's number. Answered = the mailbox's nextAnswer has it, not a copy
+    // here: a save state loaded from before the answer asks again
+    melonDS::u32 nextAsk = 0;
+    int nextPick = -1;                   // the answer waiting for write(): 0 the next Pokemon, 1 run (-1 none)
 
     // The field list (who stands where): read for the question; returns our Pokemon (its battle
     // record) at battle position `pos`, 0 if none

@@ -368,8 +368,8 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
     else
     {
         p.setFont(font);
-        QString title = state.mode == Targets ? QString("Choose a target.") : state.mode == GiveUp ? giveUpQuestion : QString("What will %1 do?").arg(who);
-        ShadowText(p, QRectF(descIn), Qt::AlignLeft | Qt::AlignVCenter | (state.mode == GiveUp ? int(Qt::TextWordWrap) : 0), title);
+        QString title = state.mode == Targets ? QString("Choose a target.") : Asks(state.mode) ? question() : QString("What will %1 do?").arg(who);
+        ShadowText(p, QRectF(descIn), Qt::AlignLeft | Qt::AlignVCenter | (Asks(state.mode) ? int(Qt::TextWordWrap) : 0), title);
     }
 
     if (state.mode == Actions)
@@ -387,15 +387,16 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
             ShadowText(p, r, Qt::AlignCenter, QString::fromUtf8(labels[i]), off ? QColor(150, 150, 156) : QColor(248, 248, 248));
         }
     }
-    else if (state.mode == GiveUp)   // Yes and No, each as tall as the grid (No where Run was)
+    else if (Asks(state.mode))   // the two answers, each as tall as the grid (No / Run where Run was)
     {
+        const Answers answers = AnswersTo(state.mode);
         for (int i = 0; i < 2; i++)
         {
             const QRect r = cell(i).united(cell(i + 2));
-            DockCell(p, r, GiveUpColour[i], s);
+            DockCell(p, r, answers.is[i].colour, s);
             buttonRects[i] = r;
             p.setFont(font);
-            ShadowText(p, r, Qt::AlignCenter, GiveUpLabel[i]);
+            ShadowText(p, r, Qt::AlignCenter | Qt::TextWordWrap, answers.is[i].words);
         }
     }
     else if (state.mode == Moves)

@@ -16,6 +16,23 @@
 using namespace melonDS;
 namespace Dirc = IronMailbox::Dirc;
 
+void DirectMailbox::forget()
+{
+    mb = 0;
+    cands.clear();
+    ask = sent = 0;
+    replAsk = replSent = 0;
+    replPending = false;
+    nextAsk = 0;
+    nextPick = -1;
+    pending.on = false;
+}
+
+bool DirectMailbox::asksReplacement(NDS* nds) const
+{
+    return mb && (Rd8(nds, mb + Dirc::OffNextWaiting) || Rd8(nds, mb + Dirc::OffReplWaiting));
+}
+
 void DirectMailbox::find(NDS* nds, bool battle, bool enabled)
 {
     const u32 Magic0 = Dirc::MagicA, Magic1 = Dirc::MagicB, Frames = Dirc::OffFrames;
@@ -26,9 +43,7 @@ void DirectMailbox::find(NDS* nds, bool battle, bool enabled)
         // Hugh's battle left replSent = 1, and the next battle's first replacement (replAsk 1)
         // read as already answered: the panel never opened, the game waited on "Tepig fainted!"
         // for ever (2026-12-02, the story pass's ranch_wild_item)
-        mb = 0; cands.clear();
-        ask = sent = 0;
-        replAsk = replSent = 0;
+        forget();
         return;
     }
     if (mb && (Rd32(nds, mb) != Magic0 || Rd32(nds, mb + 4) != Magic1)) mb = 0;
@@ -81,7 +96,8 @@ int DirectMailbox::position(u8 id, u32 ptr) const
     return id < 24 ? 0x80 | id : 0xFF;
 }
 
-// The answers waiting: a replacement's picks (+0x8A.., then replAnswer = replAsk), or a choice
+// The answers waiting: a replacement's picks (+0x8A.., then replAnswer = replAsk), "Use the next
+// Pokemon?" (nextPick, then nextAnswer = nextAsk), or a choice
 // (kind / slot / target at +0x70, then answer = ask)
 void DirectMailbox::write(NDS* nds, int instance)
 {
@@ -95,6 +111,16 @@ void DirectMailbox::write(NDS* nds, int instance)
             replSent = replAsk;
             IronDebug::Event(instance, "panel", "direct: replacement %d picked (ask %u)", int(replPicks.size()), replAsk);
         }
+    }
+    if (nextPick >= 0)
+    {
+        if (mb && Rd8(nds, mb + Dirc::OffNextWaiting) && Rd32(nds, mb + Dirc::OffNextAsk) == nextAsk)
+        {
+            nds->MainRAM[(mb + Dirc::OffNextPick) & nds->MainRAMMask] = u8(nextPick);
+            Wr32(nds, mb + Dirc::OffNextAnswer, nextAsk);
+            IronDebug::Event(instance, "panel", "direct: use next pokemon answered %d (ask %u)", nextPick, nextAsk);
+        }
+        nextPick = -1;
     }
     if (pending.on)
     {

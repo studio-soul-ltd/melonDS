@@ -82,14 +82,19 @@ bool BattlePanel::chooserOk(NDS* nds, u32 slot) const
 }
 
 // The battle's screen (the address of its handler's pointer), found by a menu's handler; 0 = no menu
-// has opened yet. Every 30 frames: it reads the whole RAM.
+// has opened yet. While the game waits for a replacement no menu comes first (a save state loaded
+// there), so the turn's handler counts too, on the client of this battle's PokeCon: a finished
+// battle's client may have been left with it. Every 30 frames: it reads the whole RAM.
 u32 BattlePanel::findScreen(NDS* nds)
 {
     if (ram.scanCooldown-- > 0) return 0;
     ram.scanCooldown = 30;
+    const bool replacing = dirc.asksReplacement(nds);
     for (u32 a = 0x02000000; a < 0x02400000; a += 4)
     {
-        if (!KnownHandler(Rd32(nds, a)) || !chooserOk(nds, a)) continue;
+        const u32 handler = Rd32(nds, a);
+        const bool waits = replacing && handler == HandlerTurn && Rd32(nds, a - PokeConFromSlot) == ram.mbPokeCon;
+        if (!(KnownHandler(handler) || waits) || !chooserOk(nds, a)) continue;
         // the screen itself, not the battle code's own copy of the handler's address: a small
         // sub-state follows it, or (nobody says where the records are) the records lie before it
         if (ram.mbPokeCon ? !BattleCode(a) && Rd32(nds, a + 4) < 32 : FindRecords(nds, a - ChooserFromSlot) != 0) return a;
@@ -118,8 +123,8 @@ bool BattlePanel::locate(NDS* nds)
 
     // The screen stays while its handler is the battle code's, whatever the records say:
     // findScreen only knows the menus' handlers, not the ones that run a turn, so a screen dropped in
-    // a turn comes back only with the next menu, and a replacement asked before it never opens
-    // our Pokemon panel (the battle stands still)
+    // a turn comes back only with the next menu, and with the direct controls off a replacement asked
+    // before it never opens our Pokemon panel (the battle stands still)
     if (ram.slot && !BattleCode(Rd32(nds, ram.slot)))
     {
         IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "battle screen gone (handler %08x)", Rd32(nds, ram.slot));
@@ -843,7 +848,7 @@ void BattlePanel::readStage(NDS* nds, const State& s)
     }
     if (s.showMessage && s.messageLen > 0)
         f.named = FlatText(QString::fromUtf16(reinterpret_cast<const char16_t*>(s.message), s.messageLen)).contains("appeared");
-    f.asked = s.mode != Hidden;
+    f.asked = s.mode != Hidden && s.mode != UseNext;   // (UseNext: the turn isn't over)
     for (const IronEngine::AffixAct& act : acts)
     {
         const auto stand = std::find_if(f.places.begin(), f.places.end(), [&](const auto& p) { return p.mon == act.pokemon; });
@@ -1296,6 +1301,7 @@ void BattlePanel::runToEnd(const State& s)
     if (s.mode == Actions && s.sub == 4) requests.push_back(s.canBack ? ReqBack : ReqAction + 3);   // Run (from the first Pokemon)
     else if (s.mode == Moves || s.mode == Targets) requests.push_back(ReqBack);
     else if (s.mode == GiveUp) requests.push_back(ReqAnswer);
+    else if (s.mode == UseNext) requests.push_back(ReqAnswer + 1);
     else if (s.mode == Hidden && s.showMessage && tapA == 0) { tapA = 4; tapAOnMessage = true; tapAMsg = MessageHash(s); }
 }
 
@@ -1310,7 +1316,8 @@ bool BattlePanel::hintExpired()
 // The lock held: this frame's snapshot becomes the GUI's
 void BattlePanel::store(const State& s)
 {
-    if (state.mode == Hidden && s.mode == Actions) host.messageTaps().cameUp();   // (a tap on the last message never picks Fight)
+    // (a tap on the last message never picks Fight, nor answers "Use the next Pokemon?")
+    if (state.mode == Hidden && (s.mode == Actions || s.mode == UseNext)) host.messageTaps().cameUp();
     state = s;
 }
 
