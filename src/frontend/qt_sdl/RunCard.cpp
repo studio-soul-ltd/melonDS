@@ -224,22 +224,22 @@ void RunCard::frame(const AppFrame& f)
     }
     // a run's end, once the map is quiet: what it paid, or what it lost
     quiet = freeOnMap() ? quiet + 1 : 0;
-    if (link.payoutVersion() != payoutSeen)
+    // (no run: another game now, whose card isn't this one: RunLink::forgetGame)
+    const auto told = [this](u32 version, u32 run, u32& seenVersion, bool& due, Content its)
     {
-        payoutSeen = link.payoutVersion();
-        payoutDue = link.payout().run != 0;
-    }
+        if (version == seenVersion) return;
+        seenVersion = version;
+        due = run != 0;
+        if (!due && open && content == its) show(false);
+    };
+    told(link.payoutVersion(), link.payout().run, payoutSeen, payoutDue, Content::Payout);
+    told(link.lostVersion(), link.lost().run, lostSeen, lostDue, Content::Lost);
     if (payoutDue && !open && quiet >= QuietFrames)
     {
         payoutDue = false;
         payoutWords(f.nds, link.payout());
         content = Content::Payout;
         show(true);
-    }
-    if (link.lostVersion() != lostSeen)
-    {
-        lostSeen = link.lostVersion();
-        lostDue = link.lost().run != 0;
     }
     if (lostDue && !open && quiet >= QuietFrames)
     {

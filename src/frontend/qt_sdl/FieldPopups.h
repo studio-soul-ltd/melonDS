@@ -67,6 +67,10 @@ public:
     bool on() const { return enabled.load(); }
     void setOn(bool v) { enabled = v; }
 
+    // An item another screen tells of as it comes into the Bag (a run's toast): the next frame() makes no card of it.
+    // Emulator thread, before that frame()
+    void toldElsewhere(melonDS::u16 item) { told.push_back(item); }
+
     // Emulator thread, every frame TextUI reads the map's text (not on the name / intro screens).
     // messages = each message on the screen as plain text; shop / bag = the Poke Mart's list or
     // the bag is up (their items don't count as found)
@@ -76,9 +80,6 @@ public:
     // received X!": TextUI then draws no speech box for it, the card is all there is; Playwright's
     // request, 2026-12-05). The next line ("Nate put the X in the ... Case.", the giver's next words)
     // shows in its box again and the card goes.
-    // An item another screen tells of as it comes into the Bag (a run's toast): the next frame() makes no card of it.
-    // Emulator thread, before that frame()
-    void toldElsewhere(melonDS::u16 item) { told.push_back(item); }
     std::vector<bool> frame(melonDS::NDS* nds, melonDS::u32 playerState, const FrameIn& in);
     // Emulator thread, after frame(): the card is up and its message hasn't come yet (the bag's
     // count rises a few frames before the game opens its "You got X!" window). TextUI cuts the
