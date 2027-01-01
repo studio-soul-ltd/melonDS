@@ -7,12 +7,13 @@
 #ifndef MEGAWORLD_H
 #define MEGAWORLD_H
 
+#include <memory>
 #include <string>
 
 #include "MegaSceneLevel.h"
 #include "types.h"
 
-namespace melonDS { class NDS; class Renderer3D; struct WorldLook; }
+namespace melonDS { class NDS; class PlacePainter; class Renderer3D; struct WorldLook; }
 class BattlePass;
 
 // The game's numbers that the light goes by, in seconds: Duotone's src/code/mega/stone.h has them in frames, and Duotone's
@@ -32,8 +33,8 @@ public:
     // sign is out), the player's choice, and the IRONMEGA mailbox
     struct Moment { int part = 0, frame = 0; float clock = MegaScene::Stopped; MegaSceneLevel::Level level = MegaSceneLevel::Off; melonDS::u32 box = 0; };
     void tell(const Moment& m) { at = m; }
-    // One emulated frame. True: the pass is the scene's.
-    bool frame(melonDS::NDS* nds, BattlePass& pass, const std::string& shaderDir);
+    // One emulated frame. True: the pass is the scene's; `held`, the battle's own place, waits for its end.
+    bool frame(melonDS::NDS* nds, BattlePass& pass, const std::string& shaderDir, const std::shared_ptr<melonDS::PlacePainter>& held);
 
     // mega_world.glsl's look
     enum Look { None, DarkRims, Lit, Lens };

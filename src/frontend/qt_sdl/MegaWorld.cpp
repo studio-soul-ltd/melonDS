@@ -62,7 +62,7 @@ void MegaWorld::prepare(Renderer3D& renderer, BattlePass& pass, const std::strin
     pass.prepare(renderer, shaderDir, ShaderFile, StagesFor(look));
 }
 
-bool MegaWorld::frame(NDS* nds, BattlePass& pass, const std::string& shaderDir)
+bool MegaWorld::frame(NDS* nds, BattlePass& pass, const std::string& shaderDir, const std::shared_ptr<PlacePainter>& held)
 {
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     shown = wantedLook();
@@ -79,6 +79,8 @@ bool MegaWorld::frame(NDS* nds, BattlePass& pass, const std::string& shaderDir)
 
     WorldLook light = StagesFor(shown);
     light.On = pass.readable();
+    light.Painter = held;
+    light.PainterWaits = true;
     const float back = at.part == Mega::MegaReturn ? 1 - Smooth(4, 32, float(at.frame)) : 1;
     float stands[3];
     for (int i = 0; i < 3; i++) stands[i] = s32(Rd32(nds, at.box + Mega::OffStands + 4 * i)) / Fx;

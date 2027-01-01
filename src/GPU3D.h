@@ -588,6 +588,7 @@ struct WorldLook
     // A place of the frontend's own, in place of the game's (a battle's surroundings). Place's stages, if it has them
     // too, see it as if the game had drawn it.
     std::shared_ptr<PlacePainter> Painter;
+    bool PainterWaits = false;  // it isn't this picture's: it only keeps what it has on the card (a scene in the battle)
 };
 
 // One of the shadows a person throws in a room (PeopleShadows.h).

@@ -324,7 +324,7 @@ void GLWorldPass::Begin(const GPU& gpu)
         PasteRim = glGetUniformLocation(Paste.Id, "duo_rim");
         PasteFade = glGetUniformLocation(Paste.Id, "duo_fade");
     }
-    Painting = Painter && Paste.Id && Painter->Ready();
+    Painting = Painter && !Look.PainterWaits && Paste.Id && Painter->Ready();
     if (!Painting)
     {
         Fade = PlaceFade();

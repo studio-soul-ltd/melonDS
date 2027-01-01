@@ -20,7 +20,7 @@
 
 #include "types.h"
 
-namespace melonDS { class NDS; }
+namespace melonDS { class NDS; class PlacePainter; }
 class BattlePass;
 class CartLease;
 
@@ -51,6 +51,8 @@ public:
     bool wanted() const { return inBattle && !name().isEmpty(); }
     // One emulated frame; `moment` is when the battle is fought, empty until that is known. True: the pass is the place's.
     bool frame(melonDS::NDS* nds, BattlePass& pass, const std::string& shaderDir, CartLease* cart, const std::optional<Moment>& moment);
+    // The battle's place as it is now (none: nullptr), for a scene that takes the pass meanwhile (WorldLook::PainterWaits).
+    std::shared_ptr<melonDS::PlacePainter> held() const;
     // "" the game's own, "loading", "ready", or what went wrong.
     QString state() const;
     const Moment& moment() const { return then; }           // the shown place's

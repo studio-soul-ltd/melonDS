@@ -390,7 +390,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     now.did = renderer.GetWorldStatus();
     battlePlace.lookRound(nds, playerState);
     if (!battlePlace.wanted()) { fought.reset(); foughtBy.reset(); }
-    if (mega.frame(nds, battlePass, shaderDir)
+    if (mega.frame(nds, battlePass, shaderDir, battlePlace.held())
         || battlePlace.frame(nds, battlePass, shaderDir, cart, battlePlace.wanted() ? battleMoment(nds, effectsMailbox, playerState) : std::nullopt))
     {
         renderer.SetWorldTimed(timed);

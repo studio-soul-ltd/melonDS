@@ -137,7 +137,7 @@ public:
     // ... before anything see-through at all: the shadows the game paints fall on it.
     bool PaintsPlace() const { return Painting; }
     // The look is for a place that isn't there (yet): the picture stays the DS's.
-    bool PlaceMissing() const { return Look.Painter && !Painting; }
+    bool PlaceMissing() const { return Look.Painter && !Look.PainterWaits && !Painting; }
     void DrawPlace(const GPU3D& gpu3d, const Target& to);
 
 private:

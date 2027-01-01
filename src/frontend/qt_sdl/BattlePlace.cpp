@@ -141,6 +141,8 @@ private:
 
 QString BattlePlace::state() const { return painter ? painter->state() : QString(); }
 
+std::shared_ptr<PlacePainter> BattlePlace::held() const { return wanted() ? painter : nullptr; }
+
 void BattlePlace::lookRound(NDS* nds, u32 playerState)
 {
     if (!inBattle) here.reset();
