@@ -86,11 +86,12 @@ public:
         std::copy(std::begin(on.from), std::end(on.from), light.From);
         return light;
     }
-    void Paint(const GPU3D::Scene& scene, const BattleFighters& sprites, int width, int height) override
+    bool Paint(const GPU3D::Scene& scene, const BattleFighters& sprites, int width, int height) override
     {
-        if (!tellFighters(sprites)) return fail(DuoLastError());
         const DuoBattlePlaceCamera camera = CameraOf(scene);
-        if (duo_battle_place_draw(place, &camera, seconds, width, height) != 0) fail(DuoLastError());
+        const bool painted = tellFighters(sprites) && duo_battle_place_draw(place, &camera, seconds, width, height) == 0;
+        if (!painted) fail(DuoLastError());
+        return painted;
     }
     void Free() override
     {

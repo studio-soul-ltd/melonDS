@@ -468,8 +468,9 @@ public:
     virtual bool Ready() = 0;
     // The light on who fights in it (once it is Ready).
     virtual SpriteLight Light() const = 0;
-    // The place onto the bound framebuffer (colour alone), width x height, the usual way up, with their shadows.
-    virtual void Paint(const GPU3D::Scene& scene, const BattleFighters& sprites, int width, int height) = 0;
+    // The place onto the bound framebuffer (colour alone), width x height, the usual way up, with their shadows. False: it
+    // failed, and what is there isn't shown.
+    virtual bool Paint(const GPU3D::Scene& scene, const BattleFighters& sprites, int width, int height) = 0;
     // The context goes, or its pictures need the place no longer: what Ready made is freed.
     virtual void Free() = 0;
 };

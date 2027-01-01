@@ -706,10 +706,11 @@ void GLWorldPass::PaintPlace(const GPU3D::Scene& scene, const Target& to)
     }
     glBindFramebuffer(GL_FRAMEBUFFER, PaintedFB);
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    Painter->Paint(scene, Sprites, PaintedW, PaintedH);
+    Painting = Painter->Paint(scene, Sprites, PaintedW, PaintedH);
 
     BeginStages(to);
     OntoPicture(to);
+    if (!Painting) return;      // (nothing to put on the picture)
     glViewport(0, 0, to.Width, to.Height);
     Bind(UnitScene, PaintedTex);
     Bind(UnitAttr, to.Attributes);
