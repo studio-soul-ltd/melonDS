@@ -463,7 +463,8 @@ class PlacePainter
 {
 public:
     virtual ~PlacePainter() = default;
-    // Whether there is a place to paint. While there isn't, the game's own stays. What the card needs for it is made here.
+    // Whether there is a place to paint. While there isn't, the picture stays the DS's: the game's own place, and no stage
+    // of the look over it. What the card needs for it is made here.
     virtual bool Ready() = 0;
     // The light on who fights in it (once it is Ready).
     virtual SpriteLight Light() const = 0;

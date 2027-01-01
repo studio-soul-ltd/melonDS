@@ -780,6 +780,8 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
         PeopleMap.Draw(people, Look.Shadows, Casters.Places(), to.Textures, to.Palettes);
     }
     if (Timing) Cpu.EndPicture();
+    Drawn = !PlaceMissing();
+    if (!Drawn) return StopTimer(PicturePart);
     HoldViews();
     CopyPicture(to);
     if (Look.Glow) DrawGlow(scene, to);
@@ -792,7 +794,6 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     OntoPicture(to);
     DrawStage(Picture, to.Framebuffer, to.Width, to.Height, scene, to);
     ReturnState();
-    Drawn = true;
     StopTimer(PicturePart);
 }
 
