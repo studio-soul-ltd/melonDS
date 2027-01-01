@@ -112,15 +112,26 @@ GLWorldPass::~GLWorldPass()
 
 void GLWorldPass::SetShader(const std::string& glsl)
 {
-    if (glsl == Shaders[Up].Source) return;
-    if (!Shaders[Up].Source.empty() || glsl == Shaders[!Up].Source) Up = !Up;
+    Up = SlotFor(glsl);
     Shaders[Up].Take(glsl);
+}
+
+int GLWorldPass::SlotFor(const std::string& glsl)
+{
+    int slot = -1;
+    for (int i = 0; i < Kept; i++)
+    {
+        if (Shaders[i].Source == glsl) { slot = i; break; }
+        if (i != Up && (slot < 0 || Shaders[i].Used < Shaders[slot].Used)) slot = i;
+    }
+    Shaders[slot].Used = ++Uses;
+    return slot;
 }
 
 void GLWorldPass::Prepare(const std::string& glsl, const WorldLook& look)
 {
     if (glsl.empty()) return;
-    Shader& shader = Shaders[glsl == Shaders[Up].Source ? Up : !Up];
+    Shader& shader = Shaders[SlotFor(glsl)];
     shader.Take(glsl);
     shader.Ahead |= StagesOf(look);
 }
@@ -275,7 +286,8 @@ void GLWorldPass::HoldPainter()
 bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
 {
     HoldPainter();
-    if (!Shaders[Up].BuildAhead()) Shaders[!Up].BuildAhead();
+    for (int i = 0; i < Kept; i++)      // (one stage a picture, the one that is Up first)
+        if (Shaders[(Up + i) % Kept].BuildAhead()) break;
     if (!Look.On || !scene.Ours) return false;
     Shader& shader = Shaders[Up];
     shader.Freshen();

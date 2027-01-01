@@ -83,8 +83,8 @@ public:
     GLWorldPass(const GLWorldPass&) = delete;
     GLWorldPass& operator=(const GLWorldPass&) = delete;
 
-    // The frontend's GLSL (compiled at the next picture that needs it) and this frame's numbers. The one before stays
-    // compiled, so two can take turns.
+    // The frontend's GLSL (compiled at the next picture that needs it) and this frame's numbers. The last three stay
+    // compiled.
     void SetShader(const std::string& glsl);
     // The stages a look will need of a shader, this one or one that comes later, compiled ahead: one with each picture.
     void Prepare(const std::string& glsl, const WorldLook& look);
@@ -163,6 +163,7 @@ private:
         bool Dirty = false;             // Source is new: Programs and Error are the last one's
         Program Programs[Stages];
         unsigned Tried = 0;             // the stages built, or that didn't compile (bits)
+        u32 Used = 0;                   // when it was last asked for (Uses); 0: never
         unsigned Ahead = 0;             // Prepare: the stages to build before a picture asks for them (bits)
         void Take(const std::string& glsl);
         void Freshen();                 // (the renderer's context)
@@ -170,8 +171,13 @@ private:
         bool BuildAhead();              // one stage; false: there was none to build
         void Delete();
     };
-    Shader Shaders[2];
-    int Up = 0;                         // the one pictures go through; the other waits
+    // One for each that has a shader of its own: the map, a battle's place and the Mega scene. (With one fewer, the place
+    // took the room of the Mega scene's, which was compiled again in the scene.)
+    static constexpr int Kept = 3;
+    Shader Shaders[Kept];
+    int Up = 0;                         // the one pictures go through; the others wait
+    u32 Uses = 0;                       // SetShader and Prepare, counted
+    int SlotFor(const std::string& glsl);   // where it is, or may go: never in the place of the one that is Up
     int Late = 0;                       // WorldStatus::Late
     static unsigned StagesOf(const WorldLook& look);
     static bool Compile(Program& p, const char* name, const std::string& vertex, const std::string& fragment);
