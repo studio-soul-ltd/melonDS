@@ -913,7 +913,8 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         // pass 2: if needed, render translucent pixels that are against background pixels
         // when background alpha is zero, those need to be rendered with blending disabled
 
-        // (Duotone: a place of the frontend's own covers the background: nothing is against it)
+        // (Duotone: a place of the frontend's own covers the background: nothing is against it. It is drawn after this:
+        // where that fails, which puts the place away, these pixels are missing from this one picture)
         const bool covered = PlacePending && World.PaintsPlace();
         if ((gpu3d.RenderClearAttr1 & 0x001F0000) == 0 && !covered)
         {
