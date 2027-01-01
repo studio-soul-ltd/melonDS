@@ -96,6 +96,7 @@ void AppShell::forgetGameLocked()
     xMenuCall = {};
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
     megaCutIn.forgetGame();   // where its mailbox was, and so whose camera the scene's place moves (MegaWorld.h)
+    world.forgetGame();   // where and when its battle is fought (BattlePlace.h)
     menus.forgetGame();   // the dressing room: its Undo is the game's before
 #ifndef IRON_RELEASE
     testRoom.close();   // its Undo is the game's before

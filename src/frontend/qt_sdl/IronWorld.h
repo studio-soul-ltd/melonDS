@@ -58,6 +58,8 @@ public:
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
     MegaWorld mega;                             // Mega Evolution's scene lights its place with the same pass
     BattlePlace battlePlace;                    // ... and a battle in a real place is drawn with it
+    // Another game is in memory (a save state): the battle there has a place, a moment and opponents of its own.
+    void forgetGame() { battlePlace.forgetGame(); fought.reset(); foughtBy.reset(); }
     void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
 

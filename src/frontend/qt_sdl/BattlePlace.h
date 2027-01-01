@@ -47,6 +47,7 @@ public:
     void ask(const QString& place) { asked = place; }       // tests: this one wherever the battle is; "" as for a player
     // Every frame, before wanted(): finds the place this battle is fought on (playerState: RouteDex::playerState).
     void lookRound(melonDS::NDS* nds, melonDS::u32 playerState);
+    void forgetGame() { here.reset(); }                     // another game is in memory (a save state): looked for again
     bool wanted() const { return inBattle && !name().isEmpty(); }
     // One emulated frame; `moment` is when the battle is fought, empty until that is known. True: the pass is the place's.
     bool frame(melonDS::NDS* nds, BattlePass& pass, const std::string& shaderDir, CartLease* cart, const std::optional<Moment>& moment);
