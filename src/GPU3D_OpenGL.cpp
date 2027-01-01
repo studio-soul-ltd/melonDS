@@ -914,7 +914,6 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         // when background alpha is zero, those need to be rendered with blending disabled
 
         // (Duotone: a place of the frontend's own covers the background: nothing is against it)
-
         const bool covered = PlacePending && World.PaintsPlace();
         if ((gpu3d.RenderClearAttr1 & 0x001F0000) == 0 && !covered)
         {

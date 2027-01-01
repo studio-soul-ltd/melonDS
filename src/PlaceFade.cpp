@@ -83,8 +83,8 @@ PlaceFade::Fit PlaceFade::Compare(const TextureMemory& textures)
     }
     if (wasWas < count) return Fit::None;       // all of one colour: it says nothing
     const double keep = wasIs / wasWas;
-    if (keep > 1 + Rounding) return Fit::Brighter;
-    if (keep < -Rounding || (isIs - keep * wasIs) / (count * 3) > MostOff * MostOff) return Fit::Other;
+    if (keep > 1 + Rounding || keep < -Rounding || (isIs - keep * wasIs) / (count * 3) > MostOff * MostOff)
+        return Fit::Other;
 
     Keep = float(std::clamp(keep, 0.0, 1.0));
     for (int c = 0; c < 3; c++) Add[c] = float((is[c] - keep * was[c]) / count) / Full;

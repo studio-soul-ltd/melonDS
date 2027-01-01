@@ -35,7 +35,7 @@ private:
         std::vector<u32> At;
         std::vector<u16> Unfaded;
     };
-    enum class Fit { None, Faded, Brighter, Other };
+    enum class Fit { None, Faded, Other };
 
     void Learn(const TextureMemory& textures, const std::vector<GPU3D::SentPolygon>& sent);
     static Palette PaletteOf(const TextureMemory& textures, u32 texParam, u32 texPalette);

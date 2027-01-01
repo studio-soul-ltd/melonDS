@@ -325,8 +325,11 @@ void GLWorldPass::Begin(const GPU& gpu)
         PasteFade = glGetUniformLocation(Paste.Id, "duo_fade");
     }
     Painting = Painter && Paste.Id && Painter->Ready();
-    if (!Painting) Fade = PlaceFade();
-    if (!Painting) return;
+    if (!Painting)
+    {
+        Fade = PlaceFade();
+        return;
+    }
     FindSprites(gpu.GPU3D);
     Fade.Gather(Textures, gpu.GPU3D.IronSent);
 }
