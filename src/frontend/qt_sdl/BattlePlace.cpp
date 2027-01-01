@@ -151,7 +151,7 @@ void BattlePlace::lookRound(NDS* nds, u32 playerState)
 
 bool BattlePlace::frame(NDS* nds, BattlePass& pass, const std::string& shaderDir, CartLease* cart, const std::optional<Moment>& moment)
 {
-    if (!wanted() || !moment || !cart || !gl.find)
+    if (!wanted() || !moment || !cart || !gl.find || !nds->GPU.GetRenderer3D().HasWorldPass())
     {
         painter.reset();
         return false;
