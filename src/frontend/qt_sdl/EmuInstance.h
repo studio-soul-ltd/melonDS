@@ -65,6 +65,16 @@ enum
     renderer3D_Max,
 };
 
+// Whether this renderer has the world pass (Renderer3D::HasWorldPass), for a setting read before there is one.
+constexpr bool HasWorldPass(int renderer)
+{
+#ifdef OGLRENDERER_ENABLED
+    return renderer == renderer3D_OpenGL;
+#else
+    return false;
+#endif
+}
+
 bool isRightModKey(QKeyEvent* event);
 
 class EmuInstance

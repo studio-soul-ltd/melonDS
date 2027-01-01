@@ -35,6 +35,7 @@
 #include "BoardsFeed.h"
 #include "Config.h"
 #include "EffectsStepDown.h"
+#include "EmuInstance.h"
 #include "FastForward.h"
 #include "IronEngine.h"
 #include "IronStickGame.h"
@@ -227,11 +228,11 @@ std::vector<MenuOptions::Row> MenuOptions::rows(int tab) const
                  "Mega Evolution scene: plays when a Pokémon Mega Evolves; B skips it. Lighter: fewer light effects, for a slower device. Off: the Pokémon just changes.",
                  OldGame, SettingsPage::GameMegaSceneRow, {"Full", "Lighter", "Off"},
                  MegaSceneLevel::Full - MegaSceneLevel::OfSetting(cfg.GetInt("Duotone.MegaSceneLevel")));
-        const bool gl = cfg.GetInt("3D.Renderer") != 0;
+        const bool canShow = HasWorldPass(cfg.GetInt("3D.Renderer"));
         onOff("battle_places", "3D battle backgrounds", "Duotone · battles in the real place, where there is one",
               "3D battle backgrounds: some battles are fought in the place you stand in, with its weather, its light and people watching. Off: the game's own background.",
-              OldGame, SettingsPage::GameBattlePlacesRow, cfg.GetBool("Duotone.BattlePlaces"), gl);
-        if (!gl) out.back().tag = "OPENGL ONLY";
+              OldGame, SettingsPage::GameBattlePlacesRow, cfg.GetBool("Duotone.BattlePlaces"), canShow);
+        if (!canShow) out.back().tag = "OPENGL ONLY";
         if (!battleNew)   // (the new look's boxes have one size: the saved value is kept for today's)
             step("hp_boxes", "HP box size", "Duotone", "HP box size: the battle's HP boxes, bars and party balls (Auto: bigger on a phone).",
                  OldGame, SettingsPage::GameHpBoxRow, {"Auto", "Small", "Normal", "Large", "Extra large"}, cfg.GetInt("Duotone.HpBoxSize"));
@@ -730,7 +731,7 @@ QJsonObject MenuOptions::state() const
         for (const Hit& hit : lastHits.controls)
             if (hit.row == i && lastRows.size() == rs.size()) rects.append(QJsonObject{{"seg", hit.seg}, {"rect", RectJson(hit.r)}});
         QJsonObject o{{"key", r.key}, {"label", r.label}, {"help", r.help}, {"kind", kinds[r.kind]}, {"options", opts}, {"value", r.value},
-                      {"value_text", r.kind == Level ? QString("%1%").arg(r.value) : r.opts.value(r.value)}, {"enabled", r.enabled},
+                      {"value_text", r.kind == Level ? QString("%1%").arg(r.value) : r.opts.value(r.value)}, {"enabled", r.enabled}, {"tag", r.tag},
                       {"source", r.game >= 0 ? "game" : r.kind == Locked ? "new_game" : "duotone"}, {"controls", rects}};
         if (i < int(lastHits.rowRects.size()) && lastRows.size() == rs.size()) o["rect"] = RectJson(lastHits.rowRects[i]);
         rowsJson.append(o);
