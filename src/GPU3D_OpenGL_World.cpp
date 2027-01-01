@@ -780,7 +780,8 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     HoldViews();
     CopyPicture(to);
     if (Look.Glow) DrawGlow(scene, to);
-    for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, GlowTex[s][0]);
+    // (no glow asked for: none to read either, not the last one another look drew)
+    for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, Look.Glow ? GlowTex[s][0] : 0);
     if (Look.Glow && Look.Air) DrawAir(scene, to);
     if (SunUp) Bind(UnitSun, SunMap.Texture());
     if (RoomUp) Bind(UnitPeople, PeopleMap.Texture());
