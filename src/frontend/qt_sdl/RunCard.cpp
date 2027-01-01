@@ -4,6 +4,7 @@
 #include "RunCard.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QFontMetricsF>
 #include <QJsonArray>
@@ -11,7 +12,6 @@
 #include <QTransform>
 
 #include "BattlePanel.h"
-#include "FieldPopups.h"
 #include "GameData.h"
 #include "IRONRUNS_reader.h"
 #include "IronEngine.h"
@@ -67,6 +67,10 @@ bool RunCard::badgeShows() const
     return badgeUp() && !cardUp() && !(host.game().scene == GameScene::Battle && battle.cornerTaken());
 }
 
+// How long the map must be quiet before a run's end card opens (half a second): a blackout leaves the
+// player free for a moment before the nurse speaks, and her script would close it again.
+constexpr int QuietFrames = 30;
+
 bool RunCard::freeOnMap() const
 {
     const GameFacts& g = host.game();
@@ -92,7 +96,6 @@ void RunCard::words(melonDS::NDS* nds, const RunLink::Run& r)
     if (!w.isEmpty()) lines = w;   // (kept from the last run's view: the payout comes after it)
     if (v.contains("materials")) materialNames = v["materials"].toObject();
     title = v["dungeon"].toString();
-    if (!title.isEmpty()) lastTitle = title;
     effects.clear();
     std::vector<int> rolls;   // the Rolls that brought effects, a column each
     for (const QJsonValue& e : v["effects"].toArray())
@@ -172,9 +175,23 @@ void RunCard::payoutWords(melonDS::NDS* nds, const RunLink::Payout& p)
     ver++;
 }
 
-// The run loot's events since the last note as one note under the dungeon's name (a later note takes an
-// earlier one's place, so one each would leave only the last to read): a line for each, in the order they
-// came (Q12: "+1 Potion (held)").
+// The lost card's words (a run that ended without its boss beaten: RunLink::Lost).
+void RunCard::lostWords(melonDS::NDS* nds, const RunLink::Lost& l)
+{
+    title = word("lost_title");
+    note = word("lost_note");
+    effects.clear();
+    heads.clear();
+    more.clear();
+    Section went{word("lost_head"), {}, false};
+    for (const RunLink::Loot& one : l.loot) went.lines << lootLine(nds, one.id, one.kind, one.count);
+    if (l.money) went.lines << word("card_money").replace("{money}", QString::number(l.money));
+    sections = {went};
+    ver++;
+}
+
+// What happened to the run's loot since the last time, into the toast: a line for each, in the order they
+// came (Q12: "+1 Potion", "+1 Potion (held)").
 void RunCard::noteEvents(melonDS::NDS* nds, const std::vector<RunEvent>& events)
 {
     using Kind = RunEvent::Kind;
@@ -183,11 +200,13 @@ void RunCard::noteEvents(melonDS::NDS* nds, const std::vector<RunEvent>& events)
     for (const RunEvent& e : events)
     {
         const QString amount = QString::number(e.amount);
-        if (e.kind == Kind::Money) said << word("note_money").replace("{money}", amount);
-        else if (e.kind == Kind::Held) said << word("note_held").replace("{count}", amount).replace("{item}", lootName(nds, e.id, e.lootKind));
+        const bool held = e.ofTheRun();
+        if (e.kind == Kind::Money || e.kind == Kind::MoneyPaid) said << word(held ? "note_money" : "note_paid").replace("{money}", amount);
+        else if (e.kind == Kind::Held || e.kind == Kind::Gained)
+            said << word(held ? "note_held" : "note_gained").replace("{count}", amount).replace("{item}", lootName(nds, e.id, e.lootKind));
         else said << word(e.kind == Kind::ToCrates ? "pay_crates" : "pay_materials") + " " + lootLine(nds, e.id, e.lootKind, e.amount);
     }
-    popups.boxNote(lastTitle, said.join('\n'));
+    toast.add(said, host.clock().nowMs());
     notesShown << said;
     while (notesShown.size() > NotesKept) notesShown.removeFirst();
 }
@@ -203,28 +222,45 @@ void RunCard::frame(const AppFrame& f)
         if (!r.on) show(false);
         host.redraw();
     }
-    // the run loot, once the player stands free on the map: what came meanwhile (a battle's drops, its
-    // money, an outfit prop: not all in one frame) in one note, and a run won's payout
-    if (freeOnMap()) noteEvents(f.nds, link.takeEvents());
-    if (link.payoutVersion() != payoutSeen)
+    // a run's end, once the map is quiet: what it paid, or what it lost
+    quiet = freeOnMap() ? quiet + 1 : 0;
+    // (no run: another game now, whose card isn't this one: RunLink::forgetGame)
+    const auto told = [this](u32 version, u32 run, u32& seenVersion, bool& due, Content its)
     {
-        payoutSeen = link.payoutVersion();
-        payoutDue = link.payout().run != 0;
-    }
-    if (payoutDue && !open && freeOnMap())
+        if (version == seenVersion) return;
+        seenVersion = version;
+        due = run != 0;
+        if (!due && open && content == its) show(false);
+    };
+    told(link.payoutVersion(), link.payout().run, payoutSeen, payoutDue, Content::Payout);
+    told(link.lostVersion(), link.lost().run, lostSeen, lostDue, Content::Lost);
+    if (payoutDue && !open && quiet >= QuietFrames)
     {
         payoutDue = false;
         payoutWords(f.nds, link.payout());
         content = Content::Payout;
         show(true);
     }
+    if (lostDue && !open && quiet >= QuietFrames)
+    {
+        lostDue = false;
+        lostWords(f.nds, link.lost());
+        content = Content::Lost;
+        show(true);
+    }
     // the card belongs where it opened: a scene that starts behind it (a battle, a script that
     // starts on the map: a timed event, or a test's input that goes round the App screens) closes
-    // it, so it never hides what the game is doing (the badge reopens it)
+    // it, so it never hides what the game is doing (the badge reopens a run's; an end card not yet
+    // answered comes back by itself at the next quiet moment)
     if (open && content != Content::Preview)
     {
         const GameFacts& g = host.game();
-        if (g.scene != openIn || (g.fieldEvent && !openInEvent)) show(false);
+        if (g.scene != openIn || (g.fieldEvent && !openInEvent))
+        {
+            payoutDue |= content == Content::Payout;
+            lostDue |= content == Content::Lost;
+            show(false);
+        }
     }
     // the badge comes and goes with the game's own field menus and scripts, and with what lies over a battle's corner (badgeShows): paint again
     // when it does (the window keeps the last picture, and its tap area, until a screen changes)
@@ -234,13 +270,22 @@ void RunCard::frame(const AppFrame& f)
         ver++;
         host.redraw();
     }
-    // a Roll that just arrived: once, at the first free moment on the map
-    if (link.freshRolls() && freeOnMap())
+    // a Roll that just arrived: once, at the first free moment on the map (an end card is answered first)
+    if (link.freshRolls() && freeOnMap() && !(open && content != Content::Run))
     {
         newRolls |= link.freshRolls();
         rebuild = true;
         link.rollShown();
         show(true);
+    }
+    // what came meanwhile (a battle's drops, its money, an outfit prop: not all in one frame), with no card over it or about to open
+    if (freeOnMap() && !open && !payoutDue && !lostDue) noteEvents(f.nds, link.takeEvents());
+    const qreal alpha = host.game().field ? toast.alpha(host.clock().nowMs()) : 0;
+    if (alpha != toastAlpha)
+    {
+        toastAlpha = alpha;
+        ver++;
+        host.redraw();
     }
 }
 
@@ -307,6 +352,32 @@ void RunCard::paintBadge(QPainter& p, const AppView& v)
     if (!effects.empty()) x += c.u(10) - gap;
     MenuStyle::Text(p, QRectF(x, r.top(), r.right() - x, r.height()), Qt::AlignLeft | Qt::AlignVCenter, badgeWord, Duo::Text);
     if (v.keeps()) hits.badge = r.toRect();
+    p.restore();
+}
+
+// The toast under the badge's place, a line for each thing.
+void RunCard::paintToast(QPainter& p, const AppView& v)
+{
+    const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setOpacity(p.opacity() * toastAlpha);
+    MenuStyle::Font(p, c, NotePx);
+    const QFontMetricsF fm(p.font());
+    const QRectF room = v.phone ? c.safe : c.window;
+    const qreal pad = c.u(12), lineH = fm.lineSpacing(), most = room.width() - 2 * (c.u(BadgeX) + pad);
+    qreal wide = 0;
+    for (const QString& l : toast.lines()) wide = std::max(wide, fm.horizontalAdvance(l));
+    wide = std::min(std::ceil(wide) + 1, most);
+    const QRectF r(room.left() + c.u(BadgeX), badgeFoot(v, DeviceScale(p)) + c.u(8), wide + 2 * pad, toast.lines().size() * lineH + 2 * c.u(8));
+    DuoCard(p, r, c.u(10));
+    qreal y = r.top() + c.u(8);
+    for (const QString& l : toast.lines())
+    {
+        MenuStyle::Text(p, QRectF(r.left() + pad, y, wide, lineH), Qt::AlignLeft | Qt::AlignVCenter, fm.elidedText(l, Qt::ElideRight, wide), Duo::Text);
+        y += lineH;
+    }
+    if (v.keeps()) hits.toast = r.toRect();
     p.restore();
 }
 
@@ -441,6 +512,7 @@ void RunCard::paint(QPainter& p, const AppView& v)
     if (v.keeps()) looks = art;
     if (art) { paintLook(p, v, *art); return; }
     if (badgeShows()) paintBadge(p, v);
+    if (toastShows()) paintToast(p, v);
     if (cardUp()) paintCard(p, v);
 }
 
@@ -510,12 +582,13 @@ QJsonObject RunCard::state() const
     for (int i = 0; looks && cardUp() && i < int(effects.size()); i++)
         if (const QRect r = targets.rect(RunLook::EffectTarget(i)).toRect(); !r.isEmpty()) rows.append(rect(r));
     const Section first = sections.empty() ? Section{} : sections.front();
-    const char* mode = content == Content::Payout ? "payout" : content == Content::Preview ? "preview" : "run";
+    const char* mode = content == Content::Payout ? "payout" : content == Content::Lost ? "lost" : content == Content::Preview ? "preview" : "run";
     return QJsonObject{{"badge", badgeShows()}, {"card", cardUp()}, {"preview", content == Content::Preview},
                        {"mode", mode}, {"title", title}, {"note", note}, {"effects", list},
                        {"heads", QJsonArray::fromStringList(heads)}, {"more", more}, {"fit", fit},
                        {"held_title", first.head}, {"held", QJsonArray::fromStringList(first.lines)}, {"sections", secs},
                        {"notes", QJsonArray::fromStringList(notesShown)}, {"badge_word", badgeWord},
+                       {"toast", QJsonObject{{"up", toastShows()}, {"lines", QJsonArray::fromStringList(toastShows() ? toast.lines() : QStringList())}, {"rect", rect(hits.toast)}}},
                        {"badge_rect", rect(hits.badge)}, {"card_rect", rect(hits.card)}, {"ok", rect(hits.ok)},
                        {"look", looks}, {"picked", picked}, {"rows", rows}};
 }

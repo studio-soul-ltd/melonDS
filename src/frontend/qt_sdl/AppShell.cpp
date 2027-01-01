@@ -342,6 +342,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // loot carried (finds in, the store's part out through the Pocket's store), and what a run
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop, followerFinds.record());
+        for (const melonDS::u16 item : runs.takeBagged()) textUI.popups().toldElsewhere(item);   // (the run's toast says it: no item card)
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
         if (inst) liveBoards.step(nds, QString::fromStdString(inst->romFile()));   // the gates' live lines (LiveBoards.h)
         // (after menus.update, which heard what became of the last command)

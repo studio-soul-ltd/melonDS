@@ -10,7 +10,6 @@
 
 void RunCard::paintLook(QPainter& p, const AppView& v, const RomArt& art)
 {
-    if (!cardUp() && !badgeShows()) return;
     const bool rosa = host.game().rosa;
     // (in battle the badge stands in the menu button's column, so on its page: a phone's reaches nearer to the edges)
     const bool inColumn = !cardUp() && host.game().scene == GameScene::Battle;
@@ -18,8 +17,19 @@ void RunCard::paintLook(QPainter& p, const AppView& v, const RomArt& art)
     UiPage page(p, inColumn ? RoundMenu::room(QSizeF(v.winW, v.winH), v.phone) : MenuStyle::MakeCanvas(v.winW, v.winH, v.phone).room(UiPage::Low), art, rosa, targets, v.keeps());
     if (!cardUp())
     {
-        RunLook::PaintBadge(page, art, effects, badgeWord);
-        if (v.keeps()) hits.badge = targets.rect(RunLook::BadgeTarget).toRect();
+        if (badgeShows())
+        {
+            RunLook::PaintBadge(page, art, effects, badgeWord);
+            if (v.keeps()) hits.badge = targets.rect(RunLook::BadgeTarget).toRect();
+        }
+        if (toastShows())
+        {
+            p.save();
+            p.setOpacity(p.opacity() * toastAlpha);
+            const QRectF at = RunLook::PaintToast(page, art, toast.lines());
+            p.restore();
+            if (v.keeps()) hits.toast = at.toRect();
+        }
         return;
     }
     const RunLook::View view{title, note, more, okWord, heads, effects, sections, picked};

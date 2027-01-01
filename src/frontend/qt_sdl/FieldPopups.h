@@ -67,6 +67,10 @@ public:
     bool on() const { return enabled.load(); }
     void setOn(bool v) { enabled = v; }
 
+    // An item another screen tells of as it comes into the Bag (a run's toast): the next frame() makes no card of it.
+    // Emulator thread, before that frame()
+    void toldElsewhere(melonDS::u16 item) { told.push_back(item); }
+
     // Emulator thread, every frame TextUI reads the map's text (not on the name / intro screens).
     // messages = each message on the screen as plain text; shop / bag = the Poke Mart's list or
     // the bag is up (their items don't count as found)
@@ -151,6 +155,7 @@ private:
     // the bag's counts per item (emulator thread)
     std::array<melonDS::u16, 1024> counts{};
     bool haveCounts = false;
+    std::vector<melonDS::u16> told;     // items added to the Bag that another part tells of (toldElsewhere)
     melonDS::u32 lastFrame = 0;
     int shopCool = 0;                   // frames since a shop / the bag was up (no cards meanwhile)
 

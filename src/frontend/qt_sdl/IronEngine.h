@@ -228,10 +228,15 @@ bool MegaTaken(melonDS::NDS* nds);
 // Whether the battle whose code is loaded was a shared one that ended before its first turn was played here
 // (the partner declined it or left): it ends as ran away, and the message box says why.
 bool CalledOff(melonDS::NDS* nds);
-// A run battle's drops the engine's host held for the run instead of putting them in the Bag
-// (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot"), oldest first, each taken once: (item,
-// count). RunLink hands them to the game's run loot.
-std::vector<std::pair<unsigned short, unsigned short>> TakeRunFinds(melonDS::NDS* nds);
+// A run battle's drops the engine's host left to the run instead of putting them in the Bag
+// (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot", "Built: run-share"), oldest first, each taken
+// once. RunLink hands them to the game.
+struct RunFind
+{
+    unsigned short item = 0, count = 0;
+    bool kept = false;   // the player's at once; else held until the boss is beaten
+};
+std::vector<RunFind> TakeRunFinds(melonDS::NDS* nds);
 // The engine's draw for Roll `index` of a run in a dungeon (duo_run_draw: from the run's seed, the
 // same seed and index the same Roll) into out[4]: how many effects, -1 = the dungeon has no run effects (out zeroed). Any thread: the
 // lists are the engine's data, no battle or loaded engine needed.

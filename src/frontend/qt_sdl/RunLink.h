@@ -6,7 +6,7 @@
     The game owns the run (record 4 of its save block); the engine owns the effects (the lists,
     the draw, every rule); the app only carries and shows. This is the carrying part, one per game
     (AppShell::runs), stepped every emulated frame:
-      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 7 or
+      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 8 or
         later) and reads the run through its `record` pointer (record 4: the dungeon, the run
         number, its Rolls and their states, the run loot);
       - answers the game's asks for a Roll: rollAsk names the run and rollIndex which of its Rolls,
@@ -34,13 +34,15 @@
         into the Crates if the Crates take it), storeTaken then storeAnswer in the same step as
         the store's change; and the clear's report read into payout() (what went to the Bag, the
         Materials, the Crates, what of the clear's waits), for the payout card.
-        Each find held and each prize held is an event (takeEvents: the card's notes);
+        What is the player's at once ("Built: run-share": a find the engine let them keep, the
+        paid part of a prize) and what is held are events (takeEvents: the card's toast);
+      - reads what a run lost without its boss beaten had still held into lost(), for the lost card;
       - says which outfit props the run has (duo_run_props: once, at the run's start) and how likely
         one turns up; the game holds them itself (run.cpp rule 18), and each one held is an event.
       - takes the dungeons a new badge opened again for the notice (takeReopened; the words are the
         engine's, duo_run_open_again).
     Nothing here decides a rule: what a roll does and which battle it touches are the engine's;
-    what is held, paid and owed is the game's (run.cpp rules 12-14); where the store puts a thing
+    what is held, paid, owed and lost is the game's (run.cpp rules 12-14, 20); where the store puts a thing
     is the store's; what the partner's run means for ours is the co-op client's
     (coop/client/src/run.rs).
 
@@ -56,6 +58,7 @@
 #include <array>
 #include <deque>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <QJsonObject>
@@ -111,6 +114,13 @@ public:
         std::vector<Loot> materials, crates;  // into the store (the Materials, the Crates)
         std::vector<Loot> waiting;            // the clear's lines still owed: waiting for room (Q7)
     };
+    // A run left or lost with something still held: what went with it (the lost card; run.cpp rule 20).
+    struct Lost
+    {
+        melonDS::u32 run = 0;                 // its run number (0: none yet)
+        melonDS::u32 money = 0;
+        std::vector<Loot> loot;
+    };
 
     // `pocket`: the Pocket's store for the game's store asks (null: none answered). `coop`: the
     // session a run is shared through. `follower`: the save's record 8 (null: none), whose waiting find
@@ -131,7 +141,7 @@ public:
     melonDS::u8 freshRolls() const { return fresh; }
     void rollShown() { if (fresh) { fresh = 0; ver++; } }
     // What happened to the run loot since the last call that the player should hear (emulator thread;
-    // RunCard's notes, Q12): what was held for a run that has ended since is no longer among them.
+    // RunCard's toast, Q12): what was held for a run that has ended since is no longer among them.
     std::vector<RunEvent> takeEvents() { return events.take(); }
     // A find the game itself put into the run loot (the follower's: FollowerLink.h): an event too. (An outfit
     // prop is one already: noteProps.)
@@ -139,22 +149,30 @@ public:
     // The last run won's payout, and a number that changes with each new one.
     const Payout& payout() const { return paid; }
     melonDS::u32 payoutVersion() const { return paidVer; }
+    // The same for the last run whose held loot was lost.
+    const Lost& lost() const { return gone; }
+    melonDS::u32 lostVersion() const { return goneVer; }
+    // The items the game put into the Bag from the finds since the last call: the toast tells them, so
+    // the map's item card doesn't (FieldPopups::toldElsewhere).
+    std::vector<melonDS::u16> takeBagged() { return std::exchange(bagged, {}); }
     // The dungeons a new badge opened again that the player hasn't been told of yet (the game's
     // `reopened`: bit id - 1 each; run.cpp rule 19), taken once `free` (the player walks) has held for
     // FreeFrames: not in the gap between a Gym's battle, its words and its scene. 0 = none.
     melonDS::u32 takeReopened(melonDS::NDS* nds, bool free);
     // Developer builds (control port run_find): a find handed to the game as a run battle's would
-    // be (kind IRONRUNS LootItem / LootMaterial), for the run on now.
+    // be (kind IRONRUNS LootItem / LootMaterial, | FindKept: the player's at once), for the run on now.
     void addTestFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count);
 
     // control port: state.run {found, on, dungeon, number, roll_state and codes (the first Roll's),
     // rolls [{state, codes}], roll_count, run_rolls, held, money, fresh,
     // answered, answers, handed, finds_waiting, finds_handed, find_batches, find_results,
     // store_answers, payout {run, money, bag, props, materials, crates, waiting},
+    // money_paid (all put in the wallet at once since power-on), lost {run, money, loot},
     // reopened (not told yet), joined, first_owner, first_number, coop {join, rolled, help}}
     QJsonObject state() const;
 
 private:
+    static Loot readLine(melonDS::NDS* nds, melonDS::u32 at);
     bool boxLive(melonDS::NDS* nds, melonDS::u32 a) const;
     void readRun(melonDS::NDS* nds, melonDS::u32 box, Run& out) const;
     void answer(melonDS::NDS* nds, melonDS::u32 box, const Run& next);
@@ -164,6 +182,8 @@ private:
     void handFinds(melonDS::NDS* nds, melonDS::u32 box, const Run& next);
     void answerStore(melonDS::NDS* nds, melonDS::u32 box, PocketKeeper* pocket);
     void readPayout(melonDS::NDS* nds, melonDS::u32 box);
+    void readLost(melonDS::NDS* nds, melonDS::u32 box);
+    void noteMoneyPaid(melonDS::NDS* nds, melonDS::u32 box);
     void noteMoney(const Run& next);
     void sayProps(melonDS::NDS* nds, melonDS::u32 box, const Run& next, const melonDS::u8* follower);
     void noteProps(const Run& next);
@@ -218,7 +238,11 @@ private:
     melonDS::u32 storeAnswers = 0;       // answered since start (tests)
     Payout coming;                       // a clear's store part (run: its storeClear), until its report comes
     Payout paid;
-    melonDS::u32 paidVer = 0;
+    melonDS::u32 paidVer = 0, seenPay = 0;     // (seen: the run of the mailbox's last report)
+    Lost gone;
+    melonDS::u32 goneVer = 0, seenLost = 0;
+    melonDS::u32 moneyPaid = 0;          // the mailbox's, as last seen
+    std::vector<melonDS::u16> bagged;    // takeBagged()
     static constexpr int FreeFrames = 30;   // (half a second)
     int freeFor = 0;                     // frames the player has been free with a notice due
     melonDS::u32 reopened = 0;           // the mailbox's, as last seen (tests)
