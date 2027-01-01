@@ -27,12 +27,6 @@ class CartLease;
 class BattlePlace
 {
 public:
-    // The switch isn't in a player's build yet (planned for 0.4).
-#ifdef IRON_RELEASE
-    static constexpr bool Offered = false;
-#else
-    static constexpr bool Offered = true;
-#endif
     // As the engine numbers them (duo_engine.h DuoBattlePlaceMoment).
     struct Moment
     {
@@ -43,7 +37,7 @@ public:
     };
     // Whether a battle is loaded, and the renderer's OpenGL functions.
     void tell(bool battle, const GlFunctions& functions) { inBattle = battle; gl = functions; }
-    void switchOn(bool on) { switchedOn = Offered && on; }  // the player's switch
+    void switchOn(bool on) { switchedOn = on; }             // the player's switch
     void ask(const QString& place) { asked = place; }       // tests: this one wherever the battle is; "" as for a player
     // Every frame, before wanted(): finds the place this battle is fought on (playerState: RouteDex::playerState).
     void lookRound(melonDS::NDS* nds, melonDS::u32 playerState);
