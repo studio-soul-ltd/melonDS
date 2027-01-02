@@ -96,10 +96,8 @@ void DrawColumn(UiPainter& ui, const CurrencyPageView& v, int x, bool prefix)
 }
 }  // namespace
 
-void CurrencyPageLook::Paint(UiPage& page, const RomArt& art, bool rosa, const CurrencyPageView& v, const UiPrompts& tips)
+void CurrencyPageLook::Paint(UiPage& page, const CurrencyPageView& v, const UiPrompts& tips)
 {
-    Q_UNUSED(art);
-    Q_UNUSED(rosa);
     // the window in pieces, each with what stands on it: a step of the cursor draws only what says it
     page.back(UiColours::Shade);
     const auto piece = [&](const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw) {

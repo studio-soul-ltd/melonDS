@@ -43,7 +43,7 @@ constexpr QRect SlotAt(int job)
     constexpr int Y[CurrencyPageView::Jobs] = {662, 662, 662, 662, 512, 512, 512, 512, 512, 812, 812, 812};
     return job >= 1 && job <= CurrencyPageView::Jobs ? QRect(X[job - 1], Y[job - 1], 84, 84) : QRect();
 }
-void Paint(UiPage& page, const RomArt& art, bool rosa, const CurrencyPageView& v, const UiPrompts& tips);
+void Paint(UiPage& page, const CurrencyPageView& v, const UiPrompts& tips);
 }
 
 #endif

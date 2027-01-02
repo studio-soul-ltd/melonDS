@@ -34,15 +34,15 @@ public:
     // Every read of the party, before its result is taken
     void read(const MonUse::Source& s, const Counts& counts);
     // The buttons, a tap (a control's key): what to send the game. `calm`: an A may use something
-    std::optional<MonUse::Command> pad(const MenuPad& p, bool calm, const QString& who);
-    std::optional<MonUse::Command> press(const QString& key, bool calm, const QString& who);
+    std::optional<MonUse::Command> pad(const MenuPad& p, bool calm, const QString& name);
+    std::optional<MonUse::Command> press(const QString& key, bool calm, const QString& name);
     bool back();                               // true: it only took its question back
     void used();                               // the game wrote it
     void refused(int why);                     // ... or didn't
     QString keyAt(QPointF from, QPointF to) const;   // "" = no control there
     int shows() const { return slot; }
 
-    CurrencyPageView view(const QString& who, bool numbers, const melonDS::u8* rom, melonDS::u32 romLen);
+    CurrencyPageView view(const QString& name, bool numbers, const melonDS::u8* rom, melonDS::u32 romLen);
     void drew(const UiTargets& targets);
     void cartGoes() { sprite.clear(); }
     QJsonObject json() const;
@@ -51,8 +51,8 @@ private:
     static int ItemOf(int job);                // the item with this DUO_CURRENCY_* job
     void pick(int job);
     void flip(int step);
-    std::optional<MonUse::Command> act(bool calm, const QString& who);
-    std::optional<MonUse::Command> use(const QString& who);
+    std::optional<MonUse::Command> act(bool calm, const QString& name);
+    std::optional<MonUse::Command> use(const QString& name);
     void quiet();                              // the last use's or refusal's words go
     QString says() const;
     bool held(int slot) const { return slot >= 0 && slot < int(mons.size()) && mons[slot].species; }

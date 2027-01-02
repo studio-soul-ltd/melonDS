@@ -38,7 +38,6 @@
 #include "MenuPartyPage.h"
 
 #include <QJsonArray>
-#include "duo_engine.h"
 #include <QLineF>
 #include <algorithm>
 #include <cstring>
@@ -56,6 +55,7 @@
 #include "PokeSprite.h"
 #include "TouchControls.h"
 #include "UiLook.h"
+#include "duo_engine.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -1430,7 +1430,7 @@ void MenuParty::paintCurrencyLook(QPainter& p, const Canvas& c, MenuHost& h, boo
     const Mon* m = selected();
     const CurrencyPageView v = currencyPage.view(m ? monName(*m) : QString(), h.affixKey().held, Db().rom, Db().romLen);
     const std::vector<UiPrompt> tips{{{A}, "USE"}, {{L, R}, "POKÉMON"}, {{B}, "BACK"}};
-    CurrencyPageLook::Paint(page, *look, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
+    CurrencyPageLook::Paint(page, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
     if (!keep) return;
     paperView = QRectF();
     currencyPage.drew(targets);
