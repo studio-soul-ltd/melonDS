@@ -180,6 +180,7 @@ private:
     void paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
     void paintCurrencyLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
     void openCurrency(MenuHost& h, int item);
+    void pressedNow() { lastA.restart(); framesSinceA = 0; }   // (what pressedCalmly counts from)
     void leaveCurrency(MenuHost& h);
     void sendCurrency(MenuHost& h, const std::optional<MonUse::Command>& send);
     PartyCard cardOf(int i) const;

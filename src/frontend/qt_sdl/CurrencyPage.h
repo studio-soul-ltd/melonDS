@@ -39,7 +39,6 @@ public:
     bool back();                               // true: it only took its question back
     void used();                               // the game wrote it
     void refused(int why);                     // ... or didn't
-    QString keyAt(QPointF from, QPointF to) const;   // "" = no control there
     int shows() const { return slot; }
 
     CurrencyPageView view(const QString& name, bool numbers, const melonDS::u8* rom, melonDS::u32 romLen);
@@ -63,8 +62,8 @@ private:
     bool sent = false;                         // the game hasn't answered yet
     QString who;                               // ... as the view last named the Pokemon
     QString message;                           // what the last use did, or why not
-    std::vector<AffixLines::Line> before;      // its affixes at the last use: what differs is marked
-    bool marked = false;
+    int marked = 0;                            // the job whose use's changes are marked (0: none)
+    QString drawnWords;                        // the affixes' words as the view last gave them (tests)
     std::vector<DuoMon> mons;
     Counts counts{};
     bool noAffixes = false;

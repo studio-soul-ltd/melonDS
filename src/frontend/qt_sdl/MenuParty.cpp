@@ -225,7 +225,7 @@ bool MenuParty::read(const MenuReader& r)
     }
     const MonUse::Source source{r.nds, d.gameData, r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, affixesOn, got, records};
     if (monUse) monUse->read(source);
-    if (pageUp()) evPage.read(source, d.allows & AllowsEvs);
+    if (evPage.up()) evPage.read(source, d.allows & AllowsEvs);
     CurrencyPage::Counts currencies{};   // (how many of each the Bag holds: Fragments are key items)
     // the bag's holdable items (for Give), and how many there are of the pick's item (a key item, a TM: every pocket)
     if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
@@ -314,7 +314,7 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
 {
     host = &h;
     const bool calm = pressedCalmly();
-    if (p.a) { lastA.restart(); framesSinceA = 0; }
+    if (p.a) pressedNow();
     if (p.any()) tookResult = false;
     if (evPage.up())
     {
@@ -329,7 +329,7 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
     {
         if (p.start || p.x) { h.close(); return; }
         if (p.b) leaveCurrency(h);
-        else sendCurrency(h, currencyPage.pad(p, calm, monName(data.mons[cursor])));
+        else sendCurrency(h, currencyPage.pad(p, calm, selected() ? monName(*selected()) : QString()));
         if (p.any()) h.redraw();
         return;
     }
@@ -491,7 +491,12 @@ void MenuParty::lift(MenuHost& h, QPointF from, QPointF to)
         const QString target = CurrencyPageLook::Target;
         if (tapped.name == "party.close") { h.close(); return; }
         if (tapped.name == "party.back") leaveCurrency(h);
-        else if (tapped.name.startsWith(target)) sendCurrency(h, currencyPage.press(tapped.name.mid(target.size()), pressedCalmly(), monName(data.mons[cursor])));
+        else if (tapped.name.startsWith(target))
+        {
+            const bool calm = pressedCalmly();
+            pressedNow();   // (a tap counts as an A does: quick taps use nothing more)
+            sendCurrency(h, currencyPage.press(tapped.name.mid(target.size()), calm, selected() ? monName(*selected()) : QString()));
+        }
         h.redraw();
         return;
     }
@@ -680,7 +685,7 @@ QJsonObject MenuParty::state() const
                        {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
                        {"bag", bag}, {"message", message}, {"strip", stripText()}, {"results", int(data.results)},
                        {"last_result", lastResult}, {"last_line", lastLine}, {"last_refusal", lastRefusal},
-                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"currency_page", currencyPage.up() ? currencyPage.json() : QJsonObject()}, {"ev_scroll", evScroll.json()}, {"ev_view", RectJson(evView)}, {"ev_more", evMore.state()},
+                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"calm", pressedCalmly()}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"currency_page", currencyPage.up() ? currencyPage.json() : QJsonObject()}, {"ev_scroll", evScroll.json()}, {"ev_view", RectJson(evView)}, {"ev_more", evMore.state()},
                        {"paper_scroll", paperScroll.json()}, {"paper_view", RectJson(paperView)}, {"paper_more", paperMore.state()}, {"checks", checks},
                        {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                        {"texts", int(db.text.size())}, {"player", data.player},
@@ -822,7 +827,7 @@ std::vector<MenuParty::Action> MenuParty::actions(bool behind) const
     const Theme& t = host ? host->theme() : themeFallback();
     if (monUse == &currency && m && currencyHere())
     {
-        out.push_back({"currency", QString("Choose %1").arg(monName(*m)), "", t.accent(AccentBag), true});
+        out.push_back({"currency", QString("Choose %1").arg(monName(*m)), "", t.accent(AccentBag), !m->egg});
         return out;
     }
     if (monUse && m)
@@ -1029,6 +1034,13 @@ bool MenuParty::currencyHere() const { return look && !TouchControls::PhoneLayou
 
 void MenuParty::openCurrency(MenuHost& h, int item)
 {
+    if (selected() && selected()->egg)   // (a dim button is still pressed)
+    {
+        message = "An Egg can't take it.";
+        h.redraw();
+        return;
+    }
+    pressedNow();
     currencyPage.open(cursor, item);
     message.clear();
     h.redraw();

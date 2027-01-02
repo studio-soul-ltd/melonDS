@@ -15,6 +15,8 @@ using namespace melonDS;
 
 namespace
 {
+constexpr int PastItems = 1000;   // more than any item's number (src/items.json)
+
 // The words (DRAFT: Playwright's to settle)
 const char* const NoneLeft = "You have none.";
 const char* const Sure = "All of %1's affixes are rolled again. Are you sure?";
@@ -43,7 +45,7 @@ int CurrencyPage::ItemOf(int job)
 {
     static const std::array<int, Jobs> items = [] {
         std::array<int, Jobs> found{};
-        for (int item = 1; item < 1000; item++)
+        for (int item = 1; item < PastItems; item++)
         {
             const int j = duo_currency_job(u16(item));
             if (j >= 1 && j <= Jobs && !found[j - 1]) found[j - 1] = item;
@@ -57,9 +59,9 @@ void CurrencyPage::open(int partySlot, int item)
 {
     slot = partySlot;
     job = item ? duo_currency_job(u16(item)) : 0;
-    asking = yes = sent = marked = false;
+    asking = yes = sent = false;
+    marked = 0;
     message.clear();
-    before.clear();
     mons.clear();   // (until the next read)
     drawn.clear();
     counts = {};
@@ -106,7 +108,7 @@ void CurrencyPage::flip(int step)
         const int to = ((slot + step * i) % n + n) % n;
         if (!held(to) || mons[to].egg) continue;   // (an Egg takes nothing)
         quiet();
-        marked = false;
+        marked = 0;
         slot = to;
         return;
     }
@@ -119,8 +121,7 @@ std::optional<MonUse::Command> CurrencyPage::use(const QString& name)
     QString why;
     const std::optional<MonUse::Command> send = rules[job - 1].use(slot, name, why);
     if (!send) { message = why; return std::nullopt; }
-    before = AffixRead::Of(mons[slot]);
-    marked = false;
+    marked = 0;
     sent = true;
     return send;
 }
@@ -205,12 +206,12 @@ void CurrencyPage::used()
 {
     if (!sent) return;
     sent = false;
-    marked = true;
+    marked = job;
     rules[job - 1].used(slot);
     QStringList said{rules[job - 1].headline()};
     if (!rules[job - 1].moved().isEmpty()) said << rules[job - 1].moved();
     message = said.join(" ");
-    if (counts[job - 1] > 0) message += Another;   // (the counts are the read's after the use)
+    if (counts[job - 1] > 0 && rules[job - 1].able(slot)) message += Another;   // (the counts are the read's after the use)
 }
 
 void CurrencyPage::refused(int why)
@@ -226,13 +227,6 @@ QString CurrencyPage::says() const
     if (!message.isEmpty()) return message;
     if (!counts[job - 1]) return NoneLeft;
     return rules[job - 1].says(slot);
-}
-
-QString CurrencyPage::keyAt(QPointF from, QPointF to) const
-{
-    for (const Control& k : drawn)
-        if (k.at.contains(from) && k.at.contains(to)) return k.key;
-    return {};
 }
 
 CurrencyPageView CurrencyPage::view(const QString& name, bool numbers, const u8* rom, u32 romLen)
@@ -264,10 +258,12 @@ CurrencyPageView CurrencyPage::view(const QString& name, bool numbers, const u8*
         out.subtitle = shown.subtitle;
         out.text = shown.split.isEmpty() ? shown.text : QString("%1 (%2)").arg(shown.text, shown.split);
         if (line.grades > 1) out.grade = Roman(line.grade);
-        out.changed = marked && std::none_of(before.begin(), before.end(), [&](const AffixLines::Line& was) {
-            return was.plain.name == line.plain.name && was.grade == line.grade;
-        });
+        out.changed = marked && rules[marked - 1].made(line);
     }
+    drawnWords.clear();
+    for (const auto* side : {&v.prefixes, &v.suffixes})
+        for (const CurrencyPageView::Affix& a : *side)
+            if (a.filled) drawnWords += a.subtitle + " " + a.text + "\n";
     v.count = prefixes + suffixes;
     v.asking = asking;
     v.yes = yes;
@@ -296,5 +292,5 @@ QJsonObject CurrencyPage::json() const
     QStringList names;
     if (held(slot)) for (const AffixLines::Line& line : AffixRead::Of(mons[slot])) names << line.plain.name;
     return {{"slot", slot}, {"job", job}, {"asking", asking}, {"yes", yes}, {"sent", sent}, {"says", says()}, {"items", items},
-            {"rarity", held(slot) ? mons[slot].rarity : -1}, {"affixes", names.join(" | ")}, {"controls", controls}};
+            {"rarity", held(slot) ? mons[slot].rarity : -1}, {"affixes", names.join(" | ")}, {"words", drawnWords}, {"controls", controls}};
 }

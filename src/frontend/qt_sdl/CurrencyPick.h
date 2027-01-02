@@ -30,6 +30,8 @@ public:
     std::optional<Command> use(int slot, const QString& who, QString& why) override;
     void used(int slot) override;
     const QString& moved() const { return result.moves; }   // what became of its moves ("": nothing)
+    // the last use made this affix, or changed its grade
+    bool made(const AffixLines::Line& line) const { return Changed(line, result.before) != Change::None; }
     // its rarity, its affixes in a line or two, or why it can't
     void paintOnCard(const Paint& on, const QRectF& card, int slot) const override;
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
