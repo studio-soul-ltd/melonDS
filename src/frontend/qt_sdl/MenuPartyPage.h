@@ -15,6 +15,7 @@
 
 #include "AffixRead.h"
 #include "CandyPick.h"
+#include "CurrencyPage.h"
 #include "CurrencyPick.h"
 #include "EvPage.h"
 #include "ExpPick.h"
@@ -87,7 +88,7 @@ public:
     void drag(MenuHost& h, QPointF from, QPointF to) override;
     void wheel(MenuHost& h, int steps) override;
     bool scrollStick(MenuHost& h, float y) override;
-    bool animating() override { return (look && paperScroll.moving()) || (modal == GivePick && giveScroll.moving()) || (statsLook && evPage.up()); }
+    bool animating() override { return (look && paperScroll.moving()) || (modal == GivePick && giveScroll.moving()) || (statsLook && evPage.up()) || (look && currencyPage.up()); }
     void tick(MenuHost& h) override;
     void lost(MenuHost& h) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
@@ -162,7 +163,9 @@ private:
     static inline const QString Beside = "beside";
     // (the Stats page is a screen of its own: each has its switch)
     bool evScrolls() const { return statsLook && evPage.up() && evScroll.scrolls(); }
-    bool paperScrolls() const { return look && !evPage.up() && paperScroll.scrolls(); }
+    bool paperScrolls() const { return look && !pageUp() && paperScroll.scrolls(); }
+    bool pageUp() const { return evPage.up() || currencyPage.up(); }   // (a page of its own over the cards)
+    bool currencyHere() const;                 // the currency screen is drawn here (CurrencyPage.h)
     bool inLook() const { return evPage.up() ? statsLook != nullptr : look != nullptr; }
     std::vector<std::pair<QString, QRectF>> todaysTargets() const;
     Tap tappedToday(QPointF from, QPointF to) const;
@@ -175,6 +178,10 @@ private:
     // ---- the new look (MenuPartyLook.h) ---------------------------------------------------------
     void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
     void paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    void paintCurrencyLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    void openCurrency(MenuHost& h, int item);
+    void leaveCurrency(MenuHost& h);
+    void sendCurrency(MenuHost& h, const std::optional<MonUse::Command>& send);
     PartyCard cardOf(int i) const;
     PartyView::Tier tierNow() const;
     PartyView::Held heldNow() const;
@@ -202,7 +209,7 @@ private:
     // A MonUse's button takes an A only half a second after the last one, and is dim until
     // then: A pressed over and over from the Bag never runs through a pick. Half a second both in
     // real time (fast forward doesn't shorten it) and in frames (nor does a slow computer).
-    bool pressedCalmly() const { return !monUse || !lastA.isValid() || (lastA.elapsed() >= 500 && framesSinceA >= 30); }
+    bool pressedCalmly() const { return (!monUse && !currencyPage.up()) || !lastA.isValid() || (lastA.elapsed() >= 500 && framesSinceA >= 30); }
     void backToBag(MenuHost& h);
     void modalTap(MenuHost& h, const QString& key);
     void clampGive();
@@ -241,6 +248,7 @@ private:
     UiTargets targets;              // what can be tapped on either
     Data data;
     CurrencyPick currency;
+    CurrencyPage currencyPage;                 // one party Pokemon and every currency item, over the cards while up
     CandyPick candy;
     ExpPick expCandy;
     PageScroll evScroll;                       // ... on a phone in the new look: how far down it is, and the sign for that

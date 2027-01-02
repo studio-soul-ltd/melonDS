@@ -176,6 +176,8 @@ set(SOURCES_QT_SDL
     EvPage.cpp
     EvPagePaint.cpp
     EvPageLook.cpp
+    CurrencyPage.cpp
+    CurrencyPageLook.cpp
     CurrencyPick.cpp
     MoveOfferLink.cpp
     MoveOfferLook.cpp

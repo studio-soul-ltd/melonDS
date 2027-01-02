@@ -29,6 +29,7 @@ public:
     QString says(int slot) const override;
     std::optional<Command> use(int slot, const QString& who, QString& why) override;
     void used(int slot) override;
+    const QString& moved() const { return result.moves; }   // what became of its moves ("": nothing)
     // its rarity, its affixes in a line or two, or why it can't
     void paintOnCard(const Paint& on, const QRectF& card, int slot) const override;
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;

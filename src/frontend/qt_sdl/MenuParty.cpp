@@ -38,6 +38,7 @@
 #include "MenuPartyPage.h"
 
 #include <QJsonArray>
+#include "duo_engine.h"
 #include <QLineF>
 #include <algorithm>
 #include <cstring>
@@ -156,6 +157,7 @@ void MenuParty::cartGoes()
     Db().loadRom(nullptr, 0);
     outfits.setRom(nullptr, 0);
     evPage.cartGoes();
+    currencyPage.cartGoes();
 }
 
 // ---- reading (emulator thread) -------------------------------------------------------------
@@ -213,14 +215,18 @@ bool MenuParty::read(const MenuReader& r)
     }
     monUse = d.mode != PickMonUse ? nullptr : CandyPick::Is(d.item) ? static_cast<MonUse*>(&candy)
              : ExpPick::Is(d.item) ? static_cast<MonUse*>(&expCandy) : &currency;
-    if (monUse || evPage.up())
+    if (currencyPage.up() && !currencyHere()) currencyPage.close();
+    std::vector<u8> records;
+    bool affixesOn = true;
+    if (monUse || pageUp())
     {
-        const std::vector<u8> records = GameRam::PartyRecordsAt(r.nds, party);
-        const bool affixesOn = !(NewGameSetup::CurrentSettings(r.nds, GameRam::PlayerStateOf(d.gameData)) & NewGameSetup::NoAffixes);
-        const MonUse::Source source{r.nds, d.gameData, r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, affixesOn, got, records};
-        if (monUse) monUse->read(source);
-        evPage.read(source, d.allows & AllowsEvs);
+        records = GameRam::PartyRecordsAt(r.nds, party);
+        affixesOn = !(NewGameSetup::CurrentSettings(r.nds, GameRam::PlayerStateOf(d.gameData)) & NewGameSetup::NoAffixes);
     }
+    const MonUse::Source source{r.nds, d.gameData, r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, affixesOn, got, records};
+    if (monUse) monUse->read(source);
+    if (pageUp()) evPage.read(source, d.allows & AllowsEvs);
+    CurrencyPage::Counts currencies{};   // (how many of each the Bag holds: Fragments are key items)
     // the bag's holdable items (for Give), and how many there are of the pick's item (a key item, a TM: every pocket)
     if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
     {
@@ -232,6 +238,7 @@ bool MenuParty::read(const MenuReader& r)
                 const u8* e = &raw[PocketOffset[p] + 4 * i];
                 const int item = R16(e), count = R16(e + 2);
                 if (item == d.item) d.itemCount += count;
+                if (const int job = count ? duo_currency_job(u16(item)) : 0; job >= 1 && job <= CurrencyPage::Jobs) currencies[job - 1] += count;
                 if (p == GameBag::PocketTMs || p == GameBag::PocketKey || item == 0 || count == 0 || !holdable(item)) continue;
                 d.bag.push_back({item, count});
             }
@@ -241,6 +248,7 @@ bool MenuParty::read(const MenuReader& r)
     tierView.update(r.nds, GameRam::PlayerStateOf(r.d32(PartyData::OffGameData)));
     d.tier = tierView.now();
     data = d;
+    currencyPage.read(source, currencies);
     framesSinceA++;
     if (wasCalm != pressedCalmly()) { wasCalm = !wasCalm; if (host) host->redraw(); }   // (the "Use it on" button lights up again)
     cursor = std::clamp(cursor, 0, std::max(0, int(data.mons.size()) - 1));
@@ -289,6 +297,7 @@ void MenuParty::opened()
     if (!std::exchange(fromSummary, false))
     {
         evPage.close();
+        currencyPage.close();
         if (host) host->statsTrip().end();
     }
     zone = Cards;
@@ -313,6 +322,14 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
         if (p.b) leaveStats(h);
         else sendEvs(h, evPage.pad(p));
         if (p.dy && evScrolls()) evScroll.go(evScroll.end() * evPage.row() / 5);   // (every row shows, the last one with the page's end)
+        if (p.any()) h.redraw();
+        return;
+    }
+    if (currencyPage.up())
+    {
+        if (p.start || p.x) { h.close(); return; }
+        if (p.b) leaveCurrency(h);
+        else sendCurrency(h, currencyPage.pad(p, calm, monName(data.mons[cursor])));
         if (p.any()) h.redraw();
         return;
     }
@@ -383,6 +400,7 @@ void MenuParty::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     host = &h;
     if (inLook() && evPage.up()) paintEvLook(p, c, h, keep);
+    else if (inLook() && currencyPage.up()) paintCurrencyLook(p, c, h, keep);
     else if (inLook()) paintLook(p, c, h, keep);
     else paintToday(p, c, h, keep);
 }
@@ -398,7 +416,7 @@ void MenuParty::press(MenuHost& h, QPointF at)
     onAffixes = lastHits.affixCard.contains(at);
     if (paperScrolls() && paperView.contains(at)) paperScroll.press(at, NowMs(h));
     if (pick == PickIsDone) { onResult = monUse && monUse->pressResult(at); if (onResult) h.redraw(); return; }
-    if (modal == NoModal && !evPage.up() && !onAffixes) cards.press(at, AffixLines::NowMs());
+    if (modal == NoModal && !pageUp() && !onAffixes) cards.press(at, AffixLines::NowMs());
 }
 
 void MenuParty::drag(MenuHost& h, QPointF from, QPointF to)
@@ -441,7 +459,7 @@ bool MenuParty::scrollStick(MenuHost& h, float y)
 void MenuParty::tick(MenuHost& h)
 {
     // a finger that has stayed on a card: that Pokemon's affixes, until it is let go
-    if (cardHeld || modal != NoModal || evPage.up() || !cards.heldLong(AffixLines::NowMs()) || !validMon(cards.pressedOn())) return;
+    if (cardHeld || modal != NoModal || pageUp() || !cards.heldLong(AffixLines::NowMs()) || !validMon(cards.pressedOn())) return;
     cardHeld = true;
     cursor = cards.pressedOn();
     h.redraw();
@@ -465,6 +483,15 @@ void MenuParty::lift(MenuHost& h, QPointF from, QPointF to)
         const QString key = statsLook ? (tapped.name.startsWith(EvPageLook::Target) ? tapped.name.mid(int(qstrlen(EvPageLook::Target))) : QString()) : evPage.keyAt(from, to);
         if (tapped.name == "party.close" || tapped.name == "party.back") leaveStats(h);
         else if (!key.isEmpty()) sendEvs(h, evPage.press(key));
+        h.redraw();
+        return;
+    }
+    if (currencyPage.up())
+    {
+        const QString target = CurrencyPageLook::Target;
+        if (tapped.name == "party.close") { h.close(); return; }
+        if (tapped.name == "party.back") leaveCurrency(h);
+        else if (tapped.name.startsWith(target)) sendCurrency(h, currencyPage.press(tapped.name.mid(target.size()), pressedCalmly(), monName(data.mons[cursor])));
         h.redraw();
         return;
     }
@@ -576,6 +603,7 @@ bool MenuParty::key(MenuHost& h, int qtKey, const QString&)
     if (qtKey == Qt::Key_Escape)
     {
         if (evPage.up()) leaveStats(h);
+        else if (currencyPage.up()) leaveCurrency(h);
         else if (modal != NoModal) { modal = NoModal; h.redraw(); }
         else if (moving >= 0 || sharing >= 0) { moving = sharing = -1; h.redraw(); }
         else backToBag(h);
@@ -586,7 +614,7 @@ bool MenuParty::key(MenuHost& h, int qtKey, const QString&)
 
 bool MenuParty::numberKey(MenuHost& h, int digit)
 {
-    if (digit < 1 || digit > int(data.mons.size()) || modal != NoModal || evPage.up()) return false;
+    if (digit < 1 || digit > int(data.mons.size()) || modal != NoModal || pageUp()) return false;
     cursor = digit - 1;
     h.redraw();
     return true;
@@ -597,6 +625,7 @@ void MenuParty::refused(int why)
     lastRefusal = why;
     if (host) host->statsTrip().refused();
     if (evPage.up()) { evPage.refused(why); return; }
+    if (currencyPage.up()) { currencyPage.refused(why); return; }
     endPick();
     zone = Cards;
     messageSticky = false;
@@ -651,7 +680,7 @@ QJsonObject MenuParty::state() const
                        {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
                        {"bag", bag}, {"message", message}, {"strip", stripText()}, {"results", int(data.results)},
                        {"last_result", lastResult}, {"last_line", lastLine}, {"last_refusal", lastRefusal},
-                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"ev_scroll", evScroll.json()}, {"ev_view", RectJson(evView)}, {"ev_more", evMore.state()},
+                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"currency_page", currencyPage.up() ? currencyPage.json() : QJsonObject()}, {"ev_scroll", evScroll.json()}, {"ev_view", RectJson(evView)}, {"ev_more", evMore.state()},
                        {"paper_scroll", paperScroll.json()}, {"paper_view", RectJson(paperView)}, {"paper_more", paperMore.state()}, {"checks", checks},
                        {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                        {"texts", int(db.text.size())}, {"player", data.player},
@@ -675,6 +704,7 @@ QString MenuParty::act(MenuHost& h, const QJsonObject& a)
     if (what == "back")
     {
         if (evPage.up()) leaveStats(h);
+        else if (currencyPage.up()) leaveCurrency(h);
         else h.answer(CmdPartyBack);
         return {};
     }
@@ -790,6 +820,11 @@ std::vector<MenuParty::Action> MenuParty::actions(bool behind) const
     std::vector<Action> out;
     const Mon* m = selected();
     const Theme& t = host ? host->theme() : themeFallback();
+    if (monUse == &currency && m && currencyHere())
+    {
+        out.push_back({"currency", QString("Choose %1").arg(monName(*m)), "", t.accent(AccentBag), true});
+        return out;
+    }
     if (monUse && m)
     {
         out.push_back({"use_item", QString("Use it on %1").arg(monName(*m)), "", t.accent(AccentBag), monUse->able(cursor) && pressedCalmly()});
@@ -805,8 +840,11 @@ std::vector<MenuParty::Action> MenuParty::actions(bool behind) const
     }
     // Summary | Moves (the Moves page, MovesPage.h: changing moves any time)
     // Stats (its EVs: EvPage.h) | Dress up (the dressing room, MenuDressing.h: a ROM with outfits) | Switch
-    out.push_back({"summary", "Summary", "", t.accent(AccentPokemon), true, 0, 2});
-    out.push_back({"moves", "Moves", "", t.accent(AccentPokemon), !m->egg, 1, 2});
+    // (| Currency: its currency screen, where the new look draws it)
+    const int first = currencyHere() ? 3 : 2;
+    out.push_back({"summary", "Summary", "", t.accent(AccentPokemon), true, 0, first});
+    out.push_back({"moves", "Moves", "", t.accent(AccentPokemon), !m->egg, 1, first});
+    if (currencyHere()) out.push_back({"currency", "Currency", "", t.accent(AccentPokemon), !m->egg, 2, first});
     const int second = dressUp ? 3 : 2;
     out.push_back({"stats", "Stats", "", t.accent(AccentPokemon), EvPage::WhyNot(m->egg, true).isEmpty(), 0, second});
     if (dressUp) out.push_back({"dress", "Dress up", "", t.accent(AccentPokemon), true, 1, second});   // (an Egg: it says why not)
@@ -862,6 +900,7 @@ void MenuParty::perform(MenuHost& h, const QString& key)
     message.clear();
     messageSticky = false;
     if (key == "use_item") { useItem(h); return; }
+    if (key == "currency") { openCurrency(h, data.mode == PickMonUse ? data.item : 0); return; }
     sent = key;
     if (key == "summary") { h.answer(CmdPartyLeave, u32(cursor), u32(CodeSummary)); return; }   // (our summary card draws itself over the game's)
     if (key == "moves")   // the Moves page over this one (MovesPage.h); the party shows again when it closes
@@ -956,6 +995,7 @@ void MenuParty::choose(MenuHost& h, int slot)
     cursor = slot;
     message.clear();
     if (data.mode == PickGive) { give(h, data.item, false); return; }
+    if (monUse == &currency && currencyHere() && !data.mons[slot].egg) { openCurrency(h, data.item); return; }
     if (monUse)   // on to its button, or why not
     {
         if (monUse->able(slot)) { zone = Actions; actionFocus = 0; }
@@ -983,6 +1023,34 @@ void MenuParty::useItem(MenuHost& h)
         h.answer(send->cmd, send->a, send->b, send->c);
     }
     h.redraw();
+}
+
+bool MenuParty::currencyHere() const { return look && !TouchControls::PhoneLayout(); }
+
+void MenuParty::openCurrency(MenuHost& h, int item)
+{
+    currencyPage.open(cursor, item);
+    message.clear();
+    h.redraw();
+}
+
+// Back from the currency screen: to the Bag when a currency item was picked there, else to the party
+void MenuParty::leaveCurrency(MenuHost& h)
+{
+    if (currencyPage.back()) { h.redraw(); return; }
+    currencyPage.close();
+    zone = Cards;
+    if (data.mode == PickMonUse) backToBag(h);
+    else h.redraw();
+}
+
+// Its press: the game writes, and the screen stays up; the party's cursor follows the one shown
+void MenuParty::sendCurrency(MenuHost& h, const std::optional<MonUse::Command>& send)
+{
+    if (currencyPage.up()) cursor = currencyPage.shows();
+    if (!send) return;
+    sent = "currency";
+    h.answer(send->cmd, send->a, send->b, send->c);
 }
 
 // The Stats page's press: the game writes the EVs, and the page stays up (opened() keeps it)
@@ -1048,6 +1116,7 @@ void MenuParty::takeResult(int result, int line, int item, int slot, int slot2, 
     if (result == PResultDone)
     {
         if (sent == "switch" || moving >= 0) message.clear();
+        if (sent == "currency" && currencyPage.up()) currencyPage.used();
         if (pick == PickIsSent && monUse && validMon(slot))
         {
             monUse->used(slot);
@@ -1349,6 +1418,22 @@ void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
     if (!keep) return;
     evView = view;
     evPage.drew(targets);
+    lastHits = {};
+    lastHits.close = targets.rect("party.close");
+    lastHits.panel = targets.rect("party.window");
+}
+
+void MenuParty::paintCurrencyLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+{
+    using namespace UiButton;
+    UiPage page(p, c.room(UiPage::Low), *look, data.rosa, targets, keep);
+    const Mon* m = selected();
+    const CurrencyPageView v = currencyPage.view(m ? monName(*m) : QString(), h.affixKey().held, Db().rom, Db().romLen);
+    const std::vector<UiPrompt> tips{{{A}, "USE"}, {{L, R}, "POKÉMON"}, {{B}, "BACK"}};
+    CurrencyPageLook::Paint(page, *look, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
+    if (!keep) return;
+    paperView = QRectF();
+    currencyPage.drew(targets);
     lastHits = {};
     lastHits.close = targets.rect("party.close");
     lastHits.panel = targets.rect("party.window");
